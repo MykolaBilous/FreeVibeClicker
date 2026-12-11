@@ -80,6 +80,16 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.strokeStyle = '#b5b1aa';
       context.lineWidth = 1;
       context.stroke();
+      context.beginPath();
+      for (let cell = 1; cell < gridSize; cell++) {
+        context.moveTo(...project(face, cell, 0));
+        context.lineTo(...project(face, cell, gridSize));
+        context.moveTo(...project(face, 0, cell));
+        context.lineTo(...project(face, gridSize, cell));
+      }
+      context.strokeStyle = 'rgba(82, 94, 114, 0.34)';
+      context.lineWidth = Math.max(0.8, Math.min(1.4, scale / gridSize * 0.08));
+      context.stroke();
       for (const arrow of pieces.filter(piece => piece.face === index)) {
         const blocked = motion?.arrow === arrow && !motion.release;
         const distance = blocked ? .19 * Math.sin(Math.PI * motion.elapsed / motion.duration) : 0;
