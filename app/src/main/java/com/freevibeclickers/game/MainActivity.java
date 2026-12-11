@@ -1,0 +1,76 @@
+package com.freevibeclickers.game;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import java.io.IOException;
+
+public final class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private WebView game;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        game = new WebView(this);
+        game.setBackgroundColor(0xff101322);
+        game.getSettings().setJavaScriptEnabled(true);
+        game.getSettings().setDomStorageEnabled(true);
+        game.getSettings().setAllowFileAccess(false);
+        game.getSettings().setAllowContentAccess(false);
+        game.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!"https".equals(request.getUrl().getScheme()) || !HOST.equals(request.getUrl().getHost())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", null);
+                }
+
+                final String path = request.getUrl().getPath();
+                final String mimeType;
+                switch (path == null ? "" : path) {
+                    case "/index.html": mimeType = "text/html"; break;
+                    case "/style.css": mimeType = "text/css"; break;
+                    case "/app.js":
+                    case "/cube.js":
+                    case "/model.js": mimeType = "text/javascript"; break;
+                    default: return new WebResourceResponse("text/plain", "UTF-8", null);
+                }
+                try {
+                    return new WebResourceResponse(mimeType, "UTF-8", getAssets().open(path.substring(1)));
+                } catch (IOException exception) {
+                    return new WebResourceResponse("text/plain", "UTF-8", null);
+                }
+            }
+        });
+        setContentView(game);
+        game.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onPause() {
+        game.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        game.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        setContentView(new android.widget.FrameLayout(this));
+        game.destroy();
+        super.onDestroy();
+    }
+}
