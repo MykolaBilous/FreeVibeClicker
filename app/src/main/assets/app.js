@@ -1,9 +1,9 @@
-import {canRelease, firstCollision, createPauseController, makeLevel} from './model.js';
+import {canRelease, createPauseController, makeLevel} from './model.js';
 import {createCube} from './cube.js';
 
 const get = id => document.getElementById(id);
 const saveKey = 'free-vibe-clickers-v1';
-const guide = 'Свайпом обертай фігуру. Торкнись стрілки, коли її шлях вільний.';
+const guide = 'Обертай куб. Торкнись лінії, якщо від її вістря до краю грані вільно.';
 function load() {
   try {
     return JSON.parse(localStorage.getItem(saveKey)) || {};
@@ -14,7 +14,7 @@ function load() {
 
 const saved = load();
 let level = Number.isSafeInteger(saved.level) && saved.level > 0 ? saved.level : 1;
-let removed = new Set(saved.layout === 2 && Array.isArray(saved.removed) ? saved.removed : []);
+let removed = new Set(saved.layout === 3 && Array.isArray(saved.removed) ? saved.removed : []);
 let layout = makeLevel(level);
 let pieces = layout.pieces.filter(piece => !removed.has(piece.id));
 let hint;
@@ -30,7 +30,7 @@ cube.load(layout);
 
 function persist() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({layout: 2, level, removed: [...removed], settings}));
+    localStorage.setItem(saveKey, JSON.stringify({layout: 3, level, removed: [...removed], settings}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -80,8 +80,7 @@ function feedback(released) {
 
 function onPiece(piece) {
   if (!canInteract()) return;
-  const collision = firstCollision(piece, pieces, layout.size);
-  const released = collision === Infinity;
+  const released = canRelease(piece, pieces, layout.size);
   feedback(released);
   if (released) {
     removed.add(piece.id);
@@ -91,8 +90,8 @@ function onPiece(piece) {
     cube.release(piece);
     persist();
   } else {
-    cube.bump(piece, collision);
-    status = 'Інша деталь перекриває шлях. Спробуй іншу стрілку.';
+    cube.bump(piece);
+    status = 'Попереду інша лінія. Спершу звільни шлях до краю.';
   }
   render();
 }

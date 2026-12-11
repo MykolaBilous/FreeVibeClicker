@@ -1,182 +1,120 @@
-import {add} from './model.js';
-
-const palette = [
-  ['#ae98f2', '#573aa2'], ['#5fd5b1', '#18775e'], ['#f6b088', '#a14934'],
-  ['#79aef7', '#315da8'], ['#f4cf70', '#9b6820'], ['#e893b1', '#a03765']
+const faces = [
+  {origin: [-1,-1,1], u: [1,0,0], v: [0,1,0], normal: [0,0,1], view: [0,0]},
+  {origin: [1,-1,1], u: [0,0,-1], v: [0,1,0], normal: [1,0,0], view: [-Math.PI/2,0]},
+  {origin: [1,-1,-1], u: [-1,0,0], v: [0,1,0], normal: [0,0,-1], view: [Math.PI,0]},
+  {origin: [-1,-1,-1], u: [0,0,1], v: [0,1,0], normal: [-1,0,0], view: [Math.PI/2,0]},
+  {origin: [-1,-1,-1], u: [1,0,0], v: [0,0,1], normal: [0,-1,0], view: [0,-Math.PI/2]},
+  {origin: [-1,1,1], u: [1,0,0], v: [0,0,-1], normal: [0,1,0], view: [0,Math.PI/2]}
 ];
-const axisVector = (axis, sign = 1) => [0, 1, 2].map(index => index === axis ? sign : 0);
-
-function makeMesh(piece) {
-  const faces = [];
-  function box(low, high) {
-    for (let axis = 0; axis < 3; axis++) {
-      const u = (axis + 1) % 3;
-      const v = (axis + 2) % 3;
-      for (const sign of [-1, 1]) {
-        const points = [[0,0], [1,0], [1,1], [0,1]].map(([a,b]) => {
-          const point = [...low];
-          if (sign > 0) point[axis] = high[axis];
-          if (a) point[u] = high[u];
-          if (b) point[v] = high[v];
-          return point;
-        });
-        faces.push({points, normal: axisVector(axis, sign)});
-      }
-    }
-  }
-
-  const radius = .225;
-  for (let index = 0; index < piece.path.length - 1; index++) {
-    const point = piece.path[index];
-    const next = piece.path[index + 1];
-    const toward = next.map((value, axis) => value - point[axis]);
-    const last = index === piece.path.length - 2;
-    const start = point;
-    const end = add(next, toward, last ? -.24 : .04);
-    box(start.map((value, axis) => Math.min(value, end[axis]) - radius),
-      start.map((value, axis) => Math.max(value, end[axis]) + radius));
-  }
-
-  const head = piece.path.at(-1);
-  const direction = piece.direction;
-  const axis = direction.findIndex(value => value);
-  const u = axisVector((axis + 1) % 3);
-  const v = axisVector((axis + 2) % 3);
-  const base = add(head, direction, -.14);
-  const tip = add(head, direction, .47);
-  const ring = [[-1,-1], [1,-1], [1,1], [-1,1]].map(([a,b]) =>
-    add(add(base, u, a * .39), v, b * .39));
-  faces.push({points: ring, normal: add([0,0,0], direction, -1)});
-  const sides = [add([0,0,0], v, -1), u, v, add([0,0,0], u, -1)];
-  ring.forEach((point, index) => faces.push({
-    points: [point, ring[(index + 1) % ring.length], tip],
-    normal: add(sides[index], direction, .64)
-  }));
-  return faces;
-}
-
-function pointInPolygon(points, x, y) {
-  const signs = points.map(([ax, ay], index) => {
-    const [bx, by] = points[(index + 1) % points.length];
-    return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-  });
-  return signs.every(value => value >= 0) || signs.every(value => value <= 0);
-}
+const colors = ['#fffcf5','#ece8df','#f3eee5','#e9e6df','#ffffff','#e2ded5'];
 
 export function createCube(canvas, onPiece, canInteract = () => false) {
   const context = canvas.getContext('2d');
   const pointers = new Map();
-  let pitch = -.43;
-  let yaw = -.55;
-  let zoom = 1;
-  let size = 3;
-  let pieces = [];
-  let meshes = new Map();
-  let highlight;
-  let hittable = [];
-  let frame = 0;
-  let running = false;
-  let previousTime = 0;
-  let motions = new Map();
-  let gestureMoved = false;
+  let pieces = [], hitAreas = [];
+  let gridSize = 7, zoom = 1, yaw = -.66, pitch = -.38;
+  let highlight, motion;
+  let frame = 0, previousTime = 0, running = false, gestureMoved = false;
 
   function render() {
     const {width, height} = canvas.getBoundingClientRect();
     if (!width || !height) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 3);
-    const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
-    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
     }
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const scale = Math.min(width, height) * .67 / size * zoom;
-    const middle = (size - 1) / 2;
+    const scale = Math.min(width, height) * .29 * zoom;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
 
-    function rotate([x, y, z]) {
-      const depth = z * cy - x * sy;
+    function rotate([x,y,z]) {
+      const depth = -x * sy + z * cy;
       return [x * cy + z * sy, y * cp - depth * sp, y * sp + depth * cp];
     }
-    function project(point, direction, offset) {
-      const moved = add(point, direction, offset).map(value => value - middle);
-      const [x, y, z] = rotate(moved);
-      return [width / 2 + x * scale, height * .48 + y * scale, z];
+    function project(face, x, y) {
+      const point = face.origin.map((value, index) =>
+        value + (x * face.u[index] + y * face.v[index]) * 2 / gridSize);
+      const [horizontal, vertical] = rotate(point);
+      return [width / 2 + horizontal * scale, height / 2 + vertical * scale];
     }
-
-    const shadow = context.createRadialGradient(width / 2, height * .83, 1,
-      width / 2, height * .83, Math.min(width, height) * .29);
-    shadow.addColorStop(0, '#745cad37');
-    shadow.addColorStop(1, '#745cad00');
-    context.save();
-    context.translate(0, height * .83);
-    context.scale(1, .27);
-    context.translate(0, -height * .83);
-    context.fillStyle = shadow;
-    context.fillRect(0, 0, width, height);
-    context.restore();
-
-    const surfaces = [];
-    const actors = [...pieces, ...[...motions.values()].filter(motion => motion.departing).map(motion => motion.piece)];
-    for (const piece of actors) {
-      const motion = motions.get(piece.id);
-      const fraction = motion ? motion.elapsed / motion.duration : 0;
-      const offset = motion?.departing ? (size + 3) * fraction ** 1.45 :
-        motion ? motion.distance * Math.sin(fraction * Math.PI) : 0;
-      const opacity = motion?.departing ? Math.min(1, (1 - fraction) * 3) : 1;
-      const [color, edge] = highlight === piece.id ? ['#fff2a1', '#896b24'] : palette[piece.id % palette.length];
-      for (const {points, normal} of meshes.get(piece.id)) {
-        const [nx, ny, nz] = rotate(normal);
-        if (nz <= .0001) continue;
-        const vertices = points.map(point => project(point, piece.direction, offset));
-        const depth = vertices.reduce((sum, vertex) => sum + vertex[2], 0) / vertices.length;
-        const shade = Math.max(0, Math.min(.48, .23 + nx * .11 + ny * .15 - nz * .12));
-        surfaces.push({piece, vertices, depth, color, edge, shade, opacity, flying: motion?.departing});
-      }
-    }
-    surfaces.sort((a, b) => a.depth - b.depth);
-    hittable = [];
-    for (const surface of surfaces) {
-      const {vertices} = surface;
+    function path(points, closed = false) {
       context.beginPath();
-      context.moveTo(vertices[0][0], vertices[0][1]);
-      for (const [x, y] of vertices.slice(1)) context.lineTo(x, y);
-      context.closePath();
-      context.globalAlpha = surface.opacity;
-      context.fillStyle = surface.color;
-      context.fill();
-      context.globalAlpha = surface.opacity * surface.shade;
-      context.fillStyle = surface.edge;
-      context.fill();
-      context.globalAlpha = surface.opacity * .32;
-      context.strokeStyle = surface.edge;
-      context.lineWidth = .85;
-      context.lineJoin = 'round';
-      context.stroke();
-      if (!surface.flying) hittable.push(surface);
+      context.moveTo(...points[0]);
+      for (const point of points.slice(1)) context.lineTo(...point);
+      if (closed) context.closePath();
     }
-    context.globalAlpha = 1;
+    function square(face, x, y, size) {
+      return [[x,y], [x+size,y], [x+size,y+size], [x,y+size]].map(point => project(face, ...point));
+    }
+
+    function drawArrow(face, arrow, distance, color) {
+      const [dx,dy] = arrow.direction;
+      const route = arrow.path.map(([x,y]) => [x+.5,y+.5]);
+      const last = route.length - 1;
+      function pointAt(t) {
+        if (t >= last) return [route[last][0]+dx*(t-last),route[last][1]+dy*(t-last)];
+        const i = Math.floor(t), fraction = t-i;
+        return route[i].map((value, axis) => value+(route[i+1][axis]-value)*fraction);
+      }
+      const line = [pointAt(distance), ...route.slice(Math.floor(distance)+1), pointAt(last+distance)];
+      context.lineJoin = 'round';
+      context.lineCap = 'round';
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(2, scale/gridSize*.32);
+      path(line.map(point => project(face,...point)));
+      context.stroke();
+      const [x,y] = line.at(-1);
+      path([[x+dx*.34,y+dy*.34],[x-dx*.18-dy*.3,y-dy*.18+dx*.3],
+        [x-dx*.18+dy*.3,y-dy*.18-dx*.3]].map(point => project(face,...point)), true);
+      context.fillStyle = color;
+      context.fill();
+    }
+    hitAreas = [];
+    faces.forEach((face,index) => {
+      if (rotate(face.normal)[2] <= .001) return;
+      path(square(face,0,0,gridSize),true);
+      context.fillStyle = colors[index];
+      context.fill();
+      context.strokeStyle = '#b5b1aa';
+      context.lineWidth = 1;
+      context.stroke();
+      for (const arrow of pieces.filter(piece => piece.face === index)) {
+        const blocked = motion?.arrow === arrow && !motion.release;
+        const distance = blocked ? .19 * Math.sin(Math.PI * motion.elapsed / motion.duration) : 0;
+        drawArrow(face,arrow,distance,blocked ? '#cf543e' : highlight === arrow.id ? '#007fc9' : '#232733');
+        for (const [x,y] of arrow.path) hitAreas.push({arrow,polygon:square(face,x,y,1)});
+      }
+    });
+    if (motion?.release && rotate(faces[motion.arrow.face].normal)[2] > .001) {
+      const fraction = motion.elapsed / motion.duration;
+      context.globalAlpha = 1-fraction;
+      drawArrow(faces[motion.arrow.face],motion.arrow,fraction*(gridSize+motion.arrow.path.length),'#007fc9');
+      context.globalAlpha = 1;
+    }
   }
 
   function animate(now) {
     frame = 0;
-    if (!running || !motions.size) return;
-    if (previousTime) {
-      for (const [id, motion] of motions) {
-        motion.elapsed += now - previousTime;
-        if (motion.elapsed >= motion.duration) motions.delete(id);
-      }
-    }
+    if (!running || !motion) return;
+    if (previousTime) motion.elapsed += now-previousTime;
     previousTime = now;
+    if (motion.elapsed >= motion.duration) motion = null;
     render();
-    if (motions.size) frame = requestAnimationFrame(animate);
-    else previousTime = 0;
+    if (motion) frame = requestAnimationFrame(animate);
   }
-
-  function startMotion(piece, departing, distance) {
-    motions.set(piece.id, {piece, departing, distance, elapsed: 0, duration: departing ? 420 : 215});
+  function startMotion(arrow, release) {
+    motion = {arrow,release,elapsed:0,duration:release ? 480 : 250};
+    previousTime = 0;
     if (running && !frame) frame = requestAnimationFrame(animate);
+  }
+  function contains(polygon, x, y) {
+    const signs = polygon.map(([ax, ay], index) => {
+      const [bx, by] = polygon[(index + 1) % polygon.length];
+      return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    });
+    return signs.every(value => value >= 0) || signs.every(value => value <= 0);
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -206,21 +144,20 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
   canvas.addEventListener('pointerup', event => {
     if (!pointers.delete(event.pointerId) || gestureMoved || !canInteract()) return;
     const bounds = canvas.getBoundingClientRect();
-    const hit = hittable.findLast(({vertices}) =>
-      pointInPolygon(vertices, event.clientX - bounds.left, event.clientY - bounds.top));
-    if (hit) onPiece(hit.piece);
+    const hit = hitAreas.find(({polygon}) => contains(polygon,event.clientX-bounds.left,event.clientY-bounds.top));
+    if (hit) onPiece(hit.arrow);
   });
   canvas.addEventListener('lostpointercapture', event => pointers.delete(event.pointerId));
   new ResizeObserver(render).observe(canvas);
 
   return {
     load(level) {
-      size = level.size;
+      gridSize = level.size;
       pieces = level.pieces;
-      meshes = new Map(pieces.map(piece => [piece.id, makeMesh(piece)]));
-      motions = new Map();
-      yaw = -.55;
-      pitch = -.43;
+      motion = null;
+      highlight = null;
+      yaw = -.66;
+      pitch = -.38;
       zoom = 1;
       render();
     },
@@ -237,17 +174,15 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       render();
     },
     show(piece) {
-      const [x, y, z] = piece.direction;
-      yaw = y ? -.55 : Math.atan2(-x, z);
-      pitch = y * Math.PI / 2;
+      [yaw,pitch] = faces[piece.face].view;
       zoom = 1;
       render();
     },
-    release(piece) { startMotion(piece, true, 0); },
-    bump(piece, distance) { startMotion(piece, false, Math.min(.58, .26 + distance * .12)); },
+    release(piece) { startMotion(piece,true); },
+    bump(piece) { startMotion(piece,false); },
     setRunning(active) {
       running = active;
-      if (active && motions.size && !frame) frame = requestAnimationFrame(animate);
+      if (active && motion && !frame) frame = requestAnimationFrame(animate);
       if (!active) {
         cancelAnimationFrame(frame);
         frame = previousTime = 0;

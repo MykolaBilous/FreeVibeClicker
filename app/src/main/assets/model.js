@@ -1,73 +1,66 @@
-export const directions = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-export const add = (point, direction, distance = 1) =>
-  point.map((coordinate, axis) => coordinate + direction[axis] * distance);
-const key = point => point.join(',');
+const steps = [[1,0], [-1,0], [0,1], [0,-1]];
+const key = ([x,y]) => x + ',' + y;
+const inside = ([x,y], size) => x >= 0 && y >= 0 && x < size && y < size;
 
-export function firstCollision(piece, pieces, size) {
-  const occupied = new Set(pieces
-    .filter(other => other.id !== piece.id)
-    .flatMap(other => other.path.map(key)));
-  return collisionWith(piece, occupied, size);
-}
-
-function collisionWith(piece, occupied, size) {
-  for (let distance = 1; distance < size; distance++) {
-    if (piece.path.some(point => occupied.has(key(add(point, piece.direction, distance))))) return distance;
+function clearRay(head, direction, occupied, size) {
+  let [x,y] = head;
+  for (;;) {
+    x += direction[0];
+    y += direction[1];
+    if (!inside([x,y], size)) return true;
+    if (occupied.has(key([x,y]))) return false;
   }
-  return Infinity;
 }
 
-export function canRelease(piece, pieces, size) {
-  return firstCollision(piece, pieces, size) === Infinity;
-}
-
-function makePiece(path, id) {
-  const beforeHead = path[path.length - 2];
-  return {id, path, direction: path[path.length - 1].map((value, axis) => value - beforeHead[axis])};
+export function canRelease(arrow, arrows, size) {
+  const occupied = new Set(arrows.filter(other => other.face === arrow.face && other.id !== arrow.id)
+    .flatMap(other => other.path.map(key)));
+  return clearRay(arrow.path.at(-1), arrow.direction, occupied, size);
 }
 
 export function makeLevel(level) {
-  const size = level === 1 ? 3 : level < 5 ? 4 : 5;
-  const target = Math.min(Math.floor(size ** 3 * .24), level + 6);
-  let seed = (Math.imul(level, 2654435761) >>> 0) || 1;
-  const pick = array => {
+  const size = Math.min(10, 7 + Math.floor((level - 1) / 3));
+  let seed = Math.imul(level, 2654435761) || 1;
+  function pick(array) {
     seed ^= seed << 13;
     seed ^= seed >>> 17;
     seed ^= seed << 5;
     return array[(seed >>> 0) % array.length];
-  };
-  const filled = new Set();
+  }
   const pieces = [];
-  const cells = Array.from({length: size ** 3}, (_, index) =>
-    [index % size, Math.floor(index / size) % size, Math.floor(index / size ** 2)]);
-  const shape = level % 3;
-  const allowed = new Set(cells.filter(([x, y, z]) => {
-    if (shape === 0) return y >= Math.floor(size / 2) || z < size - 1;
-    if (shape === 1) return x > 0 || y > 0;
-    return z !== 0 || x < size - 1;
-  }).map(key));
-
-  while (pieces.length < target) {
-    const candidates = [];
-    for (const tail of cells) {
-      if (!allowed.has(key(tail)) || filled.has(key(tail))) continue;
-      for (const direction of directions) {
-        const elbow = add(tail, direction);
-        if (!allowed.has(key(elbow)) || filled.has(key(elbow))) continue;
-        for (const next of directions) {
-          const head = add(elbow, next);
-          if (!allowed.has(key(head)) || filled.has(key(head)) || key(head) === key(tail)) continue;
-          const piece = makePiece([tail, elbow, head], pieces.length);
-          if (collisionWith(piece, filled, size) === Infinity) candidates.push(piece);
+  for (let face = 0; face < 6; face++) {
+    const occupied = new Set();
+    for (;;) {
+      const candidates = [];
+      for (let x = 0; x < size; x++) {
+        for (let y = 0; y < size; y++) {
+          const head = [x,y];
+          if (occupied.has(key(head))) continue;
+          for (const direction of steps) {
+            const neck = [x-direction[0], y-direction[1]];
+            if (inside(neck,size) && !occupied.has(key(neck)) && clearRay(head,direction,occupied,size)) {
+              candidates.push({head, neck, direction});
+            }
+          }
         }
       }
+      if (!candidates.length) break;
+      const {head, neck, direction} = pick(candidates);
+      const path = [head, neck];
+      const length = pick([4,5,6,7,8,9]);
+      occupied.add(key(head));
+      occupied.add(key(neck));
+      while (path.length < length) {
+        const [x,y] = path.at(-1);
+        const options = steps.map(([dx,dy]) => [x+dx,y+dy])
+          .filter(point => inside(point,size) && !occupied.has(key(point)));
+        if (!options.length) break;
+        const next = pick(options);
+        occupied.add(key(next));
+        path.push(next);
+      }
+      pieces.push({id:pieces.length, face, path:path.reverse(), direction});
     }
-    if (!candidates.length) break;
-    const bent = candidates.filter(({path, direction}) =>
-      direction.some((value, axis) => value !== path[1][axis] - path[0][axis]));
-    const piece = pick(bent.length ? bent : candidates);
-    pieces.push(piece);
-    piece.path.forEach(point => filled.add(key(point)));
   }
   return {size, pieces};
 }
