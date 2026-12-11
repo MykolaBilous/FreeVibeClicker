@@ -15,8 +15,9 @@ function load() {
 const saved = load();
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
 const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
-  removed:saved.campaign?.removed ?? [], complete:saved.campaign?.complete === true};
-let free = saved.free;
+  removed:saved.generator === 2 ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
+let free = saved.generator === 2 ? saved.free : undefined;
+let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
 let level = campaign.level;
 let layout = makeLevel(level);
@@ -29,15 +30,13 @@ const settings = {sound: saved.settings?.sound ?? true, vibration: saved.setting
 
 const pause = createPauseController(render);
 const cube = createCube(get('cube'), onPiece, canInteract);
-const cover = createCube(get('cover'));
-cover.load(makeLevel(1));
 cube.load(layout);
 
 function persist() {
   try {
     const record = mode === 'campaign' ? campaign : free;
     record.removed = [...removed];
-    localStorage.setItem(saveKey, JSON.stringify({campaign,free,settings}));
+    localStorage.setItem(saveKey, JSON.stringify({generator:2,campaign,free,settings,preferredMode}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -132,8 +131,33 @@ function openFree(size, fresh) {
 const sizeSelect=get('free-size');
 for (let n=5;n<=50;n++) sizeSelect.add(new Option(n+' × '+n,n));
 sizeSelect.value=clamp(free?.size,5,50);
-get('play').onclick=()=>openCampaign(campaign.complete ? 1 : campaign.level,campaign.complete ? [] : campaign.removed);
-get('free-play').onclick=()=>openFree(Number(sizeSelect.value),false);
+const launch=get('launch');
+const launchForm=get('launch-form');
+function updateLaunch() {
+  const isFree=launchForm.elements.mode.value==='free';
+  get('free-options').hidden=!isFree;
+  sizeSelect.disabled=!isFree;
+  get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Рівень ${campaign.level} зі 100`;
+  get('start-mode').textContent=isFree
+    ? (free?.size===Number(sizeSelect.value) ? 'Продовжити вільну гру' : 'Почати вільну гру')
+    : (campaign.complete ? 'Пройти кампанію знову' : `Грати · рівень ${campaign.level}`);
+}
+get('play').onclick=()=>{
+  launchForm.elements.mode.value=preferredMode;
+  updateLaunch();
+  launch.showModal();
+  launchForm.querySelector('input:checked').focus();
+};
+launchForm.onchange=updateLaunch;
+get('cancel-launch').onclick=()=>launch.close();
+launchForm.onsubmit=event=>{
+  event.preventDefault();
+  preferredMode=launchForm.elements.mode.value;
+  launch.close();
+  if (preferredMode==='free') openFree(Number(sizeSelect.value),false);
+  else openCampaign(campaign.complete ? 1 : campaign.level,campaign.complete ? [] : campaign.removed);
+  get('pause').focus();
+};
 function home() {
   get('menu').hidden=false;
   get('game').hidden=true;

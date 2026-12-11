@@ -17,14 +17,12 @@
   <section id="menu">
     <h1 class="intro">Ігри для паузи</h1>
     <article class="game-card">
-      <canvas id="cover" aria-hidden="true"></canvas>
+      <img id="cover" src="cover.webp" alt="Куб із чорними ламаними стрілками й червоною ціллю на сітці">
       <div class="card-content">
-        <div><h2>Куб стрілок</h2><p>Просторова головоломка</p></div>
-        <button id="play" class="primary">Кампанія · 100 рівнів</button>
+        <div><h2>Куб стрілок</h2><p>Обертай куб і розплутуй лінії, щоб звільнити червону стрілку.</p></div>
+        <button id="play" class="primary" aria-haspopup="dialog">Грати</button>
       </div>
     </article>
-    <div class="free-row"><label for="free-size">Вільний режим · розмір грані</label>
-      <select id="free-size"></select><button id="free-play">Грати</button></div>
   </section>
   <section id="game" hidden>
     <div class="board">
@@ -35,6 +33,17 @@
     </div>
     <p id="status" role="status"></p>
   </section>
+  <dialog id="launch" aria-labelledby="launch-title">
+    <form id="launch-form">
+      <div class="launch-heading"><h2 id="launch-title">Куб стрілок</h2><button id="cancel-launch" type="button" aria-label="Закрити">×</button></div>
+      <fieldset><legend>Режим гри</legend>
+        <label class="mode-option"><input type="radio" name="mode" value="campaign" checked><span><strong>Кампанія</strong><small id="campaign-note"></small></span></label>
+        <label class="mode-option"><input type="radio" name="mode" value="free"><span><strong>Вільний режим</strong><small>Випадковий куб обраного розміру</small></span></label>
+      </fieldset>
+      <label id="free-options" hidden>Розмір грані <select id="free-size"></select></label>
+      <button type="submit" id="start-mode" class="primary">Почати</button>
+    </form>
+  </dialog>
   <dialog id="tools"><h2>Меню гри</h2>
     <button id="back" class="primary">Продовжити</button>
     <button id="hint">Підказка</button><button id="restart">Почати рівень заново</button>

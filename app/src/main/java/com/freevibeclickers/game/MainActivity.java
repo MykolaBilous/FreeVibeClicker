@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
                 final String mimeType;
                 switch (path == null ? "" : path) {
                     case "/index.html": mimeType = "text/html"; break;
+                    case "/cover.webp": mimeType = "image/webp"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
                     case "/cube.js":
@@ -53,7 +54,8 @@ public final class MainActivity extends Activity {
                     default: return new WebResourceResponse("text/plain", "UTF-8", null);
                 }
                 try {
-                    return new WebResourceResponse(mimeType, "UTF-8", getAssets().open(path.substring(1)));
+                    return new WebResourceResponse(mimeType, mimeType.startsWith("text/") ? "UTF-8" : null,
+                            getAssets().open(path.substring(1)));
                 } catch (IOException exception) {
                     return new WebResourceResponse("text/plain", "UTF-8", null);
                 }

@@ -55,7 +55,7 @@ h1, h2, #overlay strong { font-family: Georgia, serif; font-weight: 500; letter-
   mask-image: linear-gradient(140deg, #0008, transparent 44%, #0008);
 }
 canvas { display: block; width: 100%; }
-#cover { height: clamp(225px, 43dvh, 340px); }
+#cover { display: block; width: 100%; object-fit: contain; height: clamp(225px, 43dvh, 340px); }
 .card-content { background: var(--paper); padding: 18px 16px; flex-wrap: wrap; }
 .card-content h2 { margin: 0; font-size: 2.12rem; line-height: 1; }
 .card-content p { margin: 6px 0 0; font-size: .85rem; color: var(--muted); }
@@ -70,8 +70,6 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .hud span, .counter, #status { background:#fffdf5e8; color:#493668; border-radius:20px; padding:6px 10px; font-size:.8rem; }
 .counter { right:10px; pointer-events:none; }
 #status { position:absolute; bottom:max(7px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; pointer-events:none; }
-.free-row { margin:16px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-.free-row select { font:inherit; padding:8px; border:1px solid var(--line); border-radius:10px; }
 #overlay {
   position: absolute; inset: 0; display: grid; place-content: center; gap: 17px;
   padding: 16px; text-align: center; background: #f5edffd9; backdrop-filter: blur(7px);
@@ -90,3 +88,20 @@ dialog button { width: 100%; margin-top: 15px; }
 
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+
+.card-content { align-items: flex-end; }
+.card-content > div { flex: 1 1 180px; }
+.card-content p { max-width: 32ch; line-height: 1.45; }
+#play { min-width: 88px; }
+#launch { max-height: 90dvh; padding: 20px; }
+.launch-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.launch-heading h2 { margin: 0; }
+#cancel-launch { width: 44px; margin: 0; font-size: 1.35rem; }
+#launch fieldset { margin: 15px 0 0; padding: 0; border: 0; }
+#launch legend { margin-bottom: 8px; color: var(--muted); }
+#launch .mode-option { justify-content: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 13px; margin-bottom: 8px; cursor: pointer; }
+.mode-option input { flex: none; }
+#launch .mode-option:has(:checked) { background: #eff5e9; border-color: var(--green); }
+.mode-option small { display: block; color: var(--muted); margin-top: 3px; }
+#free-options { border: 0; font-weight: 600; }
+#free-size { font: inherit; padding: 8px; min-height: 44px; border-radius: 9px; background: var(--paper); color: inherit; }

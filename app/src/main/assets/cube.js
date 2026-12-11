@@ -65,6 +65,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.lineCap = 'round';
       context.strokeStyle = color;
       context.lineWidth = Math.max(.8, scale/gridSize*.32);
+      context.beginPath();
       // Split each crossing exactly on the shared edge so hidden faces stay hidden.
       for (let i=Math.floor(distance); i<cells.length-1; i++) {
         const from=cells[i], to=cells[i+1];
@@ -78,10 +79,11 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
         for (const [side,a,b,begin,finish] of segments) {
           if (faces[side] !== face || distance>=i+finish) continue;
           const t=Math.max(0,(distance-i-begin)/(finish-begin));
-          path([screen(a.map((n,k)=>n+(b[k]-n)*t)),screen(b)]);
-          context.stroke();
+          context.moveTo(...screen(t ? a.map((n,k)=>n+(b[k]-n)*t) : a));
+          context.lineTo(...screen(b));
         }
       }
+      context.stroke();
       if (faces[head[0]] !== face) return;
       const extent=Math.max(0,distance-cells.length+1);
       const x=head[1]+.5+dx*distance, y=head[2]+.5+dy*distance;

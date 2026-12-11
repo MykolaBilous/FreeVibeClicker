@@ -6,25 +6,12 @@ export const faces = [
   {origin: [-1,-1,-1], u: [1,0,0], v: [0,0,1], normal: [0,-1,0], view: [0,-Math.PI/2]},
   {origin: [-1,1,1], u: [1,0,0], v: [0,0,-1], normal: [0,1,0], view: [0,Math.PI/2]}
 ];
-const steps = [[1,0], [-1,0], [0,1], [0,-1]];
 const key = cell => cell.join(',');
 const dot = (a,b) => a.reduce((sum,n,i) => sum + n*b[i],0);
 
 export function world([face,x,y], size) {
   const {origin,u,v} = faces[face];
   return origin.map((n,i) => n + ((2*x+1)*u[i]+(2*y+1)*v[i])/size);
-}
-
-function neighbor([face,x,y], [dx,dy], size) {
-  const nx = x+dx, ny = y+dy;
-  if (nx >= 0 && ny >= 0 && nx < size && ny < size) return [face,nx,ny];
-  const {u,v,normal} = faces[face];
-  const outward = u.map((n,i) => n*dx+v[i]*dy);
-  const next = faces.findIndex(side => dot(side.normal,outward) === 1);
-  const side = faces[next];
-  const center = world([face,x,y],size).map((n,i) =>
-    n + (outward[i]-normal[i])/size - side.origin[i]);
-  return [next,Math.floor(dot(center,side.u)*size/2),Math.floor(dot(center,side.v)*size/2)];
 }
 
 function clearRay([face,x,y], [dx,dy], occupied, size) {
@@ -48,8 +35,8 @@ function rayCells([face,x,y], [dx,dy], size) {
   return cells;
 }
 
-// Grow an acyclic dependency graph. Each new required path intersects a ray
-// already reachable from the goal, and its own head initially has a clear exit.
+// Unfold four adjacent faces into one strip. Independent lanes start in the
+// goal's exit ray. Every following arrow covers the previous head's exit.
 export function generate(size, seed) {
   const random = limit => {
     seed ^= seed << 13;
@@ -57,62 +44,110 @@ export function generate(size, seed) {
     seed ^= seed << 5;
     return (seed >>> 0) % limit;
   };
-  const pieces = [], occupied = new Set(), rays = new Set(), frontier = new Map();
-  const required = 6 + Math.floor(size * size / 14) + random(size);
-  const optional = Math.min(Math.floor(required / .60) - required - 1,
-    Math.round(required * (0.30 + random(26)/100)));
-  function place(path,direction) {
-    const head = path.at(-1);
-    const id = pieces.length;
-    pieces.push({id, path, direction, face:head[0], goal:id === 0});
-    for (const cell of path) {
-      occupied.add(key(cell));
-      frontier.delete(key(cell));
-    }
-    for (const cell of rayCells(head,direction,size)) {
-      rays.add(key(cell));
-      if (!occupied.has(key(cell))) frontier.set(key(cell),cell);
-    }
+  const pieces = [];
+  const rotation = random(4), mirror = random(2) === 1;
+  function transform([a,b,c]) {
+    if (mirror) a=-a;
+    for (let n=0;n<rotation;n++) [a,b]=[-b,a];
+    return [a,b,c];
   }
-  const row = 1+random(size-2);
-  place([[0,0,row+1],[0,0,row],[0,1,row]],[1,0]);
-  // An edge-crossing blocker makes the neighbouring face relevant from move one.
-  place([[0,size-2,row],[0,size-1,row],[1,0,row],[1,1,row],[1,1,row-1]],[0,-1]);
-  while (pieces.length < required+optional+1) {
-    const necessary = pieces.length <= required;
-    const starts = necessary ? [...frontier.values()] : [];
-    if (necessary && !starts.length) return null;
-    let placed = false;
-    for (let attempt=0;attempt<100 && !placed;attempt++) {
-      const start = necessary ? starts[random(starts.length)] : [random(6),random(size),random(size)];
-      const available = cell => !occupied.has(key(cell)) && (necessary || !rays.has(key(cell)));
-      if (!available(start)) continue;
-      const path=[start], used=new Set([key(start)]);
-      const length=3+random(Math.min(18,size+2));
-      for (let i=1;i<length;i++) {
-        const options=steps.map(direction=>neighbor(path.at(-1),direction,size))
-          .filter(cell=>available(cell) && !used.has(key(cell)));
-        if (!options.length) break;
-        const next=options[random(options.length)];
-        path.push(next);
-        used.add(key(next));
-      }
-      // Try shorter prefixes if a bend would leave the head facing a blocker.
-      while (path.length>=2) {
-        const head=path.at(-1), neck=path.at(-2);
-        const direction=[head[1]-neck[1],head[2]-neck[2]];
-        if (head[0]===neck[0] && clearRay(head,direction,occupied,size)) {
-          place(path,direction);
-          placed=true;
-          break;
+  const orientations = faces.map(face => {
+    const normal=transform(face.normal), u=transform(face.u), v=transform(face.v);
+    const side=faces.findIndex(f=>dot(f.normal,normal)===1);
+    const target=faces[side];
+    return {side,xx:dot(u,target.u),xy:dot(v,target.u),yx:dot(u,target.v),yy:dot(v,target.v)};
+  });
+  function orient([face,x,y]) {
+    const {side,xx,xy,yx,yy}=orientations[face];
+    return [side,xx*x+xy*y+(xx+xy<0 ? size-1 : 0),yx*x+yy*y+(yx+yy<0 ? size-1 : 0)];
+  }
+  function place(path, direction) {
+    const [face,x,y]=path.at(-1);
+    const head=orient([face,x,y]);
+    const behind=orient([face,x-direction[0],y-direction[1]]);
+    const id=pieces.length;
+    pieces.push({id,goal:id===0,face:head[0],path:path.map(orient),
+      direction:[head[1]-behind[1],head[2]-behind[2]]});
+  }
+  function fold(x,row) {
+    const band=Math.floor(row/size), y=row%size;
+    if (band===0) return [0,x,y];
+    if (band===1) return [5,x,y];
+    if (band===2) return [2,size-1-x,size-1-y];
+    return [4,x,y];
+  }
+  place([[0,0,0],[0,1,0]],[1,0]);
+  for (let left=0;left<size;) {
+    let width=left===0 ? 3+random(2) : 2+random(3);
+    width=Math.min(width,size-left);
+    if (size-left-width===1) width++;
+    const right=left+width-1;
+    let x=left===0 ? 2 : left, row=0;
+    while (row<4*size) {
+      const height=2+random(2+Math.floor(size/9));
+      let end=Math.min(4*size-1,row+height-1);
+      // Leave the next tail on the head's current face.
+      if (end%size===size-1 && end<4*size-1) end++;
+      if (end===4*size-2) end++;
+      const path=[];
+      for (;row<end;row++) {
+        path.push(fold(x,row));
+        const low = row===0 && left===0 ? 2 : left;
+        let target=x-low>right-x ? low : right;
+        if (width>2 && Math.abs(x-target)>1 && random(5)===0) target+=Math.sign(x-target);
+        while (x!==target) {
+          x+=Math.sign(target-x);
+          path.push(fold(x,row));
         }
-        path.pop();
       }
+      path.push(fold(x,row));
+      const head=path.at(-1);
+      place(path,[0,head[0]===2 ? -1 : 1]);
+      row++;
     }
-    if (!placed) return null;
+    left+=width;
+  }
+  const required=pieces.length-1;
+  // Pack the two end faces with independent outward-facing arrows. A strip
+  // occupies one or more rows. The two halves have separate exit edges.
+  const minOptional=Math.max(6,Math.ceil(required/.8)-pieces.length);
+  const maxOptional=Math.min(4*size,Math.floor(required/.6)-pieces.length);
+  if (minOptional>maxOptional) return null;
+  const optional=minOptional+random(maxOptional-minOptional+1);
+  const counts=[1,2,1,2];
+  for (let n=6;n<optional;n++) {
+    const available=[0,1,2,3].filter(index=>counts[index]<size);
+    counts[available[random(available.length)]]++;
+  }
+  for (let section=0;section<4;section++) {
+    const face=section<2 ? 1 : 3, sign=section%2 ? 1 : -1;
+    const edge=sign>0 ? size-1 : 0;
+    const inner=sign>0 ? Math.floor(size/2) : Math.floor(size/2)-1;
+    const cuts=Array.from({length:size-1},(_,i)=>i+1);
+    for (let i=cuts.length-1;i>0;i--) {
+      const j=random(i+1);
+      [cuts[i],cuts[j]]=[cuts[j],cuts[i]];
+    }
+    let row=0;
+    for (const end of [...cuts.slice(0,counts[section]-1).sort((a,b)=>a-b),size]) {
+      const path=[];
+      let x=(end-row)%2 ? inner : edge;
+      for (;row<end;row++) {
+        const target=x===inner ? edge : inner;
+        path.push([face,x,row]);
+        while (x!==target) { x+=Math.sign(target-x); path.push([face,x,row]); }
+      }
+      place(path,[sign,0]);
+    }
   }
   const owners = new Map();
-  for (const piece of pieces) for (const cell of piece.path) owners.set(key(cell),piece.id);
+  const coverage = Array.from({length:6},()=>({cells:0,arrows:new Set()}));
+  for (const piece of pieces) for (const cell of piece.path) {
+    owners.set(key(cell),piece.id);
+    coverage[cell[0]].cells++;
+    coverage[cell[0]].arrows.add(piece.id);
+  }
+  if (coverage.some(side => side.cells < size*size*.6 || side.arrows.size < 3)) return null;
   const dependencies = pieces.map(piece => [...new Set(rayCells(piece.path.at(-1),piece.direction,size)
     .map(cell => owners.get(key(cell))).filter(id => id !== undefined && id !== piece.id))]);
   const needed = new Set();
@@ -145,7 +180,7 @@ export function createPauseController(onChange) {
 
 // Fixed, verified seeds define the hundred campaign layouts.
 const campaignSeeds = [
-  804968726, 1808615194, 1620195210, 4274630971, 2634099436, 993567901, 3648003662, 2007472127,
+  606290984, 3260726745, 1620195210, 4274630971, 585954659, 993567901, 3846681404, 4254294646,
   366940592, 3021376353, 1380844818, 4035280579, 2394749044, 754217509, 3408653270, 1768121735,
   127590200, 2782025961, 1141494426, 3795930187, 2155398652, 514867117, 3169302878, 1528771343,
   4183207104, 2542675569, 902144034, 3556579795, 1916048260, 275516725, 2929952486, 1289420951,
