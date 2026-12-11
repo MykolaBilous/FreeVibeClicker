@@ -105,3 +105,6 @@ dialog button { width: 100%; margin-top: 15px; }
 .mode-option small { display: block; color: var(--muted); margin-top: 3px; }
 #free-options { border: 0; font-weight: 600; }
 #free-size { font: inherit; padding: 8px; min-height: 44px; border-radius: 9px; background: var(--paper); color: inherit; }
+
+#seed-input { width: 9.5em; height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; font: inherit; }
+#seed-note:empty { display: none; }

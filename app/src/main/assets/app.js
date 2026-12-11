@@ -1,4 +1,5 @@
 import {createPauseController, makeLevel, freeLevel} from './model.js';
+import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 
 const get = id => document.getElementById(id);
@@ -15,8 +16,8 @@ function load() {
 const saved = load();
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
 const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
-  removed:saved.generator === 2 ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
-let free = saved.generator === 2 ? saved.free : undefined;
+  removed:saved.generator === 3 ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
+let free = saved.generator === 3 ? saved.free : undefined;
 let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
 let level = campaign.level;
@@ -36,7 +37,7 @@ function persist() {
   try {
     const record = mode === 'campaign' ? campaign : free;
     record.removed = [...removed];
-    localStorage.setItem(saveKey, JSON.stringify({generator:2,campaign,free,settings,preferredMode}));
+    localStorage.setItem(saveKey, JSON.stringify({generator:3,campaign,free,settings,preferredMode}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -49,6 +50,7 @@ function canInteract() {
 function render() {
   const won = removed.has(0);
   get('new-free').hidden = mode !== 'free';
+  get('seed-note').textContent=mode==='free' ? `Сід: ${free.seed} · ${layout.size}×${layout.size}` : '';
   get('level').textContent = mode === 'campaign' ? `Рівень ${level} / 100` : `Вільна гра · ${layout.size}×${layout.size}`;
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
 
@@ -120,9 +122,9 @@ function openCampaign(nextLevel, cleared) {
   level=campaign.level=nextLevel;
   openBoard(makeLevel(level),cleared);
 }
-function openFree(size, fresh) {
+function openFree(size, fresh, specifiedSeed) {
   const resume=!fresh && free?.size===size;
-  const seed=resume ? free.seed : crypto.getRandomValues(new Uint32Array(1))[0];
+  const seed=resume ? free.seed : specifiedSeed ?? freshSeed(free?.seed);
   const result=freeLevel(size,seed);
   free={size,seed:result.seed,removed:resume ? free.removed : []};
   mode='free';
@@ -136,13 +138,17 @@ const launchForm=get('launch-form');
 function updateLaunch() {
   const isFree=launchForm.elements.mode.value==='free';
   get('free-options').hidden=!isFree;
+  get('seed-input').disabled=!isFree;
+  get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
+  if (free) get('resume-free').textContent=`Продовжити збережений куб · ${free.size}×${free.size}`;
   sizeSelect.disabled=!isFree;
   get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Рівень ${campaign.level} зі 100`;
   get('start-mode').textContent=isFree
-    ? (free?.size===Number(sizeSelect.value) ? 'Продовжити вільну гру' : 'Почати вільну гру')
+    ? 'Створити новий куб'
     : (campaign.complete ? 'Пройти кампанію знову' : `Грати · рівень ${campaign.level}`);
 }
 get('play').onclick=()=>{
+  get('seed-input').value='';
   launchForm.elements.mode.value=preferredMode;
   updateLaunch();
   launch.showModal();
@@ -154,8 +160,17 @@ launchForm.onsubmit=event=>{
   event.preventDefault();
   preferredMode=launchForm.elements.mode.value;
   launch.close();
-  if (preferredMode==='free') openFree(Number(sizeSelect.value),false);
+  if (preferredMode==='free') {
+    const input=get('seed-input');
+    openFree(Number(sizeSelect.value),true,input.value==='' ? undefined : input.valueAsNumber);
+  }
   else openCampaign(campaign.complete ? 1 : campaign.level,campaign.complete ? [] : campaign.removed);
+  get('pause').focus();
+};
+get('resume-free').onclick=()=>{
+  preferredMode='free';
+  launch.close();
+  openFree(free.size,false);
   get('pause').focus();
 };
 function home() {

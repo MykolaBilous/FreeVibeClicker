@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
                     case "/cube.js":
+                    case "/random.js":
                     case "/model.js": mimeType = "text/javascript"; break;
                     default: return new WebResourceResponse("text/plain", "UTF-8", null);
                 }

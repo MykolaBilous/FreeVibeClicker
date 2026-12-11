@@ -40,11 +40,15 @@
         <label class="mode-option"><input type="radio" name="mode" value="campaign" checked><span><strong>Кампанія</strong><small id="campaign-note"></small></span></label>
         <label class="mode-option"><input type="radio" name="mode" value="free"><span><strong>Вільний режим</strong><small>Випадковий куб обраного розміру</small></span></label>
       </fieldset>
-      <label id="free-options" hidden>Розмір грані <select id="free-size"></select></label>
+      <div id="free-options" hidden>
+        <label>Розмір грані <select id="free-size"></select></label>
+        <label>Сід <input id="seed-input" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Випадковий"></label>
+      </div>
       <button type="submit" id="start-mode" class="primary">Почати</button>
+      <button type="button" id="resume-free" hidden>Продовжити збережений куб</button>
     </form>
   </dialog>
-  <dialog id="tools"><h2>Меню гри</h2>
+  <dialog id="tools"><h2>Меню гри</h2><small id="seed-note"></small>
     <button id="back" class="primary">Продовжити</button>
     <button id="hint">Підказка</button><button id="restart">Почати рівень заново</button>
     <button id="new-free">Нова головоломка</button><button id="game-settings">Налаштування</button><button id="leave">До списку ігор</button>
