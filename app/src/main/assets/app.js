@@ -1,9 +1,9 @@
-import {canRelease, createPauseController, makeLevel} from './model.js';
+import {canRelease, firstCollision, createPauseController, makeLevel} from './model.js';
 import {createCube} from './cube.js';
 
 const get = id => document.getElementById(id);
 const saveKey = 'free-vibe-clickers-v1';
-const guide = 'Свайпом обертай куб. Торкнись стрілки, щоб випустити її.';
+const guide = 'Свайпом обертай фігуру. Торкнись стрілки, коли її шлях вільний.';
 function load() {
   try {
     return JSON.parse(localStorage.getItem(saveKey)) || {};
@@ -14,32 +14,38 @@ function load() {
 
 const saved = load();
 let level = Number.isSafeInteger(saved.level) && saved.level > 0 ? saved.level : 1;
-let removed = new Set(Array.isArray(saved.removed) ? saved.removed : []);
-let tiles = makeLevel(level).filter(tile => !removed.has(tile.id));
+let removed = new Set(saved.layout === 2 && Array.isArray(saved.removed) ? saved.removed : []);
+let layout = makeLevel(level);
+let pieces = layout.pieces.filter(piece => !removed.has(piece.id));
 let hint;
 let status = guide;
 let audio;
 const settings = {sound: saved.settings?.sound ?? true, vibration: saved.settings?.vibration ?? true};
 const turns = [...document.querySelectorAll('[data-turn]')];
 const pause = createPauseController(render);
-const cube = createCube(get('cube'), onTile, canInteract);
+const cube = createCube(get('cube'), onPiece, canInteract);
+const cover = createCube(get('cover'));
+cover.load(makeLevel(1));
+cube.load(layout);
 
 function persist() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({level, removed: [...removed], settings}));
+    localStorage.setItem(saveKey, JSON.stringify({layout: 2, level, removed: [...removed], settings}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
 }
 
 function canInteract() {
-  return !get('game').hidden && !pause.paused && tiles.length > 0;
+  return !get('game').hidden && !pause.paused && pieces.length > 0;
 }
 
 function render() {
-  const won = tiles.length === 0;
+  const won = pieces.length === 0;
   get('level').textContent = `Рівень ${level}`;
-  get('remaining').textContent = `Залишилось: ${tiles.length}`;
+  get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
+  get('progress').max = layout.pieces.length;
+  get('progress').value = layout.pieces.length - pieces.length;
   get('status').textContent = status;
   get('overlay').hidden = !pause.paused && !won;
   get('overlay-title').textContent = won ? 'Усі стрілки вільні!' : 'Гру призупинено';
@@ -50,7 +56,7 @@ function render() {
   get('restart').disabled = pause.paused;
   turns.forEach(button => { button.disabled = !canInteract(); });
   cube.setRunning(!pause.paused && !get('game').hidden);
-  cube.update(tiles, hint);
+  cube.update(pieces, hint);
 }
 
 function feedback(released) {
@@ -72,19 +78,21 @@ function feedback(released) {
   }
 }
 
-function onTile(tile) {
+function onPiece(piece) {
   if (!canInteract()) return;
-  const released = canRelease(tile, tiles);
+  const collision = firstCollision(piece, pieces, layout.size);
+  const released = collision === Infinity;
   feedback(released);
   if (released) {
-    removed.add(tile.id);
-    tiles = tiles.filter(other => other.id !== tile.id);
+    removed.add(piece.id);
+    pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = tiles.length ? 'Стрілку звільнено.' : 'Рівень пройдено.';
-    cube.release(tile);
+    status = pieces.length ? 'Стрілку звільнено.' : 'Рівень пройдено.';
+    cube.release(piece);
     persist();
   } else {
-    status = 'На шляху є інша стрілка. Звільни її першою.';
+    cube.bump(piece, collision);
+    status = 'Інша деталь перекриває шлях. Спробуй іншу стрілку.';
   }
   render();
 }
@@ -92,10 +100,11 @@ function onTile(tile) {
 function reset(nextLevel) {
   level = nextLevel;
   removed = new Set();
-  tiles = makeLevel(level);
+  layout = makeLevel(level);
+  pieces = layout.pieces;
   hint = undefined;
   status = guide;
-  cube.clear();
+  cube.load(layout);
   persist();
   render();
 }
@@ -113,13 +122,14 @@ get('home').addEventListener('click', () => {
 });
 get('pause').addEventListener('click', () => pause.set('manual', true));
 get('resume').addEventListener('click', () => {
-  if (!tiles.length && !pause.paused) reset(level + 1);
+  if (!pieces.length && !pause.paused) reset(level + 1);
   else pause.set('manual', false);
 });
 get('hint').addEventListener('click', () => {
   if (!canInteract()) return;
-  hint = tiles.find(tile => canRelease(tile, tiles));
-  cube.showFace(hint.face);
+  hint = pieces.find(piece => canRelease(piece, pieces, layout.size));
+  if (!hint) return;
+  cube.show(hint);
   status = 'Виділена стрілка має вільний шлях.';
   render();
 });

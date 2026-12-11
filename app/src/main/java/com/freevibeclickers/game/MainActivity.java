@@ -16,8 +16,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setStatusBarColor(0xfff7f6f1);
+        getWindow().setNavigationBarColor(0xfff7f6f1);
+        getWindow().getDecorView().setSystemUiVisibility(
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         game = new WebView(this);
-        game.setBackgroundColor(0xff101322);
+        game.setBackgroundColor(0xfff7f6f1);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
