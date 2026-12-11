@@ -16,7 +16,9 @@ function orientation(yaw,pitch) {
 export function createCube(canvas, onPiece, canInteract = () => false) {
   const context = canvas.getContext('2d');
   const pointers = new Map();
-  let pieces = [], hitAreas = [];
+  let pieces = [], faceHits = [];
+  let cellOwners = new Map();
+  let panX=0, panY=0;
   let gridSize = 7, zoom = 1, axes = orientation(-.66,-.38);
   let highlight, motion;
   let frame = 0, previousTime = 0, running = false, gestureMoved = false;
@@ -31,19 +33,19 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     }
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const scale = Math.min(width, height) * .29 * zoom;
+    const scale = Math.min(width, height) * .34 * zoom;
     function rotate([x,y,z]) {
       return [0,1,2].map(i=>axes[0][i]*x+axes[1][i]*y+axes[2][i]*z);
     }
     function screen(point) {
       const [x,y] = rotate(point);
-      return [width/2+x*scale,height/2+y*scale];
+      return [width/2+panX+x*scale,height/2+panY+y*scale];
     }
     function project(face, x, y) {
       const point = face.origin.map((value, index) =>
         value + (x * face.u[index] + y * face.v[index]) * 2 / gridSize);
       const [horizontal, vertical] = rotate(point);
-      return [width / 2 + horizontal * scale, height / 2 + vertical * scale];
+      return [width / 2 + panX + horizontal * scale, height / 2 + panY + vertical * scale];
     }
     function path(points, closed = false) {
       context.beginPath();
@@ -62,7 +64,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.lineJoin = 'round';
       context.lineCap = 'round';
       context.strokeStyle = color;
-      context.lineWidth = Math.max(2, scale/gridSize*.32);
+      context.lineWidth = Math.max(.8, scale/gridSize*.32);
       // Split each crossing exactly on the shared edge so hidden faces stay hidden.
       for (let i=Math.floor(distance); i<cells.length-1; i++) {
         const from=cells[i], to=cells[i+1];
@@ -90,10 +92,12 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.fillStyle = color;
       context.fill();
     }
-    hitAreas = [];
+    faceHits = [];
     faces.forEach((face,index) => {
       if (rotate(face.normal)[2] <= .001) return;
-      path(square(face,0,0,gridSize),true);
+      const corners=square(face,0,0,gridSize);
+      faceHits.push({index,corners});
+      path(corners,true);
       context.fillStyle = colors[index];
       context.fill();
       context.strokeStyle = '#b5b1aa';
@@ -113,7 +117,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
         const blocked = motion?.arrow === arrow && !motion.release;
         const distance = blocked ? .19 * Math.sin(Math.PI * motion.elapsed / motion.duration) : 0;
         drawArrow(face,arrow,distance,arrow.goal ? '#cc263c' : blocked ? '#b26719' : highlight === arrow.id ? '#007fc9' : '#232733');
-        for (const [side,x,y] of arrow.path) if (side === index) hitAreas.push({arrow,polygon:square(face,x,y,1)});
+
       }
       if (motion?.release) {
         const fraction = motion.elapsed / motion.duration;
@@ -138,14 +142,31 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     previousTime = 0;
     if (running && !frame) frame = requestAnimationFrame(animate);
   }
-  function contains(polygon, x, y) {
-    const signs = polygon.map(([ax, ay], index) => {
-      const [bx, by] = polygon[(index + 1) % polygon.length];
-      return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-    });
-    return signs.every(value => value >= 0) || signs.every(value => value <= 0);
+  function pickCell(x,y) {
+    for (const {index,corners:[origin,right,,bottom]} of faceHits) {
+      const ax=right[0]-origin[0], ay=right[1]-origin[1];
+      const bx=bottom[0]-origin[0], by=bottom[1]-origin[1];
+      const px=x-origin[0], py=y-origin[1], determinant=ax*by-ay*bx;
+      const u=(px*by-py*bx)/determinant, v=(ax*py-ay*px)/determinant;
+      if (u>=0 && u<1 && v>=0 && v<1) return cellOwners.get([index,Math.floor(u*gridSize),Math.floor(v*gridSize)].join(','));
+    }
   }
 
+  function magnify(factor, oldX,oldY,newX,newY) {
+    const box=canvas.getBoundingClientRect();
+    const cx=box.left+box.width/2, cy=box.top+box.height/2;
+    const next=Math.max(.8,Math.min(Math.max(3,gridSize*.9),zoom*factor));
+    const limit=Math.min(box.width,box.height)*.6*next;
+    panX=Math.max(-limit,Math.min(limit,newX-cx-(oldX-cx-panX)*next/zoom));
+    panY=Math.max(-limit,Math.min(limit,newY-cy-(oldY-cy-panY)*next/zoom));
+    zoom=next;
+  }
+  canvas.addEventListener('wheel',event=>{
+    if (!canInteract()) return;
+    event.preventDefault();
+    magnify(Math.exp(-event.deltaY*.002),event.clientX,event.clientY,event.clientX,event.clientY);
+    render();
+  },{passive:false});
   canvas.addEventListener('pointerdown', event => {
     if (!canInteract() || event.button !== 0 || pointers.size >= 2) return;
     gestureMoved = pointers.size > 0;
@@ -162,7 +183,9 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     if (other) {
       const oldDistance = Math.hypot(previous.x - other.x, previous.y - other.y);
       const newDistance = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-      if (oldDistance > 0) zoom = Math.max(.72, Math.min(1.5, zoom * newDistance / oldDistance));
+      if (oldDistance > 0) magnify(newDistance/oldDistance,
+        (previous.x+other.x)/2,(previous.y+other.y)/2,
+        (event.clientX+other.x)/2,(event.clientY+other.y)/2);
     } else {
       axes = spin(axes,dx*.012,-dy*.012);
     }
@@ -172,8 +195,8 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
   canvas.addEventListener('pointerup', event => {
     if (!pointers.delete(event.pointerId) || gestureMoved || !canInteract()) return;
     const bounds = canvas.getBoundingClientRect();
-    const hit = hitAreas.find(({polygon}) => contains(polygon,event.clientX-bounds.left,event.clientY-bounds.top));
-    if (hit) onPiece(hit.arrow);
+    const hit = pickCell(event.clientX-bounds.left,event.clientY-bounds.top);
+    if (hit) onPiece(hit);
   });
   canvas.addEventListener('lostpointercapture', event => pointers.delete(event.pointerId));
   new ResizeObserver(render).observe(canvas);
@@ -182,13 +205,19 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     load(level) {
       gridSize = level.size;
       pieces = level.pieces;
+      cellOwners.clear();
       motion = null;
       highlight = null;
       axes = orientation(-.66,-.38);
+      panX = panY = 0;
       zoom = 1;
       render();
     },
     update(remaining, selection) {
+      if (remaining !== pieces || !cellOwners.size) {
+        cellOwners = new Map();
+        for (const piece of remaining) for (const cell of piece.path) cellOwners.set(cell.join(','),piece);
+      }
       pieces = remaining;
       highlight = selection?.id;
       render();
@@ -200,7 +229,15 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     },
     show(piece) {
       axes = orientation(...faces[piece.face].view);
-      zoom = 1;
+      panX = panY = 0;
+      const {width,height}=canvas.getBoundingClientRect();
+      const scale=Math.min(width,height)*.34;
+      zoom=Math.max(1,Math.min(gridSize*.9,gridSize*22/(2*scale)));
+      if (zoom>1) {
+        const [,x,y]=piece.path.at(-1);
+        panX=(1-(2*x+1)/gridSize)*scale*zoom;
+        panY=(1-(2*y+1)/gridSize)*scale*zoom;
+      }
       render();
     },
     release(piece) { startMotion(piece,true); },

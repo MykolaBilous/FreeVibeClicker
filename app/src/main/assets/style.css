@@ -61,22 +61,17 @@ canvas { display: block; width: 100%; }
 .card-content p { margin: 6px 0 0; font-size: .85rem; color: var(--muted); }
 .primary { background: var(--green); border-color: var(--green); color: #f1ffdb; }
 button.primary span { margin-left: 4px; color: #dcf397; }
-.game-heading { margin: 16px 0 12px; }
-.game-heading h1 { font-size: clamp(2.2rem, 8vw, 3rem); line-height: 1; margin: 3px 0 0; }
-#level { font-size: .79rem; font-weight: 700; color: #64479a; }
-#cube { height: clamp(285px, 54dvh, 485px); touch-action: none; }
-.counter {
-  position: absolute; top: 11px; right: 11px; border: 1px solid #d8cdef; border-radius: 999px;
-  padding: 7px 10px; pointer-events: none; background: #fffdf5dc; font-size: .78rem; color: #493668; font-weight: 700;
-}
-.controls { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); gap: 4px; }
-.controls button { min-height: 44px; min-width: 44px; padding: 0; background: #fffdf5ed; color: #493668; }
-progress { display: block; width: 100%; appearance: none; height: 5px; margin-top: 12px; border: 0; border-radius: 12px; background: #e5dbf0; overflow: hidden; }
-progress::-webkit-progress-bar { background: #e5dbf0; }
-progress::-webkit-progress-value { background: #6c52a3; border-radius: 12px; }
-progress::-moz-progress-bar { background: #6c52a3; }
-#status { min-height: 2.35em; margin: 9px 0; color: var(--muted); font-size: .88rem; line-height: 1.25; }
-.actions button { flex: 1; }
+#game { position: fixed; inset: 0; z-index: 2; background: var(--lavender); }
+#game .board { width: 100%; height: 100%; border: 0; border-radius: 0; }
+#cube { width: 100%; height: 100%; touch-action: none; }
+.hud, .counter { position: absolute; top: max(9px,env(safe-area-inset-top)); }
+.hud { left: 10px; display:flex; align-items:center; gap:7px; pointer-events:none; }
+.hud button { pointer-events:auto; min-width:44px; min-height:44px; padding:6px; }
+.hud span, .counter, #status { background:#fffdf5e8; color:#493668; border-radius:20px; padding:6px 10px; font-size:.8rem; }
+.counter { right:10px; pointer-events:none; }
+#status { position:absolute; bottom:max(7px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; pointer-events:none; }
+.free-row { margin:16px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.free-row select { font:inherit; padding:8px; border:1px solid var(--line); border-radius:10px; }
 #overlay {
   position: absolute; inset: 0; display: grid; place-content: center; gap: 17px;
   padding: 16px; text-align: center; background: #f5edffd9; backdrop-filter: blur(7px);
@@ -92,6 +87,6 @@ dialog button { width: 100%; margin-top: 15px; }
   main { padding-top: 9px; }
   header { padding-bottom: 8px; }
   .game-heading { margin: 11px 0 8px; }
-  #cube { height: clamp(242px, 49dvh, 350px); }
+
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }

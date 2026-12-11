@@ -19,7 +19,10 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xfff7f6f1);
         getWindow().setNavigationBarColor(0xfff7f6f1);
         getWindow().getDecorView().setSystemUiVisibility(
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                         | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         game = new WebView(this);
         game.setBackgroundColor(0xfff7f6f1);

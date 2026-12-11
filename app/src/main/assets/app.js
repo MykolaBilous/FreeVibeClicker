@@ -1,9 +1,9 @@
-import {canRelease, createPauseController, makeLevel} from './model.js';
+import {createPauseController, makeLevel, freeLevel} from './model.js';
 import {createCube} from './cube.js';
 
 const get = id => document.getElementById(id);
 const saveKey = 'free-vibe-clickers-v1';
-const guide = 'Звільни червону стрілку. Простеж лінії за ребрами куба.';
+const guide = 'Звільни червону стрілку. Два пальці — масштаб і зсув.';
 function load() {
   try {
     return JSON.parse(localStorage.getItem(saveKey)) || {};
@@ -13,15 +13,20 @@ function load() {
 }
 
 const saved = load();
-let level = Number.isSafeInteger(saved.level) && saved.level > 0 ? saved.level : 1;
-let removed = new Set(saved.layout === 4 && Array.isArray(saved.removed) ? saved.removed : []);
+const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
+const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
+  removed:saved.campaign?.removed ?? [], complete:saved.campaign?.complete === true};
+let free = saved.free;
+let mode = 'campaign';
+let level = campaign.level;
 let layout = makeLevel(level);
-let pieces = layout.pieces.filter(piece => !removed.has(piece.id));
+let removed = new Set(campaign.removed);
+let pieces = layout.pieces.filter(piece=>!removed.has(piece.id));
 let hint;
 let status = guide;
 let audio;
 const settings = {sound: saved.settings?.sound ?? true, vibration: saved.settings?.vibration ?? true};
-const turns = [...document.querySelectorAll('[data-turn]')];
+
 const pause = createPauseController(render);
 const cube = createCube(get('cube'), onPiece, canInteract);
 const cover = createCube(get('cover'));
@@ -30,7 +35,9 @@ cube.load(layout);
 
 function persist() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({layout: 4, level, removed: [...removed], settings}));
+    const record = mode === 'campaign' ? campaign : free;
+    record.removed = [...removed];
+    localStorage.setItem(saveKey, JSON.stringify({campaign,free,settings}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -42,19 +49,17 @@ function canInteract() {
 
 function render() {
   const won = removed.has(0);
-  get('level').textContent = `Рівень ${level}`;
+  get('new-free').hidden = mode !== 'free';
+  get('level').textContent = mode === 'campaign' ? `Рівень ${level} / 100` : `Вільна гра · ${layout.size}×${layout.size}`;
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
-  get('progress').max = layout.pieces.length;
-  get('progress').value = won ? layout.pieces.length : layout.pieces.length - pieces.length;
+
   get('status').textContent = status;
   get('overlay').hidden = !pause.paused && !won;
-  get('overlay-title').textContent = won ? 'Червону стрілку звільнено!' : 'Гру призупинено';
-  get('resume').textContent = won ? 'Наступний рівень' : 'Продовжити';
-  get('resume').disabled = won ? pause.paused : !pause.has('manual');
+  get('overlay-title').textContent = won ? (mode === 'campaign' && level === 100 ? 'Кампанію пройдено!' : 'Червону стрілку звільнено!') : 'Гру призупинено';
+  get('resume').textContent = won ? (mode === 'free' ? 'Нова головоломка' : level === 100 ? 'До списку ігор' : 'Наступний рівень') : 'Продовжити';
+  get('resume').disabled = pause.paused || !won;
   get('pause').disabled = !canInteract();
-  get('hint').disabled = !canInteract();
-  get('restart').disabled = pause.paused;
-  turns.forEach(button => { button.disabled = !canInteract(); });
+  get('hint').disabled = won;
   cube.setRunning(!pause.paused && !get('game').hidden);
   cube.update(pieces, hint);
 }
@@ -80,10 +85,11 @@ function feedback(released) {
 
 function onPiece(piece) {
   if (!canInteract()) return;
-  const released = canRelease(piece, pieces, layout.size);
+  const released = layout.dependencies[piece.id].every(id=>removed.has(id));
   feedback(released);
   if (released) {
     removed.add(piece.id);
+    if (mode === 'campaign' && level === 100 && piece.goal) campaign.complete = true;
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
     status = piece.goal ? 'Рівень пройдено.' : guide;
@@ -96,46 +102,75 @@ function onPiece(piece) {
   render();
 }
 
-function reset(nextLevel) {
-  level = nextLevel;
-  removed = new Set();
-  layout = makeLevel(level);
-  pieces = layout.pieces;
-  hint = undefined;
-  status = guide;
+function openBoard(nextLayout, cleared) {
+  layout=nextLayout;
+  removed=new Set(cleared);
+  pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
+  hint=undefined;
+  status=guide;
   cube.load(layout);
-  persist();
+  get('menu').hidden=true;
+  get('game').hidden=false;
   render();
+  persist();
 }
 
-get('play').addEventListener('click', () => {
-  get('menu').hidden = true;
-  get('game').hidden = false;
+function openCampaign(nextLevel, cleared) {
+  mode='campaign';
+  if (nextLevel === 1 && !cleared.length) campaign.complete=false;
+  level=campaign.level=nextLevel;
+  openBoard(makeLevel(level),cleared);
+}
+function openFree(size, fresh) {
+  const resume=!fresh && free?.size===size;
+  const seed=resume ? free.seed : crypto.getRandomValues(new Uint32Array(1))[0];
+  const result=freeLevel(size,seed);
+  free={size,seed:result.seed,removed:resume ? free.removed : []};
+  mode='free';
+  openBoard(result.layout,free.removed);
+}
+const sizeSelect=get('free-size');
+for (let n=5;n<=50;n++) sizeSelect.add(new Option(n+' × '+n,n));
+sizeSelect.value=clamp(free?.size,5,50);
+get('play').onclick=()=>openCampaign(campaign.complete ? 1 : campaign.level,campaign.complete ? [] : campaign.removed);
+get('free-play').onclick=()=>openFree(Number(sizeSelect.value),false);
+function home() {
+  get('menu').hidden=false;
+  get('game').hidden=true;
   render();
-});
-get('home').addEventListener('click', () => {
-  get('menu').hidden = false;
-  get('game').hidden = true;
-  pause.set('manual', false);
-  render();
-});
-get('pause').addEventListener('click', () => pause.set('manual', true));
-get('resume').addEventListener('click', () => {
-  if (removed.has(0) && !pause.paused) reset(level + 1);
-  else pause.set('manual', false);
-});
-get('hint').addEventListener('click', () => {
-  if (!canInteract()) return;
-  hint = pieces.find(piece => canRelease(piece, pieces, layout.size));
-  if (!hint) return;
-  cube.show(hint);
-  status = 'Виділена стрілка має вільний шлях.';
-  render();
-});
-get('restart').addEventListener('click', () => reset(level));
-turns.forEach(button => button.addEventListener('click', () => {
-  if (canInteract()) cube.turn(button.dataset.turn);
-}));
+}
+get('home').onclick=home;
+const menu=get('tools');
+function closeMenu() {
+  menu.close();
+  pause.set('menu',false);
+}
+get('pause').onclick=()=>{
+  menu.showModal();
+  pause.set('menu',true);
+};
+menu.onclose=()=>pause.set('menu',false);
+get('back').onclick=closeMenu;
+get('leave').onclick=()=>{closeMenu();home();};
+get('game-settings').onclick=()=>get('settings').click();
+get('resume').onclick=()=>{
+  if (!removed.has(0) || pause.paused) return;
+  if (mode==='free') openFree(layout.size,true);
+  else if (level===100) home();
+  else openCampaign(level+1,[]);
+};
+get('hint').onclick=()=>{
+  closeMenu();
+  hint=[0,...layout.required].map(id=>layout.pieces[id]).find(piece=>
+    !removed.has(piece.id) && layout.dependencies[piece.id].every(id=>removed.has(id)));
+  if (hint) {
+    cube.show(hint);
+    status='Ця стрілка відкриває шлях до перемоги.';
+    render();
+  }
+};
+get('restart').onclick=()=>{closeMenu();openBoard(layout,[]);};
+get('new-free').onclick=()=>{closeMenu();openFree(layout.size,true);};
 for (const name of Object.keys(settings)) {
   get(name).checked = settings[name];
   get(name).addEventListener('change', event => {
