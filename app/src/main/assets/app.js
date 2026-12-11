@@ -3,7 +3,7 @@ import {createCube} from './cube.js';
 
 const get = id => document.getElementById(id);
 const saveKey = 'free-vibe-clickers-v1';
-const guide = 'Обертай куб. Торкнись лінії, якщо від її вістря до краю грані вільно.';
+const guide = 'Звільни червону стрілку. Простеж лінії за ребрами куба.';
 function load() {
   try {
     return JSON.parse(localStorage.getItem(saveKey)) || {};
@@ -14,7 +14,7 @@ function load() {
 
 const saved = load();
 let level = Number.isSafeInteger(saved.level) && saved.level > 0 ? saved.level : 1;
-let removed = new Set(saved.layout === 3 && Array.isArray(saved.removed) ? saved.removed : []);
+let removed = new Set(saved.layout === 4 && Array.isArray(saved.removed) ? saved.removed : []);
 let layout = makeLevel(level);
 let pieces = layout.pieces.filter(piece => !removed.has(piece.id));
 let hint;
@@ -30,25 +30,25 @@ cube.load(layout);
 
 function persist() {
   try {
-    localStorage.setItem(saveKey, JSON.stringify({layout: 3, level, removed: [...removed], settings}));
+    localStorage.setItem(saveKey, JSON.stringify({layout: 4, level, removed: [...removed], settings}));
   } catch {
     // The current session remains playable when storage is unavailable.
   }
 }
 
 function canInteract() {
-  return !get('game').hidden && !pause.paused && pieces.length > 0;
+  return !get('game').hidden && !pause.paused && !removed.has(0);
 }
 
 function render() {
-  const won = pieces.length === 0;
+  const won = removed.has(0);
   get('level').textContent = `Рівень ${level}`;
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
   get('progress').max = layout.pieces.length;
-  get('progress').value = layout.pieces.length - pieces.length;
+  get('progress').value = won ? layout.pieces.length : layout.pieces.length - pieces.length;
   get('status').textContent = status;
   get('overlay').hidden = !pause.paused && !won;
-  get('overlay-title').textContent = won ? 'Усі стрілки вільні!' : 'Гру призупинено';
+  get('overlay-title').textContent = won ? 'Червону стрілку звільнено!' : 'Гру призупинено';
   get('resume').textContent = won ? 'Наступний рівень' : 'Продовжити';
   get('resume').disabled = won ? pause.paused : !pause.has('manual');
   get('pause').disabled = !canInteract();
@@ -86,7 +86,7 @@ function onPiece(piece) {
     removed.add(piece.id);
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = pieces.length ? 'Стрілку звільнено.' : 'Рівень пройдено.';
+    status = piece.goal ? 'Рівень пройдено.' : guide;
     cube.release(piece);
     persist();
   } else {
@@ -121,7 +121,7 @@ get('home').addEventListener('click', () => {
 });
 get('pause').addEventListener('click', () => pause.set('manual', true));
 get('resume').addEventListener('click', () => {
-  if (!pieces.length && !pause.paused) reset(level + 1);
+  if (removed.has(0) && !pause.paused) reset(level + 1);
   else pause.set('manual', false);
 });
 get('hint').addEventListener('click', () => {
