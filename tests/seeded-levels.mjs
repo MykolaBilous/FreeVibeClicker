@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {freeLevel, makeLevel} from '../app/src/main/assets/model.js';
+import {freeLevel, makeLevel, campaignSize, levelOpen, sizeOpen} from '../app/src/main/assets/model.js';
 
 function checkBoard({size,pieces,dependencies,required}) {
   const occupied=new Set();
@@ -22,7 +22,13 @@ function checkBoard({size,pieces,dependencies,required}) {
   assert(required.length/pieces.length>=.6 && required.length/pieces.length<=.8);
 }
 
-for (let level=1;level<=100;level++) checkBoard(makeLevel(level));
+for (let level=1;level<=100;level++) {
+  checkBoard(makeLevel(level));
+  assert.equal(levelOpen(level),level<=84);
+  assert.equal(sizeOpen(campaignSize(level)),level<=84);
+}
+assert.equal(campaignSize(84),40);
+assert.deepEqual(new Set(Array.from({length:16},(_,i)=>campaignSize(85+i))),new Set([41,42,43,44,45,46,47,48,49,50]));
 for (const seed of [0,1,2026,4294967295]) {
   const first=freeLevel(30,seed);
   assert.equal(first.seed,seed);

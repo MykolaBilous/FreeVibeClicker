@@ -41,7 +41,15 @@ export function canRelease(arrow, arrows, size) {
   return clearRay(arrow.path.at(-1),arrow.direction,occupied,size);
 }
 
-export const campaignSize = level => 5 + Math.round((level-1)*45/99);
+export const maxOpenSize = 40;
+export const lastOpenLevel = 84;
+export const originalCampaignSize = level => 5 + Math.round((level-1)*45/99);
+export function campaignSize(level) {
+  if (level<=84) return Math.min(40,originalCampaignSize(level));
+  return 41+Math.round((level-85)*9/15);
+}
+export const sizeOpen = size => Number.isInteger(size) && size>=5 && size<=maxOpenSize;
+export const levelOpen = level => Number.isInteger(level) && level>=1 && level<=lastOpenLevel && sizeOpen(campaignSize(level));
 
 function rayCells([face,x,y], [dx,dy], size) {
   const cells = [];
@@ -248,7 +256,7 @@ const campaignSeeds = [
 ];
 
 export function makeLevel(level) {
-  return generate(campaignSize(level),campaignSeeds[level-1]);
+  return freeLevel(campaignSize(level),campaignSeeds[level-1]).layout;
 }
 
 export function freeLevel(size, startingSeed) {

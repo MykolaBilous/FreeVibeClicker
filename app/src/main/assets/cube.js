@@ -64,7 +64,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.lineJoin = 'round';
       context.lineCap = 'round';
       context.strokeStyle = color;
-      context.lineWidth = Math.max(.8, scale/gridSize*.32);
+      context.lineWidth = Math.max(motion?.release && arrow.goal ? 3 : .8, scale/gridSize*.32);
       context.beginPath();
       // Split each crossing exactly on the shared edge so hidden faces stay hidden.
       for (let i=Math.floor(distance); i<cells.length-1; i++) {
@@ -123,8 +123,10 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       }
       if (motion?.release) {
         const fraction = motion.elapsed / motion.duration;
-        context.globalAlpha = 1-fraction;
-        drawArrow(face,motion.arrow,fraction*(gridSize+motion.arrow.path.length),motion.arrow.goal ? '#cc263c' : '#007fc9');
+        const goal=motion.arrow.goal;
+        const travel=goal ? Math.max(0,(fraction-.15)/.85) : fraction;
+        context.globalAlpha = goal ? Math.min(1,(1-fraction)/.08) : 1-fraction;
+        drawArrow(face,motion.arrow,travel*(gridSize+motion.arrow.path.length+2),motion.arrow.goal ? '#cc263c' : '#007fc9');
         context.globalAlpha = 1;
       }
     });
@@ -133,14 +135,18 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
   function animate(now) {
     frame = 0;
     if (!running || !motion) return;
-    if (previousTime) motion.elapsed += now-previousTime;
+    if (previousTime) motion.elapsed += Math.min(64,now-previousTime);
     previousTime = now;
-    if (motion.elapsed >= motion.duration) motion = null;
+    if (motion.elapsed >= motion.duration) {
+      const complete=motion.complete;
+      motion=null;
+      complete?.();
+    }
     render();
     if (motion) frame = requestAnimationFrame(animate);
   }
-  function startMotion(arrow, release) {
-    motion = {arrow,release,elapsed:0,duration:release ? 480 : 250};
+  function startMotion(arrow, release, complete) {
+    motion = {arrow,release,elapsed:0,complete,duration:release ? (arrow.goal ? 1700 : 480) : 250};
     previousTime = 0;
     if (running && !frame) frame = requestAnimationFrame(animate);
   }
@@ -242,7 +248,14 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       }
       render();
     },
-    release(piece) { startMotion(piece,true); },
+    release(piece, complete) {
+      if (piece.goal) {
+        axes=orientation(...faces[piece.face].view);
+        zoom=.82;
+        panX=panY=0;
+      }
+      startMotion(piece,true,complete);
+    },
     bump(piece) { startMotion(piece,false); },
     setRunning(active) {
       running = active;

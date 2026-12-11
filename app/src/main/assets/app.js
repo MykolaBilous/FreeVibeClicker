@@ -1,4 +1,4 @@
-import {createPauseController, makeLevel, freeLevel} from './model.js';
+import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, maxOpenSize, createPauseController, makeLevel, freeLevel} from './model.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 
@@ -17,12 +17,19 @@ const saved = load();
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
 const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
   removed:saved.generator === 3 ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
+// Saves from the earlier schedule carry cell IDs specific to that board.
+campaign.size=saved.campaign?.size ?? originalCampaignSize(campaign.level);
+if (levelOpen(campaign.level) && campaignSize(campaign.level)!==campaign.size) {
+  campaign.removed=[];
+  campaign.size=campaignSize(campaign.level);
+}
 let free = saved.generator === 3 ? saved.free : undefined;
 let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
-let level = campaign.level;
+let level = Math.min(campaign.level,lastOpenLevel);
 let layout = makeLevel(level);
-let removed = new Set(campaign.removed);
+let removed = new Set(level===campaign.level ? campaign.removed : []);
+let finishing=false;
 let pieces = layout.pieces.filter(piece=>!removed.has(piece.id));
 let hint;
 let status = guide;
@@ -36,7 +43,7 @@ cube.load(layout);
 function persist() {
   try {
     const record = mode === 'campaign' ? campaign : free;
-    record.removed = [...removed];
+    if (record && (mode!=='campaign' || level===campaign.level)) record.removed = [...removed];
     localStorage.setItem(saveKey, JSON.stringify({generator:3,campaign,free,settings,preferredMode}));
   } catch {
     // The current session remains playable when storage is unavailable.
@@ -48,7 +55,7 @@ function canInteract() {
 }
 
 function render() {
-  const won = removed.has(0);
+  const won = removed.has(0) && !finishing;
   get('new-free').hidden = mode !== 'free';
   get('seed-note').textContent=mode==='free' ? `Сід: ${free.seed} · ${layout.size}×${layout.size}` : '';
   get('level').textContent = mode === 'campaign' ? `Рівень ${level} / 100` : `Вільна гра · ${layout.size}×${layout.size}`;
@@ -56,8 +63,8 @@ function render() {
 
   get('status').textContent = status;
   get('overlay').hidden = !pause.paused && !won;
-  get('overlay-title').textContent = won ? (mode === 'campaign' && level === 100 ? 'Кампанію пройдено!' : 'Червону стрілку звільнено!') : 'Гру призупинено';
-  get('resume').textContent = won ? (mode === 'free' ? 'Нова головоломка' : level === 100 ? 'До списку ігор' : 'Наступний рівень') : 'Продовжити';
+  get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? 'Доступні рівні пройдено! Рівні 85–100 поки закриті.' : 'Червону стрілку звільнено!') : 'Гру призупинено';
+  get('resume').textContent = won ? (mode === 'free' ? 'Нова головоломка' : level === lastOpenLevel ? 'До списку ігор' : 'Наступний рівень') : 'Продовжити';
   get('resume').disabled = pause.paused || !won;
   get('pause').disabled = !canInteract();
   get('hint').disabled = won;
@@ -90,11 +97,11 @@ function onPiece(piece) {
   feedback(released);
   if (released) {
     removed.add(piece.id);
-    if (mode === 'campaign' && level === 100 && piece.goal) campaign.complete = true;
+    finishing=piece.goal;
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = piece.goal ? 'Рівень пройдено.' : guide;
-    cube.release(piece);
+    status = piece.goal ? 'Червона стрілка виходить!' : guide;
+    cube.release(piece,piece.goal ? ()=>{finishing=false;status='Рівень пройдено.';render();} : undefined);
     persist();
   } else {
     cube.bump(piece);
@@ -104,6 +111,7 @@ function onPiece(piece) {
 }
 
 function openBoard(nextLayout, cleared) {
+  finishing=false;
   layout=nextLayout;
   removed=new Set(cleared);
   pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
@@ -117,12 +125,18 @@ function openBoard(nextLayout, cleared) {
 }
 
 function openCampaign(nextLevel, cleared) {
+  if (!levelOpen(nextLevel)) return;
   mode='campaign';
   if (nextLevel === 1 && !cleared.length) campaign.complete=false;
-  level=campaign.level=nextLevel;
+  level=nextLevel;
+  if (levelOpen(campaign.level) || nextLevel===1) {
+    campaign.level=nextLevel;
+    campaign.size=campaignSize(nextLevel);
+  }
   openBoard(makeLevel(level),cleared);
 }
 function openFree(size, fresh, specifiedSeed) {
+  if (!sizeOpen(size)) return;
   const resume=!fresh && free?.size===size;
   const seed=resume ? free.seed : specifiedSeed ?? freshSeed(free?.seed);
   const result=freeLevel(size,seed);
@@ -131,8 +145,12 @@ function openFree(size, fresh, specifiedSeed) {
   openBoard(result.layout,free.removed);
 }
 const sizeSelect=get('free-size');
-for (let n=5;n<=50;n++) sizeSelect.add(new Option(n+' × '+n,n));
-sizeSelect.value=clamp(free?.size,5,50);
+for (let n=5;n<=50;n++) {
+  const option=new Option(n+' × '+n+(sizeOpen(n) ? '' : ' · закрито'),n);
+  option.disabled=!sizeOpen(n);
+  sizeSelect.add(option);
+}
+sizeSelect.value=clamp(free?.size,5,maxOpenSize);
 const launch=get('launch');
 const launchForm=get('launch-form');
 function updateLaunch() {
@@ -140,12 +158,13 @@ function updateLaunch() {
   get('free-options').hidden=!isFree;
   get('seed-input').disabled=!isFree;
   get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
-  if (free) get('resume-free').textContent=`Продовжити збережений куб · ${free.size}×${free.size}`;
+  get('resume-free').disabled=!sizeOpen(free?.size);
+  if (free) get('resume-free').textContent=`Продовжити збережений куб · ${free.size}×${free.size}${sizeOpen(free.size) ? '' : ' · закрито'}`;
   sizeSelect.disabled=!isFree;
-  get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Рівень ${campaign.level} зі 100`;
+  get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Доступні рівні 1–84 · 85–100 закриті`;
   get('start-mode').textContent=isFree
     ? 'Створити новий куб'
-    : (campaign.complete ? 'Пройти кампанію знову' : `Грати · рівень ${campaign.level}`);
+    : (campaign.complete ? 'Пройти кампанію знову' : `Грати · рівень ${Math.min(campaign.level,lastOpenLevel)}`);
 }
 get('play').onclick=()=>{
   get('seed-input').value='';
@@ -164,7 +183,11 @@ launchForm.onsubmit=event=>{
     const input=get('seed-input');
     openFree(Number(sizeSelect.value),true,input.value==='' ? undefined : input.valueAsNumber);
   }
-  else openCampaign(campaign.complete ? 1 : campaign.level,campaign.complete ? [] : campaign.removed);
+  else {
+    const target=campaign.complete ? 1 : Math.min(campaign.level,lastOpenLevel);
+    const replay=target===lastOpenLevel && campaign.removed.includes(0);
+    openCampaign(target,campaign.complete || target!==campaign.level || replay ? [] : campaign.removed);
+  }
   get('pause').focus();
 };
 get('resume-free').onclick=()=>{
@@ -193,9 +216,9 @@ get('back').onclick=closeMenu;
 get('leave').onclick=()=>{closeMenu();home();};
 get('game-settings').onclick=()=>get('settings').click();
 get('resume').onclick=()=>{
-  if (!removed.has(0) || pause.paused) return;
+  if (finishing || !removed.has(0) || pause.paused) return;
   if (mode==='free') openFree(layout.size,true);
-  else if (level===100) home();
+  else if (level===lastOpenLevel) home();
   else openCampaign(level+1,[]);
 };
 get('hint').onclick=()=>{
