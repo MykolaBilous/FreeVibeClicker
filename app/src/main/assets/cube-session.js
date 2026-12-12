@@ -59,8 +59,8 @@ function canInteract() {
 function render() {
   const won = removed.has(0) && !finishing;
   get('new-free').hidden = mode !== 'free';
-  get('seed-note').textContent=mode==='free' ? t("Сід: {seed} · {size}×{size}"),{seed:free.seed,size:layout.size}) : '';
-  get('level').textContent = mode === 'campaign' ? t("Рівень {level} / 100"),{level}) : t("Вільна гра · {size}×{size}"),{size:layout.size});
+  get('seed-note').textContent=mode==='free' ? t("Сід: {seed} · {size}×{size}",{seed:free.seed,size:layout.size}) : '';
+  get('level').textContent = mode === 'campaign' ? t("Рівень {level} / 100",{level}) : t("Вільна гра · {size}×{size}",{size:layout.size});
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
 
   get('status').textContent = status;
@@ -163,12 +163,12 @@ function updateLaunch() {
   get('seed-input').disabled=!isFree;
   get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
   get('resume-free').disabled=!sizeOpen(free?.size);
-  if (free) get('resume-free-label').textContent=t("Продовжити збережений куб · {size}×{size}"),{size:free.size});
+  if (free) get('resume-free-label').textContent=t("Продовжити збережений куб · {size}×{size}",{size:free.size});
   sizeSelect.disabled=!isFree;
   get('campaign-note').textContent=campaign.complete ? t("100 рівнів пройдено") : t("Доступні рівні 1–84"));
   get('start-mode').textContent=isFree
     ? t("Створити новий куб")
-    : (campaign.complete ? t("Пройти кампанію знову") : t("Грати · рівень {level}"),{level:Math.min(campaign.level,lastOpenLevel)}));
+    : (campaign.complete ? t("Пройти кампанію знову") : t("Грати · рівень {level}",{level:Math.min(campaign.level,lastOpenLevel)}));
 }
 get('play').onclick=()=>{
   get('seed-input').value='';
