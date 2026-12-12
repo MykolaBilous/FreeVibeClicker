@@ -1,3 +1,4 @@
+import {platform} from './platform.js';
 export const english = {
   "Ігри для паузи": "Games for a break",
   "Куб стрілок": "Arrow Cube",
@@ -51,6 +52,6 @@ export function resolveLocale(preferences = []) {
  for (const value of preferences) { const primary=String(value).toLowerCase().split(/[-_]/)[0]; if(primary==='uk'||primary==='en') return primary; }
  return 'en';
 }
-export const language=resolveLocale(typeof navigator==='undefined'?[]:(new URLSearchParams(location.search).get('lang')?.split(',') ?? globalThis.appLanguages) ?? (navigator.languages?.length ? navigator.languages : [navigator.language]));
+export const language=resolveLocale(platform.languages());
 export function t(key, values={}) { const message=language==='uk'?key:english[key]??key; return message.replace(/\{(\w+)\}/g,(_,name)=>String(values[name]??'')); }
 export function localize(root) { const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); while(walker.nextNode()){const n=walker.currentNode; if(Object.prototype.hasOwnProperty.call(english,n.nodeValue)) n.nodeValue=t(n.nodeValue); } for(const el of root.querySelectorAll('[aria-label],[alt],[placeholder]')) for(const attr of ['aria-label','alt','placeholder']) {const v=el.getAttribute(attr); if(v && Object.prototype.hasOwnProperty.call(english,v)) el.setAttribute(attr,t(v));} }

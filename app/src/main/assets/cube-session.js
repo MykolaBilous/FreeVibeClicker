@@ -1,5 +1,6 @@
 import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, maxOpenSize, makeLevel, freeLevel} from './model.js';
 import {createPauseController} from './shared/pause.js';
+import {platform} from './shared/platform.js';
 import {t} from './shared/locale.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
@@ -7,13 +8,7 @@ import {createCube} from './cube.js';
 const get = id => document.getElementById(id);
 const saveKey = 'free-vibe-clickers-v1';
 const guide = t("Звільни червону стрілку. Два пальці — масштаб і зсув.");
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem(saveKey)) || {};
-  } catch {
-    return {};
-  }
-}
+function load() { return platform.storage.read(saveKey) || {}; }
 
 const saved = load();
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
@@ -46,7 +41,7 @@ function persist() {
   try {
     const record = mode === 'campaign' ? campaign : free;
     if (record && (mode!=='campaign' || level===campaign.level)) record.removed = [...removed];
-    localStorage.setItem(saveKey, JSON.stringify({generator:3,campaign,free,settings,preferredMode}));
+    platform.storage.write(saveKey,{generator:3,campaign,free,settings,preferredMode});
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -76,7 +71,7 @@ function render() {
 }
 
 function feedback(released) {
-  if (settings.vibration) navigator.vibrate?.(released ? 18 : 35);
+  if (settings.vibration) platform.haptics.pulse(released ? 18 : 35);
   if (!settings.sound || !window.AudioContext) return;
   try {
     audio ??= new AudioContext();
@@ -165,7 +160,7 @@ function updateLaunch() {
   get('resume-free').disabled=!sizeOpen(free?.size);
   if (free) get('resume-free-label').textContent=t("Продовжити збережений куб · {size}×{size}",{size:free.size});
   sizeSelect.disabled=!isFree;
-  get('campaign-note').textContent=campaign.complete ? t("100 рівнів пройдено") : t("Доступні рівні 1–84"));
+  get('campaign-note').textContent=campaign.complete ? t("100 рівнів пройдено") : t("Доступні рівні 1–84");
   get('start-mode').textContent=isFree
     ? t("Створити новий куб")
     : (campaign.complete ? t("Пройти кампанію знову") : t("Грати · рівень {level}",{level:Math.min(campaign.level,lastOpenLevel)}));
@@ -249,5 +244,6 @@ get('settings').addEventListener('click', () => {
   pause.set('settings', true);
 });
 get('preferences').addEventListener('close', () => pause.set('settings', false));
-document.addEventListener('visibilitychange', () => pause.set('background', document.hidden));
+platform.lifecycle.subscribe(active => pause.set('background',active));
+pause.set('background',platform.lifecycle.background());
 render();

@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
                     case "/cover.webp": mimeType = "image/webp"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
+                    case "/shared/platform.js":
                     case "/shared/locale.js":
                     case "/shared/registry.js":
                     case "/shared/pause.js":
