@@ -63,7 +63,8 @@ function render() {
 
   get('status').textContent = status;
   get('overlay').hidden = !pause.paused && !won;
-  get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? 'Доступні рівні пройдено! Рівні 85–100 поки закриті.' : 'Червону стрілку звільнено!') : 'Гру призупинено';
+  get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
+  get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? 'Доступні рівні пройдено!' : 'Червону стрілку звільнено!') : 'Гру призупинено';
   get('resume').textContent = won ? (mode === 'free' ? 'Нова головоломка' : level === lastOpenLevel ? 'До списку ігор' : 'Наступний рівень') : 'Продовжити';
   get('resume').disabled = pause.paused || !won;
   get('pause').disabled = !canInteract();
@@ -146,8 +147,9 @@ function openFree(size, fresh, specifiedSeed) {
 }
 const sizeSelect=get('free-size');
 for (let n=5;n<=50;n++) {
-  const option=new Option(n+' × '+n+(sizeOpen(n) ? '' : ' · закрито'),n);
+  const option=new Option((sizeOpen(n) ? '' : '🔒  ')+n+' × '+n,n);
   option.disabled=!sizeOpen(n);
+  if (option.disabled) option.setAttribute('aria-label',n+' × '+n+', заблоковано');
   sizeSelect.add(option);
 }
 sizeSelect.value=clamp(free?.size,5,maxOpenSize);
@@ -159,9 +161,9 @@ function updateLaunch() {
   get('seed-input').disabled=!isFree;
   get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
   get('resume-free').disabled=!sizeOpen(free?.size);
-  if (free) get('resume-free').textContent=`Продовжити збережений куб · ${free.size}×${free.size}${sizeOpen(free.size) ? '' : ' · закрито'}`;
+  if (free) get('resume-free-label').textContent=`Продовжити збережений куб · ${free.size}×${free.size}`;
   sizeSelect.disabled=!isFree;
-  get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Доступні рівні 1–84 · 85–100 закриті`;
+  get('campaign-note').textContent=campaign.complete ? '100 рівнів пройдено' : `Доступні рівні 1–84`;
   get('start-mode').textContent=isFree
     ? 'Створити новий куб'
     : (campaign.complete ? 'Пройти кампанію знову' : `Грати · рівень ${Math.min(campaign.level,lastOpenLevel)}`);

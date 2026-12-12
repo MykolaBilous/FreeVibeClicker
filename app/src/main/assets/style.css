@@ -108,3 +108,24 @@ dialog button { width: 100%; margin-top: 15px; }
 
 #seed-input { width: 9.5em; height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; font: inherit; }
 #seed-note:empty { display: none; }
+
+.lock-badge {
+  display: inline-flex; align-items: center; gap: .55em; justify-self: center;
+  margin: 5px 0; padding: 5px 10px; border: 1px solid #cfc6dc; border-radius: 9px;
+  background: repeating-linear-gradient(135deg,#eeeaf3 0 5px,#f5f2f8 5px 10px);
+  color: #50475d; font: 650 .82rem system-ui,sans-serif;
+}
+.lock-icon {
+  display: inline-block; position: relative; flex: none; width: 13px; height: 10px;
+  margin-top: 5px; background: currentColor; border-radius: 2px; vertical-align: baseline;
+}
+.lock-icon::before {
+  content: ''; position: absolute; left: 2px; bottom: 8px; width: 9px; height: 8px;
+  box-sizing: border-box; border: 2px solid currentColor; border-bottom: 0; border-radius: 6px 6px 0 0;
+}
+.lock-icon::after {
+  content: ''; position: absolute; left: 5.5px; top: 3px; width: 2px; height: 4px;
+  background: white; border-radius: 2px;
+}
+#resume-free:not(:disabled) .lock-icon { display:none; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

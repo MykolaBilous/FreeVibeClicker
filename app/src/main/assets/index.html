@@ -29,7 +29,7 @@
       <canvas id="cube" aria-label="Куб зі стрілками. Один палець обертає, два збільшують і переміщують."></canvas>
       <div class="hud"><button id="pause" aria-label="Меню гри" aria-haspopup="dialog">☰</button><span id="level"></span></div>
       <span id="remaining" class="counter"></span>
-      <div id="overlay" hidden><strong id="overlay-title"></strong><button id="resume" class="primary">Продовжити</button></div>
+      <div id="overlay" hidden><strong id="overlay-title"></strong><span class="lock-badge" id="victory-lock" hidden><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span><button id="resume" class="primary">Продовжити</button></div>
     </div>
     <p id="status" role="status"></p>
   </section>
@@ -37,15 +37,16 @@
     <form id="launch-form">
       <div class="launch-heading"><h2 id="launch-title">Куб стрілок</h2><button id="cancel-launch" type="button" aria-label="Закрити">×</button></div>
       <fieldset><legend>Режим гри</legend>
-        <label class="mode-option"><input type="radio" name="mode" value="campaign" checked><span><strong>Кампанія</strong><small id="campaign-note"></small></span></label>
+        <label class="mode-option"><input type="radio" name="mode" value="campaign" checked><span><strong>Кампанія</strong><small id="campaign-note"></small><span class="lock-badge" ><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span></span></label>
         <label class="mode-option"><input type="radio" name="mode" value="free"><span><strong>Вільний режим</strong><small>Випадковий куб обраного розміру</small></span></label>
       </fieldset>
       <div id="free-options" hidden>
         <label>Розмір грані <select id="free-size"></select></label>
+        <span class="lock-badge" ><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>41×41 – 50×50</span>
         <label>Сід <input id="seed-input" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Випадковий"></label>
       </div>
       <button type="submit" id="start-mode" class="primary">Почати</button>
-      <button type="button" id="resume-free" hidden>Продовжити збережений куб</button>
+      <button type="button" id="resume-free" hidden><i class="lock-icon" aria-hidden="true"></i> <span id="resume-free-label">Продовжити збережений куб</span></button>
     </form>
   </dialog>
   <dialog id="tools"><h2>Меню гри</h2><small id="seed-note"></small>
