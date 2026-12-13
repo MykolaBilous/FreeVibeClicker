@@ -2,7 +2,9 @@ name: Android APK
 
 on:
   push:
-    branches: [main, 'refactor/**']
+    branches: [main, 'refactor/**', 'codex/**']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,13 +30,20 @@ jobs:
           node-version: '22'
       - name: Check JavaScript syntax and regressions
         run: |
-          find app/src/main/assets -name '*.js' -exec node --check {} \;
+          find app/src/main/assets -name '*.js' -print0 | xargs -0 -n 1 node --check
           for test in tests/*.mjs; do node "$test" || exit 1; done
+      - name: Test mobile game flows in Chrome
+        run: |
+          npm ci
+          npm run test:browser
       - name: Build Android APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload APK
+        id: apk
         uses: actions/upload-artifact@v4
         with:
           name: FreeVibeClickers-Android
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Link APK in the run summary
+        run: echo '[Завантажити APK (ZIP)](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"

@@ -13,19 +13,24 @@
 <main>
   <header>
     <button id="home" class="brand" aria-label="До списку ігор"><span aria-hidden="true">✳</span> Free Vibe <strong>Clickers</strong></button>
-    <button id="settings" class="icon-button" aria-label="Налаштування"><span class="settings-icon" aria-hidden="true"></span></button>
+    <button id="settings" class="icon-button" aria-label="Налаштування" aria-haspopup="dialog"><span class="settings-icon" aria-hidden="true"></span></button>
   </header>
   <section id="menu">
     <h1 class="intro">Ігри для паузи</h1>
     <div id="catalog"></div>
   </section>
   <div id="session-root"></div>
-  <dialog id="preferences">
-    <form method="dialog">
-      <h2>Налаштування</h2>
-      <label>Звук <input type="checkbox" id="sound"></label>
-      <label>Вібрація <input type="checkbox" id="vibration"></label>
-      <button class="primary">Готово</button>
+  <dialog id="preferences" aria-labelledby="preferences-title">
+    <form class="sheet" method="dialog">
+      <div class="sheet-heading">
+        <h2 id="preferences-title">Налаштування</h2>
+        <button class="close-button" data-close type="button" aria-label="Закрити"></button>
+      </div>
+      <div class="sheet-body">
+        <label class="field-row">Звук <input type="checkbox" role="switch" id="sound"></label>
+        <label class="field-row">Вібрація <input type="checkbox" role="switch" id="vibration"></label>
+      </div>
+      <div class="sheet-footer"><button class="primary">Готово</button></div>
     </form>
   </dialog>
 </main>

@@ -2,18 +2,23 @@ import {language,localize,translator} from './shared/locale.js';
 import {games} from './shared/registry.js';
 import {platform} from './shared/platform.js';
 import {createPauseController} from './shared/pause.js';
+import {showDialog,dismissDialog} from './shared/dialogs.js';
 import {migrate,settingsKey,scopedStorage} from './shared/storage.js';
 const get=id=>document.getElementById(id);
 migrate(platform.storage);
 const settings=platform.storage.read(settingsKey)??{sound:true,vibration:true};
-let active=null,loading=false;
+let active=null,loading=false,launchButton;
 const pause=createPauseController(()=>active?.setPaused(pause.paused));
 const root=get('session-root');
-function home(){if(active){const session=active;active=null;session.save();session.dispose();root.replaceChildren();}pause.set('menu',false);get('menu').hidden=false;}
+function home(){if(active){const session=active;active=null;session.save();session.dispose();root.replaceChildren();}pause.set('menu',false);get('menu').hidden=false;launchButton?.focus();}
 get('home').onclick=home;
 for(const name of ['sound','vibration']){get(name).checked=settings[name];get(name).onchange=()=>{settings[name]=get(name).checked;platform.storage.write(settingsKey,settings);};}
-get('settings').onclick=()=>{get('preferences').showModal();pause.set('settings',true);};
-get('preferences').onclose=()=>pause.set('settings',false);
+get('settings').onclick=()=>{showDialog(get('preferences'));pause.set('settings',true);};
+get('preferences').onclose=()=>pause.set('settings',get('preferences').open);
+window.handleGameBack=()=>dismissDialog() || Boolean(active?.back?.());
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape' && !document.querySelector('dialog[open]') && active?.back?.()) event.preventDefault();
+});
 platform.lifecycle.subscribe(value=>{pause.set('background',value);if(value)active?.save();});
 pause.set('background',platform.lifecycle.background());
 document.documentElement.lang=language;localize(document.body);
@@ -25,7 +30,7 @@ for(const game of games){
  const description=document.createElement('div'),title=document.createElement('h2'),p=document.createElement('p');
  title.textContent=t(game.title);p.textContent=t(game.description);description.append(title,p);
  const button=document.createElement('button');button.className='primary';button.textContent=t('Грати');button.setAttribute('aria-haspopup','dialog');
- button.onclick=async()=>{if(active||loading)return;loading=true;button.disabled=true;try{const module=await game.load();active=module.createSession({root,settings,storage:scopedStorage(platform.storage,game.id),haptics:platform.haptics,pause,exit:home,openSettings:()=>get('settings').click(),localize:node=>localize(node,game.resources)});active.open();}catch(error){console.error(error);home();root.replaceChildren();}finally{loading=false;button.disabled=false;}};
+ button.onclick=async()=>{if(active||loading)return;loading=true;launchButton=button;button.disabled=true;try{const module=await game.load();active=module.createSession({root,settings,storage:scopedStorage(platform.storage,game.id),haptics:platform.haptics,pause,exit:home,openSettings:()=>get('settings').click(),localize:node=>localize(node,game.resources)});active.open();}catch(error){console.error(error);home();root.replaceChildren();}finally{loading=false;button.disabled=false;}};
  content.append(description,button);card.append(image,content);get('catalog').append(card);
 }
 document.documentElement.classList.remove('booting');

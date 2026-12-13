@@ -1,6 +1,7 @@
 package com.freevibeclickers.game;
 
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -56,6 +57,7 @@ public final class MainActivity extends Activity {
                     case "/shared/locale.js":
                     case "/shared/registry.js":
                     case "/shared/pause.js":
+                    case "/shared/dialogs.js":
                     case "/cube-session.js":
                     case "/cube.js":
                     case "/random.js":
@@ -71,7 +73,24 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(game);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleGameBack);
+        }
         game.loadUrl("https://" + HOST + "/index.html?lang=" + android.net.Uri.encode(getResources().getConfiguration().getLocales().toLanguageTags()));
+    }
+
+    @Override
+    public void onBackPressed() {
+        handleGameBack();
+    }
+
+    private void handleGameBack() {
+        game.evaluateJavascript("typeof window.handleGameBack === 'function' && window.handleGameBack()", handled -> {
+            if (!"true".equals(handled) && !isFinishing() && !isDestroyed()) {
+                super.onBackPressed();
+            }
+        });
     }
 
     @Override

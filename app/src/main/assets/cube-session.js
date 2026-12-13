@@ -4,6 +4,7 @@ import {cubeEnglish} from './games/arrow-cube/locales.js';
 import {markup} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
+import {showDialog} from './shared/dialogs.js';
 
 const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
@@ -60,12 +61,13 @@ function render() {
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
 
   get('status').textContent = status;
-  get('overlay').hidden = !pause.paused && !won;
+  get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings'));
   get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
   get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? t("Доступні рівні пройдено!") : t("Червону стрілку звільнено!")) : t("Гру призупинено");
   get('resume').textContent = won ? (mode === 'free' ? t("Нова головоломка") : level === lastOpenLevel ? t("До списку ігор") : t("Наступний рівень")) : t("Продовжити");
   get('resume').disabled = pause.paused || !won;
-  get('pause').disabled = !canInteract();
+  get('resume').hidden = !won;
+  get('pause').disabled = finishing || won;
   get('hint').disabled = won;
   cube.setRunning(!pause.paused && !get('game').hidden);
   cube.update(pieces, hint);
@@ -144,16 +146,55 @@ function openFree(size, fresh, specifiedSeed) {
   mode='free';
   openBoard(result.layout,free.removed);
 }
-const sizeSelect=get('free-size');
-for (let n=5;n<=50;n++) {
-  const option=new Option((sizeOpen(n) ? '' : '🔒  ')+n+' × '+n,n);
-  option.disabled=!sizeOpen(n);
-  if (option.disabled) option.setAttribute('aria-label',n+' × '+n+t(", заблоковано"));
-  sizeSelect.add(option);
+let selectedSize=clamp(free?.size,5,maxOpenSize);
+const sizePicker=get('size-picker');
+const sizeGrid=get('size-grid');
+function selectSize(size) {
+  selectedSize=size;
+  get('size-value').textContent=`${size} × ${size}`;
+  for (const option of sizeGrid.children) {
+    option.setAttribute('aria-pressed',String(Number(option.value)===size));
+  }
 }
-sizeSelect.value=clamp(free?.size,5,maxOpenSize);
+for (let size=5;size<=maxOpenSize;size++) {
+  if (!sizeOpen(size)) continue;
+  const option=document.createElement('button');
+  option.type='button';
+  option.value=size;
+  option.textContent=`${size}×${size}`;
+  option.onclick=()=>{selectSize(size);sizePicker.close();};
+  sizeGrid.append(option);
+}
+selectSize(selectedSize);
+get('free-size').onclick=()=>{
+  showDialog(sizePicker);
+  sizeGrid.querySelector('[aria-pressed="true"]').focus();
+};
 const launch=get('launch');
 const launchForm=get('launch-form');
+const seedInput=get('seed-input');
+const seedError=get('seed-error');
+function showSeedError(invalid) {
+  seedError.hidden=!invalid;
+  seedInput.setAttribute('aria-invalid',String(invalid));
+}
+seedInput.oninvalid=event=>{
+  event.preventDefault();
+  showSeedError(true);
+  seedInput.focus();
+};
+seedInput.oninput=()=>{if (seedInput.validity.valid) showSeedError(false);};
+const replaceBoard=get('replace-board');
+function confirmReplacement(createNew,action) {
+  get('replace-title').textContent=createNew ? t("Створити новий куб?") : t("Почати рівень заново?");
+  const confirm=get('confirm-replace');
+  confirm.textContent=createNew ? t("Створити") : t("Почати заново");
+  confirm.onclick=()=>{
+    replaceBoard.close();
+    action();
+  };
+  showDialog(replaceBoard);
+}
 function updateLaunch() {
   const isFree=launchForm.elements.mode.value==='free';
   get('free-options').hidden=!isFree;
@@ -161,7 +202,6 @@ function updateLaunch() {
   get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
   get('resume-free').disabled=!sizeOpen(free?.size);
   if (free) get('resume-free-label').textContent=t("Продовжити збережений куб · {size}×{size}",{size:free.size});
-  sizeSelect.disabled=!isFree;
   get('campaign-note').textContent=campaign.complete ? t("100 рівнів пройдено") : t("Доступні рівні 1–84");
   get('start-mode').textContent=isFree
     ? t("Створити новий куб")
@@ -171,21 +211,26 @@ function open(){
   get('seed-input').value='';
   launchForm.elements.mode.value=preferredMode;
   updateLaunch();
-  launch.showModal();
+  showDialog(launch);
   launchForm.querySelector('input:checked').focus();
 };
 launchForm.onchange=updateLaunch;
-get('cancel-launch').onclick=()=>launch.close();
 launch.onclose=()=>{if(!layout && !starting)exit();};
 let starting=false;
 launchForm.onsubmit=event=>{
   event.preventDefault();
+  if (launchForm.elements.mode.value==='free' && free?.removed.length && !free.removed.includes(0)) {
+    confirmReplacement(true,startMode);
+  } else {
+    startMode();
+  }
+};
+function startMode() {
   preferredMode=launchForm.elements.mode.value;
   starting=true;
   launch.close();
   if (preferredMode==='free') {
-    const input=get('seed-input');
-    openFree(Number(sizeSelect.value),true,input.value==='' ? undefined : input.valueAsNumber);
+    openFree(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber);
   }
   else {
     const target=campaign.complete ? 1 : Math.min(campaign.level,lastOpenLevel);
@@ -193,7 +238,7 @@ launchForm.onsubmit=event=>{
     openCampaign(target,campaign.complete || target!==campaign.level || replay ? [] : campaign.removed);
   }
   get('pause').focus();
-};
+}
 get('resume-free').onclick=()=>{
   preferredMode='free';
   starting=true;
@@ -208,11 +253,11 @@ function closeMenu() {
   pause.set('menu',false);
 }
 get('pause').onclick=()=>{
-  menu.showModal();
+  if (pause.paused) return;
+  showDialog(menu);
   pause.set('menu',true);
 };
-menu.onclose=()=>pause.set('menu',false);
-get('back').onclick=closeMenu;
+menu.onclose=()=>pause.set('menu',menu.open);
 get('leave').onclick=()=>{closeMenu();home();};
 get('game-settings').onclick=openSettings;
 get('resume').onclick=()=>{
@@ -231,7 +276,37 @@ get('hint').onclick=()=>{
     render();
   }
 };
-get('restart').onclick=()=>{closeMenu();openBoard(layout,[]);};
-get('new-free').onclick=()=>{closeMenu();openFree(layout.size,true);};
-return {open,save:persist,setPaused:()=>render(),dispose(){disposed=true;launch.onclose=null;menu.onclose=null;if(launch.open)launch.close();if(menu.open)menu.close();cube?.dispose();if(audio)void audio.close().catch(()=>{});layout=undefined;pieces=[];removed.clear();}};
+function replaceFromMenu(createNew) {
+  const replace=()=>{
+    closeMenu();
+    if (createNew) openFree(layout.size,true);
+    else openBoard(layout,[]);
+  };
+  if (removed.size) confirmReplacement(createNew,replace);
+  else replace();
+}
+get('restart').onclick=()=>replaceFromMenu(false);
+get('new-free').onclick=()=>replaceFromMenu(true);
+function back() {
+  if (!layout) return false;
+  if (removed.has(0)) home();
+  else get('pause').click();
+  return true;
+}
+return {
+  open,back,save:persist,setPaused:()=>render(),
+  dispose(){
+    disposed=true;
+    launch.onclose=null;
+    menu.onclose=null;
+    for (const dialog of [replaceBoard,sizePicker,launch,menu]) {
+      if (dialog.open) dialog.close();
+    }
+    cube?.dispose();
+    if (audio) void audio.close().catch(()=>{});
+    layout=undefined;
+    pieces=[];
+    removed.clear();
+  }
+};
 }
