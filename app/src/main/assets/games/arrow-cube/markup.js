@@ -1,3 +1,7 @@
+function menuIcon(path) {
+  return `<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+}
+
 export const markup = `
 <section id="game" hidden>
   <div class="board">
@@ -55,13 +59,13 @@ export const markup = `
   <div class="sheet">
     <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
-      <button id="hint">Підказка</button>
-      <button id="restart">Почати рівень заново</button>
-      <button id="new-free">Нова головоломка</button>
-      <button id="game-settings" aria-haspopup="dialog">Налаштування</button>
-      <button id="leave">До списку ігор</button>
+      <button id="hint">${menuIcon('M9 16c0-2-3-3.3-3-7a6 6 0 0 1 12 0c0 3.7-3 5-3 7ZM9.5 19h5M11 22h2')}Підказка</button>
+      <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}Почати рівень заново</button>
+      <button id="new-free">${menuIcon('M4 6h5a2.5 2.5 0 1 1 5 0h4v5a2.5 2.5 0 1 1 0 5v4h-5a2.5 2.5 0 1 0-5 0H4v-5a2.5 2.5 0 1 0 0-5Z')}Нова головоломка</button>
+      <button id="game-settings" aria-haspopup="dialog">${menuIcon('M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z')}Налаштування</button>
+      <button id="leave">${menuIcon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}До списку ігор</button>
     </div>
-    <div class="sheet-footer"><button id="back" class="primary" data-close>Продовжити</button></div>
+    <div class="sheet-footer"><button id="back" class="primary" data-close>${menuIcon('M7 4.5 19 12 7 19.5Z')}Продовжити</button></div>
   </div>
 </dialog>
 <dialog id="replace-board" aria-labelledby="replace-title" aria-describedby="replace-note">
