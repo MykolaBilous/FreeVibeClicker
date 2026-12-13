@@ -10,7 +10,7 @@ android {
         applicationId 'com.freevibeclickers.game'
         minSdk 26
         targetSdk 34
-        versionCode 9
+        versionCode providers.gradleProperty('apkVersionCode').map { it.toInteger() }.getOrElse(9)
         versionName '0.8.1'
     }
 }

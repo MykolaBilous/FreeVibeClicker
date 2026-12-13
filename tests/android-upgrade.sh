@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+package=com.freevibeclickers.game
+version_code() {
+  adb shell dumpsys package "$package" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -n 1
+}
+
+adb install "$RUNNER_TEMP/previous/app-debug.apk"
+before=$(version_code)
+adb shell run-as "$package" mkdir -p files
+adb shell run-as "$package" touch files/upgrade-probe
+adb install -r "$RUNNER_TEMP/phone/app-debug.apk"
+after=$(version_code)
+test "$after" -gt "$before"
+adb shell run-as "$package" ls files/upgrade-probe
+echo "Verified Android update from versionCode $before to $after with app data retained."
