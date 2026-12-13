@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';
+import {migrate,settingsKey,gameKey,legacyKey,scopedStorage} from '../app/src/main/assets/shared/storage.js';
+const records=new Map([[legacyKey,{generator:3,campaign:{level:7,size:8,removed:[2]},free:{size:5,seed:0,removed:[1]},settings:{sound:false,vibration:true},preferredMode:'free'}]]);
+const storage={read:key=>records.get(key),write:(key,value)=>records.set(key,structuredClone(value))};migrate(storage);assert.equal(storage.read(settingsKey).sound,false);const game=scopedStorage(storage,'arrow-cube');assert.equal(game.read().free.seed,0);assert.deepEqual(game.read().campaign.removed,[2]);game.write({...game.read(),campaign:{level:8,removed:[]}});migrate(storage);assert.equal(game.read().campaign.level,8);assert.equal(scopedStorage(storage,'other').read(),undefined);console.log('Migration tests passed');

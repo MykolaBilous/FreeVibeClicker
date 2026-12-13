@@ -167,19 +167,22 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     panY=Math.max(-limit,Math.min(limit,newY-cy-(oldY-cy-panY)*next/zoom));
     zoom=next;
   }
-  canvas.addEventListener('wheel',event=>{
+  const listeners=[];
+  function listen(type,handler,options){canvas.addEventListener(type,handler,options);listeners.push([type,handler,options]);}
+  function clearPointers(){for(const id of pointers.keys())if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);pointers.clear();gestureMoved=false;}
+  listen('wheel',event=>{
     if (!canInteract()) return;
     event.preventDefault();
     magnify(Math.exp(-event.deltaY*.002),event.clientX,event.clientY,event.clientX,event.clientY);
     render();
   },{passive:false});
-  canvas.addEventListener('pointerdown', event => {
+  listen('pointerdown', event => {
     if (!canInteract() || event.button !== 0 || pointers.size >= 2) return;
     gestureMoved = pointers.size > 0;
     pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
     canvas.setPointerCapture(event.pointerId);
   });
-  canvas.addEventListener('pointermove', event => {
+  listen('pointermove', event => {
     const previous = pointers.get(event.pointerId);
     if (!previous || !canInteract()) return;
     const dx = event.clientX - previous.x, dy = event.clientY - previous.y;
@@ -198,16 +201,17 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
     render();
   });
-  canvas.addEventListener('pointerup', event => {
+  listen('pointerup', event => {
     if (!pointers.delete(event.pointerId) || gestureMoved || !canInteract()) return;
     const bounds = canvas.getBoundingClientRect();
     const hit = pickCell(event.clientX-bounds.left,event.clientY-bounds.top);
     if (hit) onPiece(hit);
   });
-  canvas.addEventListener('lostpointercapture', event => pointers.delete(event.pointerId));
-  new ResizeObserver(render).observe(canvas);
+  listen('lostpointercapture', event => pointers.delete(event.pointerId));
+  const observer=new ResizeObserver(render);observer.observe(canvas);
 
   return {
+    dispose(){running=false;cancelAnimationFrame(frame);frame=0;clearPointers();observer.disconnect();for(const args of listeners)canvas.removeEventListener(...args);motion=null;pieces=[];faceHits=[];cellOwners.clear();},
     load(level) {
       gridSize = level.size;
       pieces = level.pieces;
@@ -256,7 +260,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       if (!active) {
         cancelAnimationFrame(frame);
         frame = previousTime = 0;
-        pointers.clear();
+        clearPointers();
       }
     }
   };

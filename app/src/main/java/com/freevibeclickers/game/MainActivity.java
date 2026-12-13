@@ -49,6 +49,14 @@ public final class MainActivity extends Activity {
                     case "/cover.webp": mimeType = "image/webp"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
+                    case "/shared/storage.js":
+                    case "/games/arrow-cube/locales.js":
+                    case "/games/arrow-cube/markup.js":
+                    case "/shared/platform.js":
+                    case "/shared/locale.js":
+                    case "/shared/registry.js":
+                    case "/shared/pause.js":
+                    case "/cube-session.js":
                     case "/cube.js":
                     case "/random.js":
                     case "/model.js": mimeType = "text/javascript"; break;
@@ -63,7 +71,7 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(game);
-        game.loadUrl("https://" + HOST + "/index.html");
+        game.loadUrl("https://" + HOST + "/index.html?lang=" + android.net.Uri.encode(getResources().getConfiguration().getLocales().toLanguageTags()));
     }
 
     @Override

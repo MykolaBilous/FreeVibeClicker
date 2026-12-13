@@ -224,19 +224,7 @@ export function generate(size, seed) {
   return {size,pieces,dependencies,required:[...needed]};
 }
 
-export function createPauseController(onChange) {
-  const reasons = new Set();
-  return {
-    get paused() { return reasons.size > 0; },
-    has(reason) { return reasons.has(reason); },
-    set(reason, active) {
-      if (reasons.has(reason) === active) return;
-      if (active) reasons.add(reason);
-      else reasons.delete(reason);
-      onChange();
-    }
-  };
-}
+export {createPauseController} from './shared/pause.js';
 
 // Fixed, verified seeds define the hundred campaign layouts.
 const campaignSeeds = [
