@@ -110,6 +110,34 @@ for (const { locale, width, height } of [
     await tap('#start-mode');
     await find('#game').waitFor();
     assert.match(await find('#level').innerText(), /9×9/);
+    const help = find('#controls-help');
+    const status = find('#status');
+    const helpTitle = locale === 'uk-UA' ? 'Керування' : 'Controls';
+    assert.equal(await help.innerText(), helpTitle);
+    assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Звільни червону стрілку.' : 'Release the red arrow.');
+    const [helpBox, actionBox, statusBox] = await Promise.all([
+      help.boundingBox(), find('#recenter').boundingBox(), status.boundingBox(),
+    ]);
+    assert.ok(helpBox.x <= 12 && width - actionBox.x - actionBox.width <= 12);
+    assert.ok(height - helpBox.y - helpBox.height <= 12 && height - actionBox.y - actionBox.height <= 12);
+    if (width < height) {
+      assert.ok(statusBox.y + statusBox.height < Math.min(helpBox.y, actionBox.y));
+    } else {
+      assert.ok(statusBox.x > helpBox.x + helpBox.width && statusBox.x + statusBox.width < actionBox.x);
+    }
+    const controls = page.getByRole('dialog', { name: helpTitle });
+    for (const dismiss of [() => tap('#controls-dialog .close-button'), back, () => page.keyboard.press('Escape'),
+      () => page.touchscreen.tap(2, 2)]) {
+      await help.tap();
+      await controls.waitFor();
+      assert.equal(await controls.locator('dt').count(), 5);
+      assert.match(await controls.innerText(), locale === 'uk-UA' ? /два пальці/ : /two fingers/);
+      assert.equal(await find('#recenter').isDisabled(), true);
+      await dismiss();
+      await controls.waitFor({ state: 'hidden' });
+      await find('#recenter:enabled').waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'controls-help');
+    }
     await back();
     await tap('#game-settings');
     await back();
@@ -117,6 +145,7 @@ for (const { locale, width, height } of [
     assert.equal(await find('#tools').isVisible(), true);
     await tap('#hint');
     await closed('#tools');
+    assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Ця стрілка відкриває шлях до перемоги.' : 'This arrow clears the path to victory.');
     await tap('#pause');
     await tap('#leave');
     await tap('#catalog button');

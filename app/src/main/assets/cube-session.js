@@ -10,7 +10,7 @@ const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
 root.innerHTML=markup;localize(root);
 const get=id=>root.querySelector('#'+id);
-const guide = t("Звільни червону стрілку. Двома пальцями обертай, масштабуй і пересувай куб.");
+const objective = t("Звільни червону стрілку.");
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -32,7 +32,7 @@ let removed = new Set();
 let finishing=false;
 let pieces = [];
 let hint;
-let status = guide;
+let status = objective;
 let audio;
 let cube;
 let disposed=false;
@@ -61,13 +61,14 @@ function render() {
   get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
 
   get('status').textContent = status;
-  get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings'));
+  get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
   get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
   get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? t("Доступні рівні пройдено!") : t("Червону стрілку звільнено!")) : t("Гру призупинено");
   get('resume').textContent = won ? (mode === 'free' ? t("Нова головоломка") : level === lastOpenLevel ? t("До списку ігор") : t("Наступний рівень")) : t("Продовжити");
   get('resume').disabled = pause.paused || !won;
   get('resume').hidden = !won;
   get('pause').disabled = finishing || won;
+  get('controls-help').disabled = finishing || won;
   get('recenter').disabled = !canInteract();
   get('hint').disabled = won;
   cube.setRunning(!pause.paused && !get('game').hidden);
@@ -102,7 +103,7 @@ function onPiece(piece) {
     finishing=piece.goal;
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = piece.goal ? t("Червона стрілка виходить!") : guide;
+    status = piece.goal ? t("Червона стрілка виходить!") : objective;
     cube.release(piece,piece.goal ? ()=>{finishing=false;status=t("Рівень пройдено.");render();} : undefined);
     persist();
   } else {
@@ -118,7 +119,7 @@ function openBoard(nextLayout, cleared) {
   removed=new Set(cleared);
   pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
   hint=undefined;
-  status=guide;
+  status=objective;
   cube ??= createCube(get('cube'),onPiece,canInteract);
   cube.load(layout);
   document.getElementById('menu').hidden=true;
@@ -249,6 +250,7 @@ get('resume-free').onclick=()=>{
 };
 function home(){exit();}
 const menu=get('tools');
+const controls=get('controls-dialog');
 function closeMenu() {
   menu.close();
   pause.set('menu',false);
@@ -259,6 +261,12 @@ get('pause').onclick=()=>{
   pause.set('menu',true);
 };
 menu.onclose=()=>pause.set('menu',menu.open);
+get('controls-help').onclick=()=>{
+  if (!canInteract()) return;
+  showDialog(controls);
+  pause.set('controls',true);
+};
+controls.onclose=()=>pause.set('controls',controls.open);
 get('recenter').onclick=()=>{
   if (canInteract()) cube.recenter();
 };
@@ -303,9 +311,11 @@ return {
     disposed=true;
     launch.onclose=null;
     menu.onclose=null;
-    for (const dialog of [replaceBoard,sizePicker,launch,menu]) {
+    controls.onclose=null;
+    for (const dialog of [replaceBoard,sizePicker,launch,menu,controls]) {
       if (dialog.open) dialog.close();
     }
+    pause.set('controls',false);
     cube?.dispose();
     if (audio) void audio.close().catch(()=>{});
     layout=undefined;

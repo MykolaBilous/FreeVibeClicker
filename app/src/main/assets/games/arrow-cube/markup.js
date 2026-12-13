@@ -5,14 +5,18 @@ function menuIcon(path) {
 export const markup = `
 <section id="game" hidden>
   <div class="board">
-    <canvas id="cube" aria-label="Куб зі стрілками. Поверни два пальці, щоб обертати куб. Рухай їх разом для переміщення або зводь і розводь для зміни масштабу. Куб також обертається одним пальцем."></canvas>
+    <canvas id="cube" aria-label="Куб зі стрілками"></canvas>
     <div class="hud">
       <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
       <span id="level"></span>
     </div>
-    <div class="board-tools">
-      <span id="remaining" class="counter"></span>
-      <button id="recenter" type="button">Відцентрувати</button>
+    <span id="remaining" class="counter"></span>
+    <div class="game-footer">
+      <p id="status" class="game-status" role="status"></p>
+      <button id="controls-help" class="game-footer-help" type="button" aria-haspopup="dialog" aria-controls="controls-dialog">${menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01')}Керування</button>
+      <div class="game-footer-actions">
+        <button id="recenter" type="button">${menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')}Відцентрувати</button>
+      </div>
     </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
@@ -20,8 +24,22 @@ export const markup = `
       <button id="resume" class="primary">Продовжити</button>
     </div>
   </div>
-  <p id="status" role="status"></p>
 </section>
+<dialog id="controls-dialog" aria-labelledby="controls-title">
+  <div class="sheet">
+    <div class="sheet-heading"><h2 id="controls-title">Керування</h2><button class="close-button" type="button" data-close autofocus aria-label="Закрити"></button></div>
+    <div class="sheet-body">
+      <dl class="control-list">
+        <dt>Зняти стрілку</dt><dd>Торкнися стрілки.</dd>
+        <dt>Обертати куб</dt><dd>Проведи одним пальцем або зроби поворот двома.</dd>
+        <dt>Переміщення</dt><dd>Веди два пальці разом.</dd>
+        <dt>Масштаб</dt><dd>Зведи або розведи два пальці. На ПК прокрути коліщатко.</dd>
+        <dt>Відцентрувати</dt><dd>Повертає початковий ракурс, масштаб і положення.</dd>
+      </dl>
+      <p class="control-note">Щоб змінити дію двома пальцями, почни новий жест.</p>
+    </div>
+  </div>
+</dialog>
 <dialog id="launch" aria-labelledby="launch-title">
   <form id="launch-form" class="sheet">
     <div class="sheet-heading"><h2 id="launch-title">Куб стрілок</h2><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>

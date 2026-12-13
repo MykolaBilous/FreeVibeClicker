@@ -5,6 +5,7 @@ export const english={
   "Налаштування": "Settings",
   "Грати": "Play",
   "Меню гри": "Game menu",
+  "Керування": "Controls",
   "Заблоковано: ": "Locked: ",
   "Продовжити": "Continue",
   "Закрити": "Close",
