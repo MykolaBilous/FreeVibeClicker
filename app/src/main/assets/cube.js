@@ -18,10 +18,16 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
   const pointers = new Map();
   let pieces = [], faceHits = [];
   let cellOwners = new Map();
-  let panX=0, panY=0;
-  let gridSize = 7, zoom = 1, axes = orientation(-.66,-.38);
+  let gridSize = 7, zoom, panX, panY, axes;
   let highlight, motion;
   let frame = 0, previousTime = 0, running = false, gestureMoved = false;
+
+  function resetView() {
+    axes = orientation(-.66,-.38);
+    panX = panY = 0;
+    zoom = 1;
+  }
+  resetView();
 
   function render() {
     const {width, height} = canvas.getBoundingClientRect();
@@ -158,14 +164,18 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     }
   }
 
-  function magnify(factor, oldX,oldY,newX,newY) {
+  function transformView(factor, oldX, oldY, newX, newY, roll = 0) {
     const box=canvas.getBoundingClientRect();
     const cx=box.left+box.width/2, cy=box.top+box.height/2;
     const next=Math.max(.8,Math.min(Math.max(3,gridSize*.9),zoom*factor));
     const limit=Math.min(box.width,box.height)*.6*next;
-    panX=Math.max(-limit,Math.min(limit,newX-cx-(oldX-cx-panX)*next/zoom));
-    panY=Math.max(-limit,Math.min(limit,newY-cy-(oldY-cy-panY)*next/zoom));
+    const cos = Math.cos(roll), sin = Math.sin(roll);
+    const offsetX = panX + cx - oldX, offsetY = panY + cy - oldY;
+    // Keep the view anchored to the point between the fingers while it turns and zooms.
+    panX=Math.max(-limit,Math.min(limit,newX-cx+(offsetX*cos-offsetY*sin)*next/zoom));
+    panY=Math.max(-limit,Math.min(limit,newY-cy+(offsetX*sin+offsetY*cos)*next/zoom));
     zoom=next;
+    if (roll) axes = axes.map(([x,y,z]) => [x*cos-y*sin, x*sin+y*cos, z]);
   }
   const listeners=[];
   function listen(type,handler,options){canvas.addEventListener(type,handler,options);listeners.push([type,handler,options]);}
@@ -173,7 +183,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
   listen('wheel',event=>{
     if (!canInteract()) return;
     event.preventDefault();
-    magnify(Math.exp(-event.deltaY*.002),event.clientX,event.clientY,event.clientX,event.clientY);
+    transformView(Math.exp(-event.deltaY*.002),event.clientX,event.clientY,event.clientX,event.clientY);
     render();
   },{passive:false});
   listen('pointerdown', event => {
@@ -190,11 +200,15 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     gestureMoved = true;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
     if (other) {
-      const oldDistance = Math.hypot(previous.x - other.x, previous.y - other.y);
-      const newDistance = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-      if (oldDistance > 0) magnify(newDistance/oldDistance,
+      const oldX = previous.x - other.x, oldY = previous.y - other.y;
+      const newX = event.clientX - other.x, newY = event.clientY - other.y;
+      const oldDistance = Math.hypot(oldX, oldY), newDistance = Math.hypot(newX, newY);
+      // The angle becomes unstable when the two contacts nearly coincide.
+      const separated = Math.min(oldDistance, newDistance) >= 8;
+      const roll = separated ? Math.atan2(oldX*newY-oldY*newX, oldX*newX+oldY*newY) : 0;
+      transformView(separated ? newDistance/oldDistance : 1,
         (previous.x+other.x)/2,(previous.y+other.y)/2,
-        (event.clientX+other.x)/2,(event.clientY+other.y)/2);
+        (event.clientX+other.x)/2,(event.clientY+other.y)/2, roll);
     } else {
       axes = spin(axes,dx*.012,-dy*.012);
     }
@@ -218,9 +232,12 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       cellOwners.clear();
       motion = null;
       highlight = null;
-      axes = orientation(-.66,-.38);
-      panX = panY = 0;
-      zoom = 1;
+      resetView();
+      render();
+    },
+    recenter() {
+      clearPointers();
+      resetView();
       render();
     },
     update(remaining, selection) {

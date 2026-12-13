@@ -10,7 +10,7 @@ const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
 root.innerHTML=markup;localize(root);
 const get=id=>root.querySelector('#'+id);
-const guide = t("Звільни червону стрілку. Два пальці — масштаб і зсув.");
+const guide = t("Звільни червону стрілку. Двома пальцями обертай, масштабуй і пересувай куб.");
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -68,6 +68,7 @@ function render() {
   get('resume').disabled = pause.paused || !won;
   get('resume').hidden = !won;
   get('pause').disabled = finishing || won;
+  get('recenter').disabled = !canInteract();
   get('hint').disabled = won;
   cube.setRunning(!pause.paused && !get('game').hidden);
   cube.update(pieces, hint);
@@ -258,6 +259,9 @@ get('pause').onclick=()=>{
   pause.set('menu',true);
 };
 menu.onclose=()=>pause.set('menu',menu.open);
+get('recenter').onclick=()=>{
+  if (canInteract()) cube.recenter();
+};
 get('leave').onclick=()=>{closeMenu();home();};
 get('game-settings').onclick=openSettings;
 get('resume').onclick=()=>{

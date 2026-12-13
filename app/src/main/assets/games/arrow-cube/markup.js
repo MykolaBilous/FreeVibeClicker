@@ -5,12 +5,15 @@ function menuIcon(path) {
 export const markup = `
 <section id="game" hidden>
   <div class="board">
-    <canvas id="cube" aria-label="Куб зі стрілками. Один палець обертає, два збільшують і переміщують."></canvas>
+    <canvas id="cube" aria-label="Куб зі стрілками. Обертай одним або двома пальцями. Двома пальцями також змінюй масштаб і пересувай куб."></canvas>
     <div class="hud">
       <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
       <span id="level"></span>
     </div>
-    <span id="remaining" class="counter"></span>
+    <div class="board-tools">
+      <span id="remaining" class="counter"></span>
+      <button id="recenter" type="button">Відцентрувати</button>
+    </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
       <span class="lock-badge" id="victory-lock" hidden><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span>

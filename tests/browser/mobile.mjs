@@ -34,12 +34,33 @@ after(async () => {
   if (server?.listening) await new Promise(resolve => server.close(resolve));
 });
 
+async function rightFaceGeometry(canvas) {
+  return canvas.evaluate(element => {
+    const { width, height } = element;
+    const { data } = element.getContext('2d').getImageData(0, 0, width, height);
+    let x = 0, y = 0, count = 0;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== 236 || data[i + 1] !== 232 || data[i + 2] !== 223 || data[i + 3] !== 255) continue;
+      const column = (i / 4) % width, row = Math.floor(i / 4 / width);
+      x += column;
+      y += row;
+      left = Math.min(left, column);
+      right = Math.max(right, column);
+      top = Math.min(top, row);
+      bottom = Math.max(bottom, row);
+      count++;
+    }
+    return { x: x / count - width / 2, y: y / count - height / 2, width: right - left, height: bottom - top };
+  });
+}
+
 for (const { locale, width, height } of [
   { locale: 'uk-UA', width: 360, height: 640 },
   { locale: 'en-US', width: 667, height: 320 },
 ]) {
   test(`Mobile game flows in ${locale} at ${width}×${height}`, async t => {
-    const context = await browser.newContext({ locale, viewport: { width, height }, isMobile: true, hasTouch: true });
+    const context = await browser.newContext({ locale, viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     t.after(() => context.close());
     const page = await context.newPage();
     const errors = [];
@@ -112,6 +133,39 @@ for (const { locale, width, height } of [
     await find('#replace-board').waitFor();
     await back();
     await tap('#resume-free');
+
+    const cube = find('#cube');
+    const recenter = find('#recenter');
+    assert.equal(await recenter.innerText(), locale === 'uk-UA' ? 'Відцентрувати' : 'Recenter');
+    const initialFace = await rightFaceGeometry(cube);
+    const bounds = await cube.boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const scale = 1.16, panX = 33, panY = -24;
+    for (let step = 0; step <= 6; step++) {
+      const progress = step / 6;
+      const angle = progress * Math.PI / 2;
+      const radius = 50 * (1 + (scale - 1) * progress);
+      const x = bounds.x + bounds.width / 2 + panX * progress;
+      const y = bounds.y + bounds.height / 2 + panY * progress;
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: step === 0 ? 'touchStart' : 'touchMove',
+        touchPoints: [-1, 1].map((side, id) => ({ id,
+          x: x + side * radius * Math.cos(angle), y: y + side * radius * Math.sin(angle) })),
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    const turnedFace = await rightFaceGeometry(cube);
+    assert.ok(Math.abs(turnedFace.x - (panX - scale * initialFace.y)) < 4, 'Twist and pan move the face horizontally');
+    assert.ok(Math.abs(turnedFace.y - (panY + scale * initialFace.x)) < 4, 'Twist and pan move the face vertically');
+    assert.ok(Math.abs(turnedFace.width - scale * initialFace.height) < 4, 'Pinch scales the rotated face');
+    await recenter.tap();
+    const centeredFace = await rightFaceGeometry(cube);
+    for (const key of Object.keys(initialFace)) {
+      assert.ok(Math.abs(centeredFace[key] - initialFace[key]) <= 2, `Recenter restores face ${key}`);
+    }
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free.removed, key), [1]);
+
     await tap('#pause');
     await tap('#new-free');
     await tap('#replace-board [autofocus]');
