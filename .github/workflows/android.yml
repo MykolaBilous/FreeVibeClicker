@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'refactor/**']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax and regressions
+        run: |
+          find app/src/main/assets -name '*.js' -exec node --check {} \;
+          for test in tests/*.mjs; do node "$test" || exit 1; done
       - name: Build Android APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload APK

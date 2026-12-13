@@ -1,14 +1,16 @@
 import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, maxOpenSize, makeLevel, freeLevel} from './model.js';
-import {createPauseController} from './shared/pause.js';
-import {platform} from './shared/platform.js';
-import {t} from './shared/locale.js';
+import {translator} from './shared/locale.js';
+import {cubeEnglish} from './games/arrow-cube/locales.js';
+import {markup} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 
-const get = id => document.getElementById(id);
-const saveKey = 'free-vibe-clickers-v1';
+const t=translator(cubeEnglish);
+export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
+root.innerHTML=markup;localize(root);
+const get=id=>root.querySelector('#'+id);
 const guide = t("Звільни червону стрілку. Два пальці — масштаб і зсув.");
-function load() { return platform.storage.read(saveKey) || {}; }
+function load() { return storage.read() || {}; }
 
 const saved = load();
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
@@ -24,24 +26,22 @@ let free = saved.generator === 3 ? saved.free : undefined;
 let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
 let level = Math.min(campaign.level,lastOpenLevel);
-let layout = makeLevel(level);
-let removed = new Set(level===campaign.level ? campaign.removed : []);
+let layout;
+let removed = new Set();
 let finishing=false;
-let pieces = layout.pieces.filter(piece=>!removed.has(piece.id));
+let pieces = [];
 let hint;
 let status = guide;
 let audio;
-const settings = {sound: saved.settings?.sound ?? true, vibration: saved.settings?.vibration ?? true};
-
-const pause = createPauseController(render);
-const cube = createCube(get('cube'), onPiece, canInteract);
-cube.load(layout);
+let cube;
+let disposed=false;
 
 function persist() {
   try {
+    if (!layout) return;
     const record = mode === 'campaign' ? campaign : free;
     if (record && (mode!=='campaign' || level===campaign.level)) record.removed = [...removed];
-    platform.storage.write(saveKey,{generator:3,campaign,free,settings,preferredMode});
+    storage.write({generator:3,campaign,free,preferredMode});
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -52,6 +52,7 @@ function canInteract() {
 }
 
 function render() {
+  if (!layout || disposed) return;
   const won = removed.has(0) && !finishing;
   get('new-free').hidden = mode !== 'free';
   get('seed-note').textContent=mode==='free' ? t("Сід: {seed} · {size}×{size}",{seed:free.seed,size:layout.size}) : '';
@@ -71,7 +72,7 @@ function render() {
 }
 
 function feedback(released) {
-  if (settings.vibration) platform.haptics.pulse(released ? 18 : 35);
+  if (settings.vibration) haptics.pulse(released ? 18 : 35);
   if (!settings.sound || !window.AudioContext) return;
   try {
     audio ??= new AudioContext();
@@ -115,8 +116,9 @@ function openBoard(nextLayout, cleared) {
   pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
   hint=undefined;
   status=guide;
+  cube ??= createCube(get('cube'),onPiece,canInteract);
   cube.load(layout);
-  get('menu').hidden=true;
+  document.getElementById('menu').hidden=true;
   get('game').hidden=false;
   render();
   persist();
@@ -165,7 +167,7 @@ function updateLaunch() {
     ? t("Створити новий куб")
     : (campaign.complete ? t("Пройти кампанію знову") : t("Грати · рівень {level}",{level:Math.min(campaign.level,lastOpenLevel)}));
 }
-get('play').onclick=()=>{
+function open(){
   get('seed-input').value='';
   launchForm.elements.mode.value=preferredMode;
   updateLaunch();
@@ -174,9 +176,12 @@ get('play').onclick=()=>{
 };
 launchForm.onchange=updateLaunch;
 get('cancel-launch').onclick=()=>launch.close();
+launch.onclose=()=>{if(!layout && !starting)exit();};
+let starting=false;
 launchForm.onsubmit=event=>{
   event.preventDefault();
   preferredMode=launchForm.elements.mode.value;
+  starting=true;
   launch.close();
   if (preferredMode==='free') {
     const input=get('seed-input');
@@ -191,16 +196,12 @@ launchForm.onsubmit=event=>{
 };
 get('resume-free').onclick=()=>{
   preferredMode='free';
+  starting=true;
   launch.close();
   openFree(free.size,false);
   get('pause').focus();
 };
-function home() {
-  get('menu').hidden=false;
-  get('game').hidden=true;
-  render();
-}
-get('home').onclick=home;
+function home(){exit();}
 const menu=get('tools');
 function closeMenu() {
   menu.close();
@@ -213,7 +214,7 @@ get('pause').onclick=()=>{
 menu.onclose=()=>pause.set('menu',false);
 get('back').onclick=closeMenu;
 get('leave').onclick=()=>{closeMenu();home();};
-get('game-settings').onclick=()=>get('settings').click();
+get('game-settings').onclick=openSettings;
 get('resume').onclick=()=>{
   if (finishing || !removed.has(0) || pause.paused) return;
   if (mode==='free') openFree(layout.size,true);
@@ -232,18 +233,5 @@ get('hint').onclick=()=>{
 };
 get('restart').onclick=()=>{closeMenu();openBoard(layout,[]);};
 get('new-free').onclick=()=>{closeMenu();openFree(layout.size,true);};
-for (const name of Object.keys(settings)) {
-  get(name).checked = settings[name];
-  get(name).addEventListener('change', event => {
-    settings[name] = event.target.checked;
-    persist();
-  });
+return {open,save:persist,setPaused:()=>render(),dispose(){disposed=true;launch.onclose=null;menu.onclose=null;if(launch.open)launch.close();if(menu.open)menu.close();cube?.dispose();if(audio)void audio.close().catch(()=>{});layout=undefined;pieces=[];removed.clear();}};
 }
-get('settings').addEventListener('click', () => {
-  get('preferences').showModal();
-  pause.set('settings', true);
-});
-get('preferences').addEventListener('close', () => pause.set('settings', false));
-platform.lifecycle.subscribe(active => pause.set('background',active));
-pause.set('background',platform.lifecycle.background());
-render();
