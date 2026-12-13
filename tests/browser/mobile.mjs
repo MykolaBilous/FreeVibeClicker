@@ -55,6 +55,12 @@ async function rightFaceGeometry(canvas) {
   });
 }
 
+function assertFaceGeometry(actual, expected, message) {
+  for (const key of Object.keys(expected)) {
+    assert.ok(Math.abs(actual[key] - expected[key]) <= 3, `${message} (${key}): ${actual[key]} vs ${expected[key]}`);
+  }
+}
+
 for (const { locale, width, height } of [
   { locale: 'uk-UA', width: 360, height: 640 },
   { locale: 'en-US', width: 667, height: 320 },
@@ -140,30 +146,50 @@ for (const { locale, width, height } of [
     const initialFace = await rightFaceGeometry(cube);
     const bounds = await cube.boundingBox();
     const cdp = await context.newCDPSession(page);
-    const scale = 1.16, panX = 33, panY = -24;
-    for (let step = 0; step <= 6; step++) {
-      const progress = step / 6;
-      const angle = progress * Math.PI / 2;
-      const radius = 50 * (1 + (scale - 1) * progress);
-      const x = bounds.x + bounds.width / 2 + panX * progress;
-      const y = bounds.y + bounds.height / 2 + panY * progress;
+    const touchPair = async (type, {angle = 0, radius = 50, dx = 0, dy = 0} = {}) => {
+      const x = bounds.x + bounds.width / 2 + dx;
+      const y = bounds.y + bounds.height / 2 + dy;
       await cdp.send('Input.dispatchTouchEvent', {
-        type: step === 0 ? 'touchStart' : 'touchMove',
-        touchPoints: [-1, 1].map((side, id) => ({ id,
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [-1, 1].map((side, id) => ({ id,
           x: x + side * radius * Math.cos(angle), y: y + side * radius * Math.sin(angle) })),
       });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+    };
+    await touchPair('touchStart');
+    await touchPair('touchMove', {dx: 3, dy: 2, radius: 52, angle: .04});
+    await touchPair('touchMove', {dx: 11, radius: 61});
+    await touchPair('touchEnd');
+    assertFaceGeometry(await rightFaceGeometry(cube), initialFace, 'Waits for a clear gesture');
+
+    // Each gesture starts clearly, then adds a larger movement along the other axes.
+    const {x, y, width: faceWidth, height: faceHeight} = initialFace;
+    for (const {mode, start, finish, expected} of [
+      {
+        mode: 'rotation', start: {angle: Math.PI/5},
+        finish: {angle: Math.PI/2, dx: 55, dy: -32, radius: 78},
+        expected: {x: -y, y: x, width: faceHeight, height: faceWidth},
+      },
+      {
+        mode: 'pan', start: {dx: -20},
+        finish: {dx: -28, dy: -17, angle: Math.PI/2, radius: 78},
+        expected: {...initialFace, x: x-28, y: y-17},
+      },
+      {
+        mode: 'zoom', start: {radius: 62},
+        finish: {radius: 44, dx: -35, dy: -20, angle: Math.PI/2},
+        expected: {x: x*.88, y: y*.88, width: faceWidth*.88, height: faceHeight*.88},
+      },
+    ]) {
+      await touchPair('touchStart');
+      await touchPair('touchMove', start);
+      await touchPair('touchMove', finish);
+      await touchPair('touchEnd');
+      assertFaceGeometry(await rightFaceGeometry(cube), expected, `Locks to ${mode}`);
+      await recenter.tap();
+      assertFaceGeometry(await rightFaceGeometry(cube), initialFace, 'Recenter restores the initial view');
     }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
-    const turnedFace = await rightFaceGeometry(cube);
-    assert.ok(Math.abs(turnedFace.x - (panX - scale * initialFace.y)) < 4, 'Twist and pan move the face horizontally');
-    assert.ok(Math.abs(turnedFace.y - (panY + scale * initialFace.x)) < 4, 'Twist and pan move the face vertically');
-    assert.ok(Math.abs(turnedFace.width - scale * initialFace.height) < 4, 'Pinch scales the rotated face');
-    await recenter.tap();
-    const centeredFace = await rightFaceGeometry(cube);
-    for (const key of Object.keys(initialFace)) {
-      assert.ok(Math.abs(centeredFace[key] - initialFace[key]) <= 2, `Recenter restores face ${key}`);
-    }
     assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free.removed, key), [1]);
 
     await tap('#pause');

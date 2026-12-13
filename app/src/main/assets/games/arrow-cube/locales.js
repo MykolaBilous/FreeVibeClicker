@@ -2,7 +2,7 @@ export const cubeEnglish={
   "Куб стрілок": "Arrow Cube",
   "Обертай куб і розплутуй лінії, щоб звільнити червону стрілку.": "Rotate the cube and untangle the lines to release the red arrow.",
   "Куб із чорними ламаними стрілками й червоною ціллю на сітці": "A cube with black winding arrows and a red target on a grid",
-  "Куб зі стрілками. Обертай одним або двома пальцями. Двома пальцями також змінюй масштаб і пересувай куб.": "Arrow cube. Rotate with one or two fingers. Use two fingers to zoom and pan as well.",
+  "Куб зі стрілками. Поверни два пальці, щоб обертати куб. Рухай їх разом для переміщення або зводь і розводь для зміни масштабу. Куб також обертається одним пальцем.": "Arrow cube. Twist two fingers to rotate the cube. Move them together to pan, or pinch them together or apart to zoom. You can also rotate with one finger.",
   "Відцентрувати": "Recenter",
   "Рівні 85–100": "Levels 85–100",
   "Режим гри": "Game mode",

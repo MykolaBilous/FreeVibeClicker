@@ -5,7 +5,7 @@ function menuIcon(path) {
 export const markup = `
 <section id="game" hidden>
   <div class="board">
-    <canvas id="cube" aria-label="Куб зі стрілками. Обертай одним або двома пальцями. Двома пальцями також змінюй масштаб і пересувай куб."></canvas>
+    <canvas id="cube" aria-label="Куб зі стрілками. Поверни два пальці, щоб обертати куб. Рухай їх разом для переміщення або зводь і розводь для зміни масштабу. Куб також обертається одним пальцем."></canvas>
     <div class="hud">
       <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
       <span id="level"></span>
