@@ -6,6 +6,8 @@ import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 import {showDialog} from './shared/dialogs.js';
 import {bindLevelTasks} from './shared/level-tasks.js';
+import {bindTabs} from './shared/preferences.js';
+import {showLevelMap} from './shared/level-map.js';
 
 const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
@@ -25,6 +27,16 @@ if (levelOpen(campaign.level) && campaignSize(campaign.level)!==campaign.size) {
   campaign.removed=[];
   campaign.size=campaignSize(campaign.level);
 }
+// Only the furthest board owns the save. Replaying earlier levels is temporary.
+function completedLevels() {
+  return campaign.complete ? 100 : campaign.level - 1 + Number(campaign.removed.includes(0));
+}
+function currentLevel() {
+  return Math.min(lastOpenLevel, completedLevels() + 1);
+}
+function available(level) {
+  return levelOpen(level) && level <= currentLevel();
+}
 let free = saved.generator === 3 ? saved.free : undefined;
 let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
@@ -43,7 +55,7 @@ function persist() {
   try {
     if (!layout) return;
     const record = mode === 'campaign' ? campaign : free;
-    if (record && (mode!=='campaign' || level===campaign.level)) record.removed = [...removed];
+    if (mode === 'free' || (level === campaign.level && level > completedLevels())) record.removed = [...removed];
     storage.write({generator:3,campaign,free,preferredMode});
   } catch {
     // The current session remains playable when storage is unavailable.
@@ -154,16 +166,16 @@ function openBoard(nextLayout, cleared) {
   persist();
 }
 
-function openCampaign(nextLevel, cleared) {
-  if (!levelOpen(nextLevel)) return;
+function openCampaign(nextLevel) {
+  if (!available(nextLevel)) return;
   mode='campaign';
-  if (nextLevel === 1 && !cleared.length) campaign.complete=false;
   level=nextLevel;
-  if (levelOpen(campaign.level) || nextLevel===1) {
+  if (nextLevel > campaign.level) {
     campaign.level=nextLevel;
     campaign.size=campaignSize(nextLevel);
+    campaign.removed=[];
   }
-  openBoard(makeLevel(level),cleared);
+  openBoard(makeLevel(level), level === campaign.level && level > completedLevels() ? campaign.removed : []);
 }
 function openFree(size, fresh, specifiedSeed) {
   if (!sizeOpen(size)) return;
@@ -223,48 +235,47 @@ function confirmReplacement(createNew,action) {
   };
   showDialog(replaceBoard);
 }
-function updateLaunch() {
-  const isFree=launchForm.elements.mode.value==='free';
-  get('free-options').hidden=!isFree;
+let selectedMode;
+const selectMode = bindTabs(launch.querySelector('[role=tablist]'), value => {
+  selectedMode=value;
+  const isFree=value==='free';
   get('seed-input').disabled=!isFree;
   get('resume-free').hidden=!isFree || !free || free.removed.includes(0);
   get('resume-free').disabled=!sizeOpen(free?.size);
   if (free) get('resume-free-label').textContent=t("Продовжити збережений куб · {size}×{size}",{size:free.size});
-  get('campaign-note').textContent=campaign.complete ? t("100 рівнів пройдено") : t("Доступні рівні 1–84");
+  get('campaign-note').textContent=t("Пройдено {count} зі 100",{count:completedLevels()});
   get('start-mode').textContent=isFree
     ? t("Створити новий куб")
-    : (campaign.complete ? t("Пройти кампанію знову") : t("Грати · рівень {level}",{level:Math.min(campaign.level,lastOpenLevel)}));
-}
+    : t("Грати · рівень {level}",{level:currentLevel()});
+});
+const levelMap=get('level-map');
+get('choose-level').onclick=()=>showLevelMap(levelMap,{
+  total:100, completed:completedLevels(), current:currentLevel(), available, play:startMode, t
+});
 function open(){
   get('seed-input').value='';
-  launchForm.elements.mode.value=preferredMode;
-  updateLaunch();
+  selectMode(preferredMode);
   showDialog(launch);
-  launchForm.querySelector('input:checked').focus();
+  launchForm.querySelector('[aria-selected=true]').focus();
 };
-launchForm.onchange=updateLaunch;
 launch.onclose=()=>{if(!layout && !starting)exit();};
 let starting=false;
 launchForm.onsubmit=event=>{
   event.preventDefault();
-  if (launchForm.elements.mode.value==='free' && free?.removed.length && !free.removed.includes(0)) {
+  if (selectedMode==='free' && free?.removed.length && !free.removed.includes(0)) {
     confirmReplacement(true,startMode);
   } else {
     startMode();
   }
 };
-function startMode() {
-  preferredMode=launchForm.elements.mode.value;
+function startMode(target=currentLevel()) {
+  preferredMode=selectedMode;
   starting=true;
   launch.close();
   if (preferredMode==='free') {
     openFree(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber);
   }
-  else {
-    const target=campaign.complete ? 1 : Math.min(campaign.level,lastOpenLevel);
-    const replay=target===lastOpenLevel && campaign.removed.includes(0);
-    openCampaign(target,campaign.complete || target!==campaign.level || replay ? [] : campaign.removed);
-  }
+  else openCampaign(target);
   get('pause').focus();
 }
 get('resume-free').onclick=()=>{
@@ -302,7 +313,7 @@ get('resume').onclick=()=>{
   if (finishing || !removed.has(0) || pause.paused) return;
   if (mode==='free') openFree(layout.size,true);
   else if (level===lastOpenLevel) home();
-  else openCampaign(level+1,[]);
+  else openCampaign(level+1);
 };
 get('hint').onclick=()=>{
   if (!canInteract()) return;
@@ -339,7 +350,7 @@ return {
     launch.onclose=null;
     menu.onclose=null;
     controls.onclose=null;
-    for (const dialog of [replaceBoard,sizePicker,launch,menu,controls]) {
+    for (const dialog of [replaceBoard,sizePicker,levelMap,launch,menu,controls]) {
       if (dialog.open) dialog.close();
     }
     pause.set('controls',false);

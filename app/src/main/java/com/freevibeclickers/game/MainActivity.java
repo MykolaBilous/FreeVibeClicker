@@ -48,6 +48,8 @@ public final class MainActivity extends Activity {
                 switch (path == null ? "" : path) {
                     case "/index.html": mimeType = "text/html"; break;
                     case "/cover.webp": mimeType = "image/webp"; break;
+                    case "/market.png":
+                    case "/santa.png": mimeType = "image/png"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
                     case "/shared/storage.js":
@@ -60,6 +62,7 @@ public final class MainActivity extends Activity {
                     case "/shared/dialogs.js":
                     case "/shared/level-tasks.js":
                     case "/shared/preferences.js":
+                    case "/shared/level-map.js":
                     case "/cube-session.js":
                     case "/cube.js":
                     case "/random.js":

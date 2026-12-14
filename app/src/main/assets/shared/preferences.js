@@ -14,7 +14,6 @@ export function bindPreferences(dialog, settings, onChange) {
     onChange(target.name);
   };
 
-  const body = dialog.querySelector('.sheet-body');
   const tablist = dialog.querySelector('[role=tablist]');
   const landscape = window.matchMedia('(max-height: 540px) and (min-width: 540px)');
   function updateOrientation() {
@@ -22,23 +21,29 @@ export function bindPreferences(dialog, settings, onChange) {
   }
   landscape.addEventListener('change', updateOrientation);
   updateOrientation();
-  const tabs = [...dialog.querySelectorAll('[role=tab]')];
-  function select(selected) {
+  bindTabs(tablist);
+}
+
+export function bindTabs(tablist, onSelect = () => {}) {
+  const tabs = [...tablist.querySelectorAll('[role=tab]')];
+  function select(selected, focus = true) {
     for (const tab of tabs) {
       const active = tab === selected;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
       document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
     }
-    body.scrollTop = 0;
-    selected.focus();
+    tablist.closest('dialog').querySelector('.sheet-body').scrollTop = 0;
+    if (focus) selected.focus();
+    onSelect(selected.value);
   }
   tabs.forEach((tab, index) => {
     tab.onclick = () => select(tab);
     tab.onkeydown = event => {
+      const vertical = tablist.getAttribute('aria-orientation') === 'vertical';
       const next = {
-        [landscape.matches ? 'ArrowUp' : 'ArrowLeft']: index - 1,
-        [landscape.matches ? 'ArrowDown' : 'ArrowRight']: index + 1,
+        [vertical ? 'ArrowUp' : 'ArrowLeft']: index - 1,
+        [vertical ? 'ArrowDown' : 'ArrowRight']: index + 1,
         Home: 0, End: tabs.length - 1
       }[event.key];
       if (next == null) return;
@@ -46,4 +51,5 @@ export function bindPreferences(dialog, settings, onChange) {
       select(tabs[(next + tabs.length) % tabs.length]);
     };
   });
+  return value => select(tabs.find(tab => tab.value === value) ?? tabs[0], false);
 }

@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
+const types = { '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 let server, browser, origin;
 
 before(async () => {
@@ -102,7 +102,7 @@ for (const { locale, width, height } of [
     await tap('#preferences .primary');
     await tap('#catalog button');
     assert.equal(await find('html').getAttribute('lang'), locale.slice(0, 2));
-    await tap('input[value=free]');
+    await tap('#free-tab');
     await find('#seed-input').fill('-1');
     await tap('#start-mode');
     await find('#seed-error').waitFor();
@@ -272,7 +272,12 @@ for (const { locale, width, height } of [
       await touchPair('touchMove', finish);
       await touchPair('touchEnd');
       assertFaceGeometry(await rightFaceGeometry(cube), expected, `Locks to ${mode}`);
+      // Chrome can deliver the synthesized click after the final touch event.
+      await recenter.evaluate(button => {
+        window.recenterClicked = new Promise(resolve => button.addEventListener('click', () => resolve(true), {once:true}));
+      });
       await recenter.tap();
+      await page.waitForFunction(() => window.recenterClicked, null, {timeout: 2000});
       assertFaceGeometry(await rightFaceGeometry(cube), initialFace, 'Recenter restores the initial view');
     }
     await cdp.detach();
@@ -321,7 +326,7 @@ for (const { locale, width, height } of [
     await back();
 
     await tap('#catalog button');
-    await tap('input[value=campaign]');
+    await tap('#campaign-tab');
     await tap('#start-mode');
     await find('#game').waitFor();
     assert.equal(await find('#level-label').innerText(), locale === 'uk-UA' ? 'Рівень' : 'Level');
@@ -402,13 +407,64 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#preferences .primary');
   assert.equal(await page.innerText('#catalog button'), 'Грати');
   await tap('#catalog button');
-  await tap('input[value=free]');
+  await tap('#free-tab');
   await tap('#start-mode');
   assert.equal(await page.isVisible('#controls-help'), false);
   await tap('#pause');
   assert.equal(await page.innerText('#restart + #menu-controls'), 'Керування');
   await tap('#menu-controls');
   assert.equal(await page.innerText('#controls-title'), 'Керування');
+});
+
+test('Winter trail gates levels and preserves the current board during replays', async t => {
+  const page = await browser.newPage({
+    locale: 'uk-UA', viewport: {width: 360, height: 740}, isMobile: true, hasTouch: true,
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const key = 'free-vibe-clickers:game:arrow-cube:v1';
+  const save = (level, removed) => page.evaluate(({key,level,removed}) => {
+    localStorage.setItem(key, JSON.stringify({generator:3,campaign:{level,removed}}));
+  }, {key,level,removed});
+  const launchMap = async () => {
+    await page.tap('#catalog button');
+    await page.tap('#choose-level');
+  };
+  const node = n => page.locator(`.level-trail button[value="${n}"]`);
+  await page.goto(origin + '/index.html');
+  await save(12, [2]);
+  await page.reload();
+  await launchMap();
+  assert.equal(await page.locator('.level-trail button').count(), 100);
+  assert.equal(await page.locator('.level-trail button:enabled').count(), 12);
+  assert.equal(await node(12).getAttribute('aria-current'), 'step');
+  assert.equal(await node(13).isDisabled(), true);
+  await node(100).scrollIntoViewIfNeeded();
+  assert.ok((await node(100).boundingBox()).y >= 64);
+  assert.equal(await node(100).isDisabled(), true);
+  await page.tap('#locate-level');
+  assert.ok((await node(12).boundingBox()).y < 740);
+  await page.evaluate(() => window.handleGameBack());
+  assert.equal(await page.isVisible('#launch'), true);
+  await page.tap('#choose-level');
+  await node(10).tap();
+  assert.equal(await page.innerText('#level-count'), '10 / 100');
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.reload();
+  await launchMap();
+  await node(12).tap();
+  assert.equal(await page.innerText('#level-count'), '12 / 100');
+  assert.match(await page.innerText('#path-count'), /^1 \//);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  for (const [won, unlocked] of [[12,13],[84,84]]) {
+    await save(won, [0]);
+    await page.reload();
+    await launchMap();
+    assert.equal(await page.locator('.level-trail button:enabled').count(), unlocked);
+    assert.equal(await node(unlocked+1).isDisabled(), true);
+  }
 });
 
 test('Objective preview counts active play, respects manual choices and resets on restart', async t => {
@@ -423,7 +479,7 @@ test('Objective preview counts active play, respects manual choices and resets o
   const panel = page.locator('.level-tasks');
   const expanded = () => toggle.getAttribute('aria-expanded');
   await page.tap('#catalog button');
-  await page.tap('input[value=free]');
+  await page.tap('#free-tab');
   await page.tap('#start-mode');
   const full = await panel.boundingBox();
   await page.clock.fastForward(2000);

@@ -80,19 +80,19 @@ export const markup = `
 <dialog id="launch" aria-labelledby="launch-title">
   <form id="launch-form" class="sheet">
     <div class="sheet-heading"><h2 id="launch-title">Куб стрілок</h2><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
+    <div class="mode-tabs" role="tablist" aria-label="Режим гри">
+      <button type="button" role="tab" id="campaign-tab" value="campaign" aria-controls="campaign-options">Кампанія</button>
+      <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">Вільний режим</button>
+    </div>
     <div class="sheet-body">
-      <fieldset>
-        <legend>Режим гри</legend>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="campaign" checked>
-          <span><strong>Кампанія</strong><small id="campaign-note"></small><span class="lock-badge"><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span></span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="free">
-          <span><strong>Вільний режим</strong><small>Випадковий куб обраного розміру</small></span>
-        </label>
-      </fieldset>
-      <div id="free-options" hidden>
+      <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
+        <button id="choose-level" type="button" aria-haspopup="dialog" aria-controls="level-map">
+          <span><small>Зимовий ярмарок</small><strong>Обрати рівень</strong></span>
+          <i class="chevron" aria-hidden="true"></i>
+        </button>
+        <div class="campaign-info"><small id="campaign-note"></small><small><i class="lock-icon" aria-hidden="true"></i> <span class="sr-only">Заблоковано: </span>Рівні 85–100</small></div>
+      </div>
+      <div role="tabpanel" id="free-options" aria-labelledby="free-tab" hidden>
         <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker">
           <span>Розмір грані</span><strong id="size-value"></strong><i class="chevron" aria-hidden="true"></i>
         </button>
@@ -103,6 +103,14 @@ export const markup = `
     </div>
     <div class="sheet-footer"><button type="submit" id="start-mode" class="primary">Почати</button></div>
   </form>
+</dialog>
+<dialog id="level-map" class="winter" aria-labelledby="map-title">
+  <div class="map-header">
+    <button type="button" data-close class="close-button" aria-label="Закрити"></button>
+    <h2 id="map-title">Зимовий ярмарок</h2>
+    <button type="button" id="locate-level" aria-label="Поточний рівень"></button>
+  </div>
+  <div class="map-scroll"><div class="level-trail"></div></div>
 </dialog>
 <dialog id="size-picker" aria-labelledby="size-title">
   <div class="sheet">
