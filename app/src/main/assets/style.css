@@ -200,13 +200,16 @@ dialog::backdrop { background: #21192f66; }
 .mode-tabs button { flex: 1; background: transparent; color: #584b70; border: 0; font-size: .87rem; padding: 6px 2px; }
 .mode-tabs [aria-selected=true] { background: var(--green); color: white; box-shadow: 0 2px 5px #332b4638; }
 #choose-level {
-  display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left;
-  padding: 20px 16px; color: #193e69; border-color: #a6bfe6; border-radius: 18px;
-  background: linear-gradient(90deg,#e1efff 25%, #e1efffee 49%,transparent 80%), url(market.png) right 24% / cover;
+  display: flex; width: 100%; align-items: center; gap: 12px;
+  padding: 15px 18px; color: #163e70; border-color: #96b6de;
+  background: #edf5ff; box-shadow: 0 2px 0 #bbd0ea;
 }
-#choose-level strong { display: block; font-size: 1.2rem; margin-top: 3px; }
-#choose-level .chevron { color: white; filter: drop-shadow(0 1px 3px #142753); }
-.campaign-info { display: flex; flex-wrap: wrap; justify-content: space-between; color: var(--muted); margin: 10px 2px 0; gap: 4px; }
+#choose-level strong { font-size: 1.08rem; }
+#choose-level .chevron { margin-left: auto; width: 11px; height: 11px; }
+#campaign-options { display: grid; gap: 14px; }
+.campaign-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin: 0 2px; gap: 4px; }
+.campaign-info span { font-weight: 700; }
+.campaign-info small { color: var(--muted); }
 #level-map {
   inset: 0; width: 100%; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0;
   background: #c1d6fb; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -226,9 +229,23 @@ dialog::backdrop { background: #21192f66; }
   position: absolute; width: 100%; aspect-ratio: 1/2; background-size: 100% 100%;
   mask-image: linear-gradient(transparent, black 4%,black 97%,transparent);
 }
-.winter .map-scene { background-image: url(market.png); }
-.winter .map-scene:nth-child(even) { background-image: url(santa.png); }
-.winter .map-scene:is(:nth-child(4n),:nth-child(4n-1)) { transform: scaleX(-1); }
+#locked-level {
+  width: min(440px, 96%); margin: auto; padding: 0 12px 12px;
+  border: 0; border-radius: 24px; overflow-y: auto; background: #d9ebff;
+}
+.guide-row { display: flex; align-items: flex-end; padding-top: 16px; cursor: pointer; }
+.guide-row img { width: 35%; margin-left: -10px; filter: drop-shadow(0 3px 4px #183b642a); }
+.guide-bubble {
+  position: relative; flex: 1; margin: 0 0 12px 6px; border-radius: 18px;
+  padding: 14px; background: white; color: #203961; box-shadow: 0 3px 0 #bed6f1;
+}
+.guide-bubble::before {
+  content: ''; position: absolute; bottom: 26px; left: -9px;
+  border: 10px solid transparent; border-right-color: white; border-left: 0;
+}
+.guide-bubble p { margin: 6px 0 0; font-size: .93rem; line-height: 1.4; }
+#guide-rest { visibility: hidden; }
+#locked-level button { width: 100%; position: relative; }
 .level-trail > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: round; }
 .trail-edge { stroke: #fff; stroke-width: 16; }
 .trail-line { stroke: #729bd3; stroke-width: 9; }
@@ -239,7 +256,7 @@ dialog::backdrop { background: #21192f66; }
   background: linear-gradient(#66dca3,#168566); color: white; text-shadow: 0 1px 2px #14426e88;
   box-shadow: inset 0 3px 0 #ffffff66, 0 4px 0 #165d56,0 7px 9px #20447855;
 }
-.level-trail button:disabled {
+.level-trail button.locked {
   opacity: 1; background: linear-gradient(#eff7ff,#b0c9e8); color: #3d5b85; text-shadow: none;
   box-shadow: inset 0 3px 0 #ffffff88,0 4px 0 #6991c4,0 6px 8px #25456c44;
 }
@@ -380,7 +397,7 @@ dialog::backdrop { background: #21192f66; }
 @media (max-height: 440px) {
   #choose-level { padding-block: 8px; }
   .mode-tabs { margin-top: 6px; }
-  .campaign-info { margin-top: 5px; }
+  #campaign-options { gap: 8px; }
   .sheet-heading, .sheet-footer { padding-block: 5px; }
   .sheet-body { padding-block: 10px; }
   .control-list { row-gap: 6px; }

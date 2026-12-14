@@ -436,12 +436,29 @@ test('Winter trail gates levels and preserves the current board during replays',
   await page.reload();
   await launchMap();
   assert.equal(await page.locator('.level-trail button').count(), 100);
-  assert.equal(await page.locator('.level-trail button:enabled').count(), 12);
+  const playable = page.locator('.level-trail button:not(.locked)');
+  assert.equal(await playable.count(), 12);
+  assert.equal(await page.locator('.map-scene').evaluateAll(scenes =>
+    new Set(scenes.map(scene => scene.style.backgroundImage)).size), 5);
   assert.equal(await node(12).getAttribute('aria-current'), 'step');
-  assert.equal(await node(13).isDisabled(), true);
+  await node(13).tap();
+  await page.waitForFunction(() => document.querySelector('#guide-words').textContent.length > 0);
+  assert.ok((await page.textContent('#guide-rest')).length > 0);
+  await page.tap('.guide-bubble');
+  assert.match(await page.textContent('#guide-words'), /пройди рівень 12/);
+  assert.equal(await page.textContent('#guide-rest'), '');
+  await page.evaluate(() => window.handleGameBack());
+  assert.equal(await page.isVisible('#level-map'), true);
+  await node(15).tap();
+  assert.match(await page.textContent('#locked-description'), /попередні рівні/);
+  await page.tap('#locked-level button');
   await node(100).scrollIntoViewIfNeeded();
   assert.ok((await node(100).boundingBox()).y >= 64);
-  assert.equal(await node(100).isDisabled(), true);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await node(100).tap();
+  assert.match(await page.textContent('#guide-words'), /85–100 поки недоступні/);
+  assert.equal(await page.isVisible('#game'), false);
+  await page.tap('#locked-level button');
   await page.tap('#locate-level');
   assert.ok((await node(12).boundingBox()).y < 740);
   await page.evaluate(() => window.handleGameBack());
@@ -462,8 +479,8 @@ test('Winter trail gates levels and preserves the current board during replays',
     await save(won, [0]);
     await page.reload();
     await launchMap();
-    assert.equal(await page.locator('.level-trail button:enabled').count(), unlocked);
-    assert.equal(await node(unlocked+1).isDisabled(), true);
+    assert.equal(await playable.count(), unlocked);
+    assert.equal(await node(unlocked+1).getAttribute('aria-controls'), 'locked-level');
   }
 });
 

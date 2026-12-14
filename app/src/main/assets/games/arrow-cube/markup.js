@@ -7,6 +7,17 @@ function menuIcon(path) {
 const taskCheck = menuIcon('m5 12 4 4L19 6');
 const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 
+// Horizontal positions from bottom to top, in the trail's 400-unit coordinates.
+const market = {art:'market', x:[200,245,238,180,144,165,221,247,212,171]};
+const hill = {art:'hill', x:[200,252,287,244,190,213,269,303,270,211]};
+const bridge = {art:'bridge', x:[175,125,145,198,200,200,201,239,267,213]};
+const rink = {art:'rink', x:[220,185,155,184,141,88,104,153,187,220]};
+const santa = {art:'santa', x:[200,235,217,160,167,221,237,192,166,199]};
+const mirror = scene => ({...scene, mirrored:true});
+export const winterScenes = [
+  market, hill, bridge, rink, santa, mirror(bridge), mirror(market), mirror(rink), mirror(hill), mirror(santa)
+];
+
 export const markup = `
 <section id="game" hidden>
   <div class="board">
@@ -86,11 +97,12 @@ export const markup = `
     </div>
     <div class="sheet-body">
       <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
+        <div class="campaign-info"><span>Зимовий ярмарок</span><small id="campaign-note"></small></div>
         <button id="choose-level" type="button" aria-haspopup="dialog" aria-controls="level-map">
-          <span><small>Зимовий ярмарок</small><strong>Обрати рівень</strong></span>
+          ${menuIcon('M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15')}
+          <strong>Обрати рівень</strong>
           <i class="chevron" aria-hidden="true"></i>
         </button>
-        <div class="campaign-info"><small id="campaign-note"></small><small><i class="lock-icon" aria-hidden="true"></i> <span class="sr-only">Заблоковано: </span>Рівні 85–100</small></div>
       </div>
       <div role="tabpanel" id="free-options" aria-labelledby="free-tab" hidden>
         <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker">
@@ -111,6 +123,17 @@ export const markup = `
     <button type="button" id="locate-level" aria-label="Поточний рівень"></button>
   </div>
   <div class="map-scroll"><div class="level-trail"></div></div>
+</dialog>
+<dialog id="locked-level" aria-labelledby="locked-title" aria-describedby="locked-description">
+  <div class="guide-row">
+    <img src="guide.webp" alt="">
+    <div class="guide-bubble">
+      <strong id="locked-title"></strong>
+      <span id="locked-description" class="sr-only"></span>
+      <p aria-hidden="true"><span id="guide-words"></span><span id="guide-rest"></span></p>
+    </div>
+  </div>
+  <button class="primary" type="button" data-close autofocus>Зрозуміло</button>
 </dialog>
 <dialog id="size-picker" aria-labelledby="size-title">
   <div class="sheet">

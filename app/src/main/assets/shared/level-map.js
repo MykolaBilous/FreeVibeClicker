@@ -1,24 +1,26 @@
 import {showDialog} from './dialogs.js';
 
 // The route uses a 400-unit canvas. Each illustrated scene spans ten stops.
-export function showLevelMap(dialog, {total, completed, current, available, play, t}) {
+export function showLevelMap(dialog, {scenes, completed, current, available, play, explainLock, t}) {
   const trail = dialog.querySelector('.level-trail');
-  const height = total * 80;
+  const height = scenes.length * 800;
+  const stops = [];
   trail.style.aspectRatio = `400 / ${height}`;
   trail.replaceChildren();
-  for (let i = 0; i < total / 10; i++) {
+  scenes.forEach(({art, x, mirrored}, i) => {
     const scene = document.createElement('div');
     scene.className = 'map-scene';
-    scene.style.bottom = (i * 1000 / total) + '%';
+    scene.style.backgroundImage = `url("${art}.webp")`;
+    if (mirrored) scene.style.transform = 'scaleX(-1)';
+    scene.style.bottom = (i * 100 / scenes.length) + '%';
     trail.append(scene);
-  }
-
-  const stops = Array.from({length: total}, (_, i) => ({
-    x: 200 + 54 * Math.sin(i * Math.PI / 3),
-    y: height - 60 - i * (height - 120) / (total - 1)
-  }));
+    x.forEach((left, j) => stops.push({
+      x: mirrored ? 400 - left : left,
+      y: height - i * 800 - 55 - j * 77
+    }));
+  });
   let path = `M${stops[0].x} ${stops[0].y}`, passed = path;
-  for (let i = 1; i < total; i++) {
+  for (let i = 1; i < stops.length; i++) {
     const a = stops[i-1], b = stops[i];
     const mid = (a.y + b.y) / 2;
     path += ` C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
@@ -37,16 +39,19 @@ export function showLevelMap(dialog, {total, completed, current, available, play
     button.textContent = level;
     button.style.left = x / 4 + '%';
     button.style.top = y * 100 / height + '%';
-    button.disabled = !available(level);
+    const locked = !available(level);
     const done = level <= completed;
-    button.className = done ? 'passed' : 'upcoming';
-    const state = button.disabled ? 'Заблоковано' : done ? 'Виконано' : 'Доступно';
+    button.className = locked ? 'locked' : done ? 'passed' : 'upcoming';
+    const state = locked ? 'Заблоковано' : done ? 'Виконано' : 'Доступно';
     button.setAttribute('aria-label', `${t('Рівень')} ${level}, ${t(state)}`);
     if (level === current) {
       button.setAttribute('aria-current', 'step');
       active = button;
     }
-    if (button.disabled) {
+    if (locked) {
+      button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-controls','locked-level');
+      button.onclick = () => explainLock(level);
       button.innerHTML += '<i class="lock-icon" aria-hidden="true"></i>';
     } else {
       button.onclick = () => {

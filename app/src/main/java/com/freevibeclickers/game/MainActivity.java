@@ -48,8 +48,12 @@ public final class MainActivity extends Activity {
                 switch (path == null ? "" : path) {
                     case "/index.html": mimeType = "text/html"; break;
                     case "/cover.webp": mimeType = "image/webp"; break;
-                    case "/market.png":
-                    case "/santa.png": mimeType = "image/png"; break;
+                    case "/market.webp":
+                    case "/santa.webp":
+                    case "/hill.webp":
+                    case "/rink.webp":
+                    case "/bridge.webp":
+                    case "/guide.webp": mimeType = "image/webp"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
                     case "/shared/storage.js":

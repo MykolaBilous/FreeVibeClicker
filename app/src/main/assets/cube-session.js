@@ -1,7 +1,7 @@
 import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, maxOpenSize, makeLevel, freeLevel} from './model.js';
 import {translator} from './shared/locale.js';
 import {cubeEnglish} from './games/arrow-cube/locales.js';
-import {markup} from './games/arrow-cube/markup.js';
+import {markup,winterScenes} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 import {showDialog} from './shared/dialogs.js';
@@ -249,8 +249,39 @@ const selectMode = bindTabs(launch.querySelector('[role=tablist]'), value => {
     : t("Грати · рівень {level}",{level:currentLevel()});
 });
 const levelMap=get('level-map');
+const lockedLevel=get('locked-level');
+function explainLock(level) {
+  const current=currentLevel();
+  const message = !levelOpen(level)
+    ? t("Тут стежка ще засніжена! Рівні 85–100 поки недоступні в цій версії гри.")
+    : level === current+1
+      ? t("Спершу пройди рівень {current}, і шлях далі відкриється!", {current})
+      : t("Щоб дістатися сюди, пройди попередні рівні. Почни з рівня {current}!", {current});
+  get('locked-title').textContent=t("Рівень {level} закрито",{level});
+  get('locked-description').textContent=message;
+  const words=get('guide-words'), rest=get('guide-rest');
+  let timer;
+  function reveal(length) {
+    words.textContent=message.slice(0,length);
+    rest.textContent=message.slice(length);
+  }
+  function finish() {
+    clearInterval(timer);
+    reveal(message.length);
+  }
+  lockedLevel.querySelector('.guide-row').onclick=finish;
+  lockedLevel.onclose=()=>clearInterval(timer);
+  reveal(0);
+  showDialog(lockedLevel);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+  let length=0;
+  timer=setInterval(()=>{
+    if (++length >= message.length) finish();
+    else reveal(length);
+  }, 30);
+}
 get('choose-level').onclick=()=>showLevelMap(levelMap,{
-  total:100, completed:completedLevels(), current:currentLevel(), available, play:startMode, t
+  scenes:winterScenes, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
 });
 function open(){
   get('seed-input').value='';
@@ -350,7 +381,7 @@ return {
     launch.onclose=null;
     menu.onclose=null;
     controls.onclose=null;
-    for (const dialog of [replaceBoard,sizePicker,levelMap,launch,menu,controls]) {
+    for (const dialog of [replaceBoard,sizePicker,lockedLevel,levelMap,launch,menu,controls]) {
       if (dialog.open) dialog.close();
     }
     pause.set('controls',false);
