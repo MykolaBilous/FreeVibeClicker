@@ -13,7 +13,10 @@ export const markup = `
     <div class="game-topbar">
       <div class="hud">
         <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
-        <span id="level"></span>
+        <div id="level" class="level-readout">
+          <span id="level-label"></span>
+          <strong id="level-count"></strong>
+        </div>
       </div>
       ${levelTasksMarkup(`
           <li class="level-task" id="path-task">
@@ -22,10 +25,10 @@ export const markup = `
               <span class="task-check">${taskCheck}</span>
             </span>
             <div class="task-body">
-              <span id="path-task-title">Розчистити шлях</span>
+              <span class="task-title" id="path-task-title">Розчистити шлях</span>
               <div class="task-progress">
                 <progress id="path-progress" value="0" aria-labelledby="path-task-title"></progress>
-                <span id="path-count" aria-hidden="true"></span>
+                <span class="task-count" id="path-count"></span>
               </div>
             </div>
           </li>
@@ -34,7 +37,8 @@ export const markup = `
               <span class="task-symbol">${menuIcon('M4 19v-7h15m-5-5 5 5-5 5')}</span>
               <span class="task-check">${taskCheck}</span>
             </span>
-            <span class="task-body">Звільнити червону стрілку</span>
+            <span class="task-body task-title">Звільнити червону стрілку</span>
+            <span class="task-count task-count-compact" id="arrow-count"></span>
             <span class="task-lock" aria-hidden="true">${menuIcon('M8 10V8a4 4 0 0 1 8 0v2M6 10h12v10H6z')}</span>
             <span class="sr-only" id="arrow-task-state"></span>
           </li>

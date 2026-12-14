@@ -81,7 +81,7 @@ for (const { locale, width, height } of [
     const assertTasks = async (cleared, pathState, arrowState) => {
       const count = `${cleared} / ${blackArrows.length}`;
       assert.equal(await find('#path-count').textContent(), count);
-      assert.equal(await find('#level-tasks-count').textContent(), count);
+      assert.equal(await find('#arrow-count').textContent(), arrowState === 'done' ? '1 / 1' : '0 / 1');
       assert.equal(await find('#path-progress').getAttribute('value'), String(cleared));
       assert.equal(await find('#path-task').getAttribute('data-state'), pathState);
       assert.equal(await find('#arrow-task').getAttribute('data-state'), arrowState);
@@ -133,12 +133,17 @@ for (const { locale, width, height } of [
     assert.equal(await tasksToggle.getAttribute('aria-expanded'), String(!compactAtStart));
     if (!compactAtStart) await tasksToggle.tap();
     assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(await find('#level-task-list').isVisible(), false);
-    assert.equal(await find('#level-tasks-count').isVisible(), true);
+    assert.equal(await find('#level-task-list .level-task').count(), 2);
+    for (const task of ['#path-task', '#arrow-task']) {
+      assert.equal(await find(task + ' .task-mark svg:visible').count(), 1);
+      assert.equal(await find(task + ' .task-count').isVisible(), true);
+    }
+    assert.equal(await find('#path-progress').isVisible(), false);
     await tasksToggle.tap();
     assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await find('#level-task-list').isVisible(), true);
-    assert.equal(await find('#level-tasks-count').isVisible(), false);
+    assert.equal(await find('#path-progress').isVisible(), true);
+    assert.equal(await find('#arrow-count').isVisible(), false);
     const [helpBox, actionBox, tasksBox, hudBox, progressCountBox, lockBox] = await Promise.all([
       help.boundingBox(), find('#recenter').boundingBox(),
       page.getByRole('region', { name: tasksTitle }).boundingBox(), find('.hud').boundingBox(),
@@ -307,7 +312,10 @@ for (const { locale, width, height } of [
     await tap('input[value=campaign]');
     await tap('#start-mode');
     await find('#game').waitFor();
-    assert.match(await find('#level').innerText(), /100/);
+    assert.equal(await find('#level-label').innerText(), locale === 'uk-UA' ? 'Рівень' : 'Level');
+    assert.equal(await find('#level-count').innerText(), '1 / 100');
+    const [labelBox, countBox] = await Promise.all([find('#level-label').boundingBox(), find('#level-count').boundingBox()]);
+    assert.ok(labelBox.y + labelBox.height <= countBox.y);
     assert.deepEqual(errors, []);
   });
 }

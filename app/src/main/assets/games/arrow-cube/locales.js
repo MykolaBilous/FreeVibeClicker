@@ -49,8 +49,8 @@ export const cubeEnglish={
   "Ця стрілка відкриває шлях до перемоги.": "This arrow clears the path to victory.",
   ", заблоковано": ", locked",
   "Сід: {seed} · {size}×{size}": "Seed: {seed} · {size}×{size}",
-  "Рівень {level} / 100": "Level {level} / 100",
-  "Вільна гра · {size}×{size}": "Free play · {size}×{size}",
+  "Рівень": "Level",
+  "Вільна гра": "Free play",
   "Продовжити збережений куб · {size}×{size}": "Resume saved cube · {size}×{size}",
   "Грати · рівень {level}": "Play · level {level}"
 };

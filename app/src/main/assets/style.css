@@ -73,9 +73,11 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 }
 .hud { display: grid; justify-items: start; gap: 7px; align-content: start; }
 .hud button { pointer-events: auto; flex: none; padding: 6px; }
-.hud span, .game-status { background:#fffdf5e8; color:#493668; border-radius:20px; padding:6px 10px; font-size:.8rem; }
+.level-readout, .game-status { background:#fffdf5e8; color:#493668; border-radius:16px; padding:6px 10px; font-size:.8rem; }
+.level-readout { display: grid; gap: 2px; line-height: 1.2; }
+.level-readout strong { font-variant-numeric: tabular-nums; }
 .level-tasks {
-  justify-self: end; width: 100%;
+  position: relative; justify-self: end; width: 100%;
   background: #fffefa; border: 1px solid #d6cbee; border-radius: 16px;
   box-shadow: 0 3px 0 #c5b2e84d, 0 6px 14px #43325d15;
   font-size: .76rem; line-height: 1.25;
@@ -91,12 +93,6 @@ button.primary span { margin-left: 4px; color: #dcf397; }
   width: 7px; height: 7px; margin: 4px 3px 0 auto; flex: none;
   border-top: 2px solid; border-left: 2px solid; transform: rotate(45deg);
 }
-.level-tasks:has(.level-tasks-toggle[aria-expanded='false']) { width: max-content; }
-.level-tasks-toggle[aria-expanded='false'] #level-tasks-title {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
-}
-.level-tasks-toggle[aria-expanded='false'] .level-tasks-chevron { display: none; }
-#level-tasks-count { font-variant-numeric: tabular-nums; }
 .level-tasks ul { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; margin: 0; padding: 8px 9px; list-style: none; }
 .level-task { display: flex; align-items: center; gap: 5px; font-weight: 650; }
 .task-body { flex: 1; min-width: 0; }
@@ -110,7 +106,8 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .level-task[data-state='done'] .task-mark { background: #dff1e3; color: #2c6644; }
 .level-task[data-state='locked'] .task-body { color: var(--muted); }
 .task-progress { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
-.task-progress span { flex: none; color: var(--muted); font-size: .67rem; font-variant-numeric: tabular-nums; }
+.task-count { flex: none; color: var(--muted); font-size: .67rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-count-compact { display: none; }
 .task-progress progress {
   appearance: none; flex: 1; min-width: 0; width: 0; height: 5px; border: 0;
   border-radius: 5px; background: #e9dff6; color: #7550ad;
@@ -120,6 +117,22 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .task-progress progress::-moz-progress-bar { background: #7550ad; border-radius: 5px; }
 .level-task[data-state='done'] progress::-webkit-progress-value { background: #397c56; }
 .level-task[data-state='done'] progress::-moz-progress-bar { background: #397c56; }
+.level-tasks.is-collapsed { width: max-content; max-width: 100%; }
+.level-tasks.is-collapsed .level-tasks-toggle {
+  position: absolute; inset: 0; z-index: 1; height: 100%; opacity: 0;
+}
+.level-tasks.is-collapsed:has(.level-tasks-toggle:focus-visible) { outline: 3px solid #7050be; outline-offset: 3px; }
+.level-tasks.is-collapsed ul { gap: 5px; }
+.level-tasks.is-collapsed .level-task { justify-content: space-between; gap: 8px; }
+.level-tasks.is-collapsed .task-title {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.level-tasks.is-collapsed :is(progress, .task-lock) { display: none; }
+.level-tasks.is-collapsed .task-check { display: none; }
+.level-tasks.is-collapsed .task-symbol { display: block; }
+.level-tasks.is-collapsed .task-progress { justify-content: flex-end; margin: 0; }
+.level-tasks.is-collapsed .task-count { font-size: .75rem; }
+.level-tasks.is-collapsed .task-count-compact { display: block; }
 .game-footer {
   position: absolute; left: max(10px,env(safe-area-inset-left)); right: max(10px,env(safe-area-inset-right));
   bottom: max(10px,env(safe-area-inset-bottom)); pointer-events: none;
@@ -144,7 +157,6 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .card-content > div { flex: 1 1 180px; }
 .card-content p { max-width: 32ch; line-height: 1.45; }
 .card-content .primary { min-width: 88px; }
-.hud span { overflow-wrap: anywhere; }
 body:has(dialog[open]) { overflow: hidden; }
 
 dialog {

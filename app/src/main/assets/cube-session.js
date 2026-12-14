@@ -11,7 +11,7 @@ const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
 root.innerHTML=markup;localize(root);
 const get=id=>root.querySelector('#'+id);
-const setTaskCount = bindLevelTasks(root);
+bindLevelTasks(root);
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -60,12 +60,11 @@ function renderTasks() {
   const cleared = total - remainingBlack;
   const pathReady = cleared === total;
   const arrowReady = layout.dependencies[0].every(id=>removed.has(id));
-  const count = `${cleared} / ${total}`;
   const progress = get('path-progress');
   progress.max = total;
   progress.value = cleared;
-  get('path-count').textContent = count;
-  setTaskCount(count);
+  get('path-count').textContent = `${cleared} / ${total}`;
+  get('arrow-count').textContent = `${Number(arrowReleased)} / 1`;
   get('path-task').dataset.state = pathReady ? 'done' : 'active';
   get('arrow-task').dataset.state = arrowReleased ? 'done' : arrowReady ? 'active' : 'locked';
   get('arrow-task-state').textContent = arrowReleased ? t("Виконано") : arrowReady ? t("Доступно") : t("Заблоковано");
@@ -76,7 +75,8 @@ function render() {
   const won = removed.has(0) && !finishing;
   get('new-free').hidden = mode !== 'free';
   get('seed-note').textContent=mode==='free' ? t("Сід: {seed} · {size}×{size}",{seed:free.seed,size:layout.size}) : '';
-  get('level').textContent = mode === 'campaign' ? t("Рівень {level} / 100",{level}) : t("Вільна гра · {size}×{size}",{size:layout.size});
+  get('level-label').textContent = mode === 'campaign' ? t("Рівень") : t("Вільна гра");
+  get('level-count').textContent = mode === 'campaign' ? `${level} / 100` : `${layout.size}×${layout.size}`;
   renderTasks();
 
   get('status').textContent = status;

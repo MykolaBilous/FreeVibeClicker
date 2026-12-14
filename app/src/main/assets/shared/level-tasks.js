@@ -7,7 +7,6 @@ export function levelTasksMarkup(rows) {
             <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>
           </svg>
           <span id="level-tasks-title">Задачі рівня</span>
-          <span id="level-tasks-count" hidden></span>
           <span class="level-tasks-chevron" aria-hidden="true"></span>
         </button>
       </h2>
@@ -16,15 +15,12 @@ export function levelTasksMarkup(rows) {
 }
 
 export function bindLevelTasks(root) {
+  const panel = root.querySelector('.level-tasks');
   const button = root.querySelector('#level-tasks-toggle');
-  const list = root.querySelector('#level-task-list');
-  const count = root.querySelector('#level-tasks-count');
   function setExpanded(expanded) {
     button.setAttribute('aria-expanded', String(expanded));
-    list.hidden = !expanded;
-    count.hidden = expanded;
+    panel.classList.toggle('is-collapsed', !expanded);
   }
   setExpanded(!window.matchMedia('(max-height: 500px)').matches);
-  button.onclick = () => setExpanded(list.hidden);
-  return text => { count.textContent = text; };
+  button.onclick = () => setExpanded(panel.classList.contains('is-collapsed'));
 }
