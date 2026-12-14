@@ -12,7 +12,7 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
 root.innerHTML=markup;
 const refreshLanguage=localize(root);
 const get=id=>root.querySelector('#'+id);
-bindLevelTasks(root);
+const tasks = bindLevelTasks(root);
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -95,6 +95,7 @@ function render() {
   get('controls-help').disabled = finishing || won;
   get('recenter').disabled = !canInteract();
   get('hint').disabled = !canInteract();
+  tasks.setRunning(canInteract());
   cube.setRunning(!pause.paused && !get('game').hidden);
   cube.update(pieces, hint);
 }
@@ -148,6 +149,7 @@ function openBoard(nextLayout, cleared) {
   cube.load(layout);
   document.getElementById('menu').hidden=true;
   get('game').hidden=false;
+  tasks.reset(mode === 'free' || level > 3);
   render();
   persist();
 }
@@ -333,6 +335,7 @@ return {
   open,back,save:persist,setPaused:()=>render(),refreshLanguage,
   dispose(){
     disposed=true;
+    tasks.dispose();
     launch.onclose=null;
     menu.onclose=null;
     controls.onclose=null;

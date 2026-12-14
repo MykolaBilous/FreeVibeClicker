@@ -90,7 +90,7 @@ button.primary span { margin-left: 4px; color: #dcf397; }
   padding: 7px 9px; border: 0; border-radius: 15px; text-align: start; pointer-events: auto;
   background: #f0e8fb; color: #493668; font: 750 .76rem/1.25 system-ui, sans-serif; letter-spacing: normal;
 }
-.level-tasks-toggle[aria-expanded='true'] { border-bottom: 1px solid #e9dff7; border-radius: 15px 15px 0 0; }
+.level-tasks:not(.is-collapsed) .level-tasks-toggle { border-bottom: 1px solid #e9dff7; border-radius: 15px 15px 0 0; }
 .level-tasks-chevron {
   width: 7px; height: 7px; margin: 4px 3px 0 auto; flex: none;
   border-top: 2px solid; border-left: 2px solid; transform: rotate(45deg);
@@ -135,6 +135,15 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .level-tasks.is-collapsed .task-progress { justify-content: flex-end; margin: 0; }
 .level-tasks.is-collapsed .task-count { font-size: .75rem; }
 .level-tasks.is-collapsed .task-count-compact { display: block; }
+.level-tasks.is-folding {
+  display: flex; flex-direction: column; align-items: flex-end; overflow: hidden;
+}
+.level-tasks.is-folding > * { flex: none; width: var(--expanded-width, 100%); }
+.level-tasks.is-folding h2 { z-index: 1; }
+.level-tasks.is-folding .level-tasks-toggle::after { content: ''; position: absolute; inset: 0; }
+.level-tasks.is-folding .level-task { position: relative; }
+.level-tasks.is-folding .task-count-compact { display: block; position: absolute; right: 0; }
+.level-tasks.is-folding :is(.task-mark, .task-count) { transform-origin: top right; }
 .game-footer {
   position: absolute; left: max(10px,env(safe-area-inset-left)); right: max(10px,env(safe-area-inset-right));
   bottom: max(10px,env(safe-area-inset-bottom)); pointer-events: none;
@@ -331,6 +340,15 @@ legend { padding: 0; margin-bottom: 10px; color: var(--muted); font-size: .85rem
   .game-topbar { grid-template-columns: minmax(0,1fr) min(54%,170px); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .task-progress progress::-webkit-progress-value { transition: width .24s ease-out; }
+  .task-mark { transition: color .2s, background .2s; }
+  .level-task[data-state=done] .task-mark svg { animation: task-complete .32s ease-out; }
+  @keyframes task-complete {
+    0% { transform: scale(.75); }
+    55% { transform: scale(1.18); }
+  }
+  dialog[open]:not(#preferences) { animation: open-sheet .22s cubic-bezier(.2,.8,.25,1); }
+  @keyframes open-sheet { from { opacity: 0; transform: translateY(14px) scale(.98); } }
   #preferences [role=switch]::before { transition: transform .16s ease-out; }
   #preferences [role=tabpanel] { animation: reveal-panel .16s ease-out; }
   @keyframes reveal-panel { from { opacity: .4; transform: translateY(4px); } }

@@ -135,9 +135,9 @@ for (const { locale, width, height } of [
     assert.equal(await status.innerText(), '');
     await assertTasks(0, 'active', 'locked');
     const tasksToggle = find('#level-tasks-toggle');
-    const compactAtStart = height <= 500;
-    assert.equal(await tasksToggle.getAttribute('aria-expanded'), String(!compactAtStart));
-    if (!compactAtStart) await tasksToggle.tap();
+    assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'true');
+    await tasksToggle.tap();
+    await find('.level-tasks.is-collapsed').waitFor();
     assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await find('#level-task-list .level-task').count(), 2);
     for (const task of ['#path-task', '#arrow-task']) {
@@ -146,6 +146,7 @@ for (const { locale, width, height } of [
     }
     assert.equal(await find('#path-progress').isVisible(), false);
     await tasksToggle.tap();
+    await find('.level-tasks:not(.is-folding):not(.is-collapsed)').waitFor();
     assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await find('#level-task-list').isVisible(), true);
     assert.equal(await find('#path-progress').isVisible(), true);
@@ -334,13 +335,14 @@ for (const { locale, width, height } of [
 
 test('Controls move after level 3 and global preferences survive a relaunch', async t => {
   const page = await browser.newPage({
-    locale: 'uk-UA', viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true,
+    locale: 'uk-UA', viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
   });
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   const tap = selector => page.tap(selector);
   const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
   const level = makeLevel(3);
+  await page.clock.install();
   await page.goto(origin + '/index.html');
   await page.evaluate(removed => {
     localStorage.setItem('free-vibe-clickers:game:arrow-cube:v1', JSON.stringify({
@@ -352,6 +354,8 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#catalog button');
   await tap('#start-mode');
   assert.equal(await page.isVisible('#controls-help'), true);
+  await page.clock.fastForward(6000);
+  assert.equal(await page.getAttribute('#level-tasks-toggle', 'aria-expanded'), 'true');
   await tap('#hint');
   const [, x, y] = level.pieces[0].path.at(-1);
   const offset = cell => ((2 * cell + 1) / level.size - 1) * 320 * .34;
@@ -359,6 +363,10 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#resume');
   assert.equal(await page.innerText('#level-count'), '4 / 100');
   assert.equal(await page.isVisible('#controls-help'), false);
+  assert.equal(await page.getAttribute('#level-tasks-toggle', 'aria-expanded'), 'true');
+  await page.clock.fastForward(4100);
+  assert.equal(await page.isVisible('.level-tasks.is-collapsed'), true);
+  assert.equal(await page.isVisible('.level-tasks.is-folding'), false);
   await tap('#hint');
   await tap('#pause');
   await tap('#menu-controls');
@@ -401,4 +409,67 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   assert.equal(await page.innerText('#menu-controls'), 'Керування');
   await tap('#menu-controls');
   assert.equal(await page.innerText('#controls-title'), 'Керування');
+});
+
+test('Objective preview counts active play, respects manual choices and resets on restart', async t => {
+  const page = await browser.newPage({
+    locale: 'en-US', viewport: {width: 667, height: 320}, isMobile: true, hasTouch: true,
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  await page.clock.install();
+  await page.goto(origin + '/index.html');
+  const toggle = page.locator('#level-tasks-toggle');
+  const panel = page.locator('.level-tasks');
+  const expanded = () => toggle.getAttribute('aria-expanded');
+  await page.tap('#catalog button');
+  await page.tap('input[value=free]');
+  await page.tap('#start-mode');
+  const full = await panel.boundingBox();
+  await page.clock.fastForward(2000);
+  await page.tap('#pause');
+  await page.clock.fastForward(8000);
+  assert.equal(await expanded(), 'true');
+  await page.tap('#back');
+  await page.waitForSelector('#hint:enabled');
+  await page.clock.fastForward(2200);
+  await page.waitForSelector('.level-tasks.is-collapsed');
+  const small = await panel.boundingBox();
+  assert.ok(small.width < full.width && small.height < full.height);
+  assert.equal(small.x + small.width, full.x + full.width);
+  assert.equal(small.y, full.y);
+  await toggle.tap();
+  await page.clock.fastForward(6000);
+  assert.equal(await expanded(), 'true');
+  await page.waitForSelector('.level-tasks:not(.is-folding)');
+  assert.deepEqual(await panel.boundingBox(), full);
+  await page.tap('#pause');
+  await page.tap('#restart');
+  await page.waitForSelector('#hint:enabled');
+  assert.equal(await expanded(), 'true');
+  await page.clock.fastForward(4100);
+  await page.waitForSelector('.level-tasks.is-collapsed');
+  await page.tap('#pause');
+  await page.tap('#new-free');
+  await page.waitForSelector('#hint:enabled');
+  assert.equal(await expanded(), 'true');
+  // Reverse halfway through the fold, before the automatic preview expires.
+  await toggle.evaluate(button => {
+    button.click();
+    const panel = button.closest('.level-tasks');
+    const animations = panel.getAnimations({subtree: true});
+    if (!animations.length) throw new Error('Missing fold animation');
+    for (const animation of animations) animation.currentTime = 150;
+    const mid = panel.getBoundingClientRect();
+    button.click();
+    return {width: mid.width, height: mid.height, right: mid.right};
+  }).then(mid => {
+    assert.ok(mid.width > small.width && mid.width < full.width);
+    assert.ok(mid.height > small.height && mid.height < full.height);
+    assert.equal(mid.right, full.x + full.width);
+  });
+  await page.waitForSelector('.level-tasks:not(.is-folding)');
+  await page.clock.fastForward(6000);
+  assert.equal(await expanded(), 'true');
+  assert.deepEqual(await panel.boundingBox(), full);
 });
