@@ -70,4 +70,30 @@ export function showLevelMap(dialog, {scenes, completed, current, available, pla
   locate.onclick = center;
   showDialog(dialog);
   center();
+  preserveMapPosition(dialog, trail);
+}
+
+// Remember the same point on the route even when rotation rescales the artwork.
+function preserveMapPosition(dialog, trail) {
+  const viewport = trail.parentElement;
+  let height = trail.clientHeight, visible = viewport.clientHeight, position;
+  function remember() {
+    if (height !== trail.clientHeight || visible !== viewport.clientHeight) return;
+    const top = viewport.scrollTop;
+    position = top <= 1 ? 0 : top + visible >= height - 1 ? 1 : (top + visible / 2) / height;
+  }
+  remember();
+  viewport.addEventListener('scroll', remember);
+  const observer = new ResizeObserver(() => {
+    if (!dialog.open || (height === trail.clientHeight && visible === viewport.clientHeight)) return;
+    height = trail.clientHeight;
+    visible = viewport.clientHeight;
+    viewport.scrollTop = position * height - visible / 2;
+  });
+  observer.observe(viewport);
+  observer.observe(trail);
+  dialog.addEventListener('close', () => {
+    observer.disconnect();
+    viewport.removeEventListener('scroll', remember);
+  }, {once: true});
 }

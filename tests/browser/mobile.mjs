@@ -416,6 +416,44 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   assert.equal(await page.innerText('#controls-title'), 'Керування');
 });
 
+test('Rotation keeps the map position, guide, pause menu and active board', async t => {
+  const portrait = {width: 320, height: 667}, landscape = {width: 667, height: 320};
+  const page = await browser.newPage({locale:'uk-UA', viewport:portrait, isMobile:true, hasTouch:true});
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin + '/index.html');
+  await page.tap('#catalog button');
+  await page.setViewportSize(landscape);
+  await page.waitForSelector('#choose-level');
+  assert.ok(await page.locator('#launch .sheet-body').evaluate(el => el.scrollHeight <= el.clientHeight));
+  await page.tap('#choose-level');
+  const node = page.locator('.level-trail button[value="57"]');
+  await node.evaluate(el => el.scrollIntoView({block:'center'}));
+  await node.tap();
+  await page.setViewportSize(portrait);
+  await page.tap('#locked-level button');
+  // The viewport can change one frame before ResizeObserver restores the scroll.
+  const waitForStop = width => page.waitForFunction(width => {
+    const el = document.querySelector('.level-trail button[value="57"]');
+    const box = el.getBoundingClientRect();
+    return el.parentElement.clientWidth === width && box.top > 64 && box.bottom < innerHeight;
+  }, width, {timeout: 1500});
+  await waitForStop(320);
+  await page.setViewportSize(landscape);
+  await waitForStop(500);
+  await page.tap('#locate-level');
+  await page.tap('.level-trail [aria-current]');
+  await page.tap('#hint');
+  const status = await page.innerText('#status');
+  await page.tap('#pause');
+  await page.setViewportSize(portrait);
+  await page.tap('#back');
+  await page.setViewportSize(landscape);
+  await page.waitForSelector('#hint:enabled');
+  assert.equal(await page.innerText('#status'), status);
+  assert.equal(await page.innerText('#level-count'), '1 / 100');
+});
+
 test('Winter trail gates levels and preserves the current board during replays', async t => {
   const page = await browser.newPage({
     locale: 'uk-UA', viewport: {width: 360, height: 740}, isMobile: true, hasTouch: true,

@@ -200,12 +200,17 @@ dialog::backdrop { background: #21192f66; }
 .mode-tabs button { flex: 1; background: transparent; color: #584b70; border: 0; font-size: .87rem; padding: 6px 2px; }
 .mode-tabs [aria-selected=true] { background: var(--green); color: white; box-shadow: 0 2px 5px #332b4638; }
 #choose-level {
-  display: flex; width: 100%; align-items: center; gap: 12px;
-  padding: 15px 18px; color: #163e70; border-color: #96b6de;
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px;
+  overflow: hidden; padding: 0; text-align: left; color: #163e70; border-color: #96b6de;
   background: #edf5ff; box-shadow: 0 2px 0 #bbd0ea;
 }
-#choose-level strong { font-size: 1.08rem; }
-#choose-level .chevron { margin-left: auto; width: 11px; height: 11px; }
+#choose-level::before {
+  content: ''; grid-column: 1 / -1; height: clamp(56px, 17dvh, 128px);
+  background: #c1d6fb url(market.webp) center 20% / cover; border-bottom: 1px solid #96b6de;
+}
+#choose-level .menu-icon { margin-left: 18px; }
+#choose-level strong { font-size: 1.08rem; line-height: 54px; }
+#choose-level .chevron { margin-right: 18px; width: 11px; height: 11px; }
 #campaign-options { display: grid; gap: 14px; }
 .campaign-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin: 0 2px; gap: 4px; }
 .campaign-info span { font-weight: 700; }
@@ -223,11 +228,19 @@ dialog::backdrop { background: #21192f66; }
 .map-header h2 { margin: 0; font: 850 clamp(1rem,5vw,1.35rem)/1.1 system-ui; letter-spacing: -.03em; text-align: center; }
 .map-header button { background: white; border-color: #b3cce8; }
 #locate-level { border-radius: 24px; background: #ffdf78; color: #6a3406; border-color: #df963b; font-weight: 850; }
-.map-scroll { overflow-y: auto; overscroll-behavior: contain; flex: 1; background: linear-gradient(90deg,#8faee2,#dbecff 50%,#8faee2); }
-.level-trail { position: relative; width: min(100%, 500px); margin: auto; isolation: isolate; background: #c1d6fb; }
+.map-scroll { overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; flex: 1; }
+.winter .map-scroll { background: #c1d6fb url(snow.webp) center top / 480px 480px repeat local; }
+.level-trail { position: relative; width: min(100%, 500px); margin: auto; isolation: isolate; }
 .map-scene {
   position: absolute; width: 100%; aspect-ratio: 1/2; background-size: 100% 100%;
   mask-image: linear-gradient(transparent, black 4%,black 97%,transparent);
+}
+@media (min-width: 501px) {
+  .winter .map-scene {
+    mask-image: linear-gradient(transparent,black 4%,black 97%,transparent),
+                linear-gradient(90deg,transparent,black 10%,black 90%,transparent);
+    mask-composite: intersect;
+  }
 }
 #locked-level {
   width: min(460px, 100%); margin: auto; padding: 12px 10px;
@@ -395,7 +408,11 @@ dialog::backdrop { background: #21192f66; }
   #preferences .sheet-footer { padding: 8px 0 12px 16px; }
 }
 @media (max-height: 440px) {
-  #choose-level { padding-block: 8px; }
+  #launch { --sheet-height: calc(100dvh - max(4px, env(safe-area-inset-top)) - max(4px, env(safe-area-inset-bottom))); }
+  #launch .sheet-heading { padding-block: 2px; }
+  #choose-level::before { height: clamp(40px, 100dvh - 280px, 92px); }
+  #choose-level strong { line-height: 46px; }
+  #launch .sheet-body { padding-block: 6px; }
   .mode-tabs { margin-top: 6px; }
   #campaign-options { gap: 8px; }
   .sheet-heading, .sheet-footer { padding-block: 5px; }

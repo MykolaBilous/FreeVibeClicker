@@ -47,7 +47,8 @@ public final class MainActivity extends Activity {
                 final String mimeType;
                 switch (path == null ? "" : path) {
                     case "/index.html": mimeType = "text/html"; break;
-                    case "/cover.webp": mimeType = "image/webp"; break;
+                    case "/cover.webp":
+                    case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":
                     case "/hill.webp":
