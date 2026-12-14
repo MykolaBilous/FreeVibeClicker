@@ -444,14 +444,14 @@ test('Winter trail gates levels and preserves the current board during replays',
   await node(13).tap();
   await page.waitForFunction(() => document.querySelector('#guide-words').textContent.length > 0);
   assert.ok((await page.textContent('#guide-rest')).length > 0);
-  await page.tap('.guide-bubble');
+  await page.tap('.guide-bubble p');
   assert.match(await page.textContent('#guide-words'), /пройди рівень 12/);
   assert.equal(await page.textContent('#guide-rest'), '');
   await page.evaluate(() => window.handleGameBack());
   assert.equal(await page.isVisible('#level-map'), true);
   await node(15).tap();
   assert.match(await page.textContent('#locked-description'), /попередні рівні/);
-  await page.tap('#locked-level button');
+  await page.tap('#locked-level .guide-bubble button');
   await node(100).scrollIntoViewIfNeeded();
   assert.ok((await node(100).boundingBox()).y >= 64);
   await page.emulateMedia({reducedMotion:'reduce'});

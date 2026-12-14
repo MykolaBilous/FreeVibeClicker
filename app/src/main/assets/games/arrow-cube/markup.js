@@ -131,9 +131,9 @@ export const markup = `
       <strong id="locked-title"></strong>
       <span id="locked-description" class="sr-only"></span>
       <p aria-hidden="true"><span id="guide-words"></span><span id="guide-rest"></span></p>
+      <button class="primary" type="button" data-close autofocus>Зрозуміло</button>
     </div>
   </div>
-  <button class="primary" type="button" data-close autofocus>Зрозуміло</button>
 </dialog>
 <dialog id="size-picker" aria-labelledby="size-title">
   <div class="sheet">
