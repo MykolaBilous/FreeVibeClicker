@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { freeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
@@ -75,6 +76,13 @@ for (const { locale, width, height } of [
     const tap = selector => find(selector).tap();
     const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
     const closed = selector => find(selector).waitFor({ state: 'hidden' });
+    const { layout } = freeLevel(9, 0);
+    const assertTasks = async (cleared, pathState, arrowState) => {
+      assert.equal(await find('#path-count').innerText(), `${cleared} / ${layout.required.length}`);
+      assert.equal(await find('#path-progress').getAttribute('value'), String(cleared));
+      assert.equal(await find('#path-task').getAttribute('data-state'), pathState);
+      assert.equal(await find('#arrow-task').getAttribute('data-state'), arrowState);
+    };
 
     await page.goto(origin + '/index.html');
     await tap('#settings');
@@ -113,17 +121,21 @@ for (const { locale, width, height } of [
     const help = find('#controls-help');
     const status = find('#status');
     const helpTitle = locale === 'uk-UA' ? 'Керування' : 'Controls';
+    const tasksTitle = locale === 'uk-UA' ? 'Задачі рівня' : 'Level objectives';
     assert.equal(await help.innerText(), helpTitle);
-    assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Звільни червону стрілку.' : 'Release the red arrow.');
-    const [helpBox, actionBox, statusBox] = await Promise.all([
-      help.boundingBox(), find('#recenter').boundingBox(), status.boundingBox(),
+    assert.equal(await status.innerText(), '');
+    await assertTasks(0, 'active', 'locked');
+    const [helpBox, actionBox, tasksBox, hudBox, progressCountBox, lockBox] = await Promise.all([
+      help.boundingBox(), find('#recenter').boundingBox(),
+      page.getByRole('region', { name: tasksTitle }).boundingBox(), find('.hud').boundingBox(),
+      find('#path-count').boundingBox(), find('.task-lock').boundingBox(),
     ]);
     assert.ok(helpBox.x <= 12 && width - actionBox.x - actionBox.width <= 12);
     assert.ok(height - helpBox.y - helpBox.height <= 12 && height - actionBox.y - actionBox.height <= 12);
-    if (width < height) {
-      assert.ok(statusBox.y + statusBox.height < Math.min(helpBox.y, actionBox.y));
-    } else {
-      assert.ok(statusBox.x > helpBox.x + helpBox.width && statusBox.x + statusBox.width < actionBox.x);
+    assert.ok(tasksBox.y <= 12 && width - tasksBox.x - tasksBox.width <= 12);
+    assert.ok(hudBox.x + hudBox.width < tasksBox.x);
+    for (const box of [progressCountBox, lockBox]) {
+      assert.ok(box.x + box.width <= tasksBox.x + tasksBox.width - 8);
     }
     const controls = page.getByRole('dialog', { name: helpTitle });
     for (const dismiss of [() => tap('#controls-dialog .close-button'), back, () => page.keyboard.press('Escape'),
@@ -146,6 +158,12 @@ for (const { locale, width, height } of [
     await tap('#hint');
     await closed('#tools');
     assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Ця стрілка відкриває шлях до перемоги.' : 'This arrow clears the path to victory.');
+    const statusBox = await status.boundingBox();
+    if (width < height) {
+      assert.ok(statusBox.y + statusBox.height < Math.min(helpBox.y, actionBox.y));
+    } else {
+      assert.ok(statusBox.x > helpBox.x + helpBox.width && statusBox.x + statusBox.width < actionBox.x);
+    }
     await tap('#pause');
     await tap('#leave');
     await tap('#catalog button');
@@ -155,19 +173,23 @@ for (const { locale, width, height } of [
     await tap('#pause');
     await tap('#leave');
 
-    // Resume an existing board with one move, then cancel and confirm a replacement.
+    // Only arrows that clear the path count toward progress when resuming a board.
     const key = 'free-vibe-clickers:game:arrow-cube:v1';
-    await page.evaluate(key => {
+    const lastRequired = Math.min(...layout.required);
+    const optionalArrow = layout.pieces.find(piece => !piece.goal && !layout.required.includes(piece.id)).id;
+    const setSavedMoves = removed => page.evaluate(({key, removed}) => {
       const save = JSON.parse(localStorage.getItem(key));
-      save.free.removed = [1];
+      save.free.removed = removed;
       localStorage.setItem(key, JSON.stringify(save));
-    }, key);
+    }, {key, removed});
+    await setSavedMoves([lastRequired, optionalArrow]);
     await page.reload();
     await tap('#catalog button');
     await tap('#start-mode');
     await find('#replace-board').waitFor();
     await back();
     await tap('#resume-free');
+    await assertTasks(1, 'active', 'locked');
 
     const cube = find('#cube');
     const recenter = find('#recenter');
@@ -219,7 +241,7 @@ for (const { locale, width, height } of [
       assertFaceGeometry(await rightFaceGeometry(cube), initialFace, 'Recenter restores the initial view');
     }
     await cdp.detach();
-    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free.removed, key), [1]);
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free.removed, key), [lastRequired, optionalArrow]);
 
     await tap('#pause');
     await tap('#new-free');
@@ -228,9 +250,34 @@ for (const { locale, width, height } of [
     await tap('#restart');
     await tap('#confirm-replace');
     await closed('#tools');
+    await assertTasks(0, 'active', 'locked');
     assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free.removed, key), []);
     await tap('#pause');
     await tap('#leave');
+
+    const total = layout.required.length;
+    await setSavedMoves(layout.required.filter(id => id !== lastRequired));
+    await page.reload();
+    await tap('#catalog button');
+    await tap('#resume-free');
+    await assertTasks(total - 1, 'active', 'locked');
+    const tapHintedArrow = async id => {
+      await tap('#pause');
+      await tap('#hint');
+      const [, cellX, cellY] = layout.pieces[id].path.at(-1);
+      const size = Math.min(bounds.width, bounds.height) * .34;
+      await page.touchscreen.tap(
+        bounds.x + bounds.width/2 + ((2*cellX+1)/layout.size-1)*size,
+        bounds.y + bounds.height/2 + ((2*cellY+1)/layout.size-1)*size,
+      );
+    };
+    await tapHintedArrow(lastRequired);
+    await assertTasks(total, 'done', 'active');
+    await tapHintedArrow(0);
+    await assertTasks(total, 'done', 'done');
+    await find('#overlay').waitFor();
+    await back();
+
     await tap('#catalog button');
     await tap('input[value=campaign]');
     await tap('#start-mode');

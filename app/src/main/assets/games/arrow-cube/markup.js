@@ -2,15 +2,45 @@ function menuIcon(path) {
   return `<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
 
+const taskCheck = menuIcon('m5 12 4 4L19 6');
+
 export const markup = `
 <section id="game" hidden>
   <div class="board">
     <canvas id="cube" aria-label="Куб зі стрілками"></canvas>
-    <div class="hud">
-      <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
-      <span id="level"></span>
+    <div class="game-topbar">
+      <div class="hud">
+        <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
+        <span id="level"></span>
+      </div>
+      <section class="level-tasks" aria-labelledby="level-tasks-title">
+        <h2 id="level-tasks-title">${menuIcon('m3 6 2 2 3-4m3 3h9M3 13l2 2 3-4m3 3h9m-9 6h9')}Задачі рівня</h2>
+        <ul>
+          <li class="level-task" id="path-task">
+            <span class="task-mark" aria-hidden="true">
+              <span class="task-symbol">${menuIcon('M4 17h5v-5h5V7h6m-3-3 3 3-3 3')}</span>
+              <span class="task-check">${taskCheck}</span>
+            </span>
+            <div class="task-body">
+              <span id="path-task-title">Розчистити шлях</span>
+              <div class="task-progress">
+                <progress id="path-progress" value="0" aria-labelledby="path-task-title"></progress>
+                <span id="path-count" aria-hidden="true"></span>
+              </div>
+            </div>
+          </li>
+          <li class="level-task" id="arrow-task">
+            <span class="task-mark task-mark-arrow" aria-hidden="true">
+              <span class="task-symbol">${menuIcon('M4 19v-7h15m-5-5 5 5-5 5')}</span>
+              <span class="task-check">${taskCheck}</span>
+            </span>
+            <span class="task-body">Звільнити червону стрілку</span>
+            <span class="task-lock" aria-hidden="true">${menuIcon('M8 10V8a4 4 0 0 1 8 0v2M6 10h12v10H6z')}</span>
+            <span class="sr-only" id="arrow-task-state"></span>
+          </li>
+        </ul>
+      </section>
     </div>
-    <span id="remaining" class="counter"></span>
     <div class="game-footer">
       <p id="status" class="game-status" role="status"></p>
       <button id="controls-help" class="game-footer-help" type="button" aria-haspopup="dialog" aria-controls="controls-dialog">${menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01')}Керування</button>

@@ -10,7 +10,6 @@ const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
 root.innerHTML=markup;localize(root);
 const get=id=>root.querySelector('#'+id);
-const objective = t("Звільни червону стрілку.");
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -32,7 +31,7 @@ let removed = new Set();
 let finishing=false;
 let pieces = [];
 let hint;
-let status = objective;
+let status = '';
 let audio;
 let cube;
 let disposed=false;
@@ -52,13 +51,27 @@ function canInteract() {
   return !get('game').hidden && !pause.paused && !removed.has(0);
 }
 
+function renderTasks() {
+  const total = layout.required.length;
+  const cleared = layout.required.filter(id=>removed.has(id)).length;
+  const pathReady = cleared === total;
+  const arrowReleased = removed.has(0);
+  const progress = get('path-progress');
+  progress.max = total;
+  progress.value = cleared;
+  get('path-count').textContent = `${cleared} / ${total}`;
+  get('path-task').dataset.state = pathReady ? 'done' : 'active';
+  get('arrow-task').dataset.state = arrowReleased ? 'done' : pathReady ? 'active' : 'locked';
+  get('arrow-task-state').textContent = arrowReleased ? t("Виконано") : pathReady ? t("Доступно") : t("Заблоковано");
+}
+
 function render() {
   if (!layout || disposed) return;
   const won = removed.has(0) && !finishing;
   get('new-free').hidden = mode !== 'free';
   get('seed-note').textContent=mode==='free' ? t("Сід: {seed} · {size}×{size}",{seed:free.seed,size:layout.size}) : '';
   get('level').textContent = mode === 'campaign' ? t("Рівень {level} / 100",{level}) : t("Вільна гра · {size}×{size}",{size:layout.size});
-  get('remaining').textContent = `${pieces.length} / ${layout.pieces.length}`;
+  renderTasks();
 
   get('status').textContent = status;
   get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
@@ -103,7 +116,7 @@ function onPiece(piece) {
     finishing=piece.goal;
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = piece.goal ? t("Червона стрілка виходить!") : objective;
+    status = piece.goal ? t("Червона стрілка виходить!") : '';
     cube.release(piece,piece.goal ? ()=>{finishing=false;status=t("Рівень пройдено.");render();} : undefined);
     persist();
   } else {
@@ -119,7 +132,7 @@ function openBoard(nextLayout, cleared) {
   removed=new Set(cleared);
   pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
   hint=undefined;
-  status=objective;
+  status='';
   cube ??= createCube(get('cube'),onPiece,canInteract);
   cube.load(layout);
   document.getElementById('menu').hidden=true;
