@@ -26,11 +26,62 @@
         <h2 id="preferences-title">Налаштування</h2>
         <button class="close-button" data-close type="button" aria-label="Закрити"></button>
       </div>
-      <div class="sheet-body">
-        <label class="field-row">Звук <input type="checkbox" role="switch" id="sound"></label>
-        <label class="field-row">Вібрація <input type="checkbox" role="switch" id="vibration"></label>
+      <div class="preferences-tabs" role="tablist" aria-labelledby="preferences-title">
+        <button type="button" id="sound-tab" role="tab" aria-controls="sound-panel" aria-selected="true">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>Звук</button>
+        <button type="button" id="ui-tab" role="tab" aria-controls="ui-panel" aria-selected="false" tabindex="-1">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M10 10v10"/></svg>Інтерфейс</button>
+        <button type="button" id="language-tab" role="tab" aria-controls="language-panel" aria-selected="false" tabindex="-1">
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>Мова</button>
       </div>
-      <div class="sheet-footer"><button class="primary">Готово</button></div>
+      <div class="sheet-body">
+        <section id="sound-panel" role="tabpanel" aria-labelledby="sound-tab">
+          <h3>Звук і вібрація</h3>
+          <label class="preference">
+            <span><strong>Звукові ефекти</strong><small>Звуки під час гри</small></span>
+            <input type="checkbox" role="switch" id="sound" name="sound">
+          </label>
+          <label class="preference">
+            <span><strong>Вібрація</strong><small>Тактильний відгук на дії в грі</small></span>
+            <input type="checkbox" role="switch" id="vibration" name="vibration">
+          </label>
+        </section>
+        <section id="ui-panel" role="tabpanel" aria-labelledby="ui-tab" hidden>
+          <h3 id="controls-location">Кнопка «Керування»</h3>
+          <div role="radiogroup" aria-labelledby="controls-location">
+            <label class="preference">
+              <span><strong>Автоматично</strong><small>На екрані на рівнях 1–3 і у вільній грі. З рівня 4 — у меню паузи.</small></span>
+              <input type="radio" name="controls" value="auto">
+            </label>
+            <label class="preference">
+              <strong>Завжди на екрані гри</strong>
+              <input type="radio" name="controls" value="screen">
+            </label>
+            <label class="preference">
+              <strong>Тільки в меню паузи</strong>
+              <input type="radio" name="controls" value="menu">
+            </label>
+          </div>
+        </section>
+        <section id="language-panel" role="tabpanel" aria-labelledby="language-tab" hidden>
+          <h3 id="language-title">Мова інтерфейсу</h3>
+          <div role="radiogroup" aria-labelledby="language-title">
+            <label class="preference">
+              <span><strong>Як на пристрої</strong><small id="device-language"></small></span>
+              <input type="radio" name="language" value="system">
+            </label>
+            <label class="preference">
+              <strong lang="uk">Українська</strong>
+              <input type="radio" name="language" value="uk">
+            </label>
+            <label class="preference">
+              <strong lang="en">English</strong>
+              <input type="radio" name="language" value="en">
+            </label>
+          </div>
+        </section>
+      </div>
+      <div class="sheet-footer"><button class="primary" type="submit">Готово</button></div>
     </form>
   </dialog>
 </main>

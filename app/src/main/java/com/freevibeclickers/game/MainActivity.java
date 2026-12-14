@@ -58,6 +58,8 @@ public final class MainActivity extends Activity {
                     case "/shared/registry.js":
                     case "/shared/pause.js":
                     case "/shared/dialogs.js":
+                    case "/shared/level-tasks.js":
+                    case "/shared/preferences.js":
                     case "/cube-session.js":
                     case "/cube.js":
                     case "/random.js":

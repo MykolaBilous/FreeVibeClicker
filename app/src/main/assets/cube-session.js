@@ -9,7 +9,8 @@ import {bindLevelTasks} from './shared/level-tasks.js';
 
 const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
-root.innerHTML=markup;localize(root);
+root.innerHTML=markup;
+const refreshLanguage=localize(root);
 const get=id=>root.querySelector('#'+id);
 bindLevelTasks(root);
 function load() { return storage.read() || {}; }
@@ -79,7 +80,7 @@ function render() {
   get('level-count').textContent = mode === 'campaign' ? `${level} / 100` : `${layout.size}×${layout.size}`;
   renderTasks();
 
-  get('status').textContent = status;
+  get('status').textContent = t(status);
   get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
   get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
   get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? t("Доступні рівні пройдено!") : t("Червону стрілку звільнено!")) : t("Гру призупинено");
@@ -87,9 +88,13 @@ function render() {
   get('resume').disabled = pause.paused || !won;
   get('resume').hidden = !won;
   get('pause').disabled = finishing || won;
+  const showControls = settings.controls === 'screen' ||
+    (settings.controls !== 'menu' && (mode === 'free' || level <= 3));
+  get('controls-help').hidden = !showControls;
+  get('menu-controls').hidden = showControls;
   get('controls-help').disabled = finishing || won;
   get('recenter').disabled = !canInteract();
-  get('hint').disabled = won;
+  get('hint').disabled = !canInteract();
   cube.setRunning(!pause.paused && !get('game').hidden);
   cube.update(pieces, hint);
 }
@@ -122,12 +127,12 @@ function onPiece(piece) {
     finishing=piece.goal;
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
-    status = piece.goal ? t("Червона стрілка виходить!") : '';
-    cube.release(piece,piece.goal ? ()=>{finishing=false;status=t("Рівень пройдено.");render();} : undefined);
+    status = piece.goal ? "Червона стрілка виходить!" : '';
+    cube.release(piece,piece.goal ? ()=>{finishing=false;status="Рівень пройдено.";render();} : undefined);
     persist();
   } else {
     cube.bump(piece);
-    status = t("Попереду інша лінія. Спершу звільни шлях до краю.");
+    status = "Попереду інша лінія. Спершу звільни шлях до краю.";
   }
   render();
 }
@@ -280,8 +285,8 @@ get('pause').onclick=()=>{
   pause.set('menu',true);
 };
 menu.onclose=()=>pause.set('menu',menu.open);
-get('controls-help').onclick=()=>{
-  if (!canInteract()) return;
+get('controls-help').onclick=get('menu-controls').onclick=()=>{
+  if (!menu.open && !canInteract()) return;
   showDialog(controls);
   pause.set('controls',true);
 };
@@ -298,12 +303,12 @@ get('resume').onclick=()=>{
   else openCampaign(level+1,[]);
 };
 get('hint').onclick=()=>{
-  closeMenu();
+  if (!canInteract()) return;
   hint=[0,...layout.required].map(id=>layout.pieces[id]).find(piece=>
     !removed.has(piece.id) && layout.dependencies[piece.id].every(id=>removed.has(id)));
   if (hint) {
     cube.show(hint);
-    status=t("Ця стрілка відкриває шлях до перемоги.");
+    status="Ця стрілка відкриває шлях до перемоги.";
     render();
   }
 };
@@ -325,7 +330,7 @@ function back() {
   return true;
 }
 return {
-  open,back,save:persist,setPaused:()=>render(),
+  open,back,save:persist,setPaused:()=>render(),refreshLanguage,
   dispose(){
     disposed=true;
     launch.onclose=null;

@@ -5,6 +5,7 @@ function menuIcon(path) {
 }
 
 const taskCheck = menuIcon('m5 12 4 4L19 6');
+const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 
 export const markup = `
 <section id="game" hidden>
@@ -12,7 +13,10 @@ export const markup = `
     <canvas id="cube" aria-label="Куб зі стрілками"></canvas>
     <div class="game-topbar">
       <div class="hud">
-        <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
+        <div class="hud-actions">
+          <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
+          <button id="hint" class="icon-button" aria-label="Підказка">${menuIcon('M9 16c0-2-3-3.3-3-7a6 6 0 0 1 12 0c0 3.7-3 5-3 7ZM9.5 19h5M11 22h2')}</button>
+        </div>
         <div id="level" class="level-readout">
           <span id="level-label"></span>
           <strong id="level-count"></strong>
@@ -46,7 +50,7 @@ export const markup = `
     </div>
     <div class="game-footer">
       <p id="status" class="game-status" role="status"></p>
-      <button id="controls-help" class="game-footer-help" type="button" aria-haspopup="dialog" aria-controls="controls-dialog">${menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01')}Керування</button>
+      <button id="controls-help" class="game-footer-help" type="button" aria-haspopup="dialog" aria-controls="controls-dialog">${controlsLabel}</button>
       <div class="game-footer-actions">
         <button id="recenter" type="button">${menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')}Відцентрувати</button>
       </div>
@@ -113,7 +117,7 @@ export const markup = `
   <div class="sheet">
     <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
-      <button id="hint">${menuIcon('M9 16c0-2-3-3.3-3-7a6 6 0 0 1 12 0c0 3.7-3 5-3 7ZM9.5 19h5M11 22h2')}Підказка</button>
+      <button id="menu-controls" aria-haspopup="dialog" aria-controls="controls-dialog" hidden>${controlsLabel}</button>
       <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}Почати рівень заново</button>
       <button id="new-free">${menuIcon('M4 6h5a2.5 2.5 0 1 1 5 0h4v5a2.5 2.5 0 1 1 0 5v4h-5a2.5 2.5 0 1 0-5 0H4v-5a2.5 2.5 0 1 0 0-5Z')}Нова головоломка</button>
       <button id="game-settings" aria-haspopup="dialog">${menuIcon('M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z')}Налаштування</button>

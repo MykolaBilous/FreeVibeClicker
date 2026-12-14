@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
-import { freeLevel } from '../../app/src/main/assets/model.js';
+import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
@@ -89,6 +89,12 @@ for (const { locale, width, height } of [
 
     await page.goto(origin + '/index.html');
     await tap('#settings');
+    assert.deepEqual(await find('#preferences').boundingBox(), {x: 0, y: 0, width, height});
+    for (const tab of ['ui', 'language', 'sound']) {
+      await tap('#' + tab + '-tab');
+      assert.equal(await find('#preferences [role=tabpanel]:visible').getAttribute('id'), tab + '-panel');
+      assert.ok(await find('#preferences .sheet-body').evaluate(el => el.scrollHeight <= el.clientHeight));
+    }
     const sound = find('#sound');
     const originalSound = await sound.isChecked();
     await tap('label:has(#sound)');
@@ -153,7 +159,10 @@ for (const { locale, width, height } of [
     assert.ok(height - helpBox.y - helpBox.height <= 12 && height - actionBox.y - actionBox.height <= 12);
     assert.ok(tasksBox.y <= 12 && width - tasksBox.x - tasksBox.width <= 12);
     assert.ok(hudBox.x + hudBox.width < tasksBox.x);
-    const [levelBox, pauseBox] = await Promise.all([find('#level').boundingBox(), find('#pause').boundingBox()]);
+    const [levelBox, pauseBox, hintBox] = await Promise.all([find('#level').boundingBox(), find('#pause').boundingBox(), find('#hint').boundingBox()]);
+    assert.equal(hintBox.y, pauseBox.y);
+    assert.ok(hintBox.x >= pauseBox.x + pauseBox.width && hintBox.x + hintBox.width < tasksBox.x);
+    assert.equal(await find('#hint').getAttribute('aria-label'), locale === 'uk-UA' ? 'Підказка' : 'Hint');
     assert.equal(levelBox.x, pauseBox.x);
     assert.ok(levelBox.y >= pauseBox.y + pauseBox.height);
     for (const box of [progressCountBox, lockBox]) {
@@ -177,8 +186,11 @@ for (const { locale, width, height } of [
     await back();
     await closed('#preferences');
     assert.equal(await find('#tools').isVisible(), true);
-    await tap('#hint');
+    assert.equal(await find('#tools #hint').count(), 0);
+    assert.equal(await find('#hint').isDisabled(), true);
+    await tap('#back');
     await closed('#tools');
+    await tap('#hint');
     assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Ця стрілка відкриває шлях до перемоги.' : 'This arrow clears the path to victory.');
     const statusBox = await status.boundingBox();
     if (width < height) {
@@ -292,7 +304,6 @@ for (const { locale, width, height } of [
     await tap('#resume-free');
     await assertTasks(required - 1, 'active', 'locked');
     const tapHintedArrow = async id => {
-      await tap('#pause');
       await tap('#hint');
       const [, cellX, cellY] = layout.pieces[id].path.at(-1);
       const size = Math.min(bounds.width, bounds.height) * .34;
@@ -314,8 +325,80 @@ for (const { locale, width, height } of [
     await find('#game').waitFor();
     assert.equal(await find('#level-label').innerText(), locale === 'uk-UA' ? 'Рівень' : 'Level');
     assert.equal(await find('#level-count').innerText(), '1 / 100');
+    assert.equal(await help.isVisible(), true);
     const [labelBox, countBox] = await Promise.all([find('#level-label').boundingBox(), find('#level-count').boundingBox()]);
     assert.ok(labelBox.y + labelBox.height <= countBox.y);
     assert.deepEqual(errors, []);
   });
 }
+
+test('Controls move after level 3 and global preferences survive a relaunch', async t => {
+  const page = await browser.newPage({
+    locale: 'uk-UA', viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true,
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const tap = selector => page.tap(selector);
+  const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
+  const level = makeLevel(3);
+  await page.goto(origin + '/index.html');
+  await page.evaluate(removed => {
+    localStorage.setItem('free-vibe-clickers:game:arrow-cube:v1', JSON.stringify({
+      generator: 3, campaign: {level: 3, removed},
+    }));
+    localStorage.setItem('free-vibe-clickers:settings:v1', JSON.stringify({sound: false, vibration: true}));
+  }, level.required);
+  await page.reload();
+  await tap('#catalog button');
+  await tap('#start-mode');
+  assert.equal(await page.isVisible('#controls-help'), true);
+  await tap('#hint');
+  const [, x, y] = level.pieces[0].path.at(-1);
+  const offset = cell => ((2 * cell + 1) / level.size - 1) * 320 * .34;
+  await page.touchscreen.tap(160 + offset(x), 284 + offset(y));
+  await tap('#resume');
+  assert.equal(await page.innerText('#level-count'), '4 / 100');
+  assert.equal(await page.isVisible('#controls-help'), false);
+  await tap('#hint');
+  await tap('#pause');
+  await tap('#menu-controls');
+  await back();
+  assert.equal(await page.isVisible('#tools'), true);
+  await tap('#game-settings');
+  assert.equal(await page.isChecked('#sound'), false);
+  await tap('#ui-tab');
+  assert.equal(await page.isChecked('[name=controls][value=auto]'), true);
+  await tap('[name=controls][value=screen]');
+  await tap('#language-tab');
+  await tap('[name=language][value=en]');
+  assert.equal(await page.innerText('#preferences-title'), 'Settings');
+  await back();
+  await page.waitForSelector('#menu-controls', {state: 'hidden'});
+  assert.equal(await page.innerText('#tools-title'), 'Game menu');
+  await tap('#back');
+  assert.equal(await page.isVisible('#controls-help'), true);
+  assert.equal(await page.innerText('#level-label'), 'Level');
+  assert.equal(await page.innerText('#status'), 'This arrow clears the path to victory.');
+  await tap('#pause');
+  await tap('#leave');
+  assert.equal(await page.innerText('#catalog button'), 'Play');
+  await page.reload();
+  assert.equal(await page.getAttribute('html', 'lang'), 'en');
+  await tap('#settings');
+  assert.equal(await page.isChecked('#sound'), false);
+  await tap('#ui-tab');
+  assert.equal(await page.isChecked('[name=controls][value=screen]'), true);
+  await tap('[name=controls][value=menu]');
+  await tap('#language-tab');
+  await tap('[name=language][value=system]');
+  await tap('#preferences .primary');
+  assert.equal(await page.innerText('#catalog button'), 'Грати');
+  await tap('#catalog button');
+  await tap('input[value=free]');
+  await tap('#start-mode');
+  assert.equal(await page.isVisible('#controls-help'), false);
+  await tap('#pause');
+  assert.equal(await page.innerText('#menu-controls'), 'Керування');
+  await tap('#menu-controls');
+  assert.equal(await page.innerText('#controls-title'), 'Керування');
+});
