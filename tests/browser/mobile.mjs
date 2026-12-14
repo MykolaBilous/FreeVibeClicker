@@ -77,8 +77,11 @@ for (const { locale, width, height } of [
     const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
     const closed = selector => find(selector).waitFor({ state: 'hidden' });
     const { layout } = freeLevel(9, 0);
+    const blackArrows = layout.pieces.filter(piece => !piece.goal).map(piece => piece.id);
     const assertTasks = async (cleared, pathState, arrowState) => {
-      assert.equal(await find('#path-count').innerText(), `${cleared} / ${layout.required.length}`);
+      const count = `${cleared} / ${blackArrows.length}`;
+      assert.equal(await find('#path-count').textContent(), count);
+      assert.equal(await find('#level-tasks-count').textContent(), count);
       assert.equal(await find('#path-progress').getAttribute('value'), String(cleared));
       assert.equal(await find('#path-task').getAttribute('data-state'), pathState);
       assert.equal(await find('#arrow-task').getAttribute('data-state'), arrowState);
@@ -125,6 +128,17 @@ for (const { locale, width, height } of [
     assert.equal(await help.innerText(), helpTitle);
     assert.equal(await status.innerText(), '');
     await assertTasks(0, 'active', 'locked');
+    const tasksToggle = find('#level-tasks-toggle');
+    const compactAtStart = height <= 500;
+    assert.equal(await tasksToggle.getAttribute('aria-expanded'), String(!compactAtStart));
+    if (!compactAtStart) await tasksToggle.tap();
+    assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await find('#level-task-list').isVisible(), false);
+    assert.equal(await find('#level-tasks-count').isVisible(), true);
+    await tasksToggle.tap();
+    assert.equal(await tasksToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await find('#level-task-list').isVisible(), true);
+    assert.equal(await find('#level-tasks-count').isVisible(), false);
     const [helpBox, actionBox, tasksBox, hudBox, progressCountBox, lockBox] = await Promise.all([
       help.boundingBox(), find('#recenter').boundingBox(),
       page.getByRole('region', { name: tasksTitle }).boundingBox(), find('.hud').boundingBox(),
@@ -134,6 +148,9 @@ for (const { locale, width, height } of [
     assert.ok(height - helpBox.y - helpBox.height <= 12 && height - actionBox.y - actionBox.height <= 12);
     assert.ok(tasksBox.y <= 12 && width - tasksBox.x - tasksBox.width <= 12);
     assert.ok(hudBox.x + hudBox.width < tasksBox.x);
+    const [levelBox, pauseBox] = await Promise.all([find('#level').boundingBox(), find('#pause').boundingBox()]);
+    assert.equal(levelBox.x, pauseBox.x);
+    assert.ok(levelBox.y >= pauseBox.y + pauseBox.height);
     for (const box of [progressCountBox, lockBox]) {
       assert.ok(box.x + box.width <= tasksBox.x + tasksBox.width - 8);
     }
@@ -173,7 +190,7 @@ for (const { locale, width, height } of [
     await tap('#pause');
     await tap('#leave');
 
-    // Only arrows that clear the path count toward progress when resuming a board.
+    // Required and optional black arrows both count when resuming a board.
     const key = 'free-vibe-clickers:game:arrow-cube:v1';
     const lastRequired = Math.min(...layout.required);
     const optionalArrow = layout.pieces.find(piece => !piece.goal && !layout.required.includes(piece.id)).id;
@@ -189,7 +206,7 @@ for (const { locale, width, height } of [
     await find('#replace-board').waitFor();
     await back();
     await tap('#resume-free');
-    await assertTasks(1, 'active', 'locked');
+    await assertTasks(2, 'active', 'locked');
 
     const cube = find('#cube');
     const recenter = find('#recenter');
@@ -255,12 +272,20 @@ for (const { locale, width, height } of [
     await tap('#pause');
     await tap('#leave');
 
-    const total = layout.required.length;
+    await setSavedMoves(blackArrows);
+    await page.reload();
+    await tap('#catalog button');
+    await tap('#resume-free');
+    await assertTasks(blackArrows.length, 'done', 'active');
+    await tap('#pause');
+    await tap('#leave');
+
+    const required = layout.required.length;
     await setSavedMoves(layout.required.filter(id => id !== lastRequired));
     await page.reload();
     await tap('#catalog button');
     await tap('#resume-free');
-    await assertTasks(total - 1, 'active', 'locked');
+    await assertTasks(required - 1, 'active', 'locked');
     const tapHintedArrow = async id => {
       await tap('#pause');
       await tap('#hint');
@@ -272,9 +297,9 @@ for (const { locale, width, height } of [
       );
     };
     await tapHintedArrow(lastRequired);
-    await assertTasks(total, 'done', 'active');
+    await assertTasks(required, 'active', 'active');
     await tapHintedArrow(0);
-    await assertTasks(total, 'done', 'done');
+    await assertTasks(required, 'active', 'done');
     await find('#overlay').waitFor();
     await back();
 

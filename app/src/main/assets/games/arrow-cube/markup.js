@@ -1,3 +1,5 @@
+import {levelTasksMarkup} from '../../shared/level-tasks.js';
+
 function menuIcon(path) {
   return `<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
@@ -13,9 +15,7 @@ export const markup = `
         <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
         <span id="level"></span>
       </div>
-      <section class="level-tasks" aria-labelledby="level-tasks-title">
-        <h2 id="level-tasks-title">${menuIcon('m3 6 2 2 3-4m3 3h9M3 13l2 2 3-4m3 3h9m-9 6h9')}Задачі рівня</h2>
-        <ul>
+      ${levelTasksMarkup(`
           <li class="level-task" id="path-task">
             <span class="task-mark" aria-hidden="true">
               <span class="task-symbol">${menuIcon('M4 17h5v-5h5V7h6m-3-3 3 3-3 3')}</span>
@@ -38,8 +38,7 @@ export const markup = `
             <span class="task-lock" aria-hidden="true">${menuIcon('M8 10V8a4 4 0 0 1 8 0v2M6 10h12v10H6z')}</span>
             <span class="sr-only" id="arrow-task-state"></span>
           </li>
-        </ul>
-      </section>
+      `)}
     </div>
     <div class="game-footer">
       <p id="status" class="game-status" role="status"></p>

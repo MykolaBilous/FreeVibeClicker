@@ -5,11 +5,13 @@ import {markup} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
 import {showDialog} from './shared/dialogs.js';
+import {bindLevelTasks} from './shared/level-tasks.js';
 
 const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
 root.innerHTML=markup;localize(root);
 const get=id=>root.querySelector('#'+id);
+const setTaskCount = bindLevelTasks(root);
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -52,17 +54,21 @@ function canInteract() {
 }
 
 function renderTasks() {
-  const total = layout.required.length;
-  const cleared = layout.required.filter(id=>removed.has(id)).length;
-  const pathReady = cleared === total;
+  const total = layout.pieces.length - 1;
   const arrowReleased = removed.has(0);
+  const remainingBlack = pieces.length - Number(!arrowReleased);
+  const cleared = total - remainingBlack;
+  const pathReady = cleared === total;
+  const arrowReady = layout.dependencies[0].every(id=>removed.has(id));
+  const count = `${cleared} / ${total}`;
   const progress = get('path-progress');
   progress.max = total;
   progress.value = cleared;
-  get('path-count').textContent = `${cleared} / ${total}`;
+  get('path-count').textContent = count;
+  setTaskCount(count);
   get('path-task').dataset.state = pathReady ? 'done' : 'active';
-  get('arrow-task').dataset.state = arrowReleased ? 'done' : pathReady ? 'active' : 'locked';
-  get('arrow-task-state').textContent = arrowReleased ? t("Виконано") : pathReady ? t("Доступно") : t("Заблоковано");
+  get('arrow-task').dataset.state = arrowReleased ? 'done' : arrowReady ? 'active' : 'locked';
+  get('arrow-task-state').textContent = arrowReleased ? t("Виконано") : arrowReady ? t("Доступно") : t("Заблоковано");
 }
 
 function render() {
