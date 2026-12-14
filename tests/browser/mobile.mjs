@@ -436,11 +436,12 @@ test('Rotation keeps the map position, guide, pause menu and active board', asyn
   const waitForStop = width => page.waitForFunction(width => {
     const el = document.querySelector('.level-trail button[value="57"]');
     const box = el.getBoundingClientRect();
-    return el.parentElement.clientWidth === width && box.top > 64 && box.bottom < innerHeight;
+    const viewport = el.closest('.map-scroll').getBoundingClientRect();
+    return innerWidth === width && box.top >= viewport.top && box.bottom <= viewport.bottom;
   }, width, {timeout: 1500});
   await waitForStop(320);
   await page.setViewportSize(landscape);
-  await waitForStop(500);
+  await waitForStop(667);
   await page.tap('#locate-level');
   await page.tap('.level-trail [aria-current]');
   await page.tap('#hint');

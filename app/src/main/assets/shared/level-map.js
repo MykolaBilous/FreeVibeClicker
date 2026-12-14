@@ -30,7 +30,7 @@ export function showLevelMap(dialog, {scenes, completed, current, available, pla
     <path d="${path}" class="trail-edge"/><path d="${path}" class="trail-line"/>
     <path d="${passed}" class="trail-done"/></svg>`);
 
-  let active;
+  let active, selected;
   stops.forEach(({x, y}, index) => {
     const level = index + 1;
     const button = document.createElement('button');
@@ -51,7 +51,10 @@ export function showLevelMap(dialog, {scenes, completed, current, available, pla
     if (locked) {
       button.setAttribute('aria-haspopup','dialog');
       button.setAttribute('aria-controls','locked-level');
-      button.onclick = () => explainLock(level);
+      button.onclick = () => {
+        selected = button;
+        explainLock(level);
+      };
       button.innerHTML += '<i class="lock-icon" aria-hidden="true"></i>';
     } else {
       button.onclick = () => {
@@ -70,15 +73,15 @@ export function showLevelMap(dialog, {scenes, completed, current, available, pla
   locate.onclick = center;
   showDialog(dialog);
   center();
-  preserveMapPosition(dialog, trail);
+  preserveMapPosition(dialog, trail, () => selected);
 }
 
 // Remember the same point on the route even when rotation rescales the artwork.
-function preserveMapPosition(dialog, trail) {
+function preserveMapPosition(dialog, trail, selection) {
   const viewport = trail.parentElement;
-  let height = trail.clientHeight, visible = viewport.clientHeight, position;
+  let height = trail.clientHeight, visible = viewport.clientHeight, position, frame;
   function remember() {
-    if (height !== trail.clientHeight || visible !== viewport.clientHeight) return;
+    if (frame || height !== trail.clientHeight || visible !== viewport.clientHeight) return;
     const top = viewport.scrollTop;
     position = top <= 1 ? 0 : top + visible >= height - 1 ? 1 : (top + visible / 2) / height;
   }
@@ -86,14 +89,28 @@ function preserveMapPosition(dialog, trail) {
   viewport.addEventListener('scroll', remember);
   const observer = new ResizeObserver(() => {
     if (!dialog.open || (height === trail.clientHeight && visible === viewport.clientHeight)) return;
+    // A dialog can restore focus at the edge of the old viewport. Keep that
+    // stop visible when the new viewport shows fewer levels.
+    const selected = selection();
+    if (selected) {
+      const point = parseFloat(selected.style.top) / 100;
+      if (Math.abs(position - point) * height <= visible / 2) position = point;
+    }
     height = trail.clientHeight;
     visible = viewport.clientHeight;
-    viewport.scrollTop = position * height - visible / 2;
+    const restore = () => { viewport.scrollTop = position * height - visible / 2; };
+    restore();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      restore();
+    });
   });
   observer.observe(viewport);
   observer.observe(trail);
   dialog.addEventListener('close', () => {
     observer.disconnect();
+    cancelAnimationFrame(frame);
     viewport.removeEventListener('scroll', remember);
   }, {once: true});
 }
