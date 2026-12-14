@@ -369,7 +369,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   assert.equal(await page.isVisible('.level-tasks.is-folding'), false);
   await tap('#hint');
   await tap('#pause');
-  await tap('#menu-controls');
+  await tap('#restart + #menu-controls');
   await back();
   assert.equal(await page.isVisible('#tools'), true);
   await tap('#game-settings');
@@ -406,7 +406,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#start-mode');
   assert.equal(await page.isVisible('#controls-help'), false);
   await tap('#pause');
-  assert.equal(await page.innerText('#menu-controls'), 'Керування');
+  assert.equal(await page.innerText('#restart + #menu-controls'), 'Керування');
   await tap('#menu-controls');
   assert.equal(await page.innerText('#controls-title'), 'Керування');
 });

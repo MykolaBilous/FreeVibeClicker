@@ -117,8 +117,8 @@ export const markup = `
   <div class="sheet">
     <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
-      <button id="menu-controls" aria-haspopup="dialog" aria-controls="controls-dialog" hidden>${controlsLabel}</button>
       <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}Почати рівень заново</button>
+      <button id="menu-controls" aria-haspopup="dialog" aria-controls="controls-dialog" hidden>${controlsLabel}</button>
       <button id="new-free">${menuIcon('M4 6h5a2.5 2.5 0 1 1 5 0h4v5a2.5 2.5 0 1 1 0 5v4h-5a2.5 2.5 0 1 0-5 0H4v-5a2.5 2.5 0 1 0 0-5Z')}Нова головоломка</button>
       <button id="game-settings" aria-haspopup="dialog">${menuIcon('M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z')}Налаштування</button>
       <button id="leave">${menuIcon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}До списку ігор</button>
