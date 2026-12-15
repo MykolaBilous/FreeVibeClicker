@@ -339,6 +339,46 @@ for (const { locale, width, height } of [
   });
 }
 
+test('Campaign victory animates three stars, plays chimes and clears effects on advance', async t => {
+  const page = await browser.newPage({
+    viewport: {width: 360, height: 640}, isMobile: true, hasTouch: true, reducedMotion: 'no-preference',
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const level = makeLevel(1);
+  await page.goto(origin + '/index.html');
+  await page.evaluate(removed => {
+    localStorage.setItem('free-vibe-clickers:game:arrow-cube:v1', JSON.stringify({
+      generator: 4, campaign: {level: 1, removed},
+    }));
+    localStorage.setItem('free-vibe-clickers:settings:v1', JSON.stringify({sound: true}));
+  }, level.pieces.slice(1).map(piece => piece.id));
+  await page.reload();
+  await page.evaluate(() => {
+    window.notes = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function(...args) {
+      window.notes.push(this.frequency.value);
+      return start.apply(this, args);
+    };
+  });
+  await page.tap('#catalog button');
+  await page.tap('#start-mode');
+  await page.tap('#hint');
+  const [, x, y] = level.pieces[0].path.at(-1);
+  const offset = cell => ((2 * cell + 1) / level.size - 1) * 360 * .34;
+  await page.touchscreen.tap(180 + offset(x), 320 + offset(y));
+  await page.waitForSelector('#victory-stars');
+  assert.ok(await page.locator('.victory-confetti i').count() > 0);
+  const delays = await page.locator('#victory-stars .earned').evaluateAll(stars =>
+    stars.map(star => parseFloat(getComputedStyle(star).animationDelay)));
+  assert.ok(delays.length === 3 && delays[0] < delays[1] && delays[1] < delays[2]);
+  assert.ok(await page.evaluate(() => window.notes.includes(1046.5)));
+  await page.tap('#resume');
+  assert.equal(await page.innerText('#level-count'), '2 / 100');
+  assert.equal(await page.locator('.victory-confetti, #victory-stars i').count(), 0);
+});
+
 test('Controls move after level 3 and global preferences survive a relaunch', async t => {
   const page = await browser.newPage({
     locale: 'uk-UA', viewport: {width: 320, height: 568}, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
@@ -368,6 +408,8 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await page.touchscreen.tap(160 + offset(x), 284 + offset(y));
   await page.waitForSelector('#victory-stars');
   assert.equal(await page.locator('#victory-stars .earned').count(), 1);
+  assert.equal(await page.locator('.victory-confetti').count(), 0);
+  assert.equal(await page.locator('#victory-stars').evaluate(el => el.getAnimations({subtree:true}).length), 0);
   await tap('#resume');
   assert.equal(await page.innerText('#level-count'), '4 / 100');
   assert.equal(await page.isVisible('#controls-help'), false);

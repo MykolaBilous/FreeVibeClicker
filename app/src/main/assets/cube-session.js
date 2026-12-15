@@ -8,7 +8,8 @@ import {showDialog} from './shared/dialogs.js';
 import {bindLevelTasks} from './shared/level-tasks.js';
 import {bindTabs} from './shared/preferences.js';
 import {showLevelMap} from './shared/level-map.js';
-import {campaignStars, starLabel, starRow} from './shared/campaign-stars.js';
+import {campaignStars} from './shared/campaign-stars.js';
+import {bindVictory} from './shared/victory.js';
 import {cubeStars} from './games/arrow-cube/stars.js';
 
 const t=translator(cubeEnglish);
@@ -17,6 +18,7 @@ root.innerHTML=markup;
 const refreshLanguage=localize(root);
 const get=id=>root.querySelector('#'+id);
 const tasks = bindLevelTasks(root);
+const victory = bindVictory(get('overlay'), get('victory-stars'), t);
 function load() { return storage.read() || {}; }
 
 const saved = load();
@@ -104,12 +106,8 @@ function render() {
 
   get('status').textContent = t(status);
   get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
-  const rating = get('victory-stars');
-  rating.hidden = !won || !earned;
-  if (!rating.hidden) {
-    rating.replaceChildren(starRow(earned));
-    rating.setAttribute('aria-label', starLabel(earned, t));
-  }
+  if (!won) victory.reset();
+  else if (!pause.paused) victory.show(earned, settings.sound ? audio : undefined);
   get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
   get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? t("Доступні рівні пройдено!") : t("Червону стрілку звільнено!")) : t("Гру призупинено");
   get('resume').textContent = won ? (mode === 'free' ? t("Нова головоломка") : level === lastOpenLevel ? t("До списку ігор") : t("Наступний рівень")) : t("Продовжити");
@@ -398,6 +396,7 @@ return {
   open,back,save:persist,setPaused:()=>render(),refreshLanguage,
   dispose(){
     disposed=true;
+    victory.reset();
     tasks.dispose();
     launch.onclose=null;
     menu.onclose=null;

@@ -288,7 +288,41 @@ dialog::backdrop { background: #21192f66; }
   clip-path: polygon(50% 0,65% 33%,100% 38%,74% 63%,80% 99%,50% 82%,20% 99%,26% 63%,0 38%,35% 33%);
 }
 .campaign-stars .earned { background: linear-gradient(#fff6a3, #ffc128 65%, #ff981c); }
-#victory-stars { font-size: clamp(24px, 9vw, 38px); line-height: 1; }
+#overlay.is-victory {
+  isolation: isolate; overflow: hidden;
+  background-image: radial-gradient(ellipse at center, #fff9e5ed, transparent 72%);
+}
+.is-victory > strong { text-shadow: 0 0 4px #fffaf0, 0 0 10px #fffaf0; }
+.victory-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: -1; }
+.victory-confetti i { position: absolute; top: 72%; width: 7px; height: 14px; border-radius: 2px; }
+.victory-confetti i:nth-child(3n) { width: 9px; height: 9px; border-radius: 50%; }
+#victory-stars { font-size: clamp(30px, min(13vw, 11vh), 58px); line-height: 1; }
+.is-victory .campaign-stars {
+  gap: .2em; padding: .22em .38em; background: linear-gradient(#395284,#172d56);
+  box-shadow: inset 0 2px 1px #ffffff52, 0 4px 0 #10234a, 0 9px 18px #18254a33;
+}
+.is-victory .campaign-stars .earned {
+  background: linear-gradient(160deg, #fffcd0 10%, #ffdf5e 38%, #ffb311 65%, #ff891b);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-victory > strong { animation: victory-title .42s ease-out both; }
+  .is-victory .campaign-stars .earned { animation: victory-star .54s ease-out backwards; }
+}
+@keyframes victory-title {
+  from { opacity: 0; transform: translateY(12px) scale(.95); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes victory-star {
+  0% { opacity: 0; transform: translateY(.5em) rotate(-55deg) scale(.1); }
+  35% { opacity: 1; transform: translateY(-.16em) rotate(9deg) scale(1.32); filter: brightness(1.6); }
+  62% { transform: rotate(-5deg) scale(.92); }
+  82% { transform: rotate(2deg) scale(1.06); }
+  100% { transform: none; filter: brightness(1); }
+}
+@media (max-height: 380px) {
+  #overlay.is-victory { gap: 10px; padding: 8px; }
+  #overlay.is-victory strong { font-size: 1.5rem; }
+}
 .level-trail .campaign-stars {
   position: absolute; left: 50%; bottom: -18%; translate: -50% 0;
   font-size: clamp(11px, 3.6vw, 16px);
