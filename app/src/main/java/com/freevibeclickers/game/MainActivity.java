@@ -57,6 +57,10 @@ public final class MainActivity extends Activity {
                     case "/guide.webp": mimeType = "image/webp"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
+                    case "/games/shop/art.js":
+                    case "/games/shop/locales.js":
+                    case "/games/shop/model.js":
+                    case "/games/shop/session.js":
                     case "/shared/storage.js":
                     case "/games/arrow-cube/locales.js":
                     case "/games/arrow-cube/markup.js":

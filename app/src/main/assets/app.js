@@ -35,7 +35,11 @@ platform.lifecycle.subscribe(value=>{pause.set('background',value);if(value)acti
 pause.set('background',platform.lifecycle.background());
 for(const game of games){
  const card=document.createElement('article');card.className='game-card';
- const image=document.createElement('img');image.className='game-cover';image.src=game.cover;image.alt=game.alt;
+ card.dataset.game=game.id;
+ const image=document.createElement(game.coverSvg ? 'div' : 'img');
+ image.className='game-cover';
+ if(game.coverSvg) image.innerHTML=game.coverSvg;
+ else {image.src=game.cover;image.alt=game.alt;}
  const content=document.createElement('div');content.className='card-content';
  const description=document.createElement('div'),title=document.createElement('h2'),p=document.createElement('p');
  title.textContent=game.title;p.textContent=game.description;description.append(title,p);

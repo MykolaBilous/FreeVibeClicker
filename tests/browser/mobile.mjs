@@ -100,7 +100,7 @@ for (const { locale, width, height } of [
     await tap('label:has(#sound)');
     assert.equal(await sound.isChecked(), !originalSound);
     await tap('#preferences .primary');
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     assert.equal(await find('html').getAttribute('lang'), locale.slice(0, 2));
     await tap('#free-tab');
     await find('#seed-input').fill('-1');
@@ -201,7 +201,7 @@ for (const { locale, width, height } of [
     }
     await tap('#pause');
     await tap('#leave');
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     await tap('#resume-free');
     await find('#game').waitFor();
     assert.match(await find('#level').innerText(), /9×9/);
@@ -219,7 +219,7 @@ for (const { locale, width, height } of [
     }, {key, removed});
     await setSavedMoves([lastRequired, optionalArrow]);
     await page.reload();
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     await tap('#start-mode');
     await find('#replace-board').waitFor();
     await back();
@@ -297,7 +297,7 @@ for (const { locale, width, height } of [
 
     await setSavedMoves(blackArrows);
     await page.reload();
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     await tap('#resume-free');
     await assertTasks(blackArrows.length, 'done', 'active');
     await tap('#pause');
@@ -306,7 +306,7 @@ for (const { locale, width, height } of [
     const required = layout.required.length;
     await setSavedMoves(layout.required.filter(id => id !== lastRequired));
     await page.reload();
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     await tap('#resume-free');
     await assertTasks(required - 1, 'active', 'locked');
     const tapHintedArrow = async id => {
@@ -326,7 +326,7 @@ for (const { locale, width, height } of [
     assert.equal(await find('#victory-stars').isVisible(), false);
     await back();
 
-    await tap('#catalog button');
+    await tap('[data-game=arrow-cube] button');
     await tap('#campaign-tab');
     await tap('#start-mode');
     await find('#game').waitFor();
@@ -362,7 +362,7 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
       return start.apply(this, args);
     };
   });
-  await page.tap('#catalog button');
+  await page.tap('[data-game=arrow-cube] button');
   await page.tap('#start-mode');
   await page.tap('#hint');
   const [, x, y] = level.pieces[0].path.at(-1);
@@ -397,7 +397,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
     localStorage.setItem('free-vibe-clickers:settings:v1', JSON.stringify({sound: false, vibration: true}));
   }, level.required);
   await page.reload();
-  await tap('#catalog button');
+  await tap('[data-game=arrow-cube] button');
   await tap('#start-mode');
   assert.equal(await page.isVisible('#controls-help'), true);
   await page.clock.fastForward(6000);
@@ -439,7 +439,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   assert.equal(await page.innerText('#status'), 'This arrow clears the path to victory.');
   await tap('#pause');
   await tap('#leave');
-  assert.equal(await page.innerText('#catalog button'), 'Play');
+  assert.equal(await page.innerText('[data-game=arrow-cube] button'), 'Play');
   await page.reload();
   assert.equal(await page.getAttribute('html', 'lang'), 'en');
   await tap('#settings');
@@ -450,8 +450,8 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#language-tab');
   await tap('[name=language][value=system]');
   await tap('#preferences .primary');
-  assert.equal(await page.innerText('#catalog button'), 'Грати');
-  await tap('#catalog button');
+  assert.equal(await page.innerText('[data-game=arrow-cube] button'), 'Грати');
+  await tap('[data-game=arrow-cube] button');
   await tap('#choose-level');
   assert.equal(await page.locator('.level-trail button[value="3"] .earned').count(), 1);
   await back();
@@ -470,7 +470,7 @@ test('Rotation keeps the map position, guide, pause menu and active board', asyn
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   await page.goto(origin + '/index.html');
-  await page.tap('#catalog button');
+  await page.tap('[data-game=arrow-cube] button');
   await page.setViewportSize(landscape);
   await page.waitForSelector('#choose-level');
   assert.ok(await page.locator('#launch .sheet-body').evaluate(el => el.scrollHeight <= el.clientHeight));
@@ -514,7 +514,7 @@ test('Winter trail gates levels and preserves the current board during replays',
     localStorage.setItem(key, JSON.stringify({generator:3,campaign:{level,removed}}));
   }, {key,level,removed});
   const launchMap = async () => {
-    await page.tap('#catalog button');
+    await page.tap('[data-game=arrow-cube] button');
     await page.tap('#choose-level');
   };
   const node = n => page.locator(`.level-trail button[value="${n}"]`);
@@ -582,7 +582,7 @@ test('Objective preview counts active play, respects manual choices and resets o
   const toggle = page.locator('#level-tasks-toggle');
   const panel = page.locator('.level-tasks');
   const expanded = () => toggle.getAttribute('aria-expanded');
-  await page.tap('#catalog button');
+  await page.tap('[data-game=arrow-cube] button');
   await page.tap('#free-tab');
   await page.tap('#start-mode');
   const full = await panel.boundingBox();
@@ -632,4 +632,61 @@ test('Objective preview counts active play, respects manual choices and resets o
   await page.clock.fastForward(6000);
   assert.equal(await expanded(), 'true');
   assert.deepEqual(await panel.boundingBox(), full);
+});
+
+test('Sweet Shop saves a shelf, awards stars and advances independently', async t => {
+  const page = await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  const tap = selector=>page.tap(selector);
+  const slot = i=>'.shelf button[value="'+i+'"]';
+  async function play() {
+    await page.goto(origin+'/index.html');
+    await tap('[data-game=sweet-shop] button');
+    await tap('#shop-play');
+    await page.waitForSelector('#shop-menu',{state:'hidden'});
+  }
+  await play();
+  await tap(slot(5));
+  await tap(slot(2));
+  assert.equal(await page.innerText('#shop-count'),'Трійки 1/3');
+  await tap('#shop-undo');
+  await page.dragAndDrop(slot(5),slot(2));
+  assert.equal(await page.innerText('#shop-count'),'Трійки 1/3');
+  await page.evaluate(()=>window.handleGameBack());
+  await tap('#shop-exit');
+  await play();
+  assert.equal(await page.innerText('#shop-count'),'Трійки 1/3');
+  for(const i of [8,5,9,8]) await tap(slot(i));
+  assert.equal(await page.locator('#victory-stars .earned').count(),3);
+  await tap('#shop-next');
+  await tap('#shop-pause');
+  await tap('#shop-map');
+  await tap('.level-trail button[value="1"]');
+  assert.equal(await page.innerText('#shop-level'),'Рівень 1');
+  await tap('#shop-pause');
+  await tap('#shop-exit');
+  await tap('[data-game=arrow-cube] button');
+  await page.waitForSelector('#launch');
+  assert.deepEqual(errors,[]);
+});
+
+test('Sweet Shop fits the final level in both orientations', async t => {
+  const page = await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:320,height:568}});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',
+    JSON.stringify({level:30,completed:29,boards:{}})));
+  await page.reload();
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#shop-play');
+  assert.equal(await page.innerText('#shop-level'),'Level 30');
+  for (const [width,height] of [[320,568],[667,320]]) {
+    await page.setViewportSize({width,height});
+    const rects=await page.locator('.shelf button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+    assert.equal(rects.length,30);
+    for (const r of rects) assert.ok(r.x>=0 && r.y>=0 && r.right<=width && r.bottom<=height && r.width>=36 && r.height>=40);
+  }
 });
