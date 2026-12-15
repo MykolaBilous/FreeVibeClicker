@@ -1,14 +1,30 @@
 import assert from 'node:assert/strict';
-import {deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {names} from '../app/src/main/assets/games/shop/locales.js';
+import {product} from '../app/src/main/assets/games/shop/art.js';
+import {campaignBoard,shelfSizes,deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+
+assert.equal(lastLevel,100);
+assert.deepEqual(shelfSizes,[4,6,8,10,12,14,16,18,20,22]);
+const deals=new Set();
+const legacy={moves:1,slots:freeDeal(10,42),history:[]};
+assert.equal(campaignBoard(30,legacy),legacy);
+assert.equal(legacy.budget,16);
+assert.equal(campaignBoard(30).slots.length,24);
 
 // Solve by filling the shelf with the largest ready group, clearing a blocker if needed.
 for (let level=1; level<=lastLevel; level++) {
   let slots=deal(level), moves=0;
   assert.deepEqual(slots,deal(level));
+  assert.equal(slots.length,3*(4+2*Math.floor((level-1)/10)));
+  deals.add(slots.join(','));
   assert.equal(move(slots,0,1),null);
   assert.equal(move(slots,0,0),null);
   const items=new Set(slots.filter(Boolean));
-  for (const id of items) assert.equal(slots.filter(x=>x===id).length,3);
+  assert.equal(items.size,slots.length/3-1);
+  for (const id of items) {
+    assert.equal(slots.filter(x=>x===id).length,3);
+    assert.ok(names[id] && !product(id).includes('undefined'));
+  }
   while (slots.some(Boolean)) {
     const options=[];
     for (let i=0;i<slots.length;i+=3) {
@@ -26,9 +42,9 @@ for (let level=1; level<=lastLevel; level++) {
     const from=blocker<0 ? slots.findIndex((x,j)=>outside(x,j)&&x===id) : i+blocker;
     const to=blocker<0 ? slots.indexOf(0,i) : slots.findIndex((x,j)=>outside(x,j)&&!x);
     slots=move(slots,from,to);
-    assert.ok(slots && ++moves<=50);
+    assert.ok(slots && ++moves<=slots.length);
   }
-  assert.equal(score({level,moves}),3);
+  assert.equal(score({level,moves:solveWithHints(deal(level))}),3);
   assert.equal(score({level,moves:target(level)+1}),2);
   assert.equal(score({level,moves:target(level)+4}),1);
 }
@@ -38,12 +54,13 @@ function solveWithHints(slots) {
   while (slots.some(Boolean)) {
     const {from,to}=suggestMove(slots);
     slots=move(slots,from,to);
-    assert.ok(slots && ++steps<=50);
+    assert.ok(slots && ++steps<=slots.length);
   }
   assert.equal(suggestMove(slots),null);
+  return steps;
 }
-for (let level=1;level<=lastLevel;level++) solveWithHints(deal(level));
-for (const size of [4,6,8,10]) {
+assert.equal(deals.size,100);
+for (const size of shelfSizes) {
   for (const seed of [0,1,27,9834,4294967295]) {
     const slots=freeDeal(size,seed);
     assert.equal(slots.length,size*3);

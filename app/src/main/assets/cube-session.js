@@ -2,7 +2,7 @@ import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, 
 import {translator} from './shared/locale.js';
 import {cubeEnglish} from './games/arrow-cube/locales.js';
 import {bindGameShell} from './shared/game-shell.js';
-import {winterScenes} from './shared/game-markup.js';
+import {campaignLength} from './shared/campaign.js';
 import {markup} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
@@ -15,7 +15,7 @@ const {settings,storage,haptics,pause}=context;
 const saved = storage.read() || {};
 const compatible=saved.generator===3 || saved.generator===4;
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
-const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
+const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,campaignLength),
   removed:compatible ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
 // Scores are independent of the furthest board's saved moves.
 campaign.stars = saved.campaign?.stars;
@@ -31,7 +31,7 @@ if (levelOpen(campaign.level) && campaignSize(campaign.level)!==campaign.size) {
 campaign.generator=campaign.removed.length ? saved.campaign?.generator ?? saved.generator : 4;
 // Only the furthest board owns the save. Replaying earlier levels is temporary.
 function completedLevels() {
-  return campaign.complete ? 100 : campaign.level - 1 + Number(campaign.removed.includes(0));
+  return campaign.complete ? campaignLength : campaign.level - 1 + Number(campaign.removed.includes(0));
 }
 function currentLevel() {
   return Math.min(lastOpenLevel, completedLevels() + 1);
@@ -54,7 +54,7 @@ let cube;
 let disposed=false;
 
 const shell=bindGameShell(context,{
-  markup,t,scenes:winterScenes,stars,currentLevel,completedLevels,available,total:100,lastLevel:lastOpenLevel,
+  markup,t,stars,currentLevel,completedLevels,available,lastLevel:lastOpenLevel,
   sizes:Array.from({length:maxOpenSize-4},(_,i)=>i+5).filter(sizeOpen),
   sizeText:(size,spaced)=>[size,size].join(spaced ? ' × ' : '×'),
   seedLabel:'Сід: {seed} · {size}×{size}',

@@ -1,4 +1,5 @@
-import {gameMarkup} from './game-markup.js';
+import {campaignLength} from './campaign.js';
+import {gameMarkup,winterScenes} from './game-markup.js';
 import {showDialog} from './dialogs.js';
 import {bindLevelTasks} from './level-tasks.js';
 import {bindTabs} from './preferences.js';
@@ -9,8 +10,11 @@ import {bindVictory} from './victory.js';
 // and the contents of the play surface, objectives and controls vary.
 export function bindGameShell(context, options) {
   const {root,settings,pause,exit,openSettings,localize} = context;
-  const {markup,t,scenes,stars,currentLevel,completedLevels,available,total,lastLevel,
+  const {markup,t,scenes=winterScenes,stars,currentLevel,completedLevels,available,lastLevel=campaignLength,
     sizes,sizeText,free,preferredMode,openCampaign,openFree,restart,hasMoves} = options;
+  if (scenes.reduce((sum,scene)=>sum+scene.x.length,0)!==campaignLength) {
+    throw new RangeError('Map must cover the entire campaign');
+  }
   root.innerHTML = gameMarkup(markup);
   const refreshLanguage = localize(root);
   const get = id => root.querySelector('#'+id);
@@ -41,7 +45,7 @@ export function bindGameShell(context, options) {
     get('new-free').hidden = mode !== 'free';
     get('seed-note').textContent = mode==='free' ? t(options.seedLabel,{seed,size}) : '';
     get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');
-    get('level-count').textContent = mode==='campaign' ? `${level} / ${total}` : options.freeReadout?.(size) ?? sizeText(size);
+    get('level-count').textContent = mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     get('status').textContent = t(status);
     get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
     if (won && !pause.paused) victory.show(earned,settings.sound ? audio : undefined);
@@ -128,7 +132,7 @@ export function bindGameShell(context, options) {
     get('resume-free').hidden=!isFree || !free || free.finished;
     get('resume-free').disabled=!sizes.includes(free?.size);
     if (free) get('resume-free-label').textContent=t(markup.resumeLabel)+' · '+sizeText(free.size);
-    get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:completedLevels(),total});
+    get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:completedLevels(),total:campaignLength});
     get('start-mode').textContent=isFree
       ? t(options.createTitle)
       : t("Грати · рівень {level}",{level:currentLevel()});

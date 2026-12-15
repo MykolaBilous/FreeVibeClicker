@@ -1,19 +1,25 @@
+import {campaignLength,campaignStage} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
-export const lastLevel = 30;
+export const shelfSizes = [4,6,8,10,12,14,16,18,20,22];
+export const shelfCount = level => campaignStage(level,shelfSizes);
+export {campaignLength as lastLevel};
 export function deal(level) {
+  const kinds = shelfCount(level)-1;
   if (level === 1) return [1,1,0, 2,2,1, 3,3,2, 3,0,0];
-  const kinds = level <= 4 ? 3 : level <= 11 ? 5 : level <= 20 ? 7 : 9;
   return shuffle(kinds,9127+level,level);
 }
 
 export function freeDeal(size,seed) {
-  return shuffle(size-1,seed,seed%9);
+  if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
+  return shuffle(size-1,seed,seed);
 }
 
 function shuffle(kinds,seed,offset) {
   const random = seededRandom(seed);
-  const slots = Array.from({length: kinds*3}, (_, i) => 1 + (i % kinds + offset) % 9);
+  // Retain the original nine-item rotation for existing free-play seeds.
+  const variety = kinds<=9 ? 9 : shelfSizes.at(-1)-1;
+  const slots = Array.from({length: kinds*3}, (_, i) => 1 + (i % kinds + offset) % variety);
   // Keep one spare shelf. Even a completely scattered triple can be collected there.
   do {
     for (let i = slots.length-1; i > 0; i--) {
@@ -34,14 +40,34 @@ export function move(slots, from, to) {
   return next;
 }
 
-// Move budgets for the fixed deals, checked by playing each board in tests/shop.mjs.
-const budgets = [
+// Unfinished saves from the original campaign keep their original goals.
+const legacyBudgets = [
   3,8,5,4,11,10,8,9,12,7,
   8,15,17,14,15,15,13,15,16,15,
   19,20,18,19,17,16,18,18,20,16
 ];
-export const target = level => budgets[level-1];
-export const score = ({level,moves}) => moves <= target(level) ? 3 : moves <= target(level)+3 ? 2 : 1;
+export function campaignBoard(level,saved) {
+  if (saved?.moves) {
+    saved.budget ??= legacyBudgets[level-1] ?? target(level);
+    return saved;
+  }
+  return {slots:deal(level),moves:0,history:[],budget:target(level)};
+}
+
+// Calculate the three-star limit from a playable solution for each fixed deal.
+export function target(level) {
+  let slots=deal(level), steps=0;
+  while (slots.some(Boolean)) {
+    const {from,to}=suggestMove(slots);
+    slots=move(slots,from,to);
+    if (++steps>3*shelfCount(level)) throw new Error('Unsolved shop level '+level);
+  }
+  return steps;
+}
+
+export function score({level,moves,budget=target(level)}) {
+  return moves<=budget ? 3 : moves<=budget+3 ? 2 : 1;
+}
 
 // Prefer to finish a triple, then make space next to a pair. If all items
 // are scattered, a shelf with room for two makes the best starting point.

@@ -1,3 +1,4 @@
+import {campaignLength} from './shared/campaign.js';
 import {seededRandom} from './random.js';
 export const faces = [
   {origin: [-1,-1,1], u: [1,0,0], v: [0,1,0], normal: [0,0,1], view: [0,0]},
@@ -43,7 +44,7 @@ export function canRelease(arrow, arrows, size) {
 
 export const maxOpenSize = 40;
 export const lastOpenLevel = 84;
-export const originalCampaignSize = level => 5 + Math.round((level-1)*45/99);
+export const originalCampaignSize = level => 5 + Math.round((level-1)*45/(campaignLength-1));
 export function campaignSize(level) {
   if (level<=84) return Math.min(40,originalCampaignSize(level));
   return 41+Math.round((level-85)*9/15);

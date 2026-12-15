@@ -1,9 +1,12 @@
-export const names = ['Вільне місце','Пончик','Молоко','Морозиво','Джем','Сік','Кекс','Печиво','Ескімо','Цукерки'];
+export const names = ['Вільне місце','Пончик','Молоко','Морозиво','Джем','Сік','Кекс','Печиво','Ескімо','Цукерки',
+  'Полуниця','Шоколад','Кава','Банан','Макарон','Кавун','Чорниця','Попкорн','Торт','Льодяник','Крендель','Круасан'];
 export const shopEnglish = {
-  ...Object.fromEntries(names.map((name,i)=>[name,['Empty slot','Donut','Milk','Ice cream','Jam','Juice','Cupcake','Cookie','Ice pop','Candy'][i]])),
+  ...Object.fromEntries(names.map((name,i)=>[name,['Empty slot','Donut','Milk','Ice cream','Jam','Juice','Cupcake','Cookie','Ice pop','Candy',
+    'Strawberry','Chocolate','Coffee','Banana','Macaron','Watermelon','Blueberries','Popcorn','Cake','Lollipop','Pretzel','Croissant'][i]])),
   'Солодка крамниця':'Sweet Shop',
   'Збирай по три однакові товари на одній полиці.':'Match three identical products on one shelf.',
   'Полиць: {size}':'Shelves: {size}',
+  'Полиці вище':'Scroll shelves up','Полиці нижче':'Scroll shelves down',
   'Кількість полиць':'Number of shelves',
   'Продовжити збережену гру':'Resume saved game',
   'Створити нову розкладку':'Create new layout',

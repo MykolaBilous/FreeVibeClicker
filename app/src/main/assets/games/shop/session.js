@@ -1,18 +1,24 @@
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
-import {menuIcon,progressTask,winterScenes} from '../../shared/game-markup.js';
+import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {deal,freeDeal,lastLevel,move,score,suggestMove,target} from './model.js';
+import {campaignBoard,freeDeal,lastLevel,move,score,shelfSizes,suggestMove} from './model.js';
 
 const t = translator(shopEnglish);
 const markup = {
   title:'Солодка крамниця',
   sizeLabel:'Кількість полиць',
   resumeLabel:'Продовжити збережену гру',
-  surface:'<div id="shelves"></div>',
+  surface:`<div id="shelf-area">
+    <div id="shelves"></div>
+    <div id="shelf-nav" hidden>
+      <button id="shelf-up" aria-label="Полиці вище">↑</button>
+      <button id="shelf-down" aria-label="Полиці нижче">↓</button>
+    </div>
+  </div>`,
   actions:`<button id="shop-undo" type="button">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}Скасувати хід</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
@@ -37,9 +43,9 @@ export function createSession(context) {
   const free = campaign.free;
   let level, state, selected, destination, drag, audio, earned, dragged;
   const shell = bindGameShell(context,{
-    markup,t,stars,scenes:winterScenes.slice(0,3),currentLevel:current,
-    completedLevels:()=>campaign.completed,available:n=>n<=current(),total:lastLevel,lastLevel,
-    sizes:[4,6,8,10],sizeText:String,freeReadout:size=>t('Полиць: {size}',{size}),
+    markup,t,stars,currentLevel:current,
+    completedLevels:()=>campaign.completed,available:n=>n<=current(),
+    sizes:shelfSizes,sizeText:String,freeReadout:size=>t('Полиць: {size}',{size}),
     seedLabel:'Сід: {seed} · полиць: {size}',
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
@@ -53,6 +59,7 @@ export function createSession(context) {
       selected = hint.from;
       destination = hint.to;
       update();
+      board.querySelector('.suggested').scrollIntoView({block:'nearest'});
     }
   });
   const {get,canInteract} = shell;
@@ -68,7 +75,7 @@ export function createSession(context) {
     shell.render({won,earned,audio,status,seed:state.seed});
     shell.progress('triples',cleared,total);
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
-    get('moves-count').textContent = level ? state.moves+' / '+target(level) : state.moves;
+    get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
     get('shop-undo').disabled = !canInteract() || !state.history.length;
     board.querySelectorAll('button').forEach((button,i)=>{
       const item = state.slots[i];
@@ -86,7 +93,7 @@ export function createSession(context) {
   function openCampaign(n,reset=false) {
     campaign.preferredMode = 'campaign';
     level = campaign.level = n;
-    if (reset || !campaign.boards[n]) campaign.boards[n] = {slots:deal(n),moves:0,history:[]};
+    campaign.boards[n] = campaignBoard(n,reset ? null : campaign.boards[n]);
     start(campaign.boards[n]);
   }
 
@@ -105,11 +112,33 @@ export function createSession(context) {
     selected = destination = null;
     earned = 0;
     shell.showBoard();
-    board.style.setProperty('--rows',state.slots.length/6);
+    board.parentElement.style.setProperty('--rows',state.slots.length/6);
     board.innerHTML = state.slots.map((_,i)=>
       (i%3===0?'<div class="shelf">':'')+'<button value="'+i+'"></button>'+(i%3===2?'</div>':'')).join('');
+    board.scrollTop = 0;
     update();
+    updateScroll();
     save();
+  }
+
+  function updateScroll() {
+    const end = drag?.limit ?? board.scrollHeight-board.clientHeight;
+    get('shelf-nav').hidden = end<=1;
+    get('shelf-up').disabled = board.scrollTop<=1;
+    get('shelf-down').disabled = board.scrollTop>=end-1;
+  }
+  const resize = new ResizeObserver(()=>{
+    updateScroll();
+    board.querySelector('.suggested')?.scrollIntoView({block:'nearest'});
+  });
+  resize.observe(board);
+  board.onscroll = updateScroll;
+  for (const [id,direction] of [['shelf-up',-1],['shelf-down',1]]) {
+    get(id).onclick = () => {
+      const row = board.children[0].offsetHeight + parseFloat(getComputedStyle(board).rowGap);
+      board.scrollBy(0,direction*row*Math.max(1,Math.floor(board.clientHeight/row)-1));
+      updateScroll();
+    };
   }
 
   function feedback(match) {
@@ -146,7 +175,7 @@ export function createSession(context) {
       board.children[Math.floor(i/3)].animate([{background:'#ffdc71',transform:'scale(1.06)'},{}],320);
     }
     if (level && !next.some(Boolean)) {
-      earned = stars.finish(level,{level,moves:state.moves});
+      earned = stars.finish(level,{level,moves:state.moves,budget:state.budget});
       campaign.completed = Math.max(level,campaign.completed);
       delete campaign.boards[level];
       campaign.level = current();
@@ -155,7 +184,18 @@ export function createSession(context) {
     save();
   }
 
+  // Follow the finger across rows when a destination starts off screen.
+  function positionDrag() {
+    const {icon,dx,dy,scroll,step} = drag;
+    icon.style.cssText = 'position:relative;z-index:3;transform:translate('+dx+'px,'+(dy+board.scrollTop-scroll)+'px) scale(1.15)';
+    if (step) {
+      const previous = board.scrollTop;
+      board.scrollTop = Math.min(drag.limit,previous+step);
+      if (previous!==board.scrollTop) drag.frame = requestAnimationFrame(positionDrag);
+    }
+  }
   function cancelDrag() {
+    if (drag) cancelAnimationFrame(drag.frame);
     drag?.icon?.removeAttribute('style');
     drag = null;
   }
@@ -164,13 +204,21 @@ export function createSession(context) {
     if (!button || !e.isPrimary || e.button || !canInteract()) return;
     dragged = false;
     button.setPointerCapture(e.pointerId);
-    drag = {id:e.pointerId,from:+button.value,x:e.clientX,y:e.clientY,icon:button.firstElementChild};
+    // The dragged icon can temporarily extend the scrollable area.
+    drag = {id:e.pointerId,scroll:board.scrollTop,limit:board.scrollHeight-board.clientHeight,
+      from:+button.value,x:e.clientX,y:e.clientY,icon:button.firstElementChild};
   };
   board.onpointermove = e => {
     if (drag?.id!==e.pointerId || !drag.icon) return;
     const x=e.clientX-drag.x, y=e.clientY-drag.y;
     if (Math.hypot(x,y)>8) drag.moved=true;
-    if (drag.moved) drag.icon.style.cssText = 'position:relative;z-index:3;transform:translate('+x+'px,'+y+'px) scale(1.15)';
+    if (!drag.moved) return;
+    const rect = board.getBoundingClientRect();
+    drag.dx = x;
+    drag.dy = y;
+    drag.step = e.clientY<rect.top+15 ? -4 : e.clientY>rect.bottom-15 ? 4 : 0;
+    cancelAnimationFrame(drag.frame);
+    positionDrag();
   };
   board.onpointerup = e => {
     if (drag?.id!==e.pointerId) return;
@@ -203,6 +251,8 @@ export function createSession(context) {
     setPaused(value){ if(value) cancelDrag(); update(); },
     refreshLanguage(){shell.refreshLanguage();update();},
     dispose(){
+      cancelDrag();
+      resize.disconnect();
       shell.dispose();
       audio?.close();
     }

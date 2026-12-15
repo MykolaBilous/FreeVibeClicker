@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
                     case "/shared/level-tasks.js":
                     case "/shared/preferences.js":
                     case "/shared/game-markup.js":
+                    case "/shared/campaign.js":
                     case "/shared/game-shell.js":
                     case "/shared/level-map.js":
                     case "/games/arrow-cube/stars.js":
