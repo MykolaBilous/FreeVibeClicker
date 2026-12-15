@@ -1,0 +1,250 @@
+import {gameMarkup} from './game-markup.js';
+import {showDialog} from './dialogs.js';
+import {bindLevelTasks} from './level-tasks.js';
+import {bindTabs} from './preferences.js';
+import {showLevelMap} from './level-map.js';
+import {bindVictory} from './victory.js';
+
+// Both games use the same launch, pause and board lifecycle. Only game rules
+// and the contents of the play surface, objectives and controls vary.
+export function bindGameShell(context, options) {
+  const {root,settings,pause,exit,openSettings,localize} = context;
+  const {markup,t,scenes,stars,currentLevel,completedLevels,available,total,lastLevel,
+    sizes,sizeText,free,preferredMode,openCampaign,openFree,restart,hasMoves} = options;
+  root.innerHTML = gameMarkup(markup);
+  const refreshLanguage = localize(root);
+  const get = id => root.querySelector('#'+id);
+  const tasks = bindLevelTasks(root);
+  const victory = bindVictory(get('overlay'),get('victory-stars'),t);
+  let mode, level, size, won, finishing;
+  const canInteract = () => !get('game').hidden && !pause.paused && !won && !finishing;
+
+  function showBoard() {
+    document.getElementById('menu').hidden=true;
+    get('game').hidden=false;
+    victory.reset();
+    tasks.reset(mode==='free' || level>3);
+  }
+
+  function progress(id,value,total) {
+    const meter = get(id+'-progress');
+    meter.max = total;
+    meter.value = value;
+    get(id+'-count').textContent = value+' / '+total;
+    get(id+'-task').dataset.state = value===total ? 'done' : 'active';
+  }
+
+  function render(state) {
+    const {earned,audio,status,seed} = state;
+    won = state.won;
+    finishing = !!state.finishing;
+    get('new-free').hidden = mode !== 'free';
+    get('seed-note').textContent = mode==='free' ? t(options.seedLabel,{seed,size}) : '';
+    get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');
+    get('level-count').textContent = mode==='campaign' ? `${level} / ${total}` : options.freeReadout?.(size) ?? sizeText(size);
+    get('status').textContent = t(status);
+    get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
+    if (won && !pause.paused) victory.show(earned,settings.sound ? audio : undefined);
+    const final = mode==='campaign' && level===lastLevel;
+    if (markup.victoryLock) get('victory-lock').hidden = !(won && final);
+    get('overlay-title').textContent = won ? t(final ? 'Доступні рівні пройдено!' : options.winTitle) : t('Гру призупинено');
+    get('resume').textContent = won ? t(mode==='free' ? 'Нова головоломка' : final ? 'До списку ігор' : 'Наступний рівень') : t('Продовжити');
+    get('resume').disabled = pause.paused || !won;
+    get('resume').hidden = !won;
+    get('pause').disabled = finishing || won;
+    const showControls = settings.controls==='screen' ||
+      (settings.controls!=='menu' && (mode==='free' || level<=3));
+    get('controls-help').hidden = !showControls;
+    get('menu-controls').hidden = showControls;
+    get('controls-help').disabled = finishing || won;
+    get('hint').disabled = !canInteract();
+    tasks.setRunning(canInteract());
+  }
+
+  function campaignBoard(n) {
+    mode='campaign';
+    level=n;
+    openCampaign(n);
+  }
+  function freeBoard(n,fresh,seed) {
+    mode='free';
+    size=n;
+    openFree(n,fresh,seed);
+  }
+
+  let selectedSize=sizes.includes(free?.size) ? free.size : sizes[0];
+  const sizePicker=get('size-picker');
+  const sizeGrid=get('size-grid');
+  function selectSize(size) {
+    selectedSize=size;
+    get('size-value').textContent=sizeText(size,true);
+    for (const option of sizeGrid.children) {
+      option.setAttribute('aria-pressed',String(Number(option.value)===size));
+    }
+  }
+  for (const size of sizes) {
+    const option=document.createElement('button');
+    option.type='button';
+    option.value=size;
+    option.textContent=sizeText(size);
+    option.onclick=()=>{selectSize(size);sizePicker.close();};
+    sizeGrid.append(option);
+  }
+  selectSize(selectedSize);
+  get('free-size').onclick=()=>{
+    showDialog(sizePicker);
+    sizeGrid.querySelector('[aria-pressed="true"]').focus();
+  };
+  const launch=get('launch');
+  const launchForm=get('launch-form');
+  const seedInput=get('seed-input');
+  const seedError=get('seed-error');
+  function showSeedError(invalid) {
+    seedError.hidden=!invalid;
+    seedInput.setAttribute('aria-invalid',String(invalid));
+  }
+  seedInput.oninvalid=event=>{
+    event.preventDefault();
+    showSeedError(true);
+    seedInput.focus();
+  };
+  seedInput.oninput=()=>{if (seedInput.validity.valid) showSeedError(false);};
+  const replaceBoard=get('replace-board');
+  function confirmReplacement(createNew,action) {
+    get('replace-title').textContent=createNew ? t(options.replaceTitle) : t("Почати рівень заново?");
+    const confirm=get('confirm-replace');
+    confirm.textContent=createNew ? t("Створити") : t("Почати заново");
+    confirm.onclick=()=>{
+      replaceBoard.close();
+      action();
+    };
+    showDialog(replaceBoard);
+  }
+  let selectedMode;
+  const selectMode = bindTabs(launch.querySelector('[role=tablist]'), value => {
+    selectedMode=value;
+    const isFree=value==='free';
+    get('seed-input').disabled=!isFree;
+    get('resume-free').hidden=!isFree || !free || free.finished;
+    get('resume-free').disabled=!sizes.includes(free?.size);
+    if (free) get('resume-free-label').textContent=t(markup.resumeLabel)+' · '+sizeText(free.size);
+    get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:completedLevels(),total});
+    get('start-mode').textContent=isFree
+      ? t(options.createTitle)
+      : t("Грати · рівень {level}",{level:currentLevel()});
+  });
+  const levelMap=get('level-map');
+  const lockedLevel=get('locked-level');
+  function explainLock(level) {
+    const current=currentLevel();
+    const message = level>lastLevel
+      ? t(options.lockMessage)
+      : level === current+1
+        ? t("Спершу пройди рівень {current}, і шлях далі відкриється!", {current})
+        : t("Щоб дістатися сюди, пройди попередні рівні. Почни з рівня {current}!", {current});
+    get('locked-title').textContent=t("Рівень {level} закрито",{level});
+    get('locked-description').textContent=message;
+    const words=get('guide-words'), rest=get('guide-rest');
+    let timer;
+    function reveal(length) {
+      words.textContent=message.slice(0,length);
+      rest.textContent=message.slice(length);
+    }
+    function finish() {
+      clearInterval(timer);
+      reveal(message.length);
+    }
+    lockedLevel.querySelector('.guide-row').onclick=finish;
+    lockedLevel.onclose=()=>clearInterval(timer);
+    reveal(0);
+    showDialog(lockedLevel);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+    let length=0;
+    timer=setInterval(()=>{
+      if (++length >= message.length) finish();
+      else reveal(length);
+    }, 30);
+  }
+  get('choose-level').onclick=()=>showLevelMap(levelMap,{
+    scenes, best:stars.best, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
+  });
+  function open(){
+    get('seed-input').value='';
+    selectMode(preferredMode);
+    showDialog(launch);
+    launchForm.querySelector('[aria-selected=true]').focus();
+  }
+  launch.onclose=()=>{if(!mode)exit();};
+  launchForm.onsubmit=event=>{
+    event.preventDefault();
+    if (selectedMode==='free' && free?.hasMoves && !free.finished) {
+      confirmReplacement(true,startMode);
+    } else {
+      startMode();
+    }
+  };
+  function startMode(target=currentLevel()) {
+    launch.close();
+    if (selectedMode==='free') {
+      freeBoard(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber);
+    } else campaignBoard(target);
+    get('pause').focus();
+  }
+  get('resume-free').onclick=()=>{
+    launch.close();
+    freeBoard(free.size,false);
+    get('pause').focus();
+  };
+  const menu=get('tools');
+  const controls=get('controls-dialog');
+  function closeMenu() {
+    menu.close();
+    pause.set('menu',false);
+  }
+  get('pause').onclick=()=>{
+    if (pause.paused) return;
+    showDialog(menu);
+    pause.set('menu',true);
+  };
+  menu.onclose=()=>pause.set('menu',menu.open);
+  get('controls-help').onclick=get('menu-controls').onclick=()=>{
+    if (!menu.open && !canInteract()) return;
+    showDialog(controls);
+    pause.set('controls',true);
+  };
+  controls.onclose=()=>pause.set('controls',controls.open);
+  get('leave').onclick=()=>{closeMenu();exit();};
+  get('game-settings').onclick=openSettings;
+  get('resume').onclick=()=>{
+    if (!won || pause.paused) return;
+    if (mode==='free') freeBoard(size,true);
+    else if (level===lastLevel) exit();
+    else campaignBoard(level+1);
+  };
+  get('hint').onclick=()=>{if (canInteract()) options.hint();};
+  function replaceFromMenu(createNew) {
+    const replace=()=>{
+      closeMenu();
+      if (createNew) freeBoard(size,true);
+      else restart();
+    };
+    if (hasMoves()) confirmReplacement(createNew,replace);
+    else replace();
+  }
+  get('restart').onclick=()=>replaceFromMenu(false);
+  get('new-free').onclick=()=>replaceFromMenu(true);
+  function back() {
+    if (!mode) return false;
+    if (won || finishing) exit();
+    else get('pause').click();
+    return true;
+  }
+  function dispose() {
+    victory.reset();
+    tasks.dispose();
+    launch.onclose=menu.onclose=controls.onclose=null;
+    for (const dialog of root.querySelectorAll('dialog[open]')) dialog.close();
+    pause.set('controls',false);
+  }
+  return {open,back,showBoard,render,progress,refreshLanguage,dispose,canInteract,get};
+}

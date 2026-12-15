@@ -1,100 +1,81 @@
 import {translator} from '../../shared/locale.js';
-import {showDialog} from '../../shared/dialogs.js';
-import {showLevelMap} from '../../shared/level-map.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
-import {bindVictory} from '../../shared/victory.js';
+import {bindGameShell} from '../../shared/game-shell.js';
+import {menuIcon,progressTask,winterScenes} from '../../shared/game-markup.js';
+import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {deal,lastLevel,move,score,target} from './model.js';
+import {deal,freeDeal,lastLevel,move,score,suggestMove,target} from './model.js';
 
 const t = translator(shopEnglish);
-const scenes = [
-  {art:'market', x:[200,245,238,180,144,165,221,247,212,171]},
-  {art:'hill', x:[200,252,287,244,190,213,269,303,270,211]},
-  {art:'santa', x:[200,235,217,160,167,221,237,192,166,199]}
-];
-const close = '<button data-close class="close-button" aria-label="Закрити"></button>';
-const markup = `
-<section id="game" class="shop" hidden>
-  <div class="shop-bar">
-    <button id="shop-pause" class="icon-button" aria-label="Меню гри"><span class="pause-icon"></span></button>
-    <b id="shop-level"></b><span id="shop-count"></span>
-    <button id="shop-undo" aria-label="Скасувати хід">↶</button>
-  </div>
-  <div id="shelves"></div>
-  <div class="shop-bar">
-    <div><strong id="shop-moves"></strong><div id="shop-tip"></div></div>
-    <button id="shop-help" aria-label="Керування">?</button>
-  </div>
-  <div id="overlay" hidden>
-    <strong>Усі полиці вільні!</strong><div id="victory-stars"></div>
-    <span id="shop-result"></span>
-    <button class="primary" id="shop-next">Наступний рівень</button>
-    <button id="shop-retry">Почати заново</button>
-    <button id="shop-home">До списку ігор</button>
-  </div>
-</section>
-<dialog id="shop-menu" aria-labelledby="shop-title"><div class="sheet">
-  <div class="sheet-heading"><h2 id="shop-title">Солодка крамниця</h2>${close}</div>
-  <div class="sheet-body shop-actions">
-    <div id="shop-summary"></div>
-    <button id="shop-play" class="primary"></button>
-    <button id="shop-map">Обрати рівень</button>
-    <button id="shop-reset">Почати заново</button>
-    <button id="shop-instructions">Керування</button>
-    <button id="shop-settings">Налаштування</button>
-    <button id="shop-exit">До списку ігор</button>
-  </div>
-</div></dialog>
-<dialog id="shop-controls" aria-label="Керування"><div class="sheet">
-  <div class="sheet-heading"><h2>Керування</h2>${close}</div>
-  <div class="sheet-body">Перетягни товар на вільне місце іншої полиці або торкнись спочатку товару, а потім місця.<p>Три однакові товари зникають. Звільни всі полиці за вказану кількість ходів, щоб отримати три зірки.</p></div>
-</div></dialog>
-<dialog id="level-map" class="winter" aria-labelledby="map-title">
-  <div class="map-header">${close}<h2 id="map-title">Солодка крамниця</h2>
-    <button id="locate-level" aria-label="Поточний рівень"></button></div>
-  <div class="map-scroll"><div class="level-trail"></div></div>
-</dialog>
-<dialog id="locked-level"><div class="sheet-heading"><b>Спочатку пройди попередній рівень.</b>${close}</div></dialog>`;
+const markup = {
+  title:'Солодка крамниця',
+  sizeLabel:'Кількість полиць',
+  resumeLabel:'Продовжити збережену гру',
+  surface:'<div id="shelves"></div>',
+  actions:`<button id="shop-undo" type="button">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}Скасувати хід</button>`,
+  tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
+    <li class="level-task" id="moves-task">
+      <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
+      <span class="task-body task-title" id="moves-title"></span>
+      <span class="task-count" id="moves-count"></span>
+    </li>`,
+  controls:`<dl class="control-list">
+    <dt>Перемістити товар</dt><dd>Перетягни товар на вільне місце іншої полиці або торкнися спочатку товару, а потім місця.</dd>
+    <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
+    <dt>Скасувати хід</dt><dd>Повертає попередню розкладку.</dd>
+  </dl>
+  <p class="control-note">Три однакові товари на полиці зникають. У кампанії вкладися у вказану кількість ходів, щоб отримати три зірки.</p>`
+};
 
-export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}) {
-  root.innerHTML = markup;
-  const refresh = localize(root);
-  const get = id => root.querySelector('#'+id);
-  const menu = get('shop-menu'), game = get('game'), board = get('shelves');
-  const overlay = get('overlay'), rating = get('victory-stars');
-  const victory = bindVictory(overlay,rating,t);
+export function createSession(context) {
+  const {settings,storage,haptics} = context;
   const campaign = storage.read() ?? {completed:0,boards:{}};
   const stars = campaignStars(campaign,score);
   const current = () => Math.min(lastLevel,campaign.completed+1);
-  let level = campaign.level || current(), state, selected, drag, audio, earned, dragged;
   const save = () => storage.write(campaign);
+  const free = campaign.free;
+  let level, state, selected, destination, drag, audio, earned, dragged;
+  const shell = bindGameShell(context,{
+    markup,t,stars,scenes:winterScenes.slice(0,3),currentLevel:current,
+    completedLevels:()=>campaign.completed,available:n=>n<=current(),total:lastLevel,lastLevel,
+    sizes:[4,6,8,10],sizeText:String,freeReadout:size=>t('Полиць: {size}',{size}),
+    seedLabel:'Сід: {seed} · полиць: {size}',
+    createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
+    winTitle:'Усі полиці вільні!',
+    preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
+    free:free && {size:free.size,finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
+    openCampaign,openFree,hasMoves:()=>state.moves>0,
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
+    hint(){
+      const hint = suggestMove(state.slots);
+      if (!hint) return;
+      selected = hint.from;
+      destination = hint.to;
+      update();
+    }
+  });
+  const {get,canInteract} = shell;
+  const board = get('shelves');
 
   function update() {
-    const title = t('Рівень')+' '+level;
-    get('shop-summary').textContent = title+' / '+lastLevel;
-    get('shop-play').textContent = t(campaign.boards[level]?.moves || !game.hidden ? 'Продовжити':'Грати');
-    get('shop-reset').hidden = game.hidden;
-    get('shop-exit').hidden = game.hidden;
-    const help = settings.controls === 'screen' || (settings.controls !== 'menu' && level<=3);
-    get('shop-help').hidden = !help;
-    get('shop-instructions').hidden = help && !game.hidden;
     if (!state) return;
-    get('shop-level').textContent = title;
     const total = state.slots.length/3-1;
-    get('shop-count').textContent = t('Трійки')+' '+(total-state.slots.filter(Boolean).length/3)+'/'+total;
-    get('shop-moves').textContent = t('Ходи')+' '+state.moves+'   ·   ★★★ ≤ '+target(level);
-    get('shop-undo').disabled = !state.history.length;
-    get('shop-tip').textContent = t(selected == null ? 'Збери три однакові товари на полиці':'Вибери вільне місце на іншій полиці');
-    if (earned) {
-      get('shop-result').textContent = title+' · '+t('Ходи')+' '+state.moves;
-      victory.show(earned,settings.sound ? audio : null);
-    }
+    const cleared = total-state.slots.filter(Boolean).length/3;
+    const won = cleared===total;
+    const status = destination!=null ? 'Перемісти товар на підсвічене місце.'
+      : selected==null ? 'Збери три однакові товари на полиці' : 'Вибери вільне місце на іншій полиці';
+    shell.render({won,earned,audio,status,seed:state.seed});
+    shell.progress('triples',cleared,total);
+    get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
+    get('moves-count').textContent = level ? state.moves+' / '+target(level) : state.moves;
+    get('shop-undo').disabled = !canInteract() || !state.history.length;
     board.querySelectorAll('button').forEach((button,i)=>{
       const item = state.slots[i];
       button.setAttribute('aria-label',t('Полиця')+' '+(1+Math.floor(i/3))+', '+t(names[item]));
       button.setAttribute('aria-pressed',String(i===selected));
       button.classList.toggle('destination',!item && selected!=null && Math.floor(i/3)!==Math.floor(selected/3));
+      button.classList.toggle('suggested',i===destination);
       if (button.dataset.item !== String(item)) {
         button.dataset.item = item;
         button.innerHTML = item ? product(item) : '';
@@ -102,15 +83,28 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
     });
   }
 
-  function start(n, reset=false) {
+  function openCampaign(n,reset=false) {
+    campaign.preferredMode = 'campaign';
     level = campaign.level = n;
     if (reset || !campaign.boards[n]) campaign.boards[n] = {slots:deal(n),moves:0,history:[]};
-    state = campaign.boards[n];
-    selected = earned = null;
-    victory.reset();
-    overlay.hidden = true;
-    game.hidden = false;
-    menu.close();
+    start(campaign.boards[n]);
+  }
+
+  function openFree(size,fresh,specifiedSeed) {
+    campaign.preferredMode = 'free';
+    level = null;
+    if (fresh) {
+      const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
+      campaign.free = {generator:1,size,seed,slots:freeDeal(size,seed),moves:0,history:[]};
+    }
+    start(campaign.free);
+  }
+
+  function start(record) {
+    state = record;
+    selected = destination = null;
+    earned = 0;
+    shell.showBoard();
     board.style.setProperty('--rows',state.slots.length/6);
     board.innerHTML = state.slots.map((_,i)=>
       (i%3===0?'<div class="shelf">':'')+'<button value="'+i+'"></button>'+(i%3===2?'</div>':'')).join('');
@@ -133,7 +127,8 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
   }
 
   function pick(i) {
-    if (pause.paused || earned) return;
+    if (!canInteract()) return;
+    destination = null;
     if (state.slots[i]) {
       selected = selected === i ? null : i;
       update();
@@ -150,14 +145,11 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
     if (!next[i] && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       board.children[Math.floor(i/3)].animate([{background:'#ffdc71',transform:'scale(1.06)'},{}],320);
     }
-    if (!next.some(Boolean)) {
+    if (level && !next.some(Boolean)) {
       earned = stars.finish(level,{level,moves:state.moves});
       campaign.completed = Math.max(level,campaign.completed);
       delete campaign.boards[level];
       campaign.level = current();
-      get('shop-next').hidden = level===lastLevel;
-      overlay.hidden = false;
-      get(level===lastLevel ? 'shop-home' : 'shop-next').focus();
     }
     update();
     save();
@@ -169,7 +161,7 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
   }
   board.onpointerdown = e => {
     const button = e.target.closest('button');
-    if (!button || !e.isPrimary || e.button || pause.paused || earned) return;
+    if (!button || !e.isPrimary || e.button || !canInteract()) return;
     dragged = false;
     button.setPointerCapture(e.pointerId);
     drag = {id:e.pointerId,from:+button.value,x:e.clientX,y:e.clientY,icon:button.firstElementChild};
@@ -199,46 +191,19 @@ export function createSession({root,settings,storage,haptics,pause,exit,openSett
     if (button && (!dragged || e.detail===0)) pick(+button.value);
   };
   get('shop-undo').onclick = () => {
-    if (pause.paused || earned || !state.history.length) return;
+    if (!canInteract() || !state.history.length) return;
     state.slots = state.history.pop();
     state.moves--;
-    selected = null;
+    selected = destination = null;
     update();
     save();
   };
-  function openMenu() {
-    pause.set('menu',true);
-    update();
-    showDialog(menu);
-  }
-  menu.onclose = () => {
-    pause.set('menu',menu.open);
-    if (!menu.open && game.hidden) exit();
-  };
-  get('shop-play').onclick = () => game.hidden ? start(level) : menu.close();
-  get('shop-pause').onclick = openMenu;
-  get('shop-home').onclick = get('shop-exit').onclick = exit;
-  get('shop-settings').onclick = openSettings;
-  get('shop-help').onclick = get('shop-instructions').onclick = () => {
-    pause.set('controls',true);
-    showDialog(get('shop-controls'));
-  };
-  get('shop-controls').onclose = () => pause.set('controls',false);
-  get('shop-reset').onclick = get('shop-retry').onclick = () => start(level,true);
-  get('shop-next').onclick = () => start(level+1);
-  get('shop-map').onclick = () => showLevelMap(get('level-map'),{
-    scenes,best:stars.best,completed:campaign.completed,current:current(),
-    available:n=>n<=current(),play:n=>start(n),explainLock:()=>showDialog(get('locked-level')),t
-  });
   return {
-    open:openMenu, save,
-    setPaused(value){ if(value) cancelDrag(); else update(); },
-    refreshLanguage(){refresh();update();},
-    back(){ if (earned) exit(); else openMenu(); return true; },
+    open:shell.open,back:shell.back,save,
+    setPaused(value){ if(value) cancelDrag(); update(); },
+    refreshLanguage(){shell.refreshLanguage();update();},
     dispose(){
-      menu.onclose = get('shop-controls').onclose = null;
-      pause.set('controls',false);
-      victory.reset();
+      shell.dispose();
       audio?.close();
     }
   };

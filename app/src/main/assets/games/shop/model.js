@@ -3,9 +3,17 @@ import {seededRandom} from '../../random.js';
 export const lastLevel = 30;
 export function deal(level) {
   if (level === 1) return [1,1,0, 2,2,1, 3,3,2, 3,0,0];
-  const random = seededRandom(9127 + level);
   const kinds = level <= 4 ? 3 : level <= 11 ? 5 : level <= 20 ? 7 : 9;
-  const slots = Array.from({length: kinds*3}, (_, i) => 1 + (i % kinds + level) % 9);
+  return shuffle(kinds,9127+level,level);
+}
+
+export function freeDeal(size,seed) {
+  return shuffle(size-1,seed,seed%9);
+}
+
+function shuffle(kinds,seed,offset) {
+  const random = seededRandom(seed);
+  const slots = Array.from({length: kinds*3}, (_, i) => 1 + (i % kinds + offset) % 9);
   // Keep one spare shelf. Even a completely scattered triple can be collected there.
   do {
     for (let i = slots.length-1; i > 0; i--) {
@@ -34,3 +42,31 @@ const budgets = [
 ];
 export const target = level => budgets[level-1];
 export const score = ({level,moves}) => moves <= target(level) ? 3 : moves <= target(level)+3 ? 2 : 1;
+
+// Prefer to finish a triple, then make space next to a pair. If all items
+// are scattered, a shelf with room for two makes the best starting point.
+export function suggestMove(slots) {
+  let best;
+  for (let i=0; i<slots.length; i+=3) {
+    const shelf = slots.slice(i,i+3);
+    const empty = shelf.filter(x=>!x).length;
+    for (const item of new Set(shelf.filter(Boolean))) {
+      const count = shelf.filter(x=>x===item).length;
+      if (count===1 && !empty) continue;
+      const rank = 3*count + empty;
+      if (best && best.rank>=rank) continue;
+      const outside = j=>j<i || j>=i+3;
+      if (!empty) {
+        const from = i+shelf.findIndex(x=>x!==item);
+        best = {rank,from,to:slots.indexOf(0)};
+      } else {
+        const from = slots.findIndex((x,j)=>x===item && outside(j));
+        best = {rank,from,to:i+shelf.indexOf(0)};
+      }
+    }
+  }
+  if (best) return {from:best.from,to:best.to};
+  // All occupied shelves are full and mixed.
+  if (slots.some(Boolean)) return {from:slots.findIndex(Boolean),to:slots.indexOf(0)};
+  return null;
+}
