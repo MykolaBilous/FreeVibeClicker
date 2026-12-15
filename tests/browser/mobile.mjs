@@ -346,7 +346,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   page.setDefaultTimeout(5000);
   const tap = selector => page.tap(selector);
   const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
-  const level = makeLevel(3);
+  const level = makeLevel(3,3); // Resume a board saved before the edge limit.
   await page.clock.install();
   await page.goto(origin + '/index.html');
   await page.evaluate(removed => {

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import {freeLevel, makeLevel, campaignSize, levelOpen, sizeOpen} from '../app/src/main/assets/model.js';
 
 function checkBoard({size,pieces,dependencies,required}) {
+  const edgeHeads=pieces.filter(piece=>{
+    const [,x,y]=piece.path.at(-1);
+    return Math.min(x,y,size-1-x,size-1-y)===0;
+  });
+  assert(edgeHeads.length<=Math.ceil(pieces.length/10));
+  assert(pieces.filter(piece=>piece.path.some(([face])=>face!==piece.face)).length>=5);
   const occupied=new Set();
   const faces=Array.from({length:6},()=>({heads:new Set(), arrows:new Set(), cells:0}));
   for (const piece of pieces) {

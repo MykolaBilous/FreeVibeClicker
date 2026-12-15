@@ -69,7 +69,7 @@ function surface(size) {
   return topology;
 }
 
-export function generate(size, seed) {
+export function generate(size, seed, version=4) {
   const random=seededRandom(seed);
   const {cells,adjacent,index}=surface(size);
   const owner=new Int32Array(cells.length).fill(-1);
@@ -77,6 +77,7 @@ export function generate(size, seed) {
   const counts=new Uint16Array(6);
   const frontier=Array.from({length:6},()=>new Set());
   const pieces=[];
+  let edgeHeads=0;
   function place(path,direction,necessary=true) {
     const head=path.at(-1), id=pieces.length;
     pieces.push({id,goal:id===0,face:head[0],direction,path});
@@ -129,7 +130,11 @@ export function generate(size, seed) {
         const head=cells[path.at(-1)], neck=cells[path.at(-2)];
         if (head[0]===neck[0]) {
           const direction=[head[1]-neck[1],head[2]-neck[2]];
-          if (rayCells(head,direction,size).every(cell=>owner[index(cell)]<0)) {
+          // Backtrack past perimeter tips, leaving the rest of the path free to cross faces.
+          const edge=head[1]===0 || head[1]===last || head[2]===0 || head[2]===last;
+          if ((version===3 || !edge || edgeHeads*10<pieces.length) &&
+              rayCells(head,direction,size).every(cell=>owner[index(cell)]<0)) {
+            if (edge) edgeHeads++;
             place(path.map(i=>cells[i]),direction,required);
             return true;
           }
@@ -243,15 +248,15 @@ const campaignSeeds = [
   2029053576, 388522041, 3241635544, 1402426267,
 ];
 
-export function makeLevel(level) {
-  return freeLevel(campaignSize(level),campaignSeeds[level-1]).layout;
+export function makeLevel(level, version=4) {
+  return freeLevel(campaignSize(level),campaignSeeds[level-1],version).layout;
 }
 
-export function freeLevel(size, startingSeed) {
+export function freeLevel(size, startingSeed, version=4) {
   if (!Number.isInteger(size) || size<5 || size>50) throw new RangeError("Invalid cube size");
   const seed=startingSeed >>> 0;
   const attempts=seededRandom(seed);
-  let layout=generate(size,seed);
-  while (!layout) layout=generate(size,attempts(0x100000000));
+  let layout=generate(size,seed,version);
+  while (!layout) layout=generate(size,attempts(0x100000000),version);
   return {layout,seed};
 }

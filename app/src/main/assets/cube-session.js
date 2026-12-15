@@ -18,15 +18,18 @@ const tasks = bindLevelTasks(root);
 function load() { return storage.read() || {}; }
 
 const saved = load();
+const compatible=saved.generator===3 || saved.generator===4;
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
 const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
-  removed:saved.generator === 3 ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
+  removed:compatible ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
 // Saves from the earlier schedule carry cell IDs specific to that board.
 campaign.size=saved.campaign?.size ?? originalCampaignSize(campaign.level);
 if (levelOpen(campaign.level) && campaignSize(campaign.level)!==campaign.size) {
   campaign.removed=[];
   campaign.size=campaignSize(campaign.level);
 }
+// Keep the old layout only for unfinished boards with saved moves.
+campaign.generator=campaign.removed.length ? saved.campaign?.generator ?? saved.generator : 4;
 // Only the furthest board owns the save. Replaying earlier levels is temporary.
 function completedLevels() {
   return campaign.complete ? 100 : campaign.level - 1 + Number(campaign.removed.includes(0));
@@ -37,7 +40,8 @@ function currentLevel() {
 function available(level) {
   return levelOpen(level) && level <= currentLevel();
 }
-let free = saved.generator === 3 ? saved.free : undefined;
+let free = compatible ? saved.free : undefined;
+if (free) free.generator ??= saved.generator;
 let preferredMode = saved.preferredMode === "free" ? "free" : "campaign";
 let mode = 'campaign';
 let level = Math.min(campaign.level,lastOpenLevel);
@@ -56,7 +60,7 @@ function persist() {
     if (!layout) return;
     const record = mode === 'campaign' ? campaign : free;
     if (mode === 'free' || (level === campaign.level && level > completedLevels())) record.removed = [...removed];
-    storage.write({generator:3,campaign,free,preferredMode});
+    storage.write({generator:4,campaign,free,preferredMode});
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -173,16 +177,19 @@ function openCampaign(nextLevel) {
   if (nextLevel > campaign.level) {
     campaign.level=nextLevel;
     campaign.size=campaignSize(nextLevel);
+    campaign.generator=4;
     campaign.removed=[];
   }
-  openBoard(makeLevel(level), level === campaign.level && level > completedLevels() ? campaign.removed : []);
+  const resume=level===campaign.level && level>completedLevels();
+  openBoard(makeLevel(level,resume ? campaign.generator : 4),resume ? campaign.removed : []);
 }
 function openFree(size, fresh, specifiedSeed) {
   if (!sizeOpen(size)) return;
   const resume=!fresh && free?.size===size;
   const seed=resume ? free.seed : specifiedSeed ?? freshSeed(free?.seed);
-  const result=freeLevel(size,seed);
-  free={size,seed:result.seed,removed:resume ? free.removed : []};
+  const generator=resume ? free.generator : 4;
+  const result=freeLevel(size,seed,generator);
+  free={size,seed:result.seed,generator,removed:resume ? free.removed : []};
   mode='free';
   openBoard(result.layout,free.removed);
 }
