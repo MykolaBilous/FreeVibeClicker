@@ -675,7 +675,7 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
   assert.deepEqual(errors,[]);
 });
 
-test('Sweet Shop fits the final level in both orientations', async t => {
+test('Sweet Shop pans and zooms the final level without moving goods', async t => {
   const page = await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:320,height:568}});
   t.after(()=>page.close());
   await page.goto(origin+'/index.html');
@@ -687,39 +687,46 @@ test('Sweet Shop fits the final level in both orientations', async t => {
   assert.equal(await page.innerText('#level-count'),'100 / 100');
   for (const [width,height] of [[320,568],[667,320]]) {
     await page.setViewportSize({width,height});
-    const shelves=await page.locator('#shelves').boundingBox();
+    const area=await page.locator('#shelf-area').boundingBox();
     const hud=await page.locator('.game-topbar').boundingBox();
     const footer=await page.locator('.game-footer').boundingBox();
-    assert.ok(shelves.y>=hud.y+hud.height && shelves.y+shelves.height<=footer.y);
-    const rects=await page.locator('.shelf button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
-    assert.equal(rects.length,66);
-    for (const r of rects) assert.ok(r.x>=0 && r.right<=width && r.width>=36 && r.height>=40);
-    await page.locator('#shelves').evaluate(el=>el.scrollTop=0);
-    if (width===320) {
-      const first=rects[0];
-      await page.mouse.move(first.x+first.width/2,first.y+first.height/2);
-      await page.mouse.down();
-      await page.mouse.move(shelves.x+shelves.width-24,shelves.y+shelves.height-5);
-      await page.waitForFunction(()=>{
-        const area=document.getElementById('shelves');
-        return area.lastElementChild.getBoundingClientRect().bottom<=area.getBoundingClientRect().bottom;
-      },null,{timeout:5000});
-      const end=await page.locator('.shelf button').last().boundingBox();
-      await page.mouse.move(end.x+end.width/2,end.y+end.height/2);
-      await page.mouse.up();
-      assert.equal(await page.locator('.shelf button').first().getAttribute('data-item'),'0');
-      await page.tap('#shop-undo');
+    assert.ok(area.y>=hud.y+hud.height && area.y+area.height<=footer.y);
+    assert.equal(await page.locator('.shelf').count(),50);
+    const bounds=()=>page.locator('#shelves').boundingBox();
+    await page.tap('#recenter');
+    const initial=await bounds();
+    assert.ok(initial.width>area.width && initial.height>area.height);
+    const cdp=await page.context().newCDPSession(page);
+    async function fingers(type,dx=0,dy=0,radius=50) {
+      const x=area.x+area.width/2+dx, y=area.y+area.height/2+dy;
+      await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd' ? [] :
+        [{id:0,x:x-radius,y},{id:1,x:x+radius,y}]});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
     }
+    for (const dir of [1,-1]) {
+      await fingers('touchStart');
+      await fingers('touchMove',dir*48,dir*30);
+      await fingers('touchEnd');
+      const moved=await bounds();
+      assert.ok(Math.abs(moved.x-initial.x-dir*48)<2 && Math.abs(moved.y-initial.y-dir*30)<2);
+      await page.tap('#recenter');
+    }
+    await fingers('touchStart');
+    await fingers('touchMove',0,0,28);
+    await fingers('touchEnd');
+    assert.ok((await bounds()).width<initial.width*.65);
+    await fingers('touchStart');
+    await fingers('touchMove',0,0,90);
+    await fingers('touchEnd');
+    assert.ok((await bounds()).width>initial.width*.9);
+    await cdp.detach();
+    await page.tap('#recenter');
+    assert.deepEqual(await bounds(),initial);
+    assert.equal(await page.locator('.shelf [aria-pressed=true]').count(),0);
+    assert.equal(await page.isDisabled('#shop-undo'),true);
     await page.tap('#hint');
     await page.tap('.shelf .suggested');
     await page.tap('#shop-undo');
-    for(let i=0;i<6;i++) {
-      const atEnd=await page.locator('#shelves').evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-1);
-      if (atEnd) break;
-      await page.tap('#shelf-down');
-    }
-    const last=await page.locator('.shelf button').last().boundingBox();
-    assert.ok(last.y+last.height<=shelves.y+shelves.height+1);
   }
 });
 
@@ -738,7 +745,7 @@ test('Sweet Shop extends the saved campaign beyond the original 30 levels', asyn
   assert.equal(await page.getAttribute('.level-trail [aria-current]','value'),'31');
   await page.tap('.level-trail [value="31"]');
   assert.equal(await page.innerText('#level-count'),'31 / 100');
-  assert.equal(await page.locator('.shelf').count(),10);
+  assert.equal(await page.locator('.shelf').count(),18);
 });
 
 test('Sweet Shop shares game menus, hints, free play and restart confirmation', async t => {
@@ -759,7 +766,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#level-map [data-close]');
   await tap('#free-tab');
   await tap('#free-size');
-  assert.deepEqual(await page.locator('#size-grid button').allInnerTexts(),['4','6','8','10','12','14','16','18','20','22']);
+  assert.deepEqual(await page.locator('#size-grid button').allInnerTexts(),[...Array.from({length:24},(_,i)=>String(4+2*i)),'50×50']);
   await tap('#size-grid [value="8"]');
   await page.fill('#seed-input','0');
   await tap('#start-mode');
@@ -796,3 +803,43 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#pause');
   assert.equal(await page.isVisible('#new-free'),false);
 });
+
+for (const size of [22,2500]) {
+  test('Sweet Shop free board '+size+' stays fixed during a triple',async t=>{
+    const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640}});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(5000);
+    await page.goto(origin+'/index.html');
+    await page.tap('[data-game=sweet-shop] button');
+    await page.tap('#free-tab');
+    await page.tap('#free-size');
+    await page.tap('#size-grid [value="'+size+'"]');
+    await page.fill('#seed-input','0');
+    await page.tap('#start-mode');
+    const total=size===22 ? 21 : 2400;
+    assert.equal(await page.innerText('#triples-count'),'0 / '+total);
+    if (size===2500) assert.ok(await page.locator('.shelf').count()<100);
+    for(let step=0;step<4;step++) {
+      await page.tap('#hint');
+      const before=await page.locator('#shelves').boundingBox();
+      await page.tap('.shelf .suggested');
+      if ((await page.innerText('#triples-count')).startsWith('1 /')) {
+        assert.ok(await page.locator('#shelf-area').evaluate(async area=>{
+          const animations=area.getAnimations({subtree:true});
+          const animation=animations.find(a=>a.effect.target.matches('.shelf'));
+          if (!animation) return false;
+          animation.pause();
+          animation.currentTime=100;
+          const style=getComputedStyle(area);
+          return style.overflow==='clip' && !area.scrollTop && !area.scrollLeft &&
+            getComputedStyle(animation.effect.target).transform==='none';
+        }));
+        assert.deepEqual(await page.locator('#shelves').boundingBox(),before);
+        break;
+      }
+    }
+    assert.equal(await page.innerText('#triples-count'),'1 / '+total);
+    await page.tap('#shop-undo');
+    assert.equal(await page.innerText('#triples-count'),'0 / '+total);
+  });
+}

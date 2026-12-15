@@ -1,3 +1,4 @@
+import {bindGestures} from './shared/gestures.js';
 import {faces, world} from './model.js';
 const colors = ['#fffcf5','#ece8df','#f3eee5','#e9e6df','#ffffff','#e2ded5'];
 
@@ -15,13 +16,11 @@ function orientation(yaw,pitch) {
 
 export function createCube(canvas, onPiece, canInteract = () => false) {
   const context = canvas.getContext('2d');
-  const pointers = new Map();
   let pieces = [], faceHits = [];
   let cellOwners = new Map();
   let gridSize = 7, zoom, panX, panY, axes;
   let highlight, motion;
-  let frame = 0, previousTime = 0, running = false, gestureMoved = false;
-  let dragStart, twoFingerGesture, gestureFrame = 0;
+  let frame = 0, previousTime = 0, running = false;
 
   function resetView() {
     axes = orientation(-.66,-.38);
@@ -179,121 +178,26 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
     positionView(offsetX + (panX-offsetX)*zoom/before, offsetY + (panY-offsetY)*zoom/before, box);
   }
 
-  function fingerPair() {
-    const [first, second] = pointers.values();
-    const dx = second.x - first.x, dy = second.y - first.y;
-    return {x: (first.x+second.x)/2, y: (first.y+second.y)/2, dx, dy, distance: Math.hypot(dx, dy)};
-  }
-
-  function applyTwoFingerGesture() {
-    gestureFrame = 0;
-    if (!canInteract()) return;
-    const gesture = twoFingerGesture;
-    const {start, previous} = gesture;
-    const current = fingerPair();
-    const dx = current.x - previous.x, dy = current.y - previous.y;
-    // A very short line between the fingers has no reliable direction.
-    const turn = Math.min(previous.distance, current.distance) < 8 ? 0 : Math.atan2(
-      previous.dx*current.dy - previous.dy*current.dx, previous.dx*current.dx + previous.dy*current.dy);
-    if (!gesture.mode) {
-      // Compare the three motions as travel in CSS pixels.
-      const [strongest, runnerUp] = Object.entries({
-        pan: Math.hypot(dx, dy),
-        zoom: Math.abs(current.distance-previous.distance)/2,
-        rotate: Math.abs(turn)*(previous.distance+current.distance)/4,
-      }).sort((a, b) => b[1] - a[1]);
-      const [mode, travel] = strongest;
-      if (travel < 9 || (travel < 20 && travel < runnerUp[1]*1.25)) return;
-      gesture.mode = mode;
-    }
-    gesture.previous = current;
-    switch (gesture.mode) {
-      case 'pan':
-        positionView(panX + dx, panY + dy);
-        break;
-      case 'zoom':
-        magnify(Math.max(8, current.distance)/Math.max(8, previous.distance), start.x, start.y);
-        break;
-      case 'rotate': {
-        const cos = Math.cos(turn), sin = Math.sin(turn);
-        axes = axes.map(([x,y,z]) => [x*cos-y*sin, x*sin+y*cos, z]);
-        break;
-      }
-    }
-    render();
-  }
-  const listeners=[];
-  function listen(type,handler,options){canvas.addEventListener(type,handler,options);listeners.push([type,handler,options]);}
-  function cancelGestureFrame() {
-    cancelAnimationFrame(gestureFrame);
-    gestureFrame = 0;
-  }
-  function clearPointers() {
-    cancelGestureFrame();
-    for (const id of pointers.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    pointers.clear();
-    twoFingerGesture = undefined;
-    gestureMoved = false;
-  }
-  function removePointer(id, finishGesture = false) {
-    if (!pointers.has(id)) return false;
-    if (gestureFrame) {
-      cancelGestureFrame();
-      if (finishGesture) applyTwoFingerGesture();
-    }
-    pointers.delete(id);
-    if (!pointers.size) twoFingerGesture = undefined;
-    return true;
-  }
-  listen('wheel',event=>{
-    if (!canInteract()) return;
-    event.preventDefault();
-    magnify(Math.exp(-event.deltaY*.002),event.clientX,event.clientY);
-    render();
-  },{passive:false});
-  listen('pointerdown', event => {
-    if (!canInteract() || event.button !== 0 || pointers.size >= 2) return;
-    gestureMoved = pointers.size > 0;
-    const position = {x: event.clientX, y: event.clientY};
-    if (!gestureMoved) dragStart = position;
-    pointers.set(event.pointerId, position);
-    canvas.setPointerCapture(event.pointerId);
-    if (pointers.size === 2) {
-      const start = fingerPair();
-      twoFingerGesture = {start, previous: start, mode: null};
+  const gestures = bindGestures(canvas,{
+    canInteract,render,magnify,
+    pan(dx,dy){ positionView(panX+dx,panY+dy); },
+    rotate(turn){
+      const cos = Math.cos(turn), sin = Math.sin(turn);
+      axes = axes.map(([x,y,z]) => [x*cos-y*sin, x*sin+y*cos, z]);
+    },
+    drag(dx,dy){ axes = spin(axes,dx*.012,-dy*.012); },
+    tap(event){
+      const bounds = canvas.getBoundingClientRect();
+      const hit = pickCell(event.clientX-bounds.left,event.clientY-bounds.top);
+      if (hit) onPiece(hit);
     }
   });
-  listen('pointermove', event => {
-    const previous = pointers.get(event.pointerId);
-    if (!previous || !canInteract()) return;
-    const position = {x: event.clientX, y: event.clientY};
-    pointers.set(event.pointerId, position);
-    if (twoFingerGesture) {
-      // Use both contacts from the same frame before deciding which motion wins.
-      if (pointers.size === 2 && !gestureFrame) gestureFrame = requestAnimationFrame(applyTwoFingerGesture);
-      return;
-    }
-    const anchor = gestureMoved ? previous : dragStart;
-    const dx = position.x - anchor.x, dy = position.y - anchor.y;
-    if (!gestureMoved && Math.hypot(dx, dy) < 7) return;
-    gestureMoved = true;
-    axes = spin(axes,dx*.012,-dy*.012);
-    render();
-  });
-  listen('pointerup', event => {
-    if (!removePointer(event.pointerId, true) || gestureMoved || !canInteract()) return;
-    const bounds = canvas.getBoundingClientRect();
-    const hit = pickCell(event.clientX-bounds.left,event.clientY-bounds.top);
-    if (hit) onPiece(hit);
-  });
-  listen('pointercancel', event => removePointer(event.pointerId));
-  listen('lostpointercapture', event => removePointer(event.pointerId));
   const observer=new ResizeObserver(render);observer.observe(canvas);
 
   return {
-    dispose(){running=false;cancelAnimationFrame(frame);frame=0;clearPointers();observer.disconnect();for(const args of listeners)canvas.removeEventListener(...args);motion=null;pieces=[];faceHits=[];cellOwners.clear();},
+    dispose(){running=false;cancelAnimationFrame(frame);frame=0;gestures.dispose();observer.disconnect();motion=null;pieces=[];faceHits=[];cellOwners.clear();},
     load(level) {
-      clearPointers();
+      gestures.clear();
       gridSize = level.size;
       pieces = level.pieces;
       cellOwners.clear();
@@ -303,7 +207,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       render();
     },
     recenter() {
-      clearPointers();
+      gestures.clear();
       resetView();
       render();
     },
@@ -344,7 +248,7 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       if (!active) {
         cancelAnimationFrame(frame);
         frame = previousTime = 0;
-        clearPointers();
+        gestures.clear();
       }
     }
   };

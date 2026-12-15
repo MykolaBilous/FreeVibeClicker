@@ -4,6 +4,7 @@ export function menuIcon(path) {
   return `<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
 
+export const recenterButton = `<button id="recenter" type="button">${menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')}Відцентрувати</button>`;
 export const taskCheck = menuIcon('m5 12 4 4L19 6');
 const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 

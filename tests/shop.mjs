@@ -1,28 +1,28 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {campaignBoard,shelfSizes,deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {campaignBoard,shelfSizes,squareSize,tripleCount,deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
-assert.deepEqual(shelfSizes,[4,6,8,10,12,14,16,18,20,22]);
+assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
 const deals=new Set();
 const legacy={moves:1,slots:freeDeal(10,42),history:[]};
 assert.equal(campaignBoard(30,legacy),legacy);
 assert.equal(legacy.budget,16);
-assert.equal(campaignBoard(30).slots.length,24);
+assert.equal(campaignBoard(30).slots.length,48);
 
 // Solve by filling the shelf with the largest ready group, clearing a blocker if needed.
 for (let level=1; level<=lastLevel; level++) {
   let slots=deal(level), moves=0;
   assert.deepEqual(slots,deal(level));
-  assert.equal(slots.length,3*(4+2*Math.floor((level-1)/10)));
+  assert.equal(slots.length,3*(4+2*Math.floor((level-1)*24/100)));
   deals.add(slots.join(','));
   assert.equal(move(slots,0,1),null);
   assert.equal(move(slots,0,0),null);
   const items=new Set(slots.filter(Boolean));
-  assert.equal(items.size,slots.length/3-1);
+  assert.equal(items.size,Math.min(21,slots.length/3-1));
   for (const id of items) {
-    assert.equal(slots.filter(x=>x===id).length,3);
+    assert.equal(slots.filter(x=>x===id).length%3,0);
     assert.ok(names[id] && !product(id).includes('undefined'));
   }
   while (slots.some(Boolean)) {
@@ -66,7 +66,15 @@ for (const size of shelfSizes) {
     assert.equal(slots.length,size*3);
     assert.deepEqual(slots,freeDeal(size,seed));
     solveWithHints(slots);
-    solveWithHints(move(slots,0,slots.length-1));
+    solveWithHints(move(slots,0,slots.lastIndexOf(0)));
   }
 }
+const square=freeDeal(squareSize,0);
+assert.equal(square.length,7500);
+assert.equal(square.filter(Boolean).length,3*tripleCount(squareSize));
+for (let i=0;i<square.length;i+=3) {
+  if (square[i]) assert.ok(square[i]!==square[i+1] || square[i]!==square[i+2]);
+}
+assert.deepEqual(square,freeDeal(squareSize,0));
+solveWithHints(square);
 console.log('Sweet Shop campaign, seeded layouts and hints passed');

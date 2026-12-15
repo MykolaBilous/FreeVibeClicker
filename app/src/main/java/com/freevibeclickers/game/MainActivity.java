@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
                     case "/games/shop/art.js":
                     case "/games/shop/locales.js":
                     case "/games/shop/model.js":
+                    case "/games/shop/view.js":
                     case "/games/shop/session.js":
                     case "/shared/storage.js":
                     case "/games/arrow-cube/locales.js":
@@ -73,6 +74,7 @@ public final class MainActivity extends Activity {
                     case "/shared/preferences.js":
                     case "/shared/game-markup.js":
                     case "/shared/campaign.js":
+                    case "/shared/gestures.js":
                     case "/shared/game-shell.js":
                     case "/shared/level-map.js":
                     case "/games/arrow-cube/stars.js":

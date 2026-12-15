@@ -1,5 +1,9 @@
 import {platform} from './platform.js';
 export const english={
+  "Переміщення": "Pan",
+  "Масштаб": "Zoom",
+  "Зведи або розведи два пальці. На ПК прокрути коліщатко.": "Pinch two fingers or scroll the mouse wheel.",
+  "Відцентрувати": "Recenter",
   "Режим гри": "Game mode",
   "Кампанія": "Campaign",
   "Зимовий ярмарок": "Winter Fair",

@@ -1,7 +1,11 @@
 import {campaignLength,campaignStage} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
-export const shelfSizes = [4,6,8,10,12,14,16,18,20,22];
+export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
+export const squareSize = 50*50;
+export const freeSizes = [...shelfSizes,squareSize];
+export const columnsFor = size => size===squareSize ? 50 : size<=12 ? 2 : size<=24 ? 4 : size<=36 ? 6 : 8;
+export const tripleCount = size => size===squareSize ? size-100 : size-1;
 export const shelfCount = level => campaignStage(level,shelfSizes);
 export {campaignLength as lastLevel};
 export function deal(level) {
@@ -11,22 +15,49 @@ export function deal(level) {
 }
 
 export function freeDeal(size,seed) {
-  if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
-  return shuffle(size-1,seed,seed);
+  if (!freeSizes.includes(size)) throw new RangeError('Invalid shelf count');
+  if (size!==squareSize) return shuffle(size-1,seed,seed);
+  // Leave one spare shelf in every 5 × 5 region, including the starting view.
+  const items = shuffle(tripleCount(size),seed,seed);
+  let index=0;
+  return Array.from({length:size*3},(_,i)=>{
+    const shelf=Math.floor(i/3);
+    return shelf%5===2 && Math.floor(shelf/50)%5===2 ? 0 : items[index++];
+  });
 }
 
 function shuffle(kinds,seed,offset) {
   const random = seededRandom(seed);
   // Retain the original nine-item rotation for existing free-play seeds.
-  const variety = kinds<=9 ? 9 : shelfSizes.at(-1)-1;
+  const variety = kinds<=9 ? 9 : 21;
   const slots = Array.from({length: kinds*3}, (_, i) => 1 + (i % kinds + offset) % variety);
   // Keep one spare shelf. Even a completely scattered triple can be collected there.
-  do {
-    for (let i = slots.length-1; i > 0; i--) {
-      const j = random(i+1);
-      [slots[i], slots[j]] = [slots[j], slots[i]];
+  function mix() {
+    for (let i=slots.length-1;i>0;i--) {
+      const j=random(i+1);
+      [slots[i],slots[j]]=[slots[j],slots[i]];
     }
-  } while (slots.some((item,i) => i%3 === 0 && item === slots[i+1] && item === slots[i+2]));
+  }
+  mix();
+  // Keep seed compatibility on the original sizes. Large layouts with repeated
+  // products repair each ready-made triple instead of retrying the whole board.
+  const triple = i => slots[i]===slots[i+1] && slots[i]===slots[i+2];
+  if (kinds<=21) {
+    while (slots.some((_,i)=>i%3===0 && triple(i))) mix();
+  } else {
+    for (let i=0;i<slots.length;i+=3) {
+      if (!triple(i)) continue;
+      const j=slots.findIndex((item,j)=>item!==slots[i] && !slots.slice(j-j%3,j-j%3+3).includes(slots[i]));
+      [slots[i],slots[j]]=[slots[j],slots[i]];
+    }
+  }
+  // Start with a reachable empty shelf on the larger standard boards.
+  if (kinds>21 && kinds<50) {
+    const columns=columnsFor(kinds+1);
+    const middle=columns*Math.floor(Math.ceil((kinds+1)/columns)/2)+columns/2;
+    slots.splice(middle*3,0,0,0,0);
+    return slots;
+  }
   return slots.concat(0,0,0);
 }
 

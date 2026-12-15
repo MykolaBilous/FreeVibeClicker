@@ -1,11 +1,11 @@
-import {menuIcon, taskCheck, progressTask} from '../../shared/game-markup.js';
+import {recenterButton, menuIcon, taskCheck, progressTask} from '../../shared/game-markup.js';
 
 export const markup = {
   title: 'Куб стрілок',
   sizeLabel: 'Розмір грані',
   resumeLabel: 'Продовжити збережений куб',
   surface: `<canvas id="cube" aria-label="Куб зі стрілками"></canvas>`,
-  actions: `<button id="recenter" type="button">${menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')}Відцентрувати</button>`,
+  actions: recenterButton,
   victoryLock: `<span class="lock-badge" id="victory-lock" hidden><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span>`,
   sizeLock: `<span class="lock-badge"><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>41×41 – 50×50</span>`,
   controls: `<dl class="control-list">
