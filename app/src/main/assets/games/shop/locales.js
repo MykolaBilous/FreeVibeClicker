@@ -6,7 +6,6 @@ export const shopEnglish = {
   'Солодка крамниця':'Sweet Shop',
   'Збирай по три однакові товари на одній полиці.':'Match three identical products on one shelf.',
   'Полиць: {size}':'Shelves: {size}',
-  'Сітка 50×50':'50×50 grid',
   'Веди два пальці разом або потягни за порожнє місце.':'Move two fingers together or drag an empty spot.',
   'Повертає початковий масштаб і положення полиць.':'Restores the initial zoom and shelf position.',
   'Кількість полиць':'Number of shelves',

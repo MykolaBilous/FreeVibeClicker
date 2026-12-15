@@ -6,7 +6,7 @@ import {menuIcon,recenterButton,progressTask} from '../../shared/game-markup.js'
 import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {campaignBoard,freeDeal,lastLevel,move,score,freeSizes,squareSize,tripleCount,suggestMove} from './model.js';
+import {campaignBoard,freeDeal,lastLevel,move,score,shelfSizes,suggestMove} from './model.js';
 
 const t = translator(shopEnglish);
 const markup = {
@@ -43,8 +43,7 @@ export function createSession(context) {
   const shell = bindGameShell(context,{
     markup,t,stars,currentLevel:current,
     completedLevels:()=>campaign.completed,available:n=>n<=current(),
-    sizes:freeSizes,sizeText:size=>size===squareSize ? '50×50' : String(size),
-    freeReadout:size=>size===squareSize ? t('Сітка 50×50') : t('Полиць: {size}',{size}),
+    sizes:shelfSizes,sizeText:String,freeReadout:size=>t('Полиць: {size}',{size}),
     seedLabel:'Сід: {seed} · полиць: {size}',
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
@@ -87,7 +86,7 @@ export function createSession(context) {
 
   function update() {
     if (!state) return;
-    const total = tripleCount(state.slots.length/3);
+    const total = state.slots.length/3-1;
     const cleared = total-state.slots.filter(Boolean).length/3;
     const won = cleared===total;
     const status = destination!=null ? 'Перемісти товар на підсвічене місце.'

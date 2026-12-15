@@ -1,5 +1,5 @@
 import {bindGestures} from '../../shared/gestures.js';
-import {columnsFor,squareSize} from './model.js';
+import {columnsFor} from './model.js';
 
 const pitchX=150, pitchY=86, gap=6;
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
@@ -8,7 +8,6 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   let count=0, columns, rows, width, height;
   let zoom=1, x=0, y=0, centered=true;
   let startButton, pendingTap, ghost, edgeFrame;
-  const visible=new Map();
 
   // Keep the same shelf coordinates on rotation. Only the viewport changes.
   function reset(size=count) {
@@ -20,8 +19,19 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     height=rows*pitchY+gap;
     board.style.width=width+'px';
     board.style.height=height+'px';
-    visible.clear();
+    board.style.gridTemplateColumns='repeat('+columns+',1fr)';
     board.replaceChildren();
+    for (let i=0;i<size;i++) {
+      const shelf=document.createElement('div');
+      shelf.className='shelf';
+      for (let j=0;j<3;j++) {
+        const button=document.createElement('button');
+        button.value=i*3+j;
+        paint(button,i*3+j);
+        shelf.append(button);
+      }
+      board.append(shelf);
+    }
     x=y=0;
     centered=true;
     render();
@@ -33,52 +43,14 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   }
   function render() {
     if (!count) return;
-    if (centered) {
-      zoom=initialZoom();
-      // Start the large square on a spare shelf near its center.
-      if (count===squareSize) {
-        x=2.5*pitchX*zoom;
-        y=2.5*pitchY*zoom;
-      }
-    }
+    if (centered) zoom=initialZoom();
     const w=area.clientWidth, h=area.clientHeight;
-    const limitX=Math.max(0,(width*zoom-w)/2);
-    const limitY=Math.max(0,(height*zoom-h)/2);
+    const limitX=Math.max(w*.2,(width*zoom-w)/2);
+    const limitY=Math.max(h*.2,(height*zoom-h)/2);
     x=clamp(x,-limitX,limitX);
     y=clamp(y,-limitY,limitY);
     const left=(w-width*zoom)/2+x, top=(h-height*zoom)/2+y;
     board.style.transform='translate('+left+'px,'+top+'px) scale('+zoom+')';
-
-    // Large maps keep DOM nodes only for the viewport and one surrounding row.
-    const virtual=count===squareSize;
-    const minCol=virtual ? Math.max(0,Math.floor(-left/zoom/pitchX)-1) : 0;
-    const maxCol=virtual ? Math.min(columns,Math.ceil((w-left)/zoom/pitchX)+1) : columns;
-    const minRow=virtual ? Math.max(0,Math.floor(-top/zoom/pitchY)-1) : 0;
-    const maxRow=virtual ? Math.min(rows,Math.ceil((h-top)/zoom/pitchY)+1) : rows;
-    for (const [i,node] of visible) {
-      const col=i%columns, row=Math.floor(i/columns);
-      if (col<minCol || col>=maxCol || row<minRow || row>=maxRow) {
-        node.remove();
-        visible.delete(i);
-      }
-    }
-    for (let row=minRow;row<maxRow;row++) {
-      for (let col=minCol;col<maxCol;col++) {
-        const i=row*columns+col;
-        if (i>=count || visible.has(i)) continue;
-        const shelf=document.createElement('div');
-        shelf.className='shelf';
-        shelf.style.cssText='left:'+(col*pitchX+gap)+'px;top:'+(row*pitchY+gap)+'px;width:'+(pitchX-gap)+'px;height:'+(pitchY-gap)+'px';
-        for (let j=0;j<3;j++) {
-          const button=document.createElement('button');
-          button.value=i*3+j;
-          paint(button,i*3+j);
-          shelf.append(button);
-        }
-        visible.set(i,shelf);
-        board.append(shelf);
-      }
-    }
   }
 
   function pan(dx,dy) {
@@ -91,7 +63,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     centered=false;
     const focusX=clientX-rect.left-rect.width/2, focusY=clientY-rect.top-rect.height/2;
     const before=zoom;
-    zoom=clamp(zoom*factor,count===squareSize ? .18 : .12,3);
+    zoom=clamp(zoom*factor,Math.min(.5,area.clientWidth/width,area.clientHeight/height),3);
     x=focusX+(x-focusX)*zoom/before;
     y=focusY+(y-focusY)*zoom/before;
   }
@@ -160,7 +132,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   return {
     reset,reveal,cancel:gestures.clear,
     flash(index){
-      visible.get(index)?.animate([{boxShadow:'inset 0 0 0 45px #ffdc71'},{}],320);
+      board.children[index]?.animate([{boxShadow:'inset 0 0 0 45px #ffdc71'},{}],320);
     },
     dispose(){gestures.dispose();observer.disconnect();}
   };

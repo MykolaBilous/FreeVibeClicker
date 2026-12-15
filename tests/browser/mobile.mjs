@@ -766,7 +766,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#level-map [data-close]');
   await tap('#free-tab');
   await tap('#free-size');
-  assert.deepEqual(await page.locator('#size-grid button').allInnerTexts(),[...Array.from({length:24},(_,i)=>String(4+2*i)),'50×50']);
+  assert.deepEqual(await page.locator('#size-grid button').allInnerTexts(),Array.from({length:24},(_,i)=>String(4+2*i)));
   await tap('#size-grid [value="8"]');
   await page.fill('#seed-input','0');
   await tap('#start-mode');
@@ -804,7 +804,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   assert.equal(await page.isVisible('#new-free'),false);
 });
 
-for (const size of [22,2500]) {
+for (const size of [22,50]) {
   test('Sweet Shop free board '+size+' stays fixed during a triple',async t=>{
     const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640}});
     t.after(()=>page.close());
@@ -816,9 +816,9 @@ for (const size of [22,2500]) {
     await page.tap('#size-grid [value="'+size+'"]');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
-    const total=size===22 ? 21 : 2400;
+    const total=size-1;
     assert.equal(await page.innerText('#triples-count'),'0 / '+total);
-    if (size===2500) assert.ok(await page.locator('.shelf').count()<100);
+    assert.equal(await page.locator('.shelf').count(),size);
     for(let step=0;step<4;step++) {
       await page.tap('#hint');
       const before=await page.locator('#shelves').boundingBox();

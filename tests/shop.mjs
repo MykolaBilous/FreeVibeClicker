@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {campaignBoard,shelfSizes,squareSize,tripleCount,deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {campaignBoard,shelfSizes,deal,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
 assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
@@ -69,12 +69,4 @@ for (const size of shelfSizes) {
     solveWithHints(move(slots,0,slots.lastIndexOf(0)));
   }
 }
-const square=freeDeal(squareSize,0);
-assert.equal(square.length,7500);
-assert.equal(square.filter(Boolean).length,3*tripleCount(squareSize));
-for (let i=0;i<square.length;i+=3) {
-  if (square[i]) assert.ok(square[i]!==square[i+1] || square[i]!==square[i+2]);
-}
-assert.deepEqual(square,freeDeal(squareSize,0));
-solveWithHints(square);
 console.log('Sweet Shop campaign, seeded layouts and hints passed');
