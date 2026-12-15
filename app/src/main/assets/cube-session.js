@@ -8,6 +8,8 @@ import {showDialog} from './shared/dialogs.js';
 import {bindLevelTasks} from './shared/level-tasks.js';
 import {bindTabs} from './shared/preferences.js';
 import {showLevelMap} from './shared/level-map.js';
+import {campaignStars, starLabel, starRow} from './shared/campaign-stars.js';
+import {cubeStars} from './games/arrow-cube/stars.js';
 
 const t=translator(cubeEnglish);
 export function createSession({root,settings,storage,haptics,pause,exit,openSettings,localize}){
@@ -22,6 +24,10 @@ const compatible=saved.generator===3 || saved.generator===4;
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
 const campaign = {level:clamp(saved.campaign?.level ?? saved.level,1,100),
   removed:compatible ? saved.campaign?.removed ?? [] : [], complete:saved.campaign?.complete === true};
+// Scores are independent of the furthest board's saved moves.
+campaign.stars = saved.campaign?.stars;
+const stars = campaignStars(campaign, cubeStars);
+let earned = 0;
 // Saves from the earlier schedule carry cell IDs specific to that board.
 campaign.size=saved.campaign?.size ?? originalCampaignSize(campaign.level);
 if (levelOpen(campaign.level) && campaignSize(campaign.level)!==campaign.size) {
@@ -98,6 +104,12 @@ function render() {
 
   get('status').textContent = t(status);
   get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
+  const rating = get('victory-stars');
+  rating.hidden = !won || !earned;
+  if (!rating.hidden) {
+    rating.replaceChildren(starRow(earned));
+    rating.setAttribute('aria-label', starLabel(earned, t));
+  }
   get('victory-lock').hidden=!(won && mode==='campaign' && level===lastOpenLevel);
   get('overlay-title').textContent = won ? (mode === 'campaign' && level === lastOpenLevel ? t("Доступні рівні пройдено!") : t("Червону стрілку звільнено!")) : t("Гру призупинено");
   get('resume').textContent = won ? (mode === 'free' ? t("Нова головоломка") : level === lastOpenLevel ? t("До списку ігор") : t("Наступний рівень")) : t("Продовжити");
@@ -142,6 +154,7 @@ function onPiece(piece) {
   if (released) {
     removed.add(piece.id);
     finishing=piece.goal;
+    if (piece.goal && mode === 'campaign') earned = stars.finish(level, {layout, removed});
     pieces = pieces.filter(other => other.id !== piece.id);
     hint = undefined;
     status = piece.goal ? "Червона стрілка виходить!" : '';
@@ -156,6 +169,7 @@ function onPiece(piece) {
 
 function openBoard(nextLayout, cleared) {
   finishing=false;
+  earned=0;
   layout=nextLayout;
   removed=new Set(cleared);
   pieces=layout.pieces.filter(piece=>!removed.has(piece.id));
@@ -288,7 +302,7 @@ function explainLock(level) {
   }, 30);
 }
 get('choose-level').onclick=()=>showLevelMap(levelMap,{
-  scenes:winterScenes, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
+  scenes:winterScenes, best:stars.best, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
 });
 function open(){
   get('seed-input').value='';

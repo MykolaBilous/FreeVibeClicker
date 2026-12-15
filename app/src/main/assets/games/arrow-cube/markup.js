@@ -68,6 +68,7 @@ export const markup = `
     </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
+      <span id="victory-stars" role="img" hidden></span>
       <span class="lock-badge" id="victory-lock" hidden><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span>
       <button id="resume" class="primary">Продовжити</button>
     </div>

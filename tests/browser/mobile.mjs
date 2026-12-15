@@ -323,6 +323,7 @@ for (const { locale, width, height } of [
     await tapHintedArrow(0);
     await assertTasks(required, 'active', 'done');
     await find('#overlay').waitFor();
+    assert.equal(await find('#victory-stars').isVisible(), false);
     await back();
 
     await tap('#catalog button');
@@ -365,6 +366,8 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   const [, x, y] = level.pieces[0].path.at(-1);
   const offset = cell => ((2 * cell + 1) / level.size - 1) * 320 * .34;
   await page.touchscreen.tap(160 + offset(x), 284 + offset(y));
+  await page.waitForSelector('#victory-stars');
+  assert.equal(await page.locator('#victory-stars .earned').count(), 1);
   await tap('#resume');
   assert.equal(await page.innerText('#level-count'), '4 / 100');
   assert.equal(await page.isVisible('#controls-help'), false);
@@ -407,6 +410,9 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#preferences .primary');
   assert.equal(await page.innerText('#catalog button'), 'Грати');
   await tap('#catalog button');
+  await tap('#choose-level');
+  assert.equal(await page.locator('.level-trail button[value="3"] .earned').count(), 1);
+  await back();
   await tap('#free-tab');
   await tap('#start-mode');
   assert.equal(await page.isVisible('#controls-help'), false);

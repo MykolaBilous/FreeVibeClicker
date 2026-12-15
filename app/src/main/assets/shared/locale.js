@@ -1,5 +1,6 @@
 import {platform} from './platform.js';
 export const english={
+  "Зірки: {count} з 3": "Stars: {count} out of 3",
   "Ігри для паузи": "Games for a break",
   "До списку ігор": "Back to games",
   "Налаштування": "Settings",

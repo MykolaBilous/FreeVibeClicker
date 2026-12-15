@@ -1,7 +1,8 @@
+import {starLabel, starRow} from './campaign-stars.js';
 import {showDialog} from './dialogs.js';
 
 // The route uses a 400-unit canvas. Each illustrated scene spans ten stops.
-export function showLevelMap(dialog, {scenes, completed, current, available, play, explainLock, t}) {
+export function showLevelMap(dialog, {scenes, best, completed, current, available, play, explainLock, t}) {
   const trail = dialog.querySelector('.level-trail');
   const height = scenes.length * 800;
   const stops = [];
@@ -43,7 +44,13 @@ export function showLevelMap(dialog, {scenes, completed, current, available, pla
     const done = level <= completed;
     button.className = locked ? 'locked' : done ? 'passed' : 'upcoming';
     const state = locked ? 'Заблоковано' : done ? 'Виконано' : 'Доступно';
-    button.setAttribute('aria-label', `${t('Рівень')} ${level}, ${t(state)}`);
+    const count = done && !locked && best?.(level);
+    const label = `${t('Рівень')} ${level}, ${t(state)}`;
+    button.setAttribute('aria-label', count ? `${label}, ${starLabel(count, t)}` : label);
+    if (count) {
+      button.classList.add('rated');
+      button.append(starRow(count));
+    }
     if (level === current) {
       button.setAttribute('aria-current', 'step');
       active = button;
