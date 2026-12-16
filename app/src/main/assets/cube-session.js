@@ -1,8 +1,8 @@
-import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, maxOpenSize, makeLevel, freeLevel} from './model.js';
+import {campaignSize, originalCampaignSize, levelOpen, sizeOpen, lastOpenLevel, cubeSizes, makeLevel, freeLevel} from './model.js';
 import {translator} from './shared/locale.js';
 import {cubeEnglish} from './games/arrow-cube/locales.js';
 import {bindGameShell} from './shared/game-shell.js';
-import {campaignLength} from './shared/campaign.js';
+import {campaignLength,currentStage} from './shared/campaign.js';
 import {markup} from './games/arrow-cube/markup.js';
 import {freshSeed} from './random.js';
 import {createCube} from './cube.js';
@@ -33,11 +33,8 @@ campaign.generator=campaign.removed.length ? saved.campaign?.generator ?? saved.
 function completedLevels() {
   return campaign.complete ? campaignLength : campaign.level - 1 + Number(campaign.removed.includes(0));
 }
-function currentLevel() {
-  return Math.min(lastOpenLevel, completedLevels() + 1);
-}
 function available(level) {
-  return levelOpen(level) && level <= currentLevel();
+  return levelOpen(level) && level <= currentStage(completedLevels());
 }
 let free = compatible ? saved.free : undefined;
 if (free) free.generator ??= saved.generator;
@@ -54,13 +51,11 @@ let cube;
 let disposed=false;
 
 const shell=bindGameShell(context,{
-  markup,t,stars,currentLevel,completedLevels,available,lastLevel:lastOpenLevel,
-  sizes:Array.from({length:maxOpenSize-4},(_,i)=>i+5).filter(sizeOpen),
+  markup,t,stars,completedLevels,range:cubeSizes,
   sizeText:(size,spaced)=>[size,size].join(spaced ? ' × ' : '×'),
   seedLabel:'Сід: {seed} · {size}×{size}',
   createTitle:'Створити новий куб', replaceTitle:'Створити новий куб?',
   winTitle:'Червону стрілку звільнено!',
-  lockMessage:'Тут стежка ще засніжена! Рівні 85–100 поки недоступні в цій версії гри.',
   preferredMode:saved.preferredMode==='free' ? 'free' : 'campaign',
   free:free && {size:free.size,finished:free.removed.includes(0),hasMoves:free.removed.length>0},
   openCampaign,openFree,restart:()=>openBoard(layout,[]),hasMoves:()=>removed.size>0,hint:showHint

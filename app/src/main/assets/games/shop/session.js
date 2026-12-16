@@ -2,19 +2,20 @@ import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
 import {shelfView} from './view.js';
-import {menuIcon,recenterButton,progressTask} from '../../shared/game-markup.js';
+import {currentStage} from '../../shared/campaign.js';
+import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {campaignBoard,lastLevel,layeredBoard,play,reverse,remaining,score,shelfSizes,suggestMove} from './model.js';
+import {boardMode,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
 const t = translator(shopEnglish);
 const markup = {
   title:'Солодка крамниця',
-  sizeLabel:'Кількість полиць',
+  sizeLabel:'Усього полиць',
   resumeLabel:'Продовжити збережену гру',
   surface:'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
-  actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>${recenterButton}`,
+  actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
       <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
@@ -22,10 +23,9 @@ const markup = {
       <span class="task-count" id="moves-count"></span>
     </li>`,
   controls:`<dl class="control-list">
-    <dt>Перемістити товар</dt><dd>Перетягни товар на вільне місце іншої полиці або торкнися спочатку товару, а потім місця.</dd>
-    <dt>Переміщення</dt><dd>Веди два пальці разом або потягни за порожнє місце.</dd>
-    <dt>Масштаб</dt><dd>Зведи або розведи два пальці. На ПК прокрути коліщатко.</dd>
-    <dt>Відцентрувати</dt><dd>Повертає початковий масштаб і положення полиць.</dd>
+    <dt>Перемістити товар</dt><dd>Перетягни товар на будь-яке вільне місце, навіть на тій самій полиці. Або торкнися товару, потім місця.</dd>
+    <dt>Падіння</dt><dd>Трійка прибирає полицю. Верхні полиці опускаються. Число над стовпчиком показує, скільки ще приховано.</dd>
+    <dt>Рухомі полиці</dt><dd>Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.</dd>
     <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду.</dd>
     <dt>Комбо</dt><dd>Збери наступну трійку за 5 секунд, щоб продовжити серію. Проміжні ходи дозволені.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
@@ -38,14 +38,16 @@ export function createSession(context) {
   const {settings,storage,haptics} = context;
   const campaign = storage.read() ?? {completed:0,boards:{}};
   const stars = campaignStars(campaign,score);
-  const current = () => Math.min(lastLevel,campaign.completed+1);
+  const current = () => currentStage(campaign.completed);
   const save = () => storage.write(campaign);
   const free = campaign.free;
   let level, state, selected, destination, audio, earned;
   const shell = bindGameShell(context,{
-    markup,t,stars,currentLevel:current,
-    completedLevels:()=>campaign.completed,available:n=>n<=current(),
-    sizes:shelfSizes,sizeText:String,freeReadout:size=>t('Полиць: {size}',{size}),
+    markup,t,stars,
+    completedLevels:()=>campaign.completed,
+    range:shopSizes,sizeText:String,
+    sizeDetail:size=>({layers:'Шари',fall:'Падіння',belt:'Рухомі'})[boardMode(size)],
+    freeReadout:size=>t('Полиць: {size}',{size}),
     seedLabel:'Сід: {seed} · полиць: {size}',
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
@@ -54,12 +56,11 @@ export function createSession(context) {
     openCampaign,openFree,hasMoves:()=>state.moves>0,
     restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
     hint(){
-      const hint = suggestMove(state.slots,state.queues);
+      const hint = hintFor(state);
       if (!hint) return;
       selected = hint.from;
       destination = hint.to;
       update();
-      view.reveal(destination);
     }
   });
   const {get,canInteract} = shell;
@@ -83,14 +84,13 @@ export function createSession(context) {
   const view = shelfView(get('shelf-area'),board,{
     canInteract,paint,pick,
     drop(from,to){
-      if (state.slots[to] || Math.floor(from/3)===Math.floor(to/3)) return;
+      if (state.slots[to]!==0) return;
       selected=from;
       pick(to);
     }
   });
-  get('recenter').onclick=()=>{ if (canInteract()) view.reset(); };
   function paint(button,i) {
-    const item = state.slots[i];
+    const item = state.slots[i] ?? 0;
     const queue=state.queues?.[Math.floor(i/3)];
     const behind=queue?.[0]?.[i%3] || 0;
     if (i%3===0 && button.parentElement) {
@@ -113,14 +113,15 @@ export function createSession(context) {
     const total = state.total ?? state.slots.length/3-1;
     const cleared = total-remaining(state);
     const won = cleared===total && !victoryTimer;
+    const prompt=state.stacks ? 'Збери трійку, щоб прибрати полицю' : state.belts ? 'Рухомі полиці повертаються по колу' : 'Збери три однакові товари на полиці';
     const status = !won && !state.slots.includes(0) ? 'Бракує місця. Скасуй останній хід.' : destination!=null ? 'Перемісти товар на підсвічене місце.'
-      : selected==null ? 'Збери три однакові товари на полиці' : 'Вибери вільне місце на іншій полиці';
+      : selected==null ? prompt : state.belts ? t('Вибрано товар «{item}»',{item:t(names[state.slots[selected]])}) : 'Вибери будь-яке вільне місце';
     shell.render({won,finishing:!!victoryTimer,earned,audio,status,seed:state.seed});
     shell.progress('triples',cleared,total);
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
     get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
     get('shop-undo').disabled = !canInteract() || !state.history.length;
-    get('recenter').disabled = !canInteract();
+    view.run(destination==null ? null : {from:selected,to:destination});
     paintBoard();
   }
 
@@ -140,7 +141,7 @@ export function createSession(context) {
     level = null;
     if (fresh) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      campaign.free = {generator:2,size,seed,...layeredBoard(size,seed)};
+      campaign.free = freeBoard(size,seed);
     }
     start(campaign.free);
   }
@@ -148,10 +149,12 @@ export function createSession(context) {
   function start(record) {
     clearStreak();
     state = record;
+    // Preserve playable large legacy saves on two belts at the new fixed scale.
+    if(!state.stacks && state.slots.length>36) state.belts ??= 2;
     selected = destination = null;
     earned = 0;
     shell.showBoard();
-    view.reset(state.slots.length/3,state.layout);
+    view.reset(state);
     update();
     save();
   }
@@ -207,6 +210,7 @@ export function createSession(context) {
       else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
+    if(action.row!=null) view.collapse(Math.floor(i/3),action.row,animate);
     save();
   }
 
@@ -220,7 +224,7 @@ export function createSession(context) {
       state.moves--;
     } else {
       reverse(state,previous);
-      view.reveal(previous.from);
+      if(state.stacks) view.reset(state);
     }
     selected = destination = null;
     update();

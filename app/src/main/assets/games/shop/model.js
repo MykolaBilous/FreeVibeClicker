@@ -1,11 +1,11 @@
-import {campaignLength,campaignStage} from '../../shared/campaign.js';
+import {campaignLength,campaignStage,sizeRange,maxOpenSize} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
 export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
-const legacyColumnsFor = size => size<=12 ? 2 : size<=24 ? 4 : size===50 ? 5 : 6;
-export const shelfCount = level => campaignStage(level,shelfSizes);
+export const shopSizes=sizeRange(shelfSizes,maxOpenSize-1);
+export const visibleRows=3;
+export const shelfCount = level => campaignStage(level,shopSizes);
 export {campaignLength as lastLevel};
-// Keep the single-row seed format available for legacy save regression tests.
 export function freeDeal(size,seed) {
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   return shuffle(size-1,seed,seed);
@@ -36,19 +36,14 @@ function shuffle(kinds,seed,offset) {
       [slots[i],slots[j]]=[slots[j],slots[i]];
     }
   }
-  // Start with a reachable empty shelf on the larger standard boards.
-  if (kinds>21) {
-    const columns=legacyColumnsFor(kinds+1);
-    const middle=columns*Math.floor(Math.ceil((kinds+1)/columns)/2)+Math.floor(columns/2);
-    slots.splice(middle*3,0,0,0,0);
-    return slots;
-  }
-  return slots.concat(0,0,0);
+  // Keep a spare shelf on the stationary part, even on long conveyors.
+  slots.splice(3,0,0,0,0);
+  return slots;
 }
 
 export function move(slots, from, to) {
   const item = slots[from], start = to - to%3;
-  if (!item || slots[to] !== 0 || Math.floor(from/3) === Math.floor(to/3)) return null;
+  if (!item || slots[to] !== 0) return null;
   const next = slots.slice();
   next[from] = 0;
   next[to] = item;
@@ -101,14 +96,97 @@ function opening(level) {
 }
 
 export function campaignBoard(level,saved) {
-  if (saved?.moves) {
+  if (saved?.moves && shopSizes.allows(saved.slots.length/3)) {
     saved.budget ??= legacyBudgets[level-1] ?? target(level);
     return saved;
   }
   const board=level<=openings.length ? opening(level) :
-    layeredBoard(shelfCount(level),9127+level,level);
+    deal(shelfCount(level),9127+level,level);
   board.budget=solutionLength(board);
+  if(board.budget==null) throw new Error('Unsolvable shelf layout');
   return board;
+}
+
+// Small boards teach layers and belts. Larger boards use the space above
+// the viewport or circulate past the player instead of shrinking the camera.
+export function boardMode(size,level) {
+  if(!level) {
+    if(size<=8) return 'layers';
+    return size%4===0 ? 'fall' : 'belt';
+  }
+  if(size<10) return level%3===0 ? 'belt' : 'layers';
+  if(size<=12) return ['belt','layers','fall'][level%3];
+  return ['belt','fall','fall','belt','belt','fall'][level%6];
+}
+
+function deal(size,seed,level) {
+  const mode=boardMode(size,level);
+  if(mode==='fall') return fallingBoard(size,seed);
+  const double=size>=14 || (size>=10 && level%2===0);
+  const belts=mode==='belt' ? (double ? 2 : 1) : 0;
+  // Keep long conveyors single-deep so the player needn't wait several
+  // rotations for a buried third copy. Validate the shorter layered deals.
+  if(size<=12) {
+    for(let attempt=0;attempt<8;attempt++) {
+      const board=layeredBoard(size,seed+attempt,level);
+      if(solutionLength(board)!=null) return {...board,belts};
+    }
+  }
+  return {slots:freeDeal(size,seed),belts,total:size-1,moves:0,history:[]};
+}
+
+export function freeBoard(size,seed) {
+  if(!shopSizes.allows(size)) throw new RangeError('Locked shelf count');
+  return {size,seed,generator:3,...deal(size,seed)};
+}
+
+function fallingBoard(size,seed) {
+  const random=seededRandom(seed);
+  const stacks=Array.from({length:3},(_,c)=>
+    Array.from({length:Math.ceil((size-c)/3)},(_,i)=>i*3+c));
+  const slots=Array(3*size).fill(0);
+  const pool=[0,0,0];
+  // Sample the visible sets without replacement so the front isn't
+  // dominated by a single flavor. Hidden pairs can reuse any flavor.
+  const kinds=Array.from({length:21},(_,i)=>i+1);
+  const take=()=>kinds.splice(random(kinds.length),1)[0];
+  // Pack top-down pairs AAB / ABB. Any hidden prefix per column is
+  // missing at most three partners. Even with only one column left,
+  // nine visible slots minus three vacancies still force a playable set.
+  for(const stack of stacks) {
+    for(let i=stack.length-1;i>=visibleRows;i-=2) {
+      const crossing=i===visibleRows;
+      const a=crossing ? take() : 1+random(21);
+      const b=crossing ? take() : 1+(a+random(20))%21;
+      const half=(x,y)=>{const row=[x,x,x];row[random(3)]=y;return row;};
+      slots.splice(stack[i]*3,3,...half(a,b));
+      const partners=half(b,a);
+      if(i>visibleRows) slots.splice(stack[i-1]*3,3,...partners);
+      else pool.push(...partners);
+    }
+  }
+  while(pool.length<visibleRows*9) {
+    const id=take();
+    pool.push(id,id,id);
+  }
+  for(let i=pool.length-1;i>0;i--) {
+    const j=random(i+1);
+    [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  // Repair triples without moving anything across the visibility boundary.
+  for(let i=0;i<pool.length;i+=3) {
+    const item=pool[i];
+    if(!item || pool[i+1]!==item || pool[i+2]!==item) continue;
+    const j=pool.findIndex(v=>v!==item);
+    [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  slots.splice(0,pool.length,...pool);
+  return {slots,stacks,total:size-1,moves:0,history:[]};
+}
+
+export function visibleShelves(board) {
+  return board.stacks ? board.stacks.flatMap(stack=>stack.slice(0,visibleRows))
+    : Array.from({length:board.slots.length/3},(_,i)=>i);
 }
 
 // Each wave has complete sets but distributes them across different shelves.
@@ -174,10 +252,20 @@ export function layeredBoard(size,seed,campaignLevel) {
 }
 
 export function play(board,from,to) {
+  if(board.stacks) {
+    const visible=visibleShelves(board);
+    if(!visible.includes(Math.floor(from/3)) || !visible.includes(Math.floor(to/3))) return null;
+  }
   const next=move(board.slots,from,to);
   if(!next) return null;
   const action={from,to,item:board.slots[from],matched:!next[to],revealed:[]};
-  for(const index of [Math.floor(from/3),Math.floor(to/3)]) {
+  if(board.stacks && action.matched) {
+    const shelf=Math.floor(to/3),stack=board.stacks[shelf%3];
+    action.row=stack.indexOf(shelf);
+    stack.splice(action.row,1);
+    next.fill(null,shelf*3,shelf*3+3);
+  }
+  for(const index of new Set([Math.floor(from/3),Math.floor(to/3)])) {
     const queue=board.queues?.[index], start=index*3;
     if(queue?.length && !next.slice(start,start+3).some(Boolean)) {
       next.splice(start,3,...queue.shift());
@@ -195,6 +283,10 @@ export function reverse(board,action) {
     board.queues[index].unshift(board.slots.splice(index*3,3,0,0,0));
   }
   const start=to-to%3;
+  if(action.row!=null) {
+    const shelf=start/3;
+    board.stacks[shelf%3].splice(action.row,0,shelf);
+  }
   if(matched) board.slots.fill(item,start,start+3);
   board.slots[from]=item;
   board.slots[to]=0;
@@ -205,11 +297,17 @@ export function remaining(board) {
   return (board.slots.filter(Boolean).length+(board.queues?.flat(2).filter(Boolean).length??0))/3;
 }
 
-function solutionLength(board) {
-  const copy={...board,queues:board.queues?.map(q=>q.slice())};
+export function hintFor(board) {
+  if(!board.stacks) return suggestMove(board.slots,board.queues);
+  const shown=new Set(visibleShelves(board));
+  return suggestMove(board.slots.map((item,i)=>shown.has(Math.floor(i/3)) ? item : null));
+}
+
+export function solutionLength(board) {
+  const copy={...board,stacks:board.stacks?.map(s=>s.slice()),queues:board.queues?.map(q=>q.slice())};
   while(copy.slots.some(Boolean)) {
-    const hint=suggestMove(copy.slots,copy.queues);
-    if(!hint || !play(copy,hint.from,hint.to) || copy.moves>board.total*6) throw new Error('Invalid board');
+    const hint=hintFor(copy);
+    if(!hint || !play(copy,hint.from,hint.to) || copy.moves>board.total*6) return null;
   }
   return copy.moves;
 }

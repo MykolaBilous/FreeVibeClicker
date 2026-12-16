@@ -6,8 +6,6 @@ export const markup = {
   resumeLabel: 'Продовжити збережений куб',
   surface: `<canvas id="cube" aria-label="Куб зі стрілками"></canvas>`,
   actions: recenterButton,
-  victoryLock: `<span class="lock-badge" id="victory-lock" hidden><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>Рівні 85–100</span>`,
-  sizeLock: `<span class="lock-badge"><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>41×41 – 50×50</span>`,
   controls: `<dl class="control-list">
         <dt>Зняти стрілку</dt><dd>Торкнися стрілки.</dd>
         <dt>Обертати куб</dt><dd>Проведи одним пальцем або зроби поворот двома.</dd>

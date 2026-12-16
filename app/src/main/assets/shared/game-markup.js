@@ -35,7 +35,8 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, victoryLock='', sizeLock=''}) {
+export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock}) {
+  const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
   <div class="board">
@@ -63,7 +64,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
       <span id="victory-stars" role="img" hidden></span>
-      ${victoryLock}
+      ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
       <button id="resume" class="primary">Продовжити</button>
     </div>
   </div>
@@ -128,7 +129,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
     <div class="sheet-heading"><h2 id="size-title">${sizeLabel}</h2><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body">
       <div id="size-grid"></div>
-      ${sizeLock}
+      ${sizeLock ? badge(sizeLock) : ''}
     </div>
   </div>
 </dialog>

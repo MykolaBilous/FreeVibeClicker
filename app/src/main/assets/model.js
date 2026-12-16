@@ -1,4 +1,4 @@
-import {campaignLength} from './shared/campaign.js';
+import {campaignLength,lastOpenLevel,maxOpenSize,sizeRange} from './shared/campaign.js';
 import {seededRandom} from './random.js';
 export const faces = [
   {origin: [-1,-1,1], u: [1,0,0], v: [0,1,0], normal: [0,0,1], view: [0,0]},
@@ -42,15 +42,14 @@ export function canRelease(arrow, arrows, size) {
   return clearRay(arrow.path.at(-1),arrow.direction,occupied,size);
 }
 
-export const maxOpenSize = 40;
-export const lastOpenLevel = 84;
+export {levelOpen,maxOpenSize,lastOpenLevel} from './shared/campaign.js';
+export const cubeSizes=sizeRange(Array.from({length:46},(_,i)=>5+i));
 export const originalCampaignSize = level => 5 + Math.round((level-1)*45/(campaignLength-1));
 export function campaignSize(level) {
-  if (level<=84) return Math.min(40,originalCampaignSize(level));
-  return 41+Math.round((level-85)*9/15);
+  if (level<=lastOpenLevel) return Math.min(maxOpenSize,originalCampaignSize(level));
+  return maxOpenSize+1+Math.round((level-lastOpenLevel-1)*9/(campaignLength-lastOpenLevel-1));
 }
-export const sizeOpen = size => Number.isInteger(size) && size>=5 && size<=maxOpenSize;
-export const levelOpen = level => Number.isInteger(level) && level>=1 && level<=lastOpenLevel && sizeOpen(campaignSize(level));
+export const sizeOpen=cubeSizes.allows;
 
 function rayCells([face,x,y], [dx,dy], size) {
   const cells = [];

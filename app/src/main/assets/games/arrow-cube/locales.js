@@ -12,8 +12,6 @@ export const cubeEnglish={
   "Веди два пальці разом.": "Move two fingers together.",
   "Повертає початковий ракурс, масштаб і положення.": "Restores the starting angle, zoom, and position.",
   "Щоб змінити дію двома пальцями, почни новий жест.": "Start a new gesture to switch between two-finger actions.",
-  "Рівні 85–100": "Levels 85–100",
-  "Тут стежка ще засніжена! Рівні 85–100 поки недоступні в цій версії гри.": "Snow still covers this trail! Levels 85–100 are unavailable in this version.",
   "Випадковий куб обраного розміру": "Random cube of the selected size",
   "Розмір грані": "Face size",
   "Створити новий куб?": "Create a new cube?",

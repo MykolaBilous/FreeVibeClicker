@@ -1,4 +1,4 @@
-import {campaignLength} from './campaign.js';
+import {campaignLength,currentStage,lastOpenLevel as lastLevel,levelOpen} from './campaign.js';
 import {gameMarkup,winterScenes} from './game-markup.js';
 import {showDialog} from './dialogs.js';
 import {bindLevelTasks} from './level-tasks.js';
@@ -10,12 +10,17 @@ import {bindVictory} from './victory.js';
 // and the contents of the play surface, objectives and controls vary.
 export function bindGameShell(context, options) {
   const {root,settings,pause,exit,openSettings,localize} = context;
-  const {markup,t,scenes=winterScenes,stars,currentLevel,completedLevels,available,lastLevel=campaignLength,
-    sizes,sizeText,free,preferredMode,openCampaign,openFree,restart,hasMoves} = options;
+  const {markup,t,scenes=winterScenes,stars,completedLevels,range,sizeText,free,preferredMode,openCampaign,openFree,restart,hasMoves} = options;
   if (scenes.reduce((sum,scene)=>sum+scene.x.length,0)!==campaignLength) {
     throw new RangeError('Map must cover the entire campaign');
   }
-  root.innerHTML = gameMarkup(markup);
+  const sizes=range.open;
+  const lockedLevels=`${lastLevel+1}–${campaignLength}`;
+  const currentLevel=()=>currentStage(completedLevels());
+  const available=level=>levelOpen(level) && level<=currentLevel();
+  const locked=range.locked;
+  const sizeLock=locked.length ? sizeText(locked[0])+' – '+sizeText(locked.at(-1)) : '';
+  root.innerHTML = gameMarkup({...markup,sizeLock});
   const refreshLanguage = localize(root);
   const get = id => root.querySelector('#'+id);
   const tasks = bindLevelTasks(root);
@@ -50,7 +55,8 @@ export function bindGameShell(context, options) {
     get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
     if (won && !pause.paused) victory.show(earned,settings.sound ? audio : undefined);
     const final = mode==='campaign' && level===lastLevel;
-    if (markup.victoryLock) get('victory-lock').hidden = !(won && final);
+    get('victory-lock').hidden = !(won && final);
+    if(won && final) get('locked-range').textContent=t('Рівні {range}',{range:lockedLevels});
     get('overlay-title').textContent = won ? t(final ? 'Доступні рівні пройдено!' : options.winTitle) : t('Гру призупинено');
     get('resume').textContent = won ? t(mode==='free' ? 'Нова головоломка' : final ? 'До списку ігор' : 'Наступний рівень') : t('Продовжити');
     get('resume').disabled = pause.paused || !won;
@@ -66,17 +72,19 @@ export function bindGameShell(context, options) {
   }
 
   function campaignBoard(n) {
+    if(!available(n)) return;
     mode='campaign';
     level=n;
     openCampaign(n);
   }
   function freeBoard(n,fresh,seed) {
+    if(!range.allows(n)) return;
     mode='free';
     size=n;
     openFree(n,fresh,seed);
   }
 
-  let selectedSize=sizes.includes(free?.size) ? free.size : sizes[0];
+  let selectedSize=range.allows(free?.size) ? free.size : sizes[0];
   const sizePicker=get('size-picker');
   const sizeGrid=get('size-grid');
   function selectSize(size) {
@@ -91,6 +99,11 @@ export function bindGameShell(context, options) {
     option.type='button';
     option.value=size;
     option.textContent=sizeText(size);
+    if(options.sizeDetail) {
+      const detail=document.createElement('small');
+      detail.textContent=t(options.sizeDetail(size));
+      option.append(detail);
+    }
     option.onclick=()=>{selectSize(size);sizePicker.close();};
     sizeGrid.append(option);
   }
@@ -130,9 +143,9 @@ export function bindGameShell(context, options) {
     const isFree=value==='free';
     get('seed-input').disabled=!isFree;
     get('resume-free').hidden=!isFree || !free || free.finished;
-    get('resume-free').disabled=!sizes.includes(free?.size);
+    get('resume-free').disabled=!range.allows(free?.size);
     if (free) get('resume-free-label').textContent=t(markup.resumeLabel)+' · '+sizeText(free.size);
-    get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:completedLevels(),total:campaignLength});
+    get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:Math.min(completedLevels(),lastLevel),total:campaignLength});
     get('start-mode').textContent=isFree
       ? t(options.createTitle)
       : t("Грати · рівень {level}",{level:currentLevel()});
@@ -142,7 +155,7 @@ export function bindGameShell(context, options) {
   function explainLock(level) {
     const current=currentLevel();
     const message = level>lastLevel
-      ? t(options.lockMessage)
+      ? t('Тут стежка ще засніжена! Рівні {range} поки недоступні в цій версії гри.',{range:lockedLevels})
       : level === current+1
         ? t("Спершу пройди рівень {current}, і шлях далі відкриється!", {current})
         : t("Щоб дістатися сюди, пройди попередні рівні. Почни з рівня {current}!", {current});

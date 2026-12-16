@@ -504,7 +504,39 @@ dialog::backdrop { background: #21192f66; }
 }
 .board:has(#shelves)::before { background:repeating-linear-gradient(90deg,#fff2 0 24px,transparent 24px 48px); }
 #shelves {
-  position:absolute; left:0; top:0; transform-origin:0 0; display:grid;
+  position:absolute; left:0; top:0; transform-origin:0 0;
+}
+#shelves[data-mode="belt"], #shelves[data-mode="fall"] { overflow:clip; }
+#shelves[data-mode="fall"] { isolation:isolate; }
+.incoming {
+  position:absolute; top:0; transform:translateX(-50%); color:#fff8d9;
+  background:#864921; border-radius:12px; font:700 16px/22px system-ui; padding:0 11px; z-index:4;
+}
+.incoming:not(:empty)::before { content:"↓ "; }
+.incoming:empty { display:none; }
+#size-grid small { display:block; margin-top:2px; font-size:.68rem; font-weight:500; }
+#shelves .shelf { position:absolute; width:140px; height:84px; }
+#shelves .shelf[data-direction]::before {
+  background:linear-gradient(#fff0a0,#fca13f 7%,#894020 8%,#874320 92%,#fff3ad 93%,#ff9a24);
+  border-inline:5px solid #f8b04a;
+  box-shadow:0 4px 0 #733210;
+}
+.shelf[data-direction] { border-radius:4px; }
+.shelf[data-direction]::after { box-shadow:inset 0 4px 10px #30170ca0; }
+.belt-rail {
+  position:absolute; pointer-events:none; bottom:-5px; left:-5px; right:-5px; height:8px;
+  background:linear-gradient(#604130,#311a13); z-index:2;
+}
+.belt-rail::before {
+  content:""; display:block; height:100%;
+  background:linear-gradient(135deg,transparent 28%,#ffcc58 29% 51%,transparent 52%) 0 top / 18px 50% repeat-x,
+    linear-gradient(45deg,transparent 28%,#ffcc58 29% 51%,transparent 52%) 0 bottom / 18px 50% repeat-x;
+}
+[data-direction="right"] .belt-rail::before { transform:scaleX(-1); }
+@media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
+  .board #shelf-area { inset:8px max(178px,env(safe-area-inset-right)) 80px max(112px,env(safe-area-inset-left)); }
+  .board:has(#shelves) .game-topbar { grid-template-columns:1fr 160px; }
+  .board #shop-streak { width:96px; }
 }
 .shop-drag {
   position:absolute; top:0; left:0; scale:1.13; transform-origin:50% 72%;

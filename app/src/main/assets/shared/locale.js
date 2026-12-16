@@ -1,5 +1,7 @@
 import {platform} from './platform.js';
 export const english={
+  "Рівні {range}": "Levels {range}",
+  "Тут стежка ще засніжена! Рівні {range} поки недоступні в цій версії гри.": "Snow still covers this trail! Levels {range} are unavailable in this version.",
   "Переміщення": "Pan",
   "Масштаб": "Zoom",
   "Зведи або розведи два пальці. На ПК прокрути коліщатко.": "Pinch two fingers or scroll the mouse wheel.",

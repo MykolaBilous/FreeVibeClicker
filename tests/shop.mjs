@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
 assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
+assert.deepEqual(shopSizes.open,shelfSizes.slice(0,18));
+assert.deepEqual(shopSizes.locked,[40,42,44,46,48,50]);
+for(const size of shopSizes.locked) assert.throws(()=>freeBoard(size,1),RangeError);
 const deals=new Set();
 const legacy={moves:1,slots:freeDeal(10,42),history:[]};
 assert.equal(campaignBoard(30,legacy),legacy);
@@ -14,16 +17,24 @@ assert.equal(campaignBoard(30).slots.length,48);
 for (let level=1; level<=lastLevel; level++) {
   const board=campaignBoard(level);
   assert.deepEqual(board,campaignBoard(level));
-  assert.equal(board.slots.length,3*(4+2*Math.floor((level-1)*24/100)));
+  const size=level<=84 ? 4+2*Math.floor((level-1)*18/84) : 40+2*Math.floor((level-85)*6/16);
+  assert.equal(board.slots.length,3*size);
+  assert.equal(shopSizes.allows(size),level<=84);
   deals.add(JSON.stringify([board.slots,board.queues]));
-  assert.ok(board.queues.some(q=>q.length));
+  if(board.stacks) {
+    assert.equal(board.queues,undefined);
+    assert.equal(board.stacks.length,3);
+    assert.equal(visibleShelves(board).length,9);
+    assert.equal(play(board,27,board.slots.indexOf(0)),null);
+  } else if(!board.belts) assert.ok(board.queues.some(q=>q.length));
   const items=board.slots.concat(board.queues?.flat(2)??[]).filter(Boolean);
   assert.equal(items.length,3*board.total);
   for(const id of new Set(items)){
     assert.equal(items.filter(item=>id===item).length%3,0);
     assert.ok(names[id] && !product(id).includes('undefined'));
   }
-  solveLayers(board);
+  solveBoard(board);
+  assert.equal(board.moves,board.budget);
   assert.equal(score({level,moves:board.moves}),3);
   assert.equal(score({level,moves:target(level)+1}),2);
   assert.equal(score({level,moves:target(level)+4}),1);
@@ -42,7 +53,12 @@ function solveWithHints(slots) {
 assert.equal(deals.size,100);
 for (const size of shelfSizes) {
   for (const seed of [0,1,27,9834,4294967295]) {
-    solveLayers(layeredBoard(size,seed));
+    solveBoard(layeredBoard(size,seed));
+    if(shopSizes.allows(size)) {
+      const board=freeBoard(size,seed);
+      assert.deepEqual(board,freeBoard(size,seed));
+      solveBoard(board);
+    }
     const slots=freeDeal(size,seed);
     assert.equal(slots.length,size*3);
     assert.deepEqual(slots,freeDeal(size,seed));
@@ -50,6 +66,14 @@ for (const size of shelfSizes) {
     solveWithHints(move(slots,0,slots.lastIndexOf(0)));
   }
 }
+const first=campaignBoard(1);
+const opening=structuredClone(first);
+const shift=play(first,0,2);
+assert.deepEqual(first.slots.slice(0,3),[0,5,5]);
+assert.deepEqual(first.queues,opening.queues);
+assert.equal(first.moves,1);
+reverse(first,shift);
+assert.deepEqual(first,opening);
 const both={slots:[1,0,0,1,1,0],queues:[[[2,0,2]],[[0,2,0]]],moves:0};
 const initial=structuredClone(both);
 const match=play(both,0,5);
@@ -57,11 +81,18 @@ assert.deepEqual(match.revealed,[0,1]);
 assert.deepEqual(both.slots,[2,0,2,0,2,0]);
 reverse(both,match);
 assert.deepEqual(both,initial);
-function solveLayers(board) {
+function solveBoard(board) {
   while(remaining(board)) {
     const before=structuredClone(board);
-    const {from,to}=suggestMove(board.slots,board.queues);
+    const {from,to}=hintFor(board);
+    const visible=visibleShelves(board);
+    assert.ok([from,to].every(i=>visible.includes(Math.floor(i/3))));
     const action=play(board,from,to);
+    if(board.stacks) {
+      assert.equal(board.stacks.flat().length,before.stacks.flat().length-Number(action.matched));
+      assert.equal(board.slots.filter(x=>x===0).length,3);
+      if(action.matched) assert.ok(!visibleShelves(board).includes(Math.floor(to/3)));
+    }
     assert.equal(remaining(board),remaining(before)-Number(action.matched));
     reverse(board,action);
     assert.deepEqual(board,before);
