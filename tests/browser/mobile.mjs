@@ -816,7 +816,8 @@ for (const size of [22,50]) {
     await page.tap('#size-grid [value="'+size+'"]');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
-    const total=size-1;
+    const total=size===22 ? 34 : 108;
+    assert.ok(await page.locator('.stock').count()>0);
     assert.equal(await page.innerText('#triples-count'),'0 / '+total);
     assert.equal(await page.locator('.shelf').count(),size);
     for(let step=0;step<4;step++) {

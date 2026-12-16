@@ -24,7 +24,39 @@ const drawings = [
   '<path fill="#ffb34c" d="M3 53Q-1 10 32 12q32 0 29 41L47 37q-15-13-30 0Z"/><path fill="#f38232" d="M12 26l8 13 8-7-6-16zm40 0-8 13-8-7 6-16z"/><path fill="#ffe08a" d="M19 14q13-9 26 0l-7 21H26Z"/>'
 ];
 const svg = (box, body) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" preserveAspectRatio="xMidYMax meet" stroke-linecap="round" aria-hidden="true">'+body+'</svg>';
-export const product = id => svg('0 0 64 64',drawings[id]);
+const packages={
+  2:['#37b7ef','#f9ffff','carton'], 4:['#df245d','#ffe1ae','jar'],
+  5:['#ff8c19','#ffed68','bottle'], 7:['#ffbf36','#90441e','bag'],
+  9:['#1ccba7','#fff8a4','bag'], 10:['#ec4157','#fff5c6','can'],
+  11:['#79442d','#fcb945','bar'], 12:['#2966d6','#e8ffff','can'],
+  13:['#ffce22','#367935','carton'], 15:['#7acc35','#fff2b5','bottle'],
+  16:['#8655d6','#efeaff','jar'], 20:['#ff6730','#ffedac','bag']
+};
+const outlines={
+  can:'M14 6h36l3 6v45l-3 4H14l-3-4V12Z',
+  jar:'M11 14h42v6l6 5v31l-4 5H9l-4-5V25l6-5Z',
+  carton:'M13 3h38l5 12v46H8V15Z',
+  bottle:'M21 9h22v8q12 5 12 14v24q0 6-6 6H15q-6 0-6-6V31q0-9 12-14Z',
+  bag:'M5 4h54l-4 11 3 35 2 11H4l2-11 3-35Z',
+  bar:'M13 3h38v58H13Z'
+};
+function packageArt(id) {
+  const [color,accent,shape]=packages[id];
+  const path=outlines[shape];
+  return `<path d="${path}" fill="${color}" stroke="#562710" stroke-width="1.4"/>
+    <path d="M13 31Q31 20 51 26V48Q27 44 13 53Z" fill="${accent}"/>
+    <circle cx="32" cy="38" r="14" fill="#fff9e4" stroke="${color}" stroke-width="2"/>
+    <g transform="translate(20 26) scale(.38)">${drawings[id]}</g>
+    <path d="${path}" fill="url(#shop-gloss)"/>
+    <path d="M16 20v8m0 22v4" stroke="#fff" opacity=".6" stroke-width="3"/>
+    ${shape==='bottle'||shape==='jar' ? `<rect x="${shape==='jar'?8:18}" width="${shape==='jar'?48:28}" y="3" height="12" rx="3" fill="${accent}" stroke="#633b21"/><path d="M22 6h14" stroke="#fff" stroke-width="2"/>` :
+    '<path d="M14 6h36M14 59h36" stroke="#fff6d9" stroke-width="3"/>'}`;
+}
+export const gloss = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="shop-gloss"><stop stop-opacity=".34"/><stop offset=".24" stop-color="white" stop-opacity=".44"/>
+    <stop offset=".5" stop-color="white" stop-opacity="0"/><stop offset=".87" stop-opacity=".27"/><stop offset="1" stop-color="white" stop-opacity=".25"/>
+  </linearGradient></defs></svg>`;
+export const product = id => svg('0 0 64 64',packages[id] ? packageArt(id) : drawings[id]);
 const sign = [1,1,1,2,5,2,6,3,6,4,4,4].map((id,i) =>
   '<g transform="translate('+(30+i%6*55+(i%6>=3?15:0))+' '+(65+Math.floor(i/6)*82)+') scale(.87)">'+drawings[id]+'</g>').join('');
 export const coverSvg = svg('0 0 400 250',`

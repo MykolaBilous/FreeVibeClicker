@@ -5,12 +5,7 @@ export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
 export const columnsFor = size => size<=12 ? 2 : size<=24 ? 4 : size===50 ? 5 : 6;
 export const shelfCount = level => campaignStage(level,shelfSizes);
 export {campaignLength as lastLevel};
-export function deal(level) {
-  const kinds = shelfCount(level)-1;
-  if (level === 1) return [1,1,0, 2,2,1, 3,3,2, 3,0,0];
-  return shuffle(kinds,9127+level,level);
-}
-
+// Version one is retained for restarting a saved single-row puzzle.
 export function freeDeal(size,seed) {
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   return shuffle(size-1,seed,seed);
@@ -72,48 +67,134 @@ export function campaignBoard(level,saved) {
     saved.budget ??= legacyBudgets[level-1] ?? target(level);
     return saved;
   }
-  return {slots:deal(level),moves:0,history:[],budget:target(level)};
+  const board=level===1 ? {slots:[1,1,0, 2,2,1, 3,3,2, 3,0,0],moves:0,history:[],total:3} :
+    layeredBoard(shelfCount(level),9127+level,level);
+  board.budget=solutionLength(board);
+  return board;
 }
 
-// Calculate the three-star limit from a playable solution for each fixed deal.
-export function target(level) {
-  let slots=deal(level), steps=0;
-  while (slots.some(Boolean)) {
-    const {from,to}=suggestMove(slots);
-    slots=move(slots,from,to);
-    if (++steps>3*shelfCount(level)) throw new Error('Unsolved shop level '+level);
+// Each wave has complete sets but distributes them across different shelves.
+// Later waves occupy progressively smaller clusters of the original display.
+export function layeredBoard(size,seed,level=size*2) {
+  if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
+  const random=seededRandom(seed);
+  const queues=Array.from({length:size},()=>[]);
+  const depth=level<12 ? 2 : level<45 ? 3 : level<80 ? 4 : 5;
+  const kinds=Math.min(21,Math.max(2,Math.floor(size*.65)));
+  const order=Array.from({length:size},(_,i)=>i);
+  function mix(a) {
+    for(let i=a.length-1;i>0;i--) {
+      const j=random(i+1);
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
   }
-  return steps;
+  mix(order);
+  let total=0;
+  const slots=Array(size*3).fill(0);
+  for(let d=0;d<depth;d++) {
+    const n=Math.max(3,size-Math.floor(d*size/(depth+1)));
+    const sets=Math.max(2,Math.floor(n*(.58+random(17)/100)));
+    total+=sets;
+    const items=Array.from({length:sets*3},(_,i)=>1+((i%sets+d)%kinds+seed)%21);
+    const rows=Array.from({length:n},()=>[]);
+    // Vary the openings between one, two and three products per shelf.
+    for(let i=0;i<items.length;i++) rows[i%n].push(i);
+    mix(rows);
+    for(let i=0;i<n-1;i+=3) {
+      if(rows[i].length===2 && rows[i+1].length===2) rows[i].push(rows[i+1].pop());
+    }
+    do { mix(items); }
+    while(rows.some(row=>row.length===3 && row.every(i=>items[i]===items[row[0]])));
+    rows.forEach((indices,i)=>{
+      const row=indices.map(j=>items[j]);
+      while(row.length<3) row.push(0);
+      mix(row);
+      if(d) queues[order[i]].push(row);
+      else slots.splice(order[i]*3,3,...row);
+    });
+  }
+  return {slots,queues,total,layout:seed%4,history:[],moves:0};
 }
+
+export function play(board,from,to) {
+  const next=move(board.slots,from,to);
+  if(!next) return null;
+  const action={from,to,item:board.slots[from],matched:!next[to],revealed:[]};
+  for(const index of [Math.floor(from/3),Math.floor(to/3)]) {
+    const queue=board.queues?.[index], start=index*3;
+    if(queue?.length && !next.slice(start,start+3).some(Boolean)) {
+      next.splice(start,3,...queue.shift());
+      action.revealed.push(index);
+    }
+  }
+  board.slots=next;
+  board.moves++;
+  return action;
+}
+
+export function reverse(board,action) {
+  const {from,to,item,matched,revealed=[]}=action;
+  for(const index of revealed) {
+    board.queues[index].unshift(board.slots.splice(index*3,3,0,0,0));
+  }
+  const start=to-to%3;
+  if(matched) board.slots.fill(item,start,start+3);
+  board.slots[from]=item;
+  board.slots[to]=0;
+  board.moves--;
+}
+
+export function remaining(board) {
+  return (board.slots.filter(Boolean).length+(board.queues?.flat(2).filter(Boolean).length??0))/3;
+}
+
+function solutionLength(board) {
+  const copy={...board,queues:board.queues?.map(q=>q.slice())};
+  while(copy.slots.some(Boolean)) {
+    const hint=suggestMove(copy.slots,copy.queues);
+    if(!hint || !play(copy,hint.from,hint.to) || copy.moves>board.total*6) throw new Error('Invalid board');
+  }
+  return copy.moves;
+}
+export const target=level=>campaignBoard(level).budget;
 
 export function score({level,moves,budget=target(level)}) {
   return moves<=budget ? 3 : moves<=budget+3 ? 2 : 1;
 }
 
-// Prefer to finish a triple, then make space next to a pair. If all items
-// are scattered, a shelf with room for two makes the best starting point.
-export function suggestMove(slots) {
+export function suggestMove(slots,queues) {
+  const counts=new Map();
+  for(const item of slots) if(item) counts.set(item,(counts.get(item)||0)+1);
+  const free=slots.indexOf(0);
+  if(free<0 || !counts.size) return null;
   let best;
-  for (let i=0; i<slots.length; i+=3) {
-    const shelf = slots.slice(i,i+3);
-    const empty = shelf.filter(x=>!x).length;
-    for (const item of new Set(shelf.filter(Boolean))) {
-      const count = shelf.filter(x=>x===item).length;
-      if (count===1 && !empty) continue;
-      const rank = 3*count + empty;
-      if (best && best.rank>=rank) continue;
-      const outside = j=>j<i || j>=i+3;
-      if (!empty) {
-        const from = i+shelf.findIndex(x=>x!==item);
-        best = {rank,from,to:slots.indexOf(0)};
+  for(let i=0;i<slots.length;i+=3) {
+    const shelf=slots.slice(i,i+3);
+    for(const item of new Set(shelf.filter(Boolean))) {
+      if(counts.get(item)<3) continue;
+      const count=shelf.filter(x=>x===item).length;
+      const empty=shelf.indexOf(0);
+      const rank=count*3+(empty>=0 ? 1 : 0);
+      if(best && best.rank>=rank) continue;
+      if(empty<0) {
+        best={rank,from:i+shelf.findIndex(x=>x!==item),to:free};
       } else {
-        const from = slots.findIndex((x,j)=>x===item && outside(j));
-        best = {rank,from,to:i+shelf.indexOf(0)};
+        const from=slots.findIndex((x,j)=>x===item && (j<i || j>=i+3));
+        best={rank,from,to:i+empty};
       }
     }
   }
-  if (best) return {from:best.from,to:best.to};
-  // All occupied shelves are full and mixed.
-  if (slots.some(Boolean)) return {from:slots.findIndex(Boolean),to:slots.indexOf(0)};
-  return null;
+  if(best) return best;
+  // When the third copy is hidden, empty the shortest stocked shelf first.
+  let shortest=4, from=-1;
+  queues?.forEach((queue,i)=>{
+    if(!queue.length) return;
+    const row=slots.slice(i*3,i*3+3);
+    const n=row.filter(Boolean).length;
+    if(n && n<shortest) { shortest=n; from=i*3+row.findIndex(Boolean); }
+  });
+  if(from<0) return null;
+  const to=slots.findIndex((x,i)=>!x && Math.floor(i/3)!==Math.floor(from/3));
+  return to<0 ? null : {from,to};
 }
