@@ -6,7 +6,12 @@ const atlas = [
   [33,365,166,295], [235,394,207,251], [465,381,172,279], [658,392,216,256],
   [879,388,200,262], [1097,385,185,268], [1301,420,221,208],
   [33,693,153,300], [218,727,199,257], [425,702,222,283], [646,702,218,278],
-  [870,707,185,279], [1056,744,241,222], [1297,742,237,212]
+  [870,707,185,279], [1056,744,241,222], [1297,742,237,212],
+  // groceries.webp
+  [14,6,132,148], [167,6,145,148], [343,6,113,148], [486,17,148,125],
+  [20,166,120,148], [166,169,148,141], [330,166,140,148], [527,166,66,148],
+  [13,326,133,148], [171,326,137,148], [358,326,84,148], [486,339,148,121],
+  [13,486,133,148], [166,507,148,106], [332,486,136,148], [486,498,148,124]
 ];
 
 // Fit each crop to one shelf slot. Keep the sprite viewport tight so that
@@ -21,7 +26,7 @@ export function product(id) {
   const {width,height}=spriteSize(id);
   return `<svg viewBox="${atlas[id].join(' ')}" width="${width}" height="${height}"
     overflow="hidden" preserveAspectRatio="none" aria-hidden="true">
-    <image href="games/shop/products.webp" width="1536" height="1024"/>
+    <image href="games/shop/${id<=21 ? 'products.webp' : 'groceries.webp'}" width="${id<=21 ? 1536 : 640}" height="${id<=21 ? 1024 : 640}"/>
   </svg>`;
 }
 

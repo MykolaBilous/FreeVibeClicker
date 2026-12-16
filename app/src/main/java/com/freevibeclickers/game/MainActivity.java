@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
                     case "/index.html": mimeType = "text/html"; break;
                     case "/cover.webp":
                     case "/games/shop/products.webp":
+                    case "/games/shop/groceries.webp":
                     case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":

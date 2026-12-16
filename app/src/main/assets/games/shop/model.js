@@ -1,5 +1,6 @@
 import {campaignLength,campaignStage,sizeRange,maxOpenSize} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
+import {names} from './locales.js';
 
 export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
 export const shopSizes=sizeRange(shelfSizes,maxOpenSize-1);
@@ -101,7 +102,7 @@ export function campaignBoard(level,saved) {
     return saved;
   }
   const board=level<=openings.length ? opening(level) :
-    deal(shelfCount(level),9127+level,campaignRules(level),level);
+    stockProducts(deal(shelfCount(level),9127+level,campaignRules(level),level),9127+level);
   board.budget=solutionLength(board);
   if(board.budget==null) throw new Error('Unsolvable shelf layout');
   return board;
@@ -219,10 +220,26 @@ function pairedBoard(size,seed,rules,belts,level) {
   return board;
 }
 
-export function freeBoard(size,seed,rules={mode:'layers'}) {
+// Assign actual products after constructing the puzzle. A one-to-one mapping
+// keeps every matching triple, hidden partner and solution intact.
+function stockProducts(board,seed) {
+  const palette=names.slice(1).map((_,index)=>index+1);
+  const random=seededRandom(seed ^ 0x51ed270b);
+  for(let i=palette.length-1;i>0;i--) {
+    const j=random(i+1);
+    [palette[i],palette[j]]=[palette[j],palette[i]];
+  }
+  const productId=item=>item ? palette[item-1] : item;
+  board.slots=board.slots.map(productId);
+  if(board.queues) board.queues=board.queues.map(queue=>queue.map(row=>row.map(productId)));
+  return board;
+}
+
+export function freeBoard(size,seed,rules={mode:'layers'},generator=5) {
   if(!shopSizes.allows(size)) throw new RangeError('Locked shelf count');
   if(!modes.includes(rules.mode)) throw new RangeError('Unknown shelf mode');
-  return {size,seed,generator:4,...deal(size,seed,rules)};
+  const board=deal(size,seed,rules);
+  return {size,seed,generator,...(generator===4 ? board : stockProducts(board,seed))};
 }
 
 function fallingBoard(size,seed) {

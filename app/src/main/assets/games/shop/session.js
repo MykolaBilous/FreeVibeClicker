@@ -77,7 +77,7 @@ export function createSession(context) {
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
     free:free && {size:free.size,detail:detail(free),finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
     openCampaign,openFree,hasMoves:()=>state.moves>0,
-    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator===4 ? 4 : 5),
     hint(){
       const hint = hintFor(state);
       if (!hint) return;
@@ -212,12 +212,12 @@ export function createSession(context) {
     start(campaign.boards[n]);
   }
 
-  function openFree(size,fresh,specifiedSeed) {
+  function openFree(size,fresh,specifiedSeed,generator) {
     campaign.preferredMode = 'free';
     level = null;
     if (fresh) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      campaign.free = freeBoard(size,seed,state ? rulesFor(state) : options());
+      campaign.free = freeBoard(size,seed,state ? rulesFor(state) : options(),generator);
     }
     start(campaign.free);
   }
@@ -226,7 +226,7 @@ export function createSession(context) {
     clearStreak();
     state = record;
     // Preserve playable large legacy saves on two belts at the new fixed scale.
-    if(!state.stacks && state.slots.length>36 && state.generator!==4) state.belts ??= 2;
+    if(!state.stacks && state.slots.length>36 && (state.generator ?? 0)<4) state.belts ??= 2;
     selected = destination = null;
     earned = 0;
     shell.showBoard();
