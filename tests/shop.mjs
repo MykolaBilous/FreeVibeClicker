@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {rulesFor,solutionLength,hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
 assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
@@ -66,6 +66,52 @@ for (const size of shelfSizes) {
     solveWithHints(move(slots,0,slots.lastIndexOf(0)));
   }
 }
+for(const size of shopSizes.open) {
+  for(const mode of ['layers','belt','fall']) {
+    for(const locks of [false,true]) for(const single of [false,true]) {
+      const rules={mode,locks,single};
+      const board=freeBoard(size,42,rules);
+      assert.deepEqual(rulesFor(board),mode==='fall' ? {mode,locks:false,single:false} : rules);
+      assert.equal(board.slots.length,size*3);
+      assert.ok(solutionLength(board)>0);
+      if(board.single!=null) {
+        assert.ok(board.queues[board.single].length>=2);
+        assert.ok(board.queues[board.single].every(row=>row[0]===null && row[1] && row[2]===null));
+      }
+    }
+  }
+}
+assert.throws(()=>freeBoard(8,0,{mode:'unknown'}),RangeError);
+assert.ok(campaignBoard(26).locks);
+assert.ok(campaignBoard(28).single!=null);
+for(const level of [56,84]) {
+  const board=campaignBoard(level);
+  assert.ok(board.single!=null);
+  assert.deepEqual(board.locks.map(lock=>lock.left),[2,3,4]);
+  const lockedSlot=board.locks[0].shelf*3;
+  const source=board.single*3+1;
+  const occupied=board.slots.findIndex((v,i)=>i>=lockedSlot && v);
+  assert.equal(play(board,occupied,board.slots.indexOf(0)),null);
+  assert.equal(play(board,source,lockedSlot),null);
+  let matches=0;
+  while(matches<9) {
+    const {from,to}=hintFor(board);
+    assert.notEqual(Math.floor(to/3),board.single);
+    if(play(board,from,to).matched) matches++;
+    assert.deepEqual(board.locks.map(lock=>lock.left),[
+      Math.max(0,2-matches),Math.min(3,Math.max(0,5-matches)),Math.min(4,9-matches)
+    ]);
+  }
+}
+
+const blocked={slots:[1,0,0,1,1,0,null,2,null],single:2,locks:[{shelf:1,left:2}],moves:0};
+assert.equal(play(blocked,0,5),null);
+assert.equal(play(blocked,3,1),null);
+assert.equal(play(blocked,7,1).matched,false);
+assert.equal(blocked.locks[0].left,2);
+assert.equal(play(blocked,1,7),null);
+assert.equal(hintFor(blocked),null);
+
 const first=campaignBoard(1);
 const opening=structuredClone(first);
 const shift=play(first,0,2);

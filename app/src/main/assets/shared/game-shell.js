@@ -48,7 +48,7 @@ export function bindGameShell(context, options) {
     won = state.won;
     finishing = !!state.finishing;
     get('new-free').hidden = mode !== 'free';
-    get('seed-note').textContent = mode==='free' ? t(options.seedLabel,{seed,size}) : '';
+    get('seed-note').textContent = mode==='free' ? [t(options.seedLabel,{seed,size}),state.freeDetail].filter(Boolean).join(' · ') : '';
     get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');
     get('level-count').textContent = mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     get('status').textContent = t(status);
@@ -99,11 +99,6 @@ export function bindGameShell(context, options) {
     option.type='button';
     option.value=size;
     option.textContent=sizeText(size);
-    if(options.sizeDetail) {
-      const detail=document.createElement('small');
-      detail.textContent=t(options.sizeDetail(size));
-      option.append(detail);
-    }
     option.onclick=()=>{selectSize(size);sizePicker.close();};
     sizeGrid.append(option);
   }
@@ -144,7 +139,7 @@ export function bindGameShell(context, options) {
     get('seed-input').disabled=!isFree;
     get('resume-free').hidden=!isFree || !free || free.finished;
     get('resume-free').disabled=!range.allows(free?.size);
-    if (free) get('resume-free-label').textContent=t(markup.resumeLabel)+' · '+sizeText(free.size);
+    if (free) get('resume-free-label').textContent=[t(markup.resumeLabel),sizeText(free.size),free.detail].filter(Boolean).join(' · ');
     get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:Math.min(completedLevels(),lastLevel),total:campaignLength});
     get('start-mode').textContent=isFree
       ? t(options.createTitle)

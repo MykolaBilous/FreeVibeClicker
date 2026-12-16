@@ -35,7 +35,7 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock}) {
+export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock, freeFields=''}) {
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
@@ -97,6 +97,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
         <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker">
           <span>${sizeLabel}</span><strong id="size-value"></strong><i class="chevron" aria-hidden="true"></i>
         </button>
+        ${freeFields}
         <label class="field-row" for="seed-input">Сід <input id="seed-input" type="number" min="0" max="4294967295" step="1" inputmode="numeric" placeholder="Випадковий" aria-describedby="seed-error"></label>
         <small id="seed-error" role="alert" hidden>Введи ціле число від 0 до 4294967295 або залиш поле порожнім.</small>
         <button type="button" id="resume-free" hidden><i class="lock-icon" aria-hidden="true"></i> <span id="resume-free-label">${resumeLabel}</span></button>

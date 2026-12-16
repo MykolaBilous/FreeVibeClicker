@@ -817,7 +817,7 @@ test('Sweet Shop finishes the open campaign at 84 and returns to the catalog', a
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#start-mode');
   await page.evaluate(()=>{
-    for(let i=0;i<150 && document.querySelector('#resume').hidden;i++) {
+    for(let i=0;i<400 && document.querySelector('#resume').hidden;i++) {
       document.querySelector('#hint').click();
       document.querySelector('.shelf .suggested').click();
     }
@@ -898,7 +898,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   const changed=await items();
   assert.notDeepEqual(changed,initial);
   await tap('#pause');
-  assert.equal(await page.innerText('#seed-note'),'Seed: 0 · shelves: 8');
+  assert.equal(await page.innerText('#seed-note'),'Seed: 0 · shelves: 8 · Layers');
   await tap('#new-free');
   await tap('#replace-board [data-close]');
   await tap('#leave');
@@ -921,7 +921,70 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   assert.equal(await page.isVisible('#new-free'),false);
 });
 
-for (const size of [22,36]) {
+test('Sweet Shop selects mode separately, conceals the next item and restores sequential locks',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:320,height:568},reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  const tap=selector=>page.tap(selector);
+  const menu='[data-game=sweet-shop] button';
+  const mode=value=>tap('#shop-modes [value="'+value+'"] + span');
+  await page.goto(origin+'/index.html');
+  await tap(menu);
+  await tap('#free-tab');
+  await tap('#free-size');
+  await tap('#size-grid [value="14"]');
+  await mode('belt');
+  await tap('#shop-locks');
+  await tap('#shop-single');
+  await mode('fall');
+  assert.equal(await page.isVisible('#shop-extras'),false);
+  await mode('layers');
+  assert.ok(await page.isChecked('#shop-locks') && await page.isChecked('#shop-single'));
+  await page.fill('#seed-input','42');
+  await tap('#start-mode');
+  assert.equal(await page.getAttribute('#shelves','data-mode'),'layers');
+  assert.equal(await page.locator('.shelf').count(),14);
+  assert.equal(await page.locator('.locked-shelf button:disabled').count(),9);
+  const active=()=>page.innerText('.shelf-lock.active strong');
+  assert.equal(await active(),'2');
+  const single=page.locator('.single button');
+  assert.equal(await single.count(),1);
+  assert.equal(await single.getAttribute('data-behind'),'0');
+  assert.equal(await single.locator('.stock').count(),0);
+  const count=Number(await single.getAttribute('data-count'));
+  const item=await single.getAttribute('data-item');
+  assert.ok(count>=3);
+  await single.tap();
+  await tap('.shelf:not(.locked-shelf):not(.single) button[data-item="0"]');
+  assert.equal(Number(await single.getAttribute('data-count')),count-1);
+  await tap('#shop-undo');
+  assert.equal(Number(await single.getAttribute('data-count')),count);
+  assert.equal(await single.getAttribute('data-item'),item);
+  await page.evaluate(()=>{
+    for(let i=0;i<40 && document.querySelectorAll('.locked-shelf').length===3;i++){
+      document.querySelector('#hint').click();
+      document.querySelector('.shelf .suggested').click();
+    }
+  });
+  assert.match(await page.innerText('#triples-count'),/^2 \//);
+  assert.equal(await active(),'3');
+  await tap('#pause');
+  await tap('#leave');
+  await page.reload();
+  await tap(menu);
+  await tap('#resume-free');
+  assert.equal(await active(),'3');
+  await tap('#shop-undo');
+  assert.equal(await active(),'1');
+  assert.equal(await page.locator('.locked-shelf').count(),3);
+  await tap('#pause');
+  await tap('#restart');
+  await tap('#confirm-replace');
+  assert.equal(await active(),'2');
+  assert.equal(await single.getAttribute('data-item'),item);
+});
+
+for (const [size,mode] of [[22,'belt'],[36,'fall']]) {
   test('Sweet Shop free board '+size+' stays fixed during a triple',async t=>{
     const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640}});
     t.after(()=>page.close());
@@ -931,6 +994,7 @@ for (const size of [22,36]) {
     await page.tap('#free-tab');
     await page.tap('#free-size');
     await page.tap('#size-grid [value="'+size+'"]');
+    await page.tap('#shop-modes [value="'+mode+'"] + span');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
     const total=size-1;
@@ -972,7 +1036,7 @@ for (const size of [22,36]) {
   });
 }
 
-for(const size of [12,14]) {
+for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
   test('Sweet Shop solves '+size+' shelves with reachable hints and restores a saved move',async t=>{
     const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640},reducedMotion:'reduce'});
     t.after(()=>page.close());
@@ -985,6 +1049,7 @@ for(const size of [12,14]) {
     await page.tap('#free-tab');
     await page.tap('#free-size');
     await page.tap('#size-grid [value="'+size+'"]');
+    await page.tap('#shop-modes [value="'+mode+'"] + span');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
     const contents=()=>page.locator('.shelf button').evaluateAll(els=>els.map(el=>el.value+'-'+el.dataset.item).sort());
@@ -1023,6 +1088,7 @@ test('Sweet Shop loops both lanes in opposite directions and freezes during paus
   await page.tap('#free-tab');
   await page.tap('#free-size');
   await page.tap('#size-grid [value="14"]');
+  await page.tap('#shop-modes [value="belt"] + span');
   await page.tap('#start-mode');
   const positions=()=>page.evaluate(()=>['left','right'].map(direction=>{
     const el=document.querySelector('[data-direction="'+direction+'"]');

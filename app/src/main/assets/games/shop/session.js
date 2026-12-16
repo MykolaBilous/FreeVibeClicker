@@ -7,13 +7,35 @@ import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {boardMode,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
+import {modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
 const t = translator(shopEnglish);
+const modeLabels={layers:'Шари',fall:'Падіння',belt:'Рухомі'};
+const modeIcons={
+  layers:'M4 6l8-4 8 4-8 4zM4 11l8 4 8-4M4 16l8 4 8-4',
+  fall:'M4 3h16M4 21h16M12 6v11m-5-5 5 5 5-5',
+  belt:'M4 7h16l-4-4M20 17H4l4 4'
+};
+const detail=record=>{
+  const {mode,locks,single}=rulesFor(record);
+  return [t(modeLabels[mode]),locks && t('Замки'),single && t('Одиночна полиця')].filter(Boolean).join(' · ');
+};
 const markup = {
   title:'Солодка крамниця',
   sizeLabel:'Усього полиць',
   resumeLabel:'Продовжити збережену гру',
+  freeFields:`<fieldset id="shop-modes">
+    <legend>Режим полиць</legend>
+    <div>${modes.map(mode=>`<label>
+      <input type="radio" class="sr-only" name="shop-mode" value="${mode}">
+      <span>${menuIcon(modeIcons[mode])}<span>${modeLabels[mode]}</span></span>
+    </label>`).join('')}</div>
+  </fieldset>
+  <div id="shop-extras">
+    <label><input type="checkbox" id="shop-locks"><span>Замки</span></label>
+    <label><input type="checkbox" id="shop-single"><span>Одиночна полиця</span></label>
+  </div>
+  <p id="fall-note" hidden>Полиці падають без замків і прихованих товарів.</p>`,
   surface:'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
   actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
@@ -27,6 +49,8 @@ const markup = {
     <dt>Падіння</dt><dd>Трійка прибирає полицю. Верхні полиці опускаються. Число над стовпчиком показує, скільки ще приховано.</dd>
     <dt>Рухомі полиці</dt><dd>Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.</dd>
     <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду.</dd>
+    <dt>Замки</dt><dd>Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.</dd>
+    <dt>Одиночна полиця</dt><dd>Забери товар, щоб з’явився наступний. Число показує залишок разом із видимим товаром. Покласти сюди товар не можна.</dd>
     <dt>Комбо</dt><dd>Збери наступну трійку за 5 секунд, щоб продовжити серію. Проміжні ходи дозволені.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
     <dt>Скасувати хід</dt><dd>Повертає попередню розкладку.</dd>
@@ -46,13 +70,12 @@ export function createSession(context) {
     markup,t,stars,
     completedLevels:()=>campaign.completed,
     range:shopSizes,sizeText:String,
-    sizeDetail:size=>({layers:'Шари',fall:'Падіння',belt:'Рухомі'})[boardMode(size)],
     freeReadout:size=>t('Полиць: {size}',{size}),
     seedLabel:'Сід: {seed} · полиць: {size}',
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
-    free:free && {size:free.size,finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
+    free:free && {size:free.size,detail:detail(free),finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
     openCampaign,openFree,hasMoves:()=>state.moves>0,
     restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
     hint(){
@@ -65,6 +88,23 @@ export function createSession(context) {
   });
   const {get,canInteract} = shell;
   const board = get('shelves');
+  const picker=get('shop-modes');
+  const initial=rulesFor(free);
+  picker.querySelector('[value="'+initial.mode+'"]').checked=true;
+  get('shop-locks').checked=initial.locks;
+  get('shop-single').checked=initial.single;
+  const options=()=>({
+    mode:picker.querySelector(':checked').value,
+    locks:get('shop-locks').checked,
+    single:get('shop-single').checked
+  });
+  function showExtras(){
+    const falling=options().mode==='fall';
+    get('shop-extras').hidden=falling;
+    get('fall-note').hidden=!falling;
+  }
+  picker.onchange=showExtras;
+  showExtras();
 
   const streak=get('shop-streak');
   let meter,victoryTimer,combo=0;
@@ -89,16 +129,51 @@ export function createSession(context) {
       pick(to);
     }
   });
+  function paintLock(shelf,lock) {
+    let badge=shelf.querySelector('.shelf-lock');
+    shelf.classList.toggle('locked-shelf',!!lock);
+    if(!lock) {
+      badge?.remove();
+      return;
+    }
+    if(!badge) {
+      badge=document.createElement('span');
+      badge.className='shelf-lock';
+      badge.innerHTML='<i class="lock-icon"></i><strong></strong>';
+      badge.setAttribute('role','img');
+      shelf.append(badge);
+    }
+    badge.classList.toggle('active',state.locks.find(entry=>entry.left)===lock);
+    const count=badge.querySelector('strong');
+    if(count.textContent!==String(lock.left)) {
+      if(count.textContent && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        count.animate([{transform:'scale(1.6)'},{transform:'none'}],240);
+      count.textContent=lock.left;
+    }
+    badge.setAttribute('aria-label',t('Замок {order}, залишилось трійок: {left}',{order:state.locks.indexOf(lock)+1,left:lock.left}));
+  }
+
   function paint(button,i) {
     const item = state.slots[i] ?? 0;
-    const queue=state.queues?.[Math.floor(i/3)];
-    const behind=queue?.[0]?.[i%3] || 0;
-    if (i%3===0 && button.parentElement) {
-      const shelf=button.parentElement;
-      if(queue?.length) shelf.dataset.rows=queue.length+1;
-      else delete shelf.dataset.rows;
+    const id=Math.floor(i/3);
+    const single=id===state.single;
+    const queue=state.queues?.[id];
+    const behind=single ? 0 : queue?.[0]?.[i%3] || 0;
+    const lock=locked(state,id);
+    const shelf=button.parentElement;
+    if(single) {
+      const count=queue.length+Number(!!item);
+      button.dataset.count=count;
+      button.setAttribute('aria-label',[t('Одиночна полиця'),t(names[item]),t('Товарів: {count}',{count})].join(', '));
+    } else {
+      button.setAttribute('aria-label',t('Полиця')+' '+(1+id)+', '+t(names[item]));
+      if(i%3===0) {
+        if(queue?.length) shelf.dataset.rows=queue.length+1;
+        else delete shelf.dataset.rows;
+        if(state.locks) paintLock(shelf,lock);
+      }
     }
-    button.setAttribute('aria-label',t('Полиця')+' '+(1+Math.floor(i/3))+', '+t(names[item]));
+    button.disabled=!!lock || (single && !item);
     button.setAttribute('aria-pressed',String(i===selected));
     button.classList.toggle('suggested',i===destination);
     if (button.dataset.item !== String(item) || button.dataset.behind!==String(behind)) {
@@ -114,9 +189,10 @@ export function createSession(context) {
     const cleared = total-remaining(state);
     const won = cleared===total && !victoryTimer;
     const prompt=state.stacks ? 'Збери трійку, щоб прибрати полицю' : state.belts ? 'Рухомі полиці повертаються по колу' : 'Збери три однакові товари на полиці';
-    const status = !won && !state.slots.includes(0) ? 'Бракує місця. Скасуй останній хід.' : destination!=null ? 'Перемісти товар на підсвічене місце.'
+    const hasSpace=state.slots.some((item,i)=>item===0 && !locked(state,Math.floor(i/3)));
+    const status = !won && !hasSpace ? 'Бракує місця. Скасуй останній хід.' : destination!=null ? 'Перемісти товар на підсвічене місце.'
       : selected==null ? prompt : state.belts ? t('Вибрано товар «{item}»',{item:t(names[state.slots[selected]])}) : 'Вибери будь-яке вільне місце';
-    shell.render({won,finishing:!!victoryTimer,earned,audio,status,seed:state.seed});
+    shell.render({won,finishing:!!victoryTimer,earned,audio,status,seed:state.seed,freeDetail:level ? null : detail(state)});
     shell.progress('triples',cleared,total);
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
     get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
@@ -141,7 +217,7 @@ export function createSession(context) {
     level = null;
     if (fresh) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      campaign.free = freeBoard(size,seed);
+      campaign.free = freeBoard(size,seed,state ? rulesFor(state) : options());
     }
     start(campaign.free);
   }
@@ -150,7 +226,7 @@ export function createSession(context) {
     clearStreak();
     state = record;
     // Preserve playable large legacy saves on two belts at the new fixed scale.
-    if(!state.stacks && state.slots.length>36) state.belts ??= 2;
+    if(!state.stacks && state.slots.length>36 && state.generator!==4) state.belts ??= 2;
     selected = destination = null;
     earned = 0;
     shell.showBoard();
@@ -174,7 +250,7 @@ export function createSession(context) {
   }
 
   function pick(i) {
-    if (!canInteract()) return;
+    if (!canInteract() || locked(state,Math.floor(i/3)) || state.slots[i]===null) return;
     destination = null;
     if (state.slots[i]) {
       selected = selected === i ? null : i;
@@ -205,6 +281,7 @@ export function createSession(context) {
     }
     update();
     if (animate) {
+      if(action.lock!=null && !state.locks[action.lock].left) view.unlock(state.locks[action.lock].shelf);
       const target=Math.floor(i/3);
       if (action.matched) view.celebrate(target,product(action.item));
       else view.settle(i);

@@ -26,7 +26,10 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     shelf.dataset.shelf=id;
     shelf.style.left=gap+col*pitchX+'px';
     shelf.style.top=gap+row*pitchY+'px';
+    const single=id===state.single;
+    if(single) shelf.classList.add('single');
     for(let j=0;j<3;j++) {
+      if(single && j!==1) continue;
       const button=document.createElement('button');
       button.value=id*3+j;
       shelf.append(button);
@@ -54,7 +57,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     board.replaceChildren();
     const count=state.slots.length/3;
     const lanes=state.belts || 0;
-    const columns=count<=8 && !lanes ? 2 : 3;
+    const columns=lanes || state.stacks ? 3 : count<=8 ? 2 : count<=18 ? 3 : count<=30 ? 4 : 5;
     const fixed=lanes ? Math.min(9,count-4*lanes) : count;
     let rows=Math.ceil(fixed/columns)+lanes;
     board.dataset.mode=state.stacks ? 'fall' : lanes ? 'belt' : 'layers';
@@ -180,7 +183,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   function dropTarget(event) {
     const hit=document.elementFromPoint(event.clientX,event.clientY);
     const shelf=hit?.closest('.shelf');
-    if (!shelf || shelf.inert || hit.closest('button')===startButton) return;
+    if (!shelf || shelf.inert || shelf.matches('.single,.locked-shelf') || hit.closest('button')===startButton) return;
     let best=Infinity,landing;
     for (const button of shelf.querySelectorAll('button[data-item="0"]')) {
       const bounds=button.getBoundingClientRect();
@@ -211,7 +214,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     canInteract,pan(){},magnify(){},drag,cancel,
     startDrag(event){
       cancel();
-      startButton=event.target.closest('.shelf button');
+      startButton=event.target.closest('.shelf button:enabled');
     },
     tap(){ pendingTap=startButton; startButton=null; },
     drop(event){
@@ -235,8 +238,12 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
       board.querySelectorAll('.triple-burst').forEach(burst=>burst.remove());
       for(const animation of board.getAnimations({subtree:true})) animation.cancel();
     },
+    unlock(id){
+      const shelf=shelves.get(id);
+      shelf.animate([{boxShadow:'inset 0 0 0 52px #ffd858aa'},{boxShadow:'inset 0 0 0 3px #ffed9d'},{}],460);
+    },
     settle(slot){
-      const button=shelves.get(Math.floor(slot/3)).children[slot%3];
+      const button=shelves.get(Math.floor(slot/3)).querySelector('button[value="'+slot+'"]');
       button.lastElementChild.animate(squash,270);
     },
     revealRow(index,matched){

@@ -101,43 +101,128 @@ export function campaignBoard(level,saved) {
     return saved;
   }
   const board=level<=openings.length ? opening(level) :
-    deal(shelfCount(level),9127+level,level);
+    deal(shelfCount(level),9127+level,campaignRules(level),level);
   board.budget=solutionLength(board);
   if(board.budget==null) throw new Error('Unsolvable shelf layout');
   return board;
 }
 
-// Small boards teach layers and belts. Larger boards use the space above
-// the viewport or circulate past the player instead of shrinking the camera.
-export function boardMode(size,level) {
-  if(!level) {
-    if(size<=8) return 'layers';
-    return size%4===0 ? 'fall' : 'belt';
+export const modes=['layers','fall','belt'];
+
+export function campaignRules(level) {
+  if(level<25) {
+    const size=shelfCount(level);
+    const mode=size<10 ? (level%3===0 && level>=6 ? 'belt' : 'layers') : ['belt','layers','fall'][level%3];
+    return {mode};
   }
-  if(size<10) return level%3===0 ? 'belt' : 'layers';
-  if(size<=12) return ['belt','layers','fall'][level%3];
-  return ['belt','fall','fall','belt','belt','fall'][level%6];
+  // The first cycle teaches each feature before the two are combined.
+  const cycle=[
+    {mode:'fall'},
+    {mode:'layers',locks:true},
+    {mode:'belt'},
+    {mode:'layers',single:true},
+    {mode:'fall'},
+    {mode:'belt',locks:true},
+    {mode:'fall'},
+    {mode:'layers',locks:true,single:true},
+    {mode:'belt',single:true},
+    {mode:'layers',locks:true},
+    {mode:'fall'},
+    {mode:'belt',locks:true,single:true}
+  ];
+  return cycle[(level-25)%cycle.length];
 }
 
-function deal(size,seed,level) {
-  const mode=boardMode(size,level);
+export function rulesFor(board) {
+  return {
+    mode:board?.stacks ? 'fall' : board?.belts ? 'belt' : 'layers',
+    locks:!!board?.locks?.length,
+    single:board?.single!=null
+  };
+}
+
+function lockCount(size,level) {
+  if(level) return level<32 ? 1 : level<45 ? 2 : 3;
+  return size<8 ? 1 : size<14 ? 2 : 3;
+}
+
+function addFeatures(board,seed,rules,level) {
+  const size=board.slots.length/3;
+  const random=seededRandom(seed);
+  const ids=Array.from({length:size},(_,i)=>i);
+  if(rules.single) {
+    // Reuse the reveal/undo queue, but expose only one product at a time.
+    const contents=id=>board.slots.slice(id*3,id*3+3).concat(board.queues[id].flat()).filter(Boolean);
+    const candidates=ids.filter(id=>{
+      const products=contents(id);
+      return products.length>=3 && new Set(products).size>1;
+    });
+    if(!candidates.length) return false;
+    const id=board.single=candidates[random(candidates.length)];
+    ids.splice(ids.indexOf(id),1);
+    const products=contents(id);
+    board.slots.splice(id*3,3,null,products.shift(),null);
+    board.queues[id]=products.map(item=>[null,item,null]);
+  }
+  if(rules.locks) {
+    const count=lockCount(size,level);
+    board.locks=Array.from({length:count},(_,i)=>({
+      shelf:ids.splice(random(ids.length),1)[0],left:2+i
+    }));
+  }
+  return true;
+}
+
+function deal(size,seed,rules,level) {
+  const {mode,locks,single}=rules;
   if(mode==='fall') return fallingBoard(size,seed);
   const double=size>=14 || (size>=10 && level%2===0);
   const belts=mode==='belt' ? (double ? 2 : 1) : 0;
-  // Keep long conveyors single-deep so the player needn't wait several
-  // rotations for a buried third copy. Validate the shorter layered deals.
-  if(size<=12) {
-    for(let attempt=0;attempt<8;attempt++) {
-      const board=layeredBoard(size,seed+attempt,level);
-      if(solutionLength(board)!=null) return {...board,belts};
-    }
+  if(belts && size>12 && !locks && !single) {
+    return {slots:freeDeal(size,seed),belts,total:size-1,moves:0,history:[]};
   }
-  return {slots:freeDeal(size,seed),belts,total:size-1,moves:0,history:[]};
+  // Try whole seeded deals, including their locks and dispenser. Never
+  // publish a layout unless the same hints available in play can clear it.
+  for(let attempt=0;attempt<24;attempt++) {
+    const candidate=seed+attempt;
+    const depth=belts && size>12 ? 2 : size>=18 ? 3 : undefined;
+    const board=layeredBoard(size,candidate,level,depth);
+    if(addFeatures(board,candidate,rules,level) && solutionLength(board)!=null) return {...board,belts};
+  }
+  return pairedBoard(size,seed,rules,belts,level);
 }
 
-export function freeBoard(size,seed) {
+// Constructive fallback for tight boards. Each pair has one partner in
+// the feed, in the same order. Open pairs always pay for the next lock.
+function pairedBoard(size,seed,rules,belts,level) {
+  const random=seededRandom(seed);
+  const board={slots:Array(size*3).fill(0),queues:Array.from({length:size},()=>[]),belts,total:0,moves:0,history:[]};
+  const feed=size-1;
+  if(rules.single) board.single=feed;
+  const count=rules.locks ? lockCount(size,level) : 0;
+  if(count) board.locks=Array.from({length:count},(_,i)=>({shelf:feed-count+i,left:2+i}));
+  const products=[];
+  for(let i=0;i<feed;i++) {
+    for(let d=0;d<2;d++) {
+      const id=1+(seed+products.length)%21;
+      products.push(id);
+      const pair=[id,id,id];
+      pair[random(3)]=0;
+      if(d) board.queues[i].push(pair);
+      else board.slots.splice(i*3,3,...pair);
+    }
+  }
+  board.total=products.length;
+  const side=rules.single ? null : 0;
+  board.slots.splice(feed*3,3,side,products.shift(),side);
+  board.queues[feed]=products.map(id=>[side,id,side]);
+  return board;
+}
+
+export function freeBoard(size,seed,rules={mode:'layers'}) {
   if(!shopSizes.allows(size)) throw new RangeError('Locked shelf count');
-  return {size,seed,generator:3,...deal(size,seed)};
+  if(!modes.includes(rules.mode)) throw new RangeError('Unknown shelf mode');
+  return {size,seed,generator:4,...deal(size,seed,rules)};
 }
 
 function fallingBoard(size,seed) {
@@ -165,7 +250,7 @@ function fallingBoard(size,seed) {
       else pool.push(...partners);
     }
   }
-  while(pool.length<visibleRows*9) {
+  while(pool.length<Math.min(size*3,visibleRows*9)) {
     const id=take();
     pool.push(id,id,id);
   }
@@ -191,12 +276,12 @@ export function visibleShelves(board) {
 
 // Each wave has complete sets but distributes them across different shelves.
 // Later waves occupy progressively smaller clusters of the original display.
-export function layeredBoard(size,seed,campaignLevel) {
+export function layeredBoard(size,seed,campaignLevel,depthLimit) {
   const level=campaignLevel ?? size*2;
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   const random=seededRandom(seed);
   const queues=Array.from({length:size},()=>[]);
-  const depth=level<12 ? 2 : level<45 ? 3 : level<80 ? 4 : 5;
+  const depth=depthLimit ?? (level<12 ? 2 : level<45 ? 3 : level<80 ? 4 : 5);
   const kinds=Math.min(21,Math.max(2,Math.floor(size*.65)));
   const order=Array.from({length:size},(_,i)=>i);
   function mix(a) {
@@ -251,7 +336,13 @@ export function layeredBoard(size,seed,campaignLevel) {
   return {slots,queues,total,layout:seed%4,history:[],moves:0};
 }
 
+export function locked(board,id) {
+  return board.locks?.find(lock=>lock.shelf===id && lock.left>0);
+}
+
 export function play(board,from,to) {
+  const source=Math.floor(from/3),target=Math.floor(to/3);
+  if(target===board.single || locked(board,source) || locked(board,target)) return null;
   if(board.stacks) {
     const visible=visibleShelves(board);
     if(!visible.includes(Math.floor(from/3)) || !visible.includes(Math.floor(to/3))) return null;
@@ -259,6 +350,13 @@ export function play(board,from,to) {
   const next=move(board.slots,from,to);
   if(!next) return null;
   const action={from,to,item:board.slots[from],matched:!next[to],revealed:[]};
+  if(action.matched && board.locks) {
+    const index=board.locks.findIndex(lock=>lock.left>0);
+    if(index>=0) {
+      action.lock=index;
+      board.locks[index].left--;
+    }
+  }
   if(board.stacks && action.matched) {
     const shelf=Math.floor(to/3),stack=board.stacks[shelf%3];
     action.row=stack.indexOf(shelf);
@@ -272,6 +370,7 @@ export function play(board,from,to) {
       action.revealed.push(index);
     }
   }
+  if(source===board.single && !next[from]) next[from]=null;
   board.slots=next;
   board.moves++;
   return action;
@@ -279,8 +378,10 @@ export function play(board,from,to) {
 
 export function reverse(board,action) {
   const {from,to,item,matched,revealed=[]}=action;
+  if(action.lock!=null) board.locks[action.lock].left++;
   for(const index of revealed) {
-    board.queues[index].unshift(board.slots.splice(index*3,3,0,0,0));
+    const blank=index===board.single ? null : 0;
+    board.queues[index].unshift(board.slots.splice(index*3,3,blank,blank,blank));
   }
   const start=to-to%3;
   if(action.row!=null) {
@@ -298,13 +399,19 @@ export function remaining(board) {
 }
 
 export function hintFor(board) {
-  if(!board.stacks) return suggestMove(board.slots,board.queues);
+  if(!board.stacks) {
+    const slots=board.slots.slice();
+    for(const lock of board.locks??[]) {
+      if(lock.left) slots.fill(null,lock.shelf*3,lock.shelf*3+3);
+    }
+    return suggestMove(slots,board.queues,board.single);
+  }
   const shown=new Set(visibleShelves(board));
   return suggestMove(board.slots.map((item,i)=>shown.has(Math.floor(i/3)) ? item : null));
 }
 
 export function solutionLength(board) {
-  const copy={...board,stacks:board.stacks?.map(s=>s.slice()),queues:board.queues?.map(q=>q.slice())};
+  const copy={...board,locks:board.locks?.map(lock=>({...lock})),stacks:board.stacks?.map(s=>s.slice()),queues:board.queues?.map(q=>q.slice())};
   while(copy.slots.some(Boolean)) {
     const hint=hintFor(copy);
     if(!hint || !play(copy,hint.from,hint.to) || copy.moves>board.total*6) return null;
@@ -317,13 +424,14 @@ export function score({level,moves,budget=target(level)}) {
   return moves<=budget ? 3 : moves<=budget+3 ? 2 : 1;
 }
 
-export function suggestMove(slots,queues) {
+export function suggestMove(slots,queues,single) {
   const counts=new Map();
   for(const item of slots) if(item) counts.set(item,(counts.get(item)||0)+1);
   const free=slots.indexOf(0);
   if(free<0 || !counts.size) return null;
   let best;
   for(let i=0;i<slots.length;i+=3) {
+    if(i/3===single) continue;
     const shelf=slots.slice(i,i+3);
     for(const item of new Set(shelf.filter(Boolean))) {
       if(counts.get(item)<3) continue;
@@ -349,6 +457,6 @@ export function suggestMove(slots,queues) {
     if(n && n<shortest) { shortest=n; from=i*3+row.findIndex(Boolean); }
   });
   if(from<0) return null;
-  const to=slots.findIndex((x,i)=>!x && Math.floor(i/3)!==Math.floor(from/3));
+  const to=slots.findIndex((x,i)=>x===0 && Math.floor(i/3)!==Math.floor(from/3));
   return to<0 ? null : {from,to};
 }
