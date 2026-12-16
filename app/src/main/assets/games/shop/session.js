@@ -6,14 +6,14 @@ import {menuIcon,recenterButton,progressTask} from '../../shared/game-markup.js'
 import {freshSeed} from '../../random.js';
 import {product,gloss} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {campaignBoard,freeDeal,lastLevel,layeredBoard,play,reverse,remaining,score,shelfSizes,suggestMove} from './model.js';
+import {campaignBoard,lastLevel,layeredBoard,play,reverse,remaining,score,shelfSizes,suggestMove} from './model.js';
 
 const t = translator(shopEnglish);
 const markup = {
   title:'Солодка крамниця',
   sizeLabel:'Кількість полиць',
   resumeLabel:'Продовжити збережену гру',
-  surface:gloss+'<div id="shelf-area"><div id="shelves"></div></div>',
+  surface:gloss+'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
   actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>${recenterButton}`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
@@ -27,6 +27,7 @@ const markup = {
     <dt>Масштаб</dt><dd>Зведи або розведи два пальці. На ПК прокрути коліщатко.</dd>
     <dt>Відцентрувати</dt><dd>Повертає початковий масштаб і положення полиць.</dd>
     <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду.</dd>
+    <dt>Комбо</dt><dd>Збери наступну трійку за 5 секунд, щоб продовжити серію. Проміжні ходи дозволені.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
     <dt>Скасувати хід</dt><dd>Повертає попередню розкладку.</dd>
   </dl>
@@ -51,7 +52,7 @@ export function createSession(context) {
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
     free:free && {size:free.size,finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
     openCampaign,openFree,hasMoves:()=>state.moves>0,
-    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator),
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
     hint(){
       const hint = suggestMove(state.slots,state.queues);
       if (!hint) return;
@@ -63,6 +64,21 @@ export function createSession(context) {
   });
   const {get,canInteract} = shell;
   const board = get('shelves');
+
+  const streak=get('shop-streak');
+  let meter,victoryTimer,combo=0;
+  function clearStreak() {
+    if(meter) { meter.onfinish=null; meter.cancel(); }
+    combo=0;
+    streak.hidden=true;
+  }
+  function extendStreak() {
+    if(meter) { meter.onfinish=null; meter.cancel(); }
+    streak.hidden=false;
+    streak.querySelector('strong').textContent=t('Комбо ×{count}',{count:++combo});
+    meter=streak.querySelector('i').animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],5000);
+    meter.onfinish=clearStreak;
+  }
 
   const view = shelfView(get('shelf-area'),board,{
     canInteract,paint,pick,
@@ -97,13 +113,10 @@ export function createSession(context) {
     if (!state) return;
     const total = state.total ?? state.slots.length/3-1;
     const cleared = total-remaining(state);
-    const won = cleared===total;
-    let combo=0;
-    for(let i=state.history.length-1;i>=0 && state.history[i].matched;i--) combo++;
+    const won = cleared===total && !victoryTimer;
     const status = !won && !state.slots.includes(0) ? 'Бракує місця. Скасуй останній хід.' : destination!=null ? 'Перемісти товар на підсвічене місце.'
-      : selected==null && combo>1 ? t('Комбо ×{count}',{count:combo})
       : selected==null ? 'Збери три однакові товари на полиці' : 'Вибери вільне місце на іншій полиці';
-    shell.render({won,earned,audio,status,seed:state.seed});
+    shell.render({won,finishing:!!victoryTimer,earned,audio,status,seed:state.seed});
     shell.progress('triples',cleared,total);
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
     get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
@@ -123,18 +136,18 @@ export function createSession(context) {
     start(campaign.boards[n]);
   }
 
-  function openFree(size,fresh,specifiedSeed,generator=2) {
+  function openFree(size,fresh,specifiedSeed) {
     campaign.preferredMode = 'free';
     level = null;
     if (fresh) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      const record=generator===1 ? {slots:freeDeal(size,seed),moves:0,history:[]} : layeredBoard(size,seed);
-      campaign.free = {generator,size,seed,...record};
+      campaign.free = {generator:2,size,seed,...layeredBoard(size,seed)};
     }
     start(campaign.free);
   }
 
   function start(record) {
+    clearStreak();
     state = record;
     selected = destination = null;
     earned = 0;
@@ -172,24 +185,35 @@ export function createSession(context) {
     if (state.history.length>50) state.history.shift();
     selected = null;
     try { feedback(action.matched); } catch { /* Sound may be unavailable in WebView. */ }
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (action.matched) view.flash(Math.floor(i/3));
-    }
-    if (level && !remaining(state)) {
+    if (action.matched) extendStreak();
+    const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const finished=action.matched && !remaining(state);
+    if (finished && level) {
       earned = stars.finish(level,{level,moves:state.moves,budget:state.budget});
       campaign.completed = Math.max(level,campaign.completed);
       delete campaign.boards[level];
       campaign.level = current();
     }
+    if(finished && animate) {
+      victoryTimer=setTimeout(()=>{
+        victoryTimer=null;
+        clearStreak();
+        update();
+      },570);
+    }
     update();
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const shelf of action.revealed) view.revealRow(shelf);
+    if (animate) {
+      const target=Math.floor(i/3);
+      if (action.matched) view.celebrate(target,product(action.item));
+      for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
     save();
   }
 
   get('shop-undo').onclick = () => {
     if (!canInteract() || !state.history.length) return;
+    view.clearEffects();
+    clearStreak();
     const previous = state.history.pop();
     if (Array.isArray(previous)) {
       state.slots=previous;
@@ -204,9 +228,19 @@ export function createSession(context) {
   };
   return {
     open:shell.open,back:shell.back,save,
-    setPaused(value){ if(value) view.cancel(); update(); },
-    refreshLanguage(){shell.refreshLanguage();update();},
+    setPaused(value){
+      if(value) view.cancel();
+      if(combo) value ? meter.pause() : meter.play();
+      update();
+    },
+    refreshLanguage(){
+      shell.refreshLanguage();
+      if(combo) streak.querySelector('strong').textContent=t('Комбо ×{count}',{count:combo});
+      update();
+    },
     dispose(){
+      clearTimeout(victoryTimer);
+      clearStreak();
       view.dispose();
       shell.dispose();
       audio?.close();

@@ -23,40 +23,63 @@ const drawings = [
   '<path stroke="#ffab42" stroke-width="9" fill="none" d="M18 51C47 33 56 9 39 11c-11 1-17 27-25 19S18 1 29 17s26 23 26 12C55 5 31 10 14 30-8 57 46 62 54 43q4-9-3-16"/><path stroke="#fff9db" stroke-width="3" d="M16 15h1m23 4h1m5 25h1M27 51h1M10 37h1"/>',
   '<path fill="#ffb34c" d="M3 53Q-1 10 32 12q32 0 29 41L47 37q-15-13-30 0Z"/><path fill="#f38232" d="M12 26l8 13 8-7-6-16zm40 0-8 13-8-7 6-16z"/><path fill="#ffe08a" d="M19 14q13-9 26 0l-7 21H26Z"/>'
 ];
-const svg = (box, body) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" preserveAspectRatio="xMidYMax meet" stroke-linecap="round" aria-hidden="true">'+body+'</svg>';
+const svg = (box, body,fit="xMidYMax meet") => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" preserveAspectRatio="'+fit+'" stroke-linecap="round" aria-hidden="true">'+body+'</svg>';
 const packages={
   2:['#37b7ef','#f9ffff','carton'], 4:['#df245d','#ffe1ae','jar'],
   5:['#ff8c19','#ffed68','bottle'], 7:['#ffbf36','#90441e','bag'],
   9:['#1ccba7','#fff8a4','bag'], 10:['#ec4157','#fff5c6','can'],
-  11:['#79442d','#fcb945','bar'], 12:['#2966d6','#e8ffff','can'],
+  11:['#79442d','#fcb945','bar'], 12:['#2966d6','#e8ffff','cup'],
   13:['#ffce22','#367935','carton'], 15:['#7acc35','#fff2b5','bottle'],
   16:['#8655d6','#efeaff','jar'], 20:['#ff6730','#ffedac','bag']
 };
 const outlines={
-  can:'M14 6h36l3 6v45l-3 4H14l-3-4V12Z',
+  cup:'M6 10h52l-7 51H13Z',
+  can:'M10 4h44l4 6v46l-4 5H10l-4-5V10Z',
   jar:'M11 14h42v6l6 5v31l-4 5H9l-4-5V25l6-5Z',
-  carton:'M13 3h38l5 12v46H8V15Z',
-  bottle:'M21 9h22v8q12 5 12 14v24q0 6-6 6H15q-6 0-6-6V31q0-9 12-14Z',
+  carton:'M14 3h38l7 12v46H5V15Z',
+  bottle:'M21 8h22v7c0 6 15 5 15 16l-2 18q6 13-6 13H14Q2 62 8 49L6 31c0-11 15-10 15-16Z',
   bag:'M5 4h54l-4 11 3 35 2 11H4l2-11 3-35Z',
   bar:'M13 3h38v58H13Z'
 };
+// Different silhouettes, seals and label designs stay readable at low zoom.
 function packageArt(id) {
   const [color,accent,shape]=packages[id];
   const path=outlines[shape];
-  return `<path d="${path}" fill="${color}" stroke="#562710" stroke-width="1.4"/>
-    <path d="M13 31Q31 20 51 26V48Q27 44 13 53Z" fill="${accent}"/>
-    <circle cx="32" cy="38" r="14" fill="#fff9e4" stroke="${color}" stroke-width="2"/>
-    <g transform="translate(20 26) scale(.38)">${drawings[id]}</g>
+  const label={
+    bottle:'M7 32Q32 34 57 27L56 47Q31 53 8 50Z',
+    bag:'M9 14L24 21 31 12 38 21 55 16 48 29 56 39 44 41 36 53 27 45 12 49 16 37 7 29 16 24Z',
+    jar:'M6 30H58V52H6Z',cup:'M9 27H55L52 47H12Z',
+    can:'M6 32Q37 32 58 13V31Q24 44 6 55Z',
+    carton:'M5 15H46V50Q19 44 5 54Z',
+    bar:'M13 22L46 30V53L13 47Z'
+  }[shape];
+  const seal={
+    bottle:'<rect x="18" y="2" width="28" height="9" rx="2"/><path d="M19 14H45M11 54Q33 58 53 54" stroke-width="2" stroke="#ffffff70"/>',
+    jar:'<rect x="5" y="6" width="54" height="11" rx="3" stroke="#87502a"/><path d="M10 8H54" stroke="white"/>',
+    carton:'<path d="M5 15L14 4H52L46 15Z" fill="#ffffff66"/><path d="M46 15L52 4 59 15V61H46Z" fill="#25133e40"/><path d="M14 4H52M6 15H45" stroke="white" stroke-width="2"/>',
+    can:'<path fill="none" d="M10 4H54M10 60H54" stroke="#eff9ff" stroke-width="4"/><path d="M11 7H53M11 57H53" stroke="#81121e"/>',
+    cup:'<path d="M3 14V9H8L11 3H53L56 9H61V14Z"/><path d="M7 10H57" stroke="#9599a9" stroke-width="2"/>',
+    bar:'<path d="M15 5H30V17H15ZM34 5H49V17H34Z" fill="#a65c40" stroke="#f5ad6e"/><path d="M13 23L51 17V61H13Z" fill="#cb1666"/>',
+    bag:'<path d="M6 7H58M6 58H58" stroke-dasharray="2 2" stroke-width="5" stroke="#fff9c2"/>'
+  }[shape];
+  const badge=shape==='carton' ? 'translate(7 17) scale(.58)' : shape==='bag' ? 'translate(13 14) scale(.59)' : 'translate(17 23) scale(.47)';
+  const emblem={
+    2:'<path d="M32 0Q3 34 10 48C18 70 49 66 54 46Q57 32 32 0" fill="#249ce8"/><path d="M20 39Q20 35 25 29" fill="none" stroke="#c9f5ff" stroke-width="6"/>',
+    4:'<path d="M32 59C-24 25 14-9 32 14C50-9 88 25 32 59" fill="#e22c47"/>',
+    5:'<circle cx="32" cy="32" r="31" fill="#fff9da"/><circle cx="32" cy="32" r="27" fill="#ff9219"/><path stroke="white" stroke-width="3" d="M5 32H59M32 5V59M13 13L51 51M13 51L51 13"/>'
+  }[id] ?? drawings[id];
+  return `<path d="${path}" fill="${color}" stroke="#563013" stroke-width="1.4"/>
+    <path d="${label}" fill="${accent}"/>
+    <g fill="${shape==='bottle' ? (id===5?'#42ac41':'#ffda28') : accent}">${seal}</g>
+    <g transform="${badge}">${emblem}</g>
     <path d="${path}" fill="url(#shop-gloss)"/>
-    <path d="M16 20v8m0 22v4" stroke="#fff" opacity=".6" stroke-width="3"/>
-    ${shape==='bottle'||shape==='jar' ? `<rect x="${shape==='jar'?8:18}" width="${shape==='jar'?48:28}" y="3" height="12" rx="3" fill="${accent}" stroke="#633b21"/><path d="M22 6h14" stroke="#fff" stroke-width="2"/>` :
-    '<path d="M14 6h36M14 59h36" stroke="#fff6d9" stroke-width="3"/>'}`;
+    <path d="M14 24v8m0 16v3" stroke="#fff" opacity=".58" stroke-width="3"/>`;
 }
 export const gloss = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="shop-gloss"><stop stop-opacity=".34"/><stop offset=".24" stop-color="white" stop-opacity=".44"/>
     <stop offset=".5" stop-color="white" stop-opacity="0"/><stop offset=".87" stop-opacity=".27"/><stop offset="1" stop-color="white" stop-opacity=".25"/>
   </linearGradient></defs></svg>`;
-export const product = id => svg('0 0 64 64',packages[id] ? packageArt(id) : drawings[id]);
+export const product = id => packages[id] ? svg('0 0 64 64',packageArt(id),'none') : svg('0 0 64 64',drawings[id]);
 const sign = [1,1,1,2,5,2,6,3,6,4,4,4].map((id,i) =>
   '<g transform="translate('+(30+i%6*55+(i%6>=3?15:0))+' '+(65+Math.floor(i/6)*82)+') scale(.87)">'+drawings[id]+'</g>').join('');
 export const coverSvg = svg('0 0 400 250',`

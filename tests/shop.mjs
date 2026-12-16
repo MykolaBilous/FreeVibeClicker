@@ -16,7 +16,7 @@ for (let level=1; level<=lastLevel; level++) {
   assert.deepEqual(board,campaignBoard(level));
   assert.equal(board.slots.length,3*(4+2*Math.floor((level-1)*24/100)));
   deals.add(JSON.stringify([board.slots,board.queues]));
-  if(level>1) assert.ok(board.queues.some(q=>q.length));
+  assert.ok(board.queues.some(q=>q.length));
   const items=board.slots.concat(board.queues?.flat(2)??[]).filter(Boolean);
   assert.equal(items.length,3*board.total);
   for(const id of new Set(items)){

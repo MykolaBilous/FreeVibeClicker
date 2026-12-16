@@ -2,10 +2,10 @@ import {campaignLength,campaignStage} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
 export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
-export const columnsFor = size => size<=12 ? 2 : size<=24 ? 4 : size===50 ? 5 : 6;
+const legacyColumnsFor = size => size<=12 ? 2 : size<=24 ? 4 : size===50 ? 5 : 6;
 export const shelfCount = level => campaignStage(level,shelfSizes);
 export {campaignLength as lastLevel};
-// Version one is retained for restarting a saved single-row puzzle.
+// Keep the single-row seed format available for legacy save regression tests.
 export function freeDeal(size,seed) {
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   return shuffle(size-1,seed,seed);
@@ -38,7 +38,7 @@ function shuffle(kinds,seed,offset) {
   }
   // Start with a reachable empty shelf on the larger standard boards.
   if (kinds>21) {
-    const columns=columnsFor(kinds+1);
+    const columns=legacyColumnsFor(kinds+1);
     const middle=columns*Math.floor(Math.ceil((kinds+1)/columns)/2)+Math.floor(columns/2);
     slots.splice(middle*3,0,0,0,0);
     return slots;
@@ -62,12 +62,50 @@ const legacyBudgets = [
   8,15,17,14,15,15,13,15,16,15,
   19,20,18,19,17,16,18,18,20,16
 ];
+// The first shelves teach a chain of matches, moving a singleton to expose
+// a missing copy, and planning across three rows before larger boards appear.
+const openings=[
+  [
+    [[5,5,0],[10,0,10]],
+    [[2,2,5],[15,0,10]],
+    [[17,17,2],[15,15,0]],
+    [[17,0,0]]
+  ],[
+    [[12,0,12],[7,7,0]],
+    [[4,0,0],[12,0,7]],
+    [[4,14,14],[9,9,0]],
+    [[14,4,0],[9,0,0]]
+  ],[
+    [[16,20,16],[8,8,0]],
+    [[20,0,13],[6,8,0]],
+    [[13,13,0],[6,0,6]],
+    [[16,20,0]]
+  ],[
+    [[1,0,1],[11,0,1],[5,0,5]],
+    [[11,0,0],[3,3,0],[0,5,0]],
+    [[3,11,2],[7,0,7]],
+    [[2,2,0],[0,7,0]]
+  ],[
+    [[15,12,15],[6,6,8],[4,0,4]],
+    [[10,0,12],[8,0,6]],
+    [[10,15,0],[9,8,0],[4,0,0]],
+    [[12,10,0],[9,0,9]]
+  ]
+];
+function opening(level) {
+  const shelves=openings[level-1];
+  const board={slots:shelves.flatMap(rows=>rows[0]),queues:shelves.map(rows=>rows.slice(1)),
+    layout:[1,0,3,1,0][level-1],moves:0,history:[]};
+  board.total=remaining(board);
+  return board;
+}
+
 export function campaignBoard(level,saved) {
   if (saved?.moves) {
     saved.budget ??= legacyBudgets[level-1] ?? target(level);
     return saved;
   }
-  const board=level===1 ? {slots:[1,1,0, 2,2,1, 3,3,2, 3,0,0],moves:0,history:[],total:3} :
+  const board=level<=openings.length ? opening(level) :
     layeredBoard(shelfCount(level),9127+level,level);
   board.budget=solutionLength(board);
   return board;
@@ -75,7 +113,8 @@ export function campaignBoard(level,saved) {
 
 // Each wave has complete sets but distributes them across different shelves.
 // Later waves occupy progressively smaller clusters of the original display.
-export function layeredBoard(size,seed,level=size*2) {
+export function layeredBoard(size,seed,campaignLevel) {
+  const level=campaignLevel ?? size*2;
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   const random=seededRandom(seed);
   const queues=Array.from({length:size},()=>[]);
@@ -94,7 +133,9 @@ export function layeredBoard(size,seed,level=size*2) {
   const slots=Array(size*3).fill(0);
   for(let d=0;d<depth;d++) {
     const n=Math.max(3,size-Math.floor(d*size/(depth+1)));
-    const sets=Math.max(2,Math.floor(n*(.58+random(17)/100)));
+    // Keep a few openings for transfers, even in the denser campaign racks.
+    const density=campaignLevel ? .72+random(16)/100 : .58+random(17)/100;
+    const sets=Math.max(2,Math.floor(n*density));
     total+=sets;
     const items=Array.from({length:sets*3},(_,i)=>1+((i%sets+d)%kinds+seed)%21);
     const rows=Array.from({length:n},()=>[]);
@@ -113,6 +154,21 @@ export function layeredBoard(size,seed,level=size*2) {
       if(d) queues[order[i]].push(row);
       else slots.splice(order[i]*3,3,...row);
     });
+  }
+  if(campaignLevel) {
+    // Split sets across adjacent depths without creating any auto-matches.
+    // Only trade distinct products that are absent from the opposite row.
+    for(const i of order) {
+      const front=slots.slice(i*3,i*3+3);
+      let row=front;
+      for(const back of queues[i]) {
+        const a=row.findIndex(x=>x && !back.includes(x));
+        const b=back.findIndex(x=>x && !row.includes(x));
+        if(a>=0 && b>=0 && random(100)<35+level/2) [row[a],back[b]]=[back[b],row[a]];
+        row=back;
+      }
+      slots.splice(i*3,3,...front);
+    }
   }
   return {slots,queues,total,layout:seed%4,history:[],moves:0};
 }

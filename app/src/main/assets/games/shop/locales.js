@@ -17,6 +17,8 @@ export const shopEnglish = {
   'Ходи':'Moves', 'Ходи на ★★★':'Moves for ★★★',
   'Зібрати трійки':'Match triples', 'Усі полиці вільні!':'All shelves cleared!',
   'Полиця':'Shelf','Комбо ×{count}':'Combo ×{count}',
+  'Комбо':'Combo',
+  'Збери наступну трійку за 5 секунд, щоб продовжити серію. Проміжні ходи дозволені.':'Match another triple within 5 seconds to keep the combo going. You can make other moves in between.',
   'Новий ряд':'Next row',
   'Звільни всю полицю, щоб дістатися до товарів позаду.':'Empty a shelf to bring the next row forward.',
   'Бракує місця. Скасуй останній хід.':'No space left. Undo the last move.',

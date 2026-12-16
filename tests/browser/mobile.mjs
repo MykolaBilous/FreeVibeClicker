@@ -649,19 +649,37 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
     await page.waitForSelector('#launch',{state:'hidden'});
   }
   await play();
+  assert.equal(await page.getAttribute(slot(0),'data-behind'),'10');
   await tap(slot(5));
   await tap(slot(2));
-  assert.equal(await page.innerText('#triples-count'),'1 / 3');
+  assert.equal(await page.innerText('#triples-count'),'1 / 5');
+  assert.equal(await page.getAttribute(slot(0),'data-item'),'10');
+  assert.equal(await page.locator('.triple-burst svg').count(),3);
   await tap('#shop-undo');
-  await page.dragAndDrop(slot(5),slot(2));
-  assert.equal(await page.innerText('#triples-count'),'1 / 3');
+  assert.equal(await page.locator('.triple-burst').count(),0);
+  assert.equal(await page.getAttribute(slot(0),'data-item'),'5');
+  assert.equal(await page.getAttribute(slot(0),'data-behind'),'10');
+  await page.dragAndDrop(slot(5),slot(0));
+  assert.equal(await page.innerText('#triples-count'),'1 / 5');
   await page.evaluate(()=>window.handleGameBack());
   await tap('#leave');
   await play();
-  assert.equal(await page.innerText('#triples-count'),'1 / 3');
+  assert.equal(await page.innerText('#triples-count'),'1 / 5');
+  assert.equal(await page.getAttribute(slot(0),'data-item'),'10');
   for(const i of [8,5,9,8]) await tap(slot(i));
+  assert.equal(await page.innerText('#shop-streak'),'Комбо ×2');
+  for(const i of [5,1,3,8]) await tap(slot(i));
+  await page.waitForSelector('#resume:enabled');
   assert.equal(await page.locator('#victory-stars .earned').count(),3);
   await tap('#resume');
+  // Level two hides the third coffee behind a single jar. Moving the jar
+  // exposes the coffee without a match, and undo puts it back in storage.
+  assert.equal(await page.getAttribute(slot(3),'data-behind'),'12');
+  for(const i of [3,11]) await tap(slot(i));
+  assert.equal(await page.getAttribute(slot(3),'data-item'),'12');
+  assert.equal(await page.innerText('#triples-count'),'0 / 5');
+  await tap('#shop-undo');
+  assert.equal(await page.getAttribute(slot(3),'data-behind'),'12');
   await tap('#pause');
   await tap('#leave');
   await tap('[data-game=sweet-shop] button');
@@ -673,6 +691,39 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
   await tap('[data-game=arrow-cube] button');
   await page.waitForSelector('#launch');
   assert.deepEqual(errors,[]);
+});
+
+test('Sweet Shop resumes a single-row save and upgrades on restart',async t=>{
+  const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:360,height:640},reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',JSON.stringify({
+    completed:0,boards:{},preferredMode:'free',
+    free:{size:4,generator:1,seed:0,moves:1,history:[],slots:[1,1,0,2,2,1,3,3,2,3,0,0]}
+  })));
+  await page.reload();
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#resume-free');
+  assert.equal(await page.locator('.stock').count(),0);
+  assert.equal(await page.innerText('#moves-count'),'1');
+  await page.tap('#pause');
+  await page.tap('#restart');
+  await page.tap('#confirm-replace');
+  assert.ok(await page.locator('.stock').count()>0);
+  for(let i=0;i<4;i++) {
+    await page.tap('#hint');
+    await page.tap('.shelf .suggested');
+    if(await page.isVisible('#shop-streak')) break;
+  }
+  assert.equal(await page.innerText('#shop-streak'),'Combo ×1');
+  assert.equal(await page.locator('.triple-burst').count(),0);
+  await page.tap('#pause');
+  assert.equal(await page.locator('#shop-streak i').evaluate(el=>el.getAnimations()[0].playState),'paused');
+  await page.evaluate(()=>window.handleGameBack());
+  await page.waitForSelector('#hint:enabled');
+  await page.locator('#shop-streak i').evaluate(el=>el.getAnimations()[0].finish());
+  await page.waitForSelector('#shop-streak',{state:'hidden'});
 });
 
 test('Sweet Shop pans and zooms the final level without moving goods', async t => {

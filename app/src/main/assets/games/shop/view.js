@@ -1,32 +1,37 @@
 import {bindGestures} from '../../shared/gestures.js';
-import {columnsFor} from './model.js';
 
-const pitchX=150, pitchY=86, gap=6;
+const pitchX=150, pitchY=94, gap=10;
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
 
 export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   let layout=0;
   function offset(col) {
-    if(layout===1) return col%2*32;
-    if(layout===2) return Math.abs(col-(columns-1)/2)*16;
-    if(layout===3) return (col%3===1 ? 0 : 24);
+    // Center the shorter stacks when the last row is incomplete.
+    const tail=count%columns;
+    if(tail) return col<tail ? 0 : pitchY/2;
+    if(layout===1) return col%2*pitchY/2;
+    if(layout===2) return Math.abs(col-(columns-1)/2)*pitchY/3;
+    if(layout===3) return col%2 ? 0 : pitchY/2;
     return 0;
   }
   let count=0, columns, rows, width, height;
   let zoom=1, x=0, y=0, centered=true;
-  let startButton, pendingTap, ghost, edgeFrame;
+  let startButton, landing, pendingTap, ghost, edgeFrame;
 
   // Keep the same shelf coordinates on rotation. Only the viewport changes.
   function reset(size=count,pattern=layout) {
     layout=pattern??0;
     gestures.clear();
     count=size;
-    columns=columnsFor(size);
+    columns=size<=8 ? 2 : size<=18 ? 3 : size<=32 ? 4 : 5;
     rows=Math.ceil(size/columns);
     width=columns*pitchX+gap;
-    height=rows*pitchY+gap+Math.max(...Array.from({length:columns},(_,i)=>offset(i)));
+    height=rows*pitchY+gap+(size%columns ? 0 : Math.max(...Array.from({length:columns},(_,i)=>offset(i))));
     board.style.width=width+'px';
     board.style.height=height+'px';
+    board.style.gridAutoRows=(pitchY-gap)+'px';
+    board.style.gap=gap+'px';
+    board.style.padding=gap+'px';
     board.style.gridTemplateColumns='repeat('+columns+',1fr)';
     board.replaceChildren();
     for (let i=0;i<size;i++) {
@@ -48,7 +53,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
 
   function initialZoom() {
     const fit=Math.min((area.clientWidth-16)/width,(area.clientHeight-8)/height);
-    return clamp(fit,count===4 ? .5 : Math.min(.95,Math.max(.72,(area.clientWidth-10)/456)),1.3);
+    return clamp(fit,count<=18 ? .5 : Math.min(.95,Math.max(.72,(area.clientWidth-10)/460)),1.3);
   }
   function render() {
     if (!count) return;
@@ -79,6 +84,10 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   function reveal(slot) {
     gestures.clear();
     const i=Math.floor(slot/3);
+    const rect=board.children[i].getBoundingClientRect();
+    const viewport=area.getBoundingClientRect();
+    if(zoom>=.7 && rect.left>=viewport.left && rect.right<=viewport.right &&
+       rect.top>=viewport.top && rect.bottom<=viewport.bottom) return;
     centered=false;
     zoom=Math.max(zoom,.95);
     x=(width/2-((i%columns+.5)*pitchX+gap/2))*zoom;
@@ -86,7 +95,25 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     render();
   }
 
+  // Let the player aim anywhere on the target shelf. Highlight the closest
+  // vacancy under the finger and recheck it on release after edge scrolling.
+  function aim(event) {
+    landing?.classList.remove('landing');
+    landing=null;
+    const shelf=document.elementFromPoint(event.clientX,event.clientY)?.closest('.shelf');
+    if (!shelf || shelf===startButton.parentElement) return;
+    let best=Infinity;
+    for (const button of shelf.querySelectorAll('button[data-item="0"]')) {
+      const bounds=button.getBoundingClientRect();
+      const distance=Math.abs(bounds.x+bounds.width/2-event.clientX);
+      if (distance<best) { landing=button; best=distance; }
+    }
+    landing?.classList.add('landing');
+  }
+
   function cancel() {
+    landing?.classList.remove('landing');
+    landing=null;
     cancelAnimationFrame(edgeFrame);
     ghost?.remove();
     startButton?.classList.remove('moving');
@@ -102,7 +129,8 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
       startButton.classList.add('moving');
       area.append(ghost);
     }
-    ghost.style.transform='translate('+(px-26)+'px,'+(py-26)+'px)';
+    aim(event);
+    ghost.style.transform='translate('+(px-25)+'px,'+(py-48)+'px)';
     cancelAnimationFrame(edgeFrame);
     const stepX=px<18 ? 5 : px>rect.width-18 ? -5 : 0;
     const stepY=py<18 ? 5 : py>rect.height-18 ? -5 : 0;
@@ -111,6 +139,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
         const prevX=x,prevY=y;
         pan(stepX,stepY);
         render();
+        aim(event);
         if (prevX!==x || prevY!==y) edgeFrame=requestAnimationFrame(follow);
       };
       edgeFrame=requestAnimationFrame(follow);
@@ -125,7 +154,8 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     tap(){ pendingTap=startButton; startButton=null; },
     drop(event){
       const from=ghost && +startButton.value;
-      const to=document.elementFromPoint(event.clientX,event.clientY)?.closest('.shelf button');
+      if(ghost) aim(event);
+      const to=landing;
       cancel();
       if (from!=null && to) drop(from,+to.value);
     }
@@ -140,13 +170,47 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   observer.observe(area);
   return {
     reset,reveal,cancel:gestures.clear,
-    revealRow(index){
+    clearEffects(){
+      board.querySelectorAll('.triple-burst').forEach(burst=>burst.remove());
+      for(const animation of board.getAnimations({subtree:true})) animation.cancel();
+    },
+    revealRow(index,matched){
       for(const item of board.children[index].querySelectorAll('button > svg')) {
-        item.animate([{transform:'translateY(-17px) scale(.75)',filter:'brightness(.5)'},{}],260);
+        item.animate([
+          {transform:'translate(3px,-17px) scale(.87)',filter:'brightness(.5)'},
+          {transform:'scale(1.07,.94)',offset:.76},
+          {transform:'none'}
+        ],{delay:matched ? 265 : 0,duration:300,fill:'backwards',easing:'ease-out'});
       }
     },
-    flash(index){
-      board.children[index]?.animate([{boxShadow:'inset 0 0 0 45px #ffdc71'},{}],320);
+    celebrate(index,icon){
+      const shelf=board.children[index];
+      const burst=document.createElement('div');
+      burst.className='triple-burst';
+      burst.setAttribute('aria-hidden','true');
+      burst.innerHTML=icon.repeat(3);
+      shelf.append(burst);
+      shelf.animate([{}, {boxShadow:'inset 0 0 0 46px #fff78d',offset:.42},{}],520);
+      Array.from(burst.children).forEach((item,i)=>{
+        const side=i-1;
+        item.animate([
+          {transform:'none'},
+          {transform:'translateY(-9px) rotate('+side*9+'deg) scale(1.12)',offset:.42},
+          {transform:'translate('+(-side*46)+'px,-20px) scale(.05)',opacity:0}
+        ],{duration:340,fill:'forwards',easing:'ease-in-out'});
+      });
+      for(let i=0;i<14;i++){
+        const angle=2*Math.PI*i/14, distance=i%2 ? 54 : 90;
+        const star=document.createElement('i');
+        burst.append(star);
+        const x=distance*Math.cos(angle), y=distance*.76*Math.sin(angle);
+        star.animate([
+          {transform:'scale(.1)',opacity:0},
+          {transform:'translate('+x*.6+'px,'+y*.6+'px) scale(1.15)',opacity:1,offset:.34},
+          {transform:'translate('+x+'px,'+(y+15)+'px) rotate(130deg) scale(.15)',opacity:0}
+        ],{duration:480,delay:170+i%3*25,fill:'both'});
+      }
+      burst.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],710).onfinish=()=>burst.remove();
     },
     dispose(){gestures.dispose();observer.disconnect();}
   };
