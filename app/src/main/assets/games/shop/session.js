@@ -4,7 +4,7 @@ import {bindGameShell} from '../../shared/game-shell.js';
 import {shelfView} from './view.js';
 import {menuIcon,recenterButton,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
-import {product,gloss} from './art.js';
+import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
 import {campaignBoard,lastLevel,layeredBoard,play,reverse,remaining,score,shelfSizes,suggestMove} from './model.js';
 
@@ -13,7 +13,7 @@ const markup = {
   title:'Солодка крамниця',
   sizeLabel:'Кількість полиць',
   resumeLabel:'Продовжити збережену гру',
-  surface:gloss+'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
+  surface:'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
   actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>${recenterButton}`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
@@ -100,7 +100,6 @@ export function createSession(context) {
     }
     button.setAttribute('aria-label',t('Полиця')+' '+(1+Math.floor(i/3))+', '+t(names[item]));
     button.setAttribute('aria-pressed',String(i===selected));
-    button.classList.toggle('destination',!item && selected!=null && Math.floor(i/3)!==Math.floor(selected/3));
     button.classList.toggle('suggested',i===destination);
     if (button.dataset.item !== String(item) || button.dataset.behind!==String(behind)) {
       button.dataset.behind=behind;
@@ -205,6 +204,7 @@ export function createSession(context) {
     if (animate) {
       const target=Math.floor(i/3);
       if (action.matched) view.celebrate(target,product(action.item));
+      else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
     save();

@@ -3,6 +3,16 @@ import {bindGestures} from '../../shared/gestures.js';
 const pitchX=150, pitchY=94, gap=10;
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
 
+// A shared contact and rebound for a single drop and for all three goods
+// in a match. The transform origin stays on the shelf, under the product.
+const squash=[
+  {transform:'translateY(-4px) scale(.96,1.04)',offset:0},
+  {transform:'scale(1.12,.84)',offset:.28,easing:'ease-out'},
+  {transform:'scale(.94,1.08)',offset:.57,easing:'ease-in-out'},
+  {transform:'scale(1.035,.96)',offset:.81,easing:'ease-out'},
+  {transform:'none',offset:1}
+];
+
 export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   let layout=0;
   function offset(col) {
@@ -16,7 +26,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
   }
   let count=0, columns, rows, width, height;
   let zoom=1, x=0, y=0, centered=true;
-  let startButton, landing, pendingTap, ghost, edgeFrame;
+  let startButton, pendingTap, ghost, edgeFrame;
 
   // Keep the same shelf coordinates on rotation. Only the viewport changes.
   function reset(size=count,pattern=layout) {
@@ -95,25 +105,20 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     render();
   }
 
-  // Let the player aim anywhere on the target shelf. Highlight the closest
-  // vacancy under the finger and recheck it on release after edge scrolling.
-  function aim(event) {
-    landing?.classList.remove('landing');
-    landing=null;
+  // Pick the closest vacancy only on release, after any edge scrolling.
+  function dropTarget(event) {
     const shelf=document.elementFromPoint(event.clientX,event.clientY)?.closest('.shelf');
     if (!shelf || shelf===startButton.parentElement) return;
-    let best=Infinity;
+    let best=Infinity,landing;
     for (const button of shelf.querySelectorAll('button[data-item="0"]')) {
       const bounds=button.getBoundingClientRect();
       const distance=Math.abs(bounds.x+bounds.width/2-event.clientX);
       if (distance<best) { landing=button; best=distance; }
     }
-    landing?.classList.add('landing');
+    return landing;
   }
 
   function cancel() {
-    landing?.classList.remove('landing');
-    landing=null;
     cancelAnimationFrame(edgeFrame);
     ghost?.remove();
     startButton?.classList.remove('moving');
@@ -129,8 +134,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
       startButton.classList.add('moving');
       area.append(ghost);
     }
-    aim(event);
-    ghost.style.transform='translate('+(px-25)+'px,'+(py-48)+'px)';
+    ghost.style.translate=`calc(${px}px - 50%) calc(${py}px - 72%)`;
     cancelAnimationFrame(edgeFrame);
     const stepX=px<18 ? 5 : px>rect.width-18 ? -5 : 0;
     const stepY=py<18 ? 5 : py>rect.height-18 ? -5 : 0;
@@ -139,7 +143,6 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
         const prevX=x,prevY=y;
         pan(stepX,stepY);
         render();
-        aim(event);
         if (prevX!==x || prevY!==y) edgeFrame=requestAnimationFrame(follow);
       };
       edgeFrame=requestAnimationFrame(follow);
@@ -154,8 +157,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
     tap(){ pendingTap=startButton; startButton=null; },
     drop(event){
       const from=ghost && +startButton.value;
-      if(ghost) aim(event);
-      const to=landing;
+      const to=ghost && dropTarget(event);
       cancel();
       if (from!=null && to) drop(from,+to.value);
     }
@@ -174,13 +176,17 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
       board.querySelectorAll('.triple-burst').forEach(burst=>burst.remove());
       for(const animation of board.getAnimations({subtree:true})) animation.cancel();
     },
+    settle(slot){
+      const button=board.children[Math.floor(slot/3)].children[slot%3];
+      button.lastElementChild.animate(squash,270);
+    },
     revealRow(index,matched){
       for(const item of board.children[index].querySelectorAll('button > svg')) {
         item.animate([
           {transform:'translate(3px,-17px) scale(.87)',filter:'brightness(.5)'},
           {transform:'scale(1.07,.94)',offset:.76},
           {transform:'none'}
-        ],{delay:matched ? 265 : 0,duration:300,fill:'backwards',easing:'ease-out'});
+        ],{delay:matched ? 342 : 0,duration:300,fill:'backwards',easing:'ease-out'});
       }
     },
     celebrate(index,icon){
@@ -194,10 +200,10 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
       Array.from(burst.children).forEach((item,i)=>{
         const side=i-1;
         item.animate([
-          {transform:'none'},
-          {transform:'translateY(-9px) rotate('+side*9+'deg) scale(1.12)',offset:.42},
-          {transform:'translate('+(-side*46)+'px,-20px) scale(.05)',opacity:0}
-        ],{duration:340,fill:'forwards',easing:'ease-in-out'});
+          ...squash.slice(0,3).map(frame=>({...frame,offset:frame.offset*.68})),
+          {transform:'translateY(-7px) rotate('+side*6+'deg) scale(1.035,.98)',offset:.56,easing:'ease-in'},
+          {transform:'translate('+(-side*46)+'px,-30px) scale(.05)',opacity:0}
+        ],{duration:420,fill:'forwards'});
       });
       for(let i=0;i<14;i++){
         const angle=2*Math.PI*i/14, distance=i%2 ? 54 : 90;
@@ -208,9 +214,9 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
           {transform:'scale(.1)',opacity:0},
           {transform:'translate('+x*.6+'px,'+y*.6+'px) scale(1.15)',opacity:1,offset:.34},
           {transform:'translate('+x+'px,'+(y+15)+'px) rotate(130deg) scale(.15)',opacity:0}
-        ],{duration:480,delay:170+i%3*25,fill:'both'});
+        ],{duration:480,delay:240+i%3*25,fill:'both'});
       }
-      burst.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],710).onfinish=()=>burst.remove();
+      burst.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],790).onfinish=()=>burst.remove();
     },
     dispose(){gestures.dispose();observer.disconnect();}
   };

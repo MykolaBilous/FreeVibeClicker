@@ -693,6 +693,44 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
   assert.deepEqual(errors,[]);
 });
 
+test('Sweet Shop keeps vacancies unmarked and squashes goods on drop and match',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#start-mode');
+  const slot=i=>page.locator('.shelf button[value="'+i+'"]');
+  const unmarked=()=>page.locator('.shelf button[data-item="0"]').evaluateAll(nodes=>
+    nodes.every(node=>getComputedStyle(node,'::after').content==='none'));
+  const squash=selector=>page.evaluate(selector=>{
+    const goods=document.querySelectorAll(selector);
+    return Array.from(goods,item=>{
+      const animation=item.getAnimations()[0];
+      if(!animation) return false;
+      animation.pause();
+      animation.currentTime=78;
+      const low=item.getBoundingClientRect();
+      animation.currentTime=156;
+      const high=item.getBoundingClientRect();
+      return low.height<high.height && low.width>high.width && Math.abs(low.bottom-high.bottom)<1;
+    });
+  },selector);
+  const source=await slot(5).boundingBox(), target=await slot(10).boundingBox();
+  await page.mouse.move(source.x+source.width/2,source.y+source.height/2);
+  await page.mouse.down();
+  await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:4});
+  await page.waitForSelector('.shop-drag');
+  assert.ok(await unmarked());
+  await page.mouse.up();
+  assert.deepEqual(await squash('.shelf button[value="10"] > svg'),[true]);
+  await page.tap('#shop-undo');
+  await slot(5).tap();
+  assert.ok(await unmarked());
+  await slot(2).tap();
+  assert.deepEqual(await squash('.triple-burst svg'),[true,true,true]);
+});
+
 test('Sweet Shop resumes a single-row save and upgrades on restart',async t=>{
   const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:360,height:640},reducedMotion:'reduce'});
   t.after(()=>page.close());
