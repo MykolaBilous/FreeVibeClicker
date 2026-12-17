@@ -72,10 +72,10 @@ const openings=[
     [[4,14,14],[9,9,0]],
     [[14,4,0],[9,0,0]]
   ],[
-    [[16,20,16],[8,8,0]],
-    [[20,0,13],[6,8,0]],
-    [[13,13,0],[6,0,6]],
-    [[16,20,0]]
+    [[16,0,0],[8,8,6]],
+    [[20,20,0]],
+    [[16,16,13],[8,6,6]],
+    [[20,13,13]]
   ],[
     [[1,0,1],[11,0,1],[5,0,5]],
     [[11,0,0],[3,3,0],[0,5,0]],
@@ -97,7 +97,7 @@ function opening(level) {
 }
 
 export function campaignBoard(level,saved) {
-  if (saved?.moves && shopSizes.allows(saved.slots.length/3)) {
+  if ((saved?.moves || saved?.timeLeft!=null) && shopSizes.allows(saved.slots.length/3)) {
     saved.budget ??= legacyBudgets[level-1] ?? target(level);
     return saved;
   }
@@ -174,7 +174,7 @@ function addFeatures(board,seed,rules,level) {
   return true;
 }
 
-function deal(size,seed,rules,level) {
+function deal(size,seed,rules,level,pressure=true) {
   const {mode,locks,single}=rules;
   if(mode==='fall') return fallingBoard(size,seed);
   const double=size>=14 || (size>=10 && level%2===0);
@@ -187,7 +187,7 @@ function deal(size,seed,rules,level) {
   for(let attempt=0;attempt<24;attempt++) {
     const candidate=seed+attempt;
     const depth=belts && size>12 ? 2 : size>=18 ? 3 : undefined;
-    const board=layeredBoard(size,candidate,level,depth);
+    const board=layeredBoard(size,candidate,level,depth,pressure && (level ?? seed)%3!==0);
     if(addFeatures(board,candidate,rules,level) && solutionLength(board)!=null) return {...board,belts};
   }
   return pairedBoard(size,seed,rules,belts,level);
@@ -235,10 +235,10 @@ function stockProducts(board,seed,productCount=names.length-1) {
   return board;
 }
 
-export function freeBoard(size,seed,rules={mode:'layers'},generator=6) {
+export function freeBoard(size,seed,rules={mode:'layers'},generator=7) {
   if(!shopSizes.allows(size)) throw new RangeError('Locked shelf count');
   if(!modes.includes(rules.mode)) throw new RangeError('Unknown shelf mode');
-  const board=deal(size,seed,rules);
+  const board=deal(size,seed,rules,undefined,generator>=7);
   // Version 5 shuffled the first 37 products. Preserve its seeded restarts.
   if(generator!==4) stockProducts(board,seed,generator===5 ? 37 : names.length-1);
   return {size,seed,generator,...board};
@@ -295,7 +295,7 @@ export function visibleShelves(board) {
 
 // Each wave has complete sets but distributes them across different shelves.
 // Later waves occupy progressively smaller clusters of the original display.
-export function layeredBoard(size,seed,campaignLevel,depthLimit) {
+export function layeredBoard(size,seed,campaignLevel,depthLimit,pressure=false) {
   const level=campaignLevel ?? size*2;
   if (!shelfSizes.includes(size)) throw new RangeError('Invalid shelf count');
   const random=seededRandom(seed);
@@ -317,7 +317,9 @@ export function layeredBoard(size,seed,campaignLevel,depthLimit) {
     const n=Math.max(3,size-Math.floor(d*size/(depth+1)));
     // Keep a few openings for transfers, even in the denser campaign racks.
     const density=campaignLevel ? .72+random(16)/100 : .58+random(17)/100;
-    const sets=Math.max(2,Math.floor(n*density));
+    // Three vacancies in front. Moving the wrong singleton can consume all
+    // three when the full row immediately behind it comes forward.
+    const sets=pressure && d<2 ? n-1 : Math.max(2,Math.floor(n*density));
     total+=sets;
     const items=Array.from({length:sets*3},(_,i)=>1+((i%sets+d)%kinds+seed)%21);
     const rows=Array.from({length:n},()=>[]);
@@ -336,6 +338,21 @@ export function layeredBoard(size,seed,campaignLevel,depthLimit) {
       if(d) queues[order[i]].push(row);
       else slots.splice(order[i]*3,3,...row);
     });
+  }
+  if(pressure) {
+    const trap=order.find(id=>queues[id]?.[0]?.every(Boolean));
+    if(trap!=null) {
+      const start=3*trap;
+      // Put two of the three vacancies on the stocked shelf.
+      for(let slot=start;slot<start+3 && slots.slice(start,start+3).filter(Boolean).length>1;slot++) {
+        if(!slots[slot]) continue;
+        const to=slots.findIndex((value,j)=>value===0 && Math.floor(j/3)!==trap &&
+          !slots.slice(j-j%3,j-j%3+3).every(v=>v===0 || v===slots[slot]));
+        if(to<0) continue;
+        slots[to]=slots[slot];
+        slots[slot]=0;
+      }
+    }
   }
   if(campaignLevel) {
     // Split sets across adjacent depths without creating any auto-matches.
@@ -415,6 +432,18 @@ export function reverse(board,action) {
 
 export function remaining(board) {
   return (board.slots.filter(Boolean).length+(board.queues?.flat(2).filter(Boolean).length??0))/3;
+}
+
+export function hasLegalMove(board) {
+  let source=false, vacancy=false;
+  for(const id of visibleShelves(board)) {
+    if(locked(board,id)) continue;
+    const row=board.slots.slice(id*3,id*3+3);
+    source ||= row.some(Boolean);
+    vacancy ||= id!==board.single && row.includes(0);
+    if(source && vacancy) return true;
+  }
+  return false;
 }
 
 export function hintFor(board) {

@@ -255,7 +255,7 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
         ],{delay:matched ? 342 : 0,duration:300,fill:'backwards',easing:'ease-out'});
       }
     },
-    celebrate(index,icon){
+    celebrate(index,icon,combo){
       const shelf=shelves.get(index);
       const burst=document.createElement('div');
       burst.className='triple-burst';
@@ -283,6 +283,9 @@ export function shelfView(area,board,{canInteract,paint,pick,drop}) {
         ],{duration:480,delay:240+i%3*25,fill:'both'});
       }
       burst.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],790).onfinish=()=>burst.remove();
+      for(const animation of burst.getAnimations({subtree:true})) {
+        animation.playbackRate=1+Math.min(10,combo-1)*.08;
+      }
     },
     dispose(){cancelAnimationFrame(frame);gestures.dispose();observer.disconnect();}
   };

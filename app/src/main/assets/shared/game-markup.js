@@ -35,7 +35,7 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock, freeFields=''}) {
+export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail=''}) {
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
@@ -50,6 +50,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
         <div id="level" class="level-readout">
           <span id="level-label"></span>
           <strong id="level-count"></strong>
+          ${levelDetail}
         </div>
       </div>
       ${levelTasksMarkup(tasks)}
@@ -66,6 +67,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
       <span id="victory-stars" role="img" hidden></span>
       ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
       <button id="resume" class="primary">Продовжити</button>
+      <button id="loss-exit" hidden>До списку ігор</button>
     </div>
   </div>
 </section>

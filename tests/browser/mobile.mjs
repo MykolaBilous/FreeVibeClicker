@@ -634,6 +634,70 @@ test('Objective preview counts active play, respects manual choices and resets o
   assert.deepEqual(await panel.boundingBox(), full);
 });
 
+test('Sweet Shop loses the three vacancies on level 3 and retries the same puzzle',async t=>{
+  const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:320,height:568}});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',
+    JSON.stringify({completed:2,boards:{}})));
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#start-mode');
+  const places=()=>page.locator('.shelf button[data-item="0"]').count();
+  assert.equal(await places(),3);
+  await page.tap('.shelf button[value="0"]');
+  await page.tap('.shelf button[value="5"]');
+  assert.equal(await places(),0);
+  assert.equal(await page.innerText('#overlay-title'),'No moves left');
+  assert.ok(await page.isDisabled('#hint'));
+  await page.tap('#resume');
+  assert.equal(await places(),3);
+  assert.equal(await page.innerText('#level-count'),'3 / 100');
+});
+
+test('Sweet Shop counts only active time and awards every fifth match',async t=>{
+  const page=await browser.newPage({locale:'en-US',hasTouch:true,isMobile:true,reducedMotion:'reduce',viewport:{width:390,height:844}});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  await page.clock.install();
+  await page.evaluate(()=>{
+    const slots=Array.from({length:12},(_,i)=>[i+1,i+1,0]).flat();
+    slots.push(1,0,0,0,0,0);
+    const queues=Array.from({length:14},()=>[]);
+    queues[12]=Array.from({length:11},(_,i)=>[i+2,0,0]);
+    localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',JSON.stringify({completed:0,boards:{
+      1:{moves:1,history:[],slots,queues,budget:30,total:12,timeLeft:60000,belts:0}
+    }}));
+  });
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#start-mode');
+  await page.tap('#pause');
+  const paused=await page.innerText('#shop-clock b');
+  await page.clock.fastForward(90000);
+  assert.equal(await page.innerText('#shop-clock b'),paused);
+  await page.tap('#back');
+  await page.locator('#hint:enabled').waitFor();
+  const durations=await page.evaluate(()=>{
+    const durations=[];
+    for(let i=0;i<11;i++) {
+      document.querySelector('#hint').click();
+      document.querySelector('.shelf .suggested').click();
+      durations.push(document.querySelector('#shop-streak i').getAnimations()[0].effect.getTiming().duration);
+    }
+    return durations;
+  });
+  assert.equal(durations[0],5000);
+  assert.equal(durations[10],1000);
+  assert.equal(await page.innerText('#shop-clock em'),'+5 s');
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:sweet-shop:v1')).boards[1]);
+  assert.equal(saved.history.filter(move=>move.timeBonus).length,2);
+  assert.ok(saved.timeLeft>65000 && saved.timeLeft<=70000);
+  await page.clock.fastForward(75000);
+  await page.locator('#resume:visible').waitFor();
+  assert.equal(await page.innerText('#overlay-title'),'Time is up');
+  await page.tap('#loss-exit');
+  await page.locator('#catalog:visible').waitFor();
+});
+
 test('Sweet Shop saves a shelf, awards stars and advances independently', async t => {
   const page = await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   t.after(()=>page.close());

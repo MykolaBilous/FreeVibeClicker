@@ -1,3 +1,4 @@
+import {createCountdown} from '../../shared/countdown.js';
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
@@ -7,7 +8,7 @@ import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
-import {modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
+import {hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
 const t = translator(shopEnglish);
 const modeLabels={layers:'Шари',fall:'Падіння',belt:'Рухомі'};
@@ -23,6 +24,7 @@ const detail=record=>{
 const markup = {
   title:'Солодка крамниця',
   sizeLabel:'Усього полиць',
+  levelDetail:'<div id="shop-clock" hidden role="timer" aria-label="Час до завершення"><span aria-hidden="true">◷</span> <b></b><em hidden></em></div>',
   resumeLabel:'Продовжити збережену гру',
   freeFields:`<fieldset id="shop-modes">
     <legend>Режим полиць</legend>
@@ -48,10 +50,11 @@ const markup = {
     <dt>Перемістити товар</dt><dd>Перетягни товар на будь-яке вільне місце, навіть на тій самій полиці. Або торкнися товару, потім місця.</dd>
     <dt>Падіння</dt><dd>Трійка прибирає полицю. Верхні полиці опускаються. Число над стовпчиком показує, скільки ще приховано.</dd>
     <dt>Рухомі полиці</dt><dd>Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.</dd>
-    <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду.</dd>
+    <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду. Залиш місце для ходу, коли задній ряд вийде вперед.</dd>
     <dt>Замки</dt><dd>Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.</dd>
     <dt>Одиночна полиця</dt><dd>Забери товар, щоб з’явився наступний. Число показує залишок разом із видимим товаром. Покласти сюди товар не можна.</dd>
-    <dt>Комбо</dt><dd>Збери наступну трійку за 5 секунд, щоб продовжити серію. Проміжні ходи дозволені.</dd>
+    <dt>Таймер кампанії</dt><dd>Очисти полиці, поки є час. Меню та перехід у фон зупиняють таймер.</dd>
+    <dt>Комбо</dt><dd>Вікно комбо скорочується від 5 до 1 секунди. Кожна п’ята трійка поспіль додає 5 секунд до таймера кампанії.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
     <dt>Скасувати хід</dt><dd>Повертає попередню розкладку.</dd>
   </dl>
@@ -63,7 +66,10 @@ export function createSession(context) {
   const campaign = storage.read() ?? {completed:0,boards:{}};
   const stars = campaignStars(campaign,score);
   const current = () => currentStage(campaign.completed);
-  const save = () => storage.write(campaign);
+  function save() {
+    if(level && state) state.timeLeft=clock.remaining();
+    storage.write(campaign);
+  }
   const free = campaign.free;
   let level, state, selected, destination, audio, earned;
   const shell = bindGameShell(context,{
@@ -106,6 +112,35 @@ export function createSession(context) {
   picker.onchange=showExtras;
   showExtras();
 
+  const clockFace=get('shop-clock');
+  const digits=clockFace.querySelector('b');
+  const bonus=clockFace.querySelector('em');
+  let bonusAnimation;
+  function displayTime(ms) {
+    const seconds=Math.ceil(ms/1000);
+    digits.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    clockFace.classList.toggle('urgent',seconds<=10);
+  }
+  const clock=createCountdown(ms=>{
+    const previous=state.timeLeft;
+    state.timeLeft=ms;
+    displayTime(ms);
+    if(ms===0) { clearStreak(); update(); save(); }
+    else if(Math.floor(previous/5000)!==Math.floor(ms/5000)) save();
+  });
+  function awardTime(action) {
+    action.timeBonus=5000;
+    clock.adjust(action.timeBonus);
+    bonus.textContent=t('+5 с');
+    bonus.hidden=false;
+    bonusAnimation?.cancel();
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bonusAnimation=bonus.animate(reduced ? [{opacity:1},{opacity:1}] : [
+      {opacity:0,transform:'translateY(8px)'},{opacity:1,offset:.2},
+      {opacity:1,offset:.75},{opacity:0,transform:'translateY(-5px)'}
+    ],1100);
+    bonusAnimation.onfinish=()=>{bonus.hidden=true;};
+  }
   const streak=get('shop-streak');
   let meter,victoryTimer,combo=0;
   function clearStreak() {
@@ -113,11 +148,14 @@ export function createSession(context) {
     combo=0;
     streak.hidden=true;
   }
-  function extendStreak() {
+  function extendStreak(action) {
+    if(meter?.playState==='finished') clearStreak();
     if(meter) { meter.onfinish=null; meter.cancel(); }
     streak.hidden=false;
     streak.querySelector('strong').textContent=t('Комбо ×{count}',{count:++combo});
-    meter=streak.querySelector('i').animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],5000);
+    const windowMs=Math.max(1000,5000-400*(combo-1));
+    meter=streak.querySelector('i').animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],windowMs);
+    if(level && combo%5===0) awardTime(action);
     meter.onfinish=clearStreak;
   }
 
@@ -189,10 +227,16 @@ export function createSession(context) {
     const cleared = total-remaining(state);
     const won = cleared===total && !victoryTimer;
     const prompt=state.stacks ? 'Збери трійку, щоб прибрати полицю' : state.belts ? 'Рухомі полиці повертаються по колу' : 'Збери три однакові товари на полиці';
-    const hasSpace=state.slots.some((item,i)=>item===0 && !locked(state,Math.floor(i/3)));
-    const status = !won && !hasSpace ? 'Бракує місця. Скасуй останній хід.' : destination!=null ? 'Перемісти товар на підсвічене місце.'
+    const expired=level && clock.remaining()===0;
+    const loss=cleared<total && (expired ? 'Час вичерпано' : !hasLegalMove(state) && 'Ходів більше немає');
+    const status = loss ? loss : destination!=null ? 'Перемісти товар на підсвічене місце.'
       : selected==null ? prompt : state.belts ? t('Вибрано товар «{item}»',{item:t(names[state.slots[selected]])}) : 'Вибери будь-яке вільне місце';
-    shell.render({won,finishing:!!victoryTimer,earned,audio,status,seed:state.seed,freeDetail:level ? null : detail(state)});
+    shell.render({won,loss,finishing:!!victoryTimer,earned,audio,status,seed:state.seed,freeDetail:level ? null : detail(state)});
+    if(loss && combo) clearStreak();
+    if(level) {
+      displayTime(clock.remaining());
+      if(canInteract()) clock.resume(); else clock.pause();
+    }
     shell.progress('triples',cleared,total);
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
     get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
@@ -225,6 +269,12 @@ export function createSession(context) {
   function start(record) {
     clearStreak();
     state = record;
+    bonusAnimation?.cancel();
+    bonus.hidden=true;
+    clockFace.hidden=!level;
+    // Allow time for scanning the shelves and waiting for the next belt.
+    const seconds=level ? Math.max(60,20+state.budget*(state.belts ? 5 : 3)) : 0;
+    clock.reset(state.timeLeft ?? seconds*1000);
     // Preserve playable large legacy saves on two belts at the new fixed scale.
     if(!state.stacks && state.slots.length>36 && (state.generator ?? 0)<4) state.belts ??= 2;
     selected = destination = null;
@@ -251,6 +301,7 @@ export function createSession(context) {
 
   function pick(i) {
     if (!canInteract() || locked(state,Math.floor(i/3)) || state.slots[i]===null) return;
+    if(level && !clock.remaining()) { update(); save(); return; }
     destination = null;
     if (state.slots[i]) {
       selected = selected === i ? null : i;
@@ -263,7 +314,7 @@ export function createSession(context) {
     if (state.history.length>50) state.history.shift();
     selected = null;
     try { feedback(action.matched); } catch { /* Sound may be unavailable in WebView. */ }
-    if (action.matched) extendStreak();
+    if (action.matched) extendStreak(action);
     const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
     const finished=action.matched && !remaining(state);
     if (finished && level) {
@@ -283,7 +334,7 @@ export function createSession(context) {
     if (animate) {
       if(action.lock!=null && !state.locks[action.lock].left) view.unlock(state.locks[action.lock].shelf);
       const target=Math.floor(i/3);
-      if (action.matched) view.celebrate(target,product(action.item));
+      if (action.matched) view.celebrate(target,product(action.item),combo);
       else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
@@ -301,12 +352,18 @@ export function createSession(context) {
       state.moves--;
     } else {
       reverse(state,previous);
+      if(previous.timeBonus) {
+        clock.adjust(-previous.timeBonus);
+        bonusAnimation?.cancel();
+        bonus.hidden=true;
+      }
       if(state.stacks) view.reset(state);
     }
     selected = destination = null;
     update();
     save();
   };
+  window.addEventListener('pagehide',save);
   return {
     open:shell.open,back:shell.back,save,
     setPaused(value){
@@ -320,6 +377,9 @@ export function createSession(context) {
       update();
     },
     dispose(){
+      window.removeEventListener('pagehide',save);
+      clock.pause();
+      bonusAnimation?.cancel();
       clearTimeout(victoryTimer);
       clearStreak();
       view.dispose();

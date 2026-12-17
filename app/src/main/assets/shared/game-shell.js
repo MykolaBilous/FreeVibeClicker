@@ -25,8 +25,8 @@ export function bindGameShell(context, options) {
   const get = id => root.querySelector('#'+id);
   const tasks = bindLevelTasks(root);
   const victory = bindVictory(get('overlay'),get('victory-stars'),t);
-  let mode, level, size, won, finishing;
-  const canInteract = () => !get('game').hidden && !pause.paused && !won && !finishing;
+  let mode, level, size, won, loss, finishing;
+  const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
 
   function showBoard() {
     document.getElementById('menu').hidden=true;
@@ -46,27 +46,33 @@ export function bindGameShell(context, options) {
   function render(state) {
     const {earned,audio,status,seed} = state;
     won = state.won;
+    loss = state.loss;
     finishing = !!state.finishing;
     get('new-free').hidden = mode !== 'free';
     get('seed-note').textContent = mode==='free' ? [t(options.seedLabel,{seed,size}),state.freeDetail].filter(Boolean).join(' · ') : '';
     get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');
     get('level-count').textContent = mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     get('status').textContent = t(status);
-    get('overlay').hidden = !won && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
+    get('overlay').hidden = !won && !loss && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
     if (won && !pause.paused) victory.show(earned,settings.sound ? audio : undefined);
     const final = mode==='campaign' && level===lastLevel;
     get('victory-lock').hidden = !(won && final);
     if(won && final) get('locked-range').textContent=t('Рівні {range}',{range:lockedLevels});
     get('overlay-title').textContent = won ? t(final ? 'Доступні рівні пройдено!' : options.winTitle) : t('Гру призупинено');
     get('resume').textContent = won ? t(mode==='free' ? 'Нова головоломка' : final ? 'До списку ігор' : 'Наступний рівень') : t('Продовжити');
-    get('resume').disabled = pause.paused || !won;
-    get('resume').hidden = !won;
-    get('pause').disabled = finishing || won;
+    if(loss) {
+      get('overlay-title').textContent=t(loss);
+      get('resume').textContent=t('Почати заново');
+    }
+    get('loss-exit').hidden=!loss;
+    get('resume').disabled = pause.paused || !(won || loss);
+    get('resume').hidden = !(won || loss);
+    get('pause').disabled = finishing || won || !!loss;
     const showControls = settings.controls==='screen' ||
       (settings.controls!=='menu' && (mode==='free' || level<=3));
     get('controls-help').hidden = !showControls;
     get('menu-controls').hidden = showControls;
-    get('controls-help').disabled = finishing || won;
+    get('controls-help').disabled = finishing || won || !!loss;
     get('hint').disabled = !canInteract();
     tasks.setRunning(canInteract());
   }
@@ -227,7 +233,9 @@ export function bindGameShell(context, options) {
   controls.onclose=()=>pause.set('controls',controls.open);
   get('leave').onclick=()=>{closeMenu();exit();};
   get('game-settings').onclick=openSettings;
+  get('loss-exit').onclick=exit;
   get('resume').onclick=()=>{
+    if(loss && !pause.paused) return restart();
     if (!won || pause.paused) return;
     if (mode==='free') freeBoard(size,true);
     else if (level===lastLevel) exit();
@@ -247,7 +255,7 @@ export function bindGameShell(context, options) {
   get('new-free').onclick=()=>replaceFromMenu(true);
   function back() {
     if (!mode) return false;
-    if (won || finishing) exit();
+    if (won || loss || finishing) exit();
     else get('pause').click();
     return true;
   }
