@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
                     case "/cover.webp":
                     case "/games/shop/products.webp":
                     case "/games/shop/groceries.webp":
+                    case "/games/shop/market-goods.webp":
                     case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":

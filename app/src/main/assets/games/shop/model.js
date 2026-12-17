@@ -222,8 +222,8 @@ function pairedBoard(size,seed,rules,belts,level) {
 
 // Assign actual products after constructing the puzzle. A one-to-one mapping
 // keeps every matching triple, hidden partner and solution intact.
-function stockProducts(board,seed) {
-  const palette=names.slice(1).map((_,index)=>index+1);
+function stockProducts(board,seed,productCount=names.length-1) {
+  const palette=Array.from({length:productCount},(_,index)=>index+1);
   const random=seededRandom(seed ^ 0x51ed270b);
   for(let i=palette.length-1;i>0;i--) {
     const j=random(i+1);
@@ -235,11 +235,13 @@ function stockProducts(board,seed) {
   return board;
 }
 
-export function freeBoard(size,seed,rules={mode:'layers'},generator=5) {
+export function freeBoard(size,seed,rules={mode:'layers'},generator=6) {
   if(!shopSizes.allows(size)) throw new RangeError('Locked shelf count');
   if(!modes.includes(rules.mode)) throw new RangeError('Unknown shelf mode');
   const board=deal(size,seed,rules);
-  return {size,seed,generator,...(generator===4 ? board : stockProducts(board,seed))};
+  // Version 5 shuffled the first 37 products. Preserve its seeded restarts.
+  if(generator!==4) stockProducts(board,seed,generator===5 ? 37 : names.length-1);
+  return {size,seed,generator,...board};
 }
 
 function fallingBoard(size,seed) {

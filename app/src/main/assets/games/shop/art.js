@@ -1,4 +1,4 @@
-// Pixel bounds in products.webp, indexed by the stable item IDs in saves.
+// Pixel bounds within each sheet, indexed by the stable item IDs in saves.
 const atlas = [
   null,
   [8,84,239,237], [262,63,178,269], [463,65,195,274], [672,79,196,250],
@@ -11,7 +11,12 @@ const atlas = [
   [14,6,132,148], [167,6,145,148], [343,6,113,148], [486,17,148,125],
   [20,166,120,148], [166,169,148,141], [330,166,140,148], [527,166,66,148],
   [13,326,133,148], [171,326,137,148], [358,326,84,148], [486,339,148,121],
-  [13,486,133,148], [166,507,148,106], [332,486,136,148], [486,498,148,124]
+  [13,486,133,148], [166,507,148,106], [332,486,136,148], [486,498,148,124],
+  // market-goods.webp
+  [21,6,118,148], [182,6,116,148], [333,6,134,148], [509,6,102,148],
+  [25,166,110,148], [169,166,142,148], [326,172,148,136], [486,167,148,146],
+  [11,326,137,148], [181,326,118,148], [327,326,145,148], [486,332,148,136],
+  [6,490,148,140], [209,486,62,148], [326,488,148,143], [487,486,146,148]
 ];
 
 // Fit each crop to one shelf slot. Keep the sprite viewport tight so that
@@ -24,11 +29,18 @@ function spriteSize(id) {
 
 export function product(id) {
   const {width,height}=spriteSize(id);
+  const sheet=sheets.find(entry=>id<=entry.last);
   return `<svg viewBox="${atlas[id].join(' ')}" width="${width}" height="${height}"
     overflow="hidden" preserveAspectRatio="none" aria-hidden="true">
-    <image href="games/shop/${id<=21 ? 'products.webp' : 'groceries.webp'}" width="${id<=21 ? 1536 : 640}" height="${id<=21 ? 1024 : 640}"/>
+    <image href="games/shop/${sheet.file}" width="${sheet.width}" height="${sheet.height}"/>
   </svg>`;
 }
+
+const sheets=[
+  {last:21,file:'products.webp',width:1536,height:1024},
+  {last:37,file:'groceries.webp',width:640,height:640},
+  {last:53,file:'market-goods.webp',width:640,height:640}
+];
 
 const sign = [1,1,1,2,5,2,6,3,6,4,4,4].map((id,i) => {
   const x=35+i%6*55+(i%6>=3?15:0);

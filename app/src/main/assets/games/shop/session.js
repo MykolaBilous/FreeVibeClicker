@@ -77,7 +77,7 @@ export function createSession(context) {
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
     free:free && {size:free.size,detail:detail(free),finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
     openCampaign,openFree,hasMoves:()=>state.moves>0,
-    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator===4 ? 4 : 5),
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator>=4 ? state.generator : undefined),
     hint(){
       const hint = hintFor(state);
       if (!hint) return;

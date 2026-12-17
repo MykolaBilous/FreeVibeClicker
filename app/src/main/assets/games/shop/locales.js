@@ -1,12 +1,18 @@
 export const names = ['Вільне місце','Пончик','Молоко','Морозиво','Джем','Сік','Кекс','Печиво','Ескімо','Цукерки',
   'Полуниця','Шоколад','Кава','Банан','Макарон','Кавун','Чорниця','Попкорн','Торт','Льодяник','Крендель','Круасан',
   'Мед','Ягідний йогурт','Груша','Булочка з корицею','Морква','Сир','Чипси','Газована вода',
-  'Виноград','Багет','Кетчуп','Яйця','Пластівці','Еклер','Яблуко','Печиво з кремом'];
+  'Виноград','Багет','Кетчуп','Яйця','Пластівці','Еклер','Яблуко','Печиво з кремом',
+  'Полуничне молоко','Шоколадне молоко','Цибулеві кільця','Виноградна газованка',
+  'Апельсиновий сік','Персиковий йогурт','Банка печива','Зелений чай',
+  'Блокнот','Кольорові олівці','Ножиці','Гумка','Клейка стрічка','Клей-олівець','Акварельні фарби','Точилка'];
 export const shopEnglish = {
   ...Object.fromEntries(names.map((name,i)=>[name,['Empty slot','Donut','Milk','Ice cream','Jam','Juice','Cupcake','Cookie','Ice pop','Candy',
     'Strawberry','Chocolate','Coffee','Banana','Macaron','Watermelon','Blueberries','Popcorn','Cake','Lollipop','Pretzel','Croissant',
     'Honey','Berry yogurt','Pear','Cinnamon roll','Carrot','Cheese','Potato chips','Soda',
-    'Grapes','Baguette','Ketchup','Eggs','Cereal','Éclair','Apple','Sandwich cookie'][i]])),
+    'Grapes','Baguette','Ketchup','Eggs','Cereal','Éclair','Apple','Sandwich cookie',
+    'Strawberry milk','Chocolate milk','Onion ring snacks','Grape soda',
+    'Orange juice','Peach yogurt','Cookie tin','Green tea',
+    'Notebook','Colored pencils','Scissors','Eraser','Tape dispenser','Glue stick','Watercolors','Pencil sharpener'][i]])),
   'Солодка крамниця':'Sweet Shop',
   'Збирай по три однакові товари на одній полиці.':'Match three identical products on one shelf.',
   'Режим полиць':'Shelf mode',
