@@ -105,7 +105,8 @@ export function createAudio(settings) {
   }
 
   function startBgmBuffer(buf, index) {
-    if (!ctx || !bgmGain || !settings.music || background || ctx.state !== 'running') return;
+    if (!ctx || !bgmGain || !settings.music || background || ctx.state === 'closed') return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     if (bgmSource && bgmBufferIndex === index) {
       rampBgmGain(ducked ? BGM_DUCK : BGM_LEVEL, 0.35);
       return;
@@ -146,7 +147,7 @@ export function createAudio(settings) {
       return;
     }
     const activeCtx = ensureContext();
-    if (!activeCtx || activeCtx.state !== 'running') return;
+    if (!activeCtx || activeCtx.state === 'closed') return;
     const index = trackIndex;
     if (bgmBuffer && bgmBufferIndex === index) {
       startBgmBuffer(bgmBuffer, index);
@@ -181,8 +182,8 @@ export function createAudio(settings) {
 
   function unlock() {
     unlocked = true;
-    const activeCtx = ensureContext();
-    if (activeCtx?.state === 'running') syncMusic();
+    ensureContext();
+    syncMusic();
   }
 
   if (typeof window !== 'undefined') {
