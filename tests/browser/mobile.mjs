@@ -634,6 +634,33 @@ test('Objective preview counts active play, respects manual choices and resets o
   assert.deepEqual(await panel.boundingBox(), full);
 });
 
+const shopInspect = page => page.evaluate(() => document.querySelector('#shelves').inspect());
+const shopSlot = async (page, index) => {
+  const info = await shopInspect(page);
+  const slot = info.slots.find(entry => entry.slot === index);
+  assert.ok(slot, `Missing slot ${index}`);
+  return slot;
+};
+const tapShopSlot = async (page, index) => {
+  const s = await shopSlot(page, index);
+  await page.touchscreen.tap(s.x + s.width / 2, s.y + s.height / 2);
+};
+const tapSuggested = async page => {
+  const info = await shopInspect(page);
+  const s = info.slots.find(entry => entry.suggested);
+  assert.ok(s, 'Missing suggested slot');
+  await page.touchscreen.tap(s.x + s.width / 2, s.y + s.height / 2);
+  return s;
+};
+const dragShopSlot = async (page, from, to) => {
+  const a = await shopSlot(page, from);
+  const b = await shopSlot(page, to);
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  await page.mouse.up();
+};
+
 test('Sweet Shop loses the three vacancies on level 3 and retries the same puzzle',async t=>{
   const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:320,height:568}});
   t.after(()=>page.close());
@@ -642,10 +669,10 @@ test('Sweet Shop loses the three vacancies on level 3 and retries the same puzzl
     JSON.stringify({completed:2,boards:{}})));
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#start-mode');
-  const places=()=>page.locator('.shelf button[data-item="0"]').count();
+  const places=async()=>(await shopInspect(page)).slots.filter(s=>s.item===0).length;
   assert.equal(await places(),3);
-  await page.tap('.shelf button[value="0"]');
-  await page.tap('.shelf button[value="5"]');
+  await tapShopSlot(page,0);
+  await tapShopSlot(page,5);
   assert.equal(await places(),0);
   assert.equal(await page.innerText('#overlay-title'),'No moves left');
   assert.ok(await page.isDisabled('#hint'));
@@ -676,15 +703,12 @@ test('Sweet Shop counts only active time and awards every fifth match',async t=>
   assert.equal(await page.innerText('#shop-clock b'),paused);
   await page.tap('#back');
   await page.locator('#hint:enabled').waitFor();
-  const durations=await page.evaluate(()=>{
-    const durations=[];
-    for(let i=0;i<11;i++) {
-      document.querySelector('#hint').click();
-      document.querySelector('.shelf .suggested').click();
-      durations.push(document.querySelector('#shop-streak i').getAnimations()[0].effect.getTiming().duration);
-    }
-    return durations;
-  });
+  const durations=[];
+  for(let i=0;i<11;i++) {
+    await page.tap('#hint');
+    await tapSuggested(page);
+    durations.push(await page.evaluate(()=>document.querySelector('#shop-streak i').getAnimations()[0].effect.getTiming().duration));
+  }
   assert.equal(durations[0],5000);
   assert.equal(durations[10],1000);
   assert.equal(await page.innerText('#shop-clock em'),'+5 s');
@@ -705,7 +729,6 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(5000);
   const tap = selector=>page.tap(selector);
-  const slot = i=>'.shelf button[value="'+i+'"]';
   async function play() {
     await page.goto(origin+'/index.html');
     await tap('[data-game=sweet-shop] button');
@@ -713,37 +736,37 @@ test('Sweet Shop saves a shelf, awards stars and advances independently', async 
     await page.waitForSelector('#launch',{state:'hidden'});
   }
   await play();
-  assert.equal(await page.getAttribute(slot(0),'data-behind'),'10');
-  await tap(slot(5));
-  await tap(slot(2));
+  assert.equal((await shopSlot(page,0)).behind,10);
+  await tapShopSlot(page,5);
+  await tapShopSlot(page,2);
   assert.equal(await page.innerText('#triples-count'),'1 / 5');
-  assert.equal(await page.getAttribute(slot(0),'data-item'),'10');
-  assert.equal(await page.locator('.triple-burst svg').count(),3);
+  assert.equal((await shopSlot(page,0)).item,10);
+  assert.equal((await shopInspect(page)).bursts.length,1);
   await tap('#shop-undo');
-  assert.equal(await page.locator('.triple-burst').count(),0);
-  assert.equal(await page.getAttribute(slot(0),'data-item'),'5');
-  assert.equal(await page.getAttribute(slot(0),'data-behind'),'10');
-  await page.dragAndDrop(slot(5),slot(0));
+  assert.equal((await shopInspect(page)).bursts.length,0);
+  assert.equal((await shopSlot(page,0)).item,5);
+  assert.equal((await shopSlot(page,0)).behind,10);
+  await dragShopSlot(page,5,0);
   assert.equal(await page.innerText('#triples-count'),'1 / 5');
   await page.evaluate(()=>window.handleGameBack());
   await tap('#leave');
   await play();
   assert.equal(await page.innerText('#triples-count'),'1 / 5');
-  assert.equal(await page.getAttribute(slot(0),'data-item'),'10');
-  for(const i of [8,5,9,8]) await tap(slot(i));
+  assert.equal((await shopSlot(page,0)).item,10);
+  for(const i of [8,5,9,8]) await tapShopSlot(page,i);
   assert.equal(await page.innerText('#shop-streak'),'Комбо ×2');
-  for(const i of [5,1,3,8]) await tap(slot(i));
+  for(const i of [5,1,3,8]) await tapShopSlot(page,i);
   await page.waitForSelector('#resume:enabled');
   assert.equal(await page.locator('#victory-stars .earned').count(),3);
   await tap('#resume');
   // Level two hides the third coffee behind a single jar. Moving the jar
   // exposes the coffee without a match, and undo puts it back in storage.
-  assert.equal(await page.getAttribute(slot(3),'data-behind'),'12');
-  for(const i of [3,11]) await tap(slot(i));
-  assert.equal(await page.getAttribute(slot(3),'data-item'),'12');
+  assert.equal((await shopSlot(page,3)).behind,12);
+  for(const i of [3,11]) await tapShopSlot(page,i);
+  assert.equal((await shopSlot(page,3)).item,12);
   assert.equal(await page.innerText('#triples-count'),'0 / 5');
   await tap('#shop-undo');
-  assert.equal(await page.getAttribute(slot(3),'data-behind'),'12');
+  assert.equal((await shopSlot(page,3)).behind,12);
   await tap('#pause');
   await tap('#leave');
   await tap('[data-game=sweet-shop] button');
@@ -764,35 +787,27 @@ test('Sweet Shop keeps vacancies unmarked and squashes goods on drop and match',
   await page.goto(origin+'/index.html');
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#start-mode');
-  const slot=i=>page.locator('.shelf button[value="'+i+'"]');
-  const unmarked=()=>page.locator('.shelf button[data-item="0"]').evaluateAll(nodes=>
-    nodes.every(node=>getComputedStyle(node,'::after').content==='none'));
-  const squash=selector=>page.evaluate(selector=>{
-    const goods=document.querySelectorAll(selector);
-    return Array.from(goods,item=>{
-      const animation=item.getAnimations()[0];
-      if(!animation) return false;
-      animation.pause();
-      animation.currentTime=78;
-      const low=item.getBoundingClientRect();
-      animation.currentTime=156;
-      const high=item.getBoundingClientRect();
-      return low.height<high.height && low.width>high.width && Math.abs(low.bottom-high.bottom)<1;
-    });
-  },selector);
-  const source=await slot(5).boundingBox(), target=await slot(10).boundingBox();
+  const unmarked=async()=>(await shopInspect(page)).slots.filter(s=>s.item===0).every(s=>!s.suggested);
+  const checkSquash=(kind,targetId)=>page.evaluate(({kind,targetId})=>{
+    const inspect=document.querySelector('#shelves').inspect();
+    const low=inspect.sampleSquash(kind,targetId,78);
+    const high=inspect.sampleSquash(kind,targetId,156);
+    const pair=(a,b)=>a && b && a.height<b.height && a.width>b.width && Math.abs(a.bottom-b.bottom)<1;
+    return Array.isArray(low) ? low.map((entry,i)=>pair(entry,high[i])) : [pair(low,high)];
+  },{kind,targetId});
+  const source=await shopSlot(page,5), target=await shopSlot(page,10);
   await page.mouse.move(source.x+source.width/2,source.y+source.height/2);
   await page.mouse.down();
   await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:4});
-  await page.waitForSelector('.shop-drag');
+  assert.ok((await shopInspect(page)).dragging);
   assert.ok(await unmarked());
   await page.mouse.up();
-  assert.deepEqual(await squash('.shelf button[value="10"] > svg'),[true]);
+  assert.deepEqual(await checkSquash('settle',10),[true]);
   await page.tap('#shop-undo');
-  await slot(5).tap();
+  await tapShopSlot(page,5);
   assert.ok(await unmarked());
-  await slot(2).tap();
-  assert.deepEqual(await squash('.triple-burst svg'),[true,true,true]);
+  await tapShopSlot(page,2);
+  assert.deepEqual(await checkSquash('burst',0),[true,true,true]);
 });
 
 test('Sweet Shop resumes a single-row save and upgrades on restart',async t=>{
@@ -807,19 +822,19 @@ test('Sweet Shop resumes a single-row save and upgrades on restart',async t=>{
   await page.reload();
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#resume-free');
-  assert.equal(await page.locator('.stock').count(),0);
+  assert.equal((await shopInspect(page)).slots.filter(s=>s.behind).length,0);
   assert.equal(await page.innerText('#moves-count'),'1');
   await page.tap('#pause');
   await page.tap('#restart');
   await page.tap('#confirm-replace');
-  assert.ok(await page.locator('.stock').count()>0);
+  assert.ok((await shopInspect(page)).slots.filter(s=>s.behind).length>0);
   for(let i=0;i<4;i++) {
     await page.tap('#hint');
-    await page.tap('.shelf .suggested');
+    await tapSuggested(page);
     if(await page.isVisible('#shop-streak')) break;
   }
   assert.equal(await page.innerText('#shop-streak'),'Combo ×1');
-  assert.equal(await page.locator('.triple-burst').count(),0);
+  assert.equal((await shopInspect(page)).bursts.length,0);
   await page.tap('#pause');
   assert.equal(await page.locator('#shop-streak i').evaluate(el=>el.getAnimations()[0].playState),'paused');
   await page.evaluate(()=>window.handleGameBack());
@@ -853,7 +868,7 @@ test('Sweet Shop enforces shared locks on old saves and keeps a fixed camera',as
     await page.setViewportSize({width,height});
     await page.waitForFunction(()=>document.querySelector('#shelves').getBoundingClientRect().bottom<=document.querySelector('.game-footer').getBoundingClientRect().top);
     const area=await page.locator('#shelf-area').boundingBox();
-    const bounds=()=>page.locator('#shelves').boundingBox();
+    const bounds=async()=>(await shopInspect(page)).boardBounds;
     const initial=await bounds();
     assert.ok(initial.width<=area.width && initial.height<=area.height);
     const x=area.x+area.width/2, y=area.y+area.height/2;
@@ -873,19 +888,17 @@ test('Sweet Shop enforces shared locks on old saves and keeps a fixed camera',as
 test('Sweet Shop finishes the open campaign at 84 and returns to the catalog', async t=>{
   const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:667,height:320},reducedMotion:'reduce'});
   t.after(()=>page.close());
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(10000);
   await page.goto(origin+'/index.html');
   await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',
     JSON.stringify({level:84,completed:83,boards:{}})));
   await page.reload();
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#start-mode');
-  await page.evaluate(()=>{
-    for(let i=0;i<400 && document.querySelector('#resume').hidden;i++) {
-      document.querySelector('#hint').click();
-      document.querySelector('.shelf .suggested').click();
-    }
-  });
+  for(let i=0;i<400 && await page.isHidden('#resume');i++) {
+    await page.tap('#hint');
+    await tapSuggested(page);
+  }
   assert.equal(await page.innerText('#locked-range'),'Levels 85–100');
   assert.ok(await page.isVisible('#victory-lock'));
   await page.tap('#resume');
@@ -898,15 +911,14 @@ test('Sweet Shop moves within one shelf by drag or tap without exposing the back
   await page.goto(origin+'/index.html');
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#start-mode');
-  const slot=i=>'.shelf button[value="'+i+'"]';
   for(const drag of [true,false]) {
-    if(drag) await page.dragAndDrop(slot(0),slot(2));
-    else {await page.tap(slot(0));await page.tap(slot(2));}
-    assert.equal(await page.getAttribute(slot(0),'data-item'),'0');
-    assert.equal(await page.getAttribute(slot(2),'data-item'),'5');
-    assert.equal(await page.getAttribute(slot(0),'data-behind'),'10');
+    if(drag) await dragShopSlot(page,0,2);
+    else {await tapShopSlot(page,0);await tapShopSlot(page,2);}
+    assert.equal((await shopSlot(page,0)).item,0);
+    assert.equal((await shopSlot(page,2)).item,5);
+    assert.equal((await shopSlot(page,0)).behind,10);
     await page.tap('#shop-undo');
-    assert.equal(await page.getAttribute(slot(0),'data-item'),'5');
+    assert.equal((await shopSlot(page,0)).item,5);
   }
 });
 
@@ -925,7 +937,7 @@ test('Sweet Shop extends the saved campaign beyond the original 30 levels', asyn
   assert.equal(await page.getAttribute('.level-trail [aria-current]','value'),'31');
   await page.tap('.level-trail [value="31"]');
   assert.equal(await page.innerText('#level-count'),'31 / 100');
-  assert.equal(await page.locator('[data-shelf]').count(),9);
+  assert.equal((await shopInspect(page)).shelves.length,9);
 });
 
 test('Sweet Shop shares game menus, hints, free play and restart confirmation', async t => {
@@ -933,7 +945,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   t.after(()=>page.close());
   page.setDefaultTimeout(5000);
   const tap=selector=>page.tap(selector);
-  const items=()=>page.locator('.shelf button').evaluateAll(nodes=>nodes.map(n=>n.dataset.item));
+  const items=async()=>(await shopInspect(page)).slots.map(s=>s.item);
   const menu='[data-game=sweet-shop] button';
   await page.goto(origin+'/index.html');
   await tap(menu);
@@ -958,7 +970,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#controls-help');
   await tap('#controls-dialog [data-close]');
   await tap('#hint');
-  await tap('.shelf .suggested');
+  await tapSuggested(page);
   const changed=await items();
   assert.notDeepEqual(changed,initial);
   await tap('#pause');
@@ -1007,45 +1019,50 @@ test('Sweet Shop selects mode separately, conceals the next item and restores se
   await page.fill('#seed-input','42');
   await tap('#start-mode');
   assert.equal(await page.getAttribute('#shelves','data-mode'),'layers');
-  assert.equal(await page.locator('.shelf').count(),14);
-  assert.equal(await page.locator('.locked-shelf button:disabled').count(),9);
-  const active=()=>page.innerText('.shelf-lock.active strong');
-  assert.equal(await active(),'2');
-  const single=page.locator('.single button');
-  assert.equal(await single.count(),1);
-  assert.equal(await single.getAttribute('data-behind'),'0');
-  assert.equal(await single.locator('.stock').count(),0);
-  const count=Number(await single.getAttribute('data-count'));
-  const item=await single.getAttribute('data-item');
+  let info=await shopInspect(page);
+  assert.equal(info.shelves.length,14);
+  assert.equal(info.slots.filter(s=>s.disabled && !info.shelves.find(sh=>sh.id===s.shelf).single).length,9);
+  const active=async()=>(await shopInspect(page)).shelves.find(s=>s.activeLock)?.lockLeft;
+  assert.equal(await active(),2);
+  const getSingle=async()=>{
+    const snap=await shopInspect(page);
+    const shelf=snap.shelves.find(s=>s.single);
+    const slots=snap.slots.filter(s=>s.shelf===shelf.id);
+    return {shelf,slots,slot:slots[0]};
+  };
+  let single=await getSingle();
+  assert.equal(single.slots.length,1);
+  assert.equal(single.slot.behind,0);
+  const count=single.shelf.count;
+  const item=single.slot.item;
   assert.ok(count>=3);
-  await single.tap();
-  await tap('.shelf:not(.locked-shelf):not(.single) button[data-item="0"]');
-  assert.equal(Number(await single.getAttribute('data-count')),count-1);
+  await tapShopSlot(page,single.slot.slot);
+  const freeSlot=info.slots.find(s=>s.item===0 && !s.disabled && s.shelf!==single.shelf.id);
+  await tapShopSlot(page,freeSlot.slot);
+  assert.equal((await getSingle()).shelf.count,count-1);
   await tap('#shop-undo');
-  assert.equal(Number(await single.getAttribute('data-count')),count);
-  assert.equal(await single.getAttribute('data-item'),item);
-  await page.evaluate(()=>{
-    for(let i=0;i<40 && document.querySelectorAll('.locked-shelf').length===3;i++){
-      document.querySelector('#hint').click();
-      document.querySelector('.shelf .suggested').click();
-    }
-  });
+  assert.equal((await getSingle()).shelf.count,count);
+  assert.equal((await getSingle()).slot.item,item);
+  for(let i=0;i<40 && (await shopInspect(page)).shelves.filter(s=>s.locked).length===3;i++) {
+    await tap('#hint');
+    await tapSuggested(page);
+  }
   assert.match(await page.innerText('#triples-count'),/^2 \//);
-  assert.equal(await active(),'3');
+  assert.equal(await active(),3);
   await tap('#pause');
   await tap('#leave');
   await page.reload();
   await tap(menu);
   await tap('#resume-free');
-  assert.equal(await active(),'3');
+  assert.equal(await active(),3);
   await tap('#shop-undo');
-  assert.equal(await active(),'1');
-  assert.equal(await page.locator('.locked-shelf').count(),3);
+  assert.equal(await active(),1);
+  assert.equal((await shopInspect(page)).shelves.filter(s=>s.locked).length,3);
   await tap('#pause');
   await tap('#restart');
   await tap('#confirm-replace');
-  assert.equal(await active(),'2');
-  assert.equal(await single.getAttribute('data-item'),item);
+  assert.equal(await active(),2);
+  assert.equal((await getSingle()).slot.item,item);
 });
 
 for (const [size,mode] of [[22,'belt'],[36,'fall']]) {
@@ -1062,33 +1079,31 @@ for (const [size,mode] of [[22,'belt'],[36,'fall']]) {
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
     const total=size-1;
-    assert.equal(await page.locator('.stock').count(),0);
+    let info=await shopInspect(page);
+    assert.equal(info.slots.filter(s=>s.behind).length,0);
     assert.equal(await page.innerText('#triples-count'),'0 / '+total);
-    assert.equal(await page.locator('.shelf').count(),size===36 ? 9 : size);
-    const ids=()=>page.locator('.shelf[data-shelf]').evaluateAll(els=>els.map(el=>+el.dataset.shelf).sort((a,b)=>a-b));
+    assert.equal(info.shelves.length,size===36 ? 9 : size);
+    const ids=async()=>(await shopInspect(page)).shelves.map(s=>s.id).sort((a,b)=>a-b);
     const initial=await ids();
     for(let step=0;step<4;step++) {
       await page.tap('#hint');
-      const before=await page.locator('#shelves').boundingBox();
-      await page.tap('.shelf .suggested');
+      const before=(await shopInspect(page)).boardBounds;
+      await tapSuggested(page);
       if ((await page.innerText('#triples-count')).startsWith('1 /')) {
-        assert.ok(await page.locator('#shelf-area').evaluate(async area=>{
-          const animations=area.getAnimations({subtree:true});
-          const animation=animations.find(a=>a.effect.target.matches('.shelf') && a.effect.getKeyframes().some(f=>f.boxShadow));
-          if (!animation) return false;
-          animation.pause();
-          animation.currentTime=100;
+        const snap=await shopInspect(page);
+        assert.ok(snap.flashes.length>0 && snap.bursts.length>0);
+        assert.ok(await page.locator('#shelf-area').evaluate(area=>{
           const style=getComputedStyle(area);
           return style.overflow==='clip' && !area.scrollTop && !area.scrollLeft &&
             !document.scrollingElement.scrollTop;
         }));
-        assert.deepEqual(await page.locator('#shelves').boundingBox(),before);
+        assert.deepEqual(snap.boardBounds,before);
         break;
       }
     }
     assert.equal(await page.innerText('#triples-count'),'1 / '+total);
     if(size===36) {
-      await page.waitForSelector('.shelf[inert]',{state:'detached'});
+      await page.waitForFunction(()=>document.querySelector('#shelves').inspect().falling.length===0);
       const after=await ids();
       const removed=initial.filter(id=>!after.includes(id));
       assert.equal(removed.length,1);
@@ -1104,7 +1119,7 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
   test('Sweet Shop solves '+size+' shelves with reachable hints and restores a saved move',async t=>{
     const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640},reducedMotion:'reduce'});
     t.after(()=>page.close());
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(10000);
     const open=async()=>{
       await page.goto(origin+'/index.html');
       await page.tap('[data-game=sweet-shop] button');
@@ -1116,29 +1131,31 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
     await page.tap('#shop-modes [value="'+mode+'"] + span');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
-    const contents=()=>page.locator('.shelf button').evaluateAll(els=>els.map(el=>el.value+'-'+el.dataset.item).sort());
+    const contents=async()=>(await shopInspect(page)).slots.map(s=>s.slot+'-'+s.item).sort();
     await page.tap('#hint');
-    await page.tap('.shelf .suggested');
+    await tapSuggested(page);
     const saved=await contents();
     await page.tap('#pause');
     await page.tap('#leave');
     await open();
     await page.tap('#resume-free');
     assert.deepEqual(await contents(),saved);
-    const result=await page.evaluate(()=>{
-      for(let i=0;i<150;i++) {
-        if(!document.querySelector('#resume').hidden) return 'won';
-        document.querySelector('#hint').click();
-        const target=document.querySelector('.shelf .suggested');
-        if(!target) return 'missing hint';
-        const box=target.getBoundingClientRect();
-        const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
-        if(hit?.closest('button')!==target) return 'unreachable slot '+target.value;
-        target.click();
-      }
-      return 'too many moves';
-    });
-    assert.equal(result,'won');
+    let won=false;
+    for(let i=0;i<150;i++) {
+      if(!(await page.isHidden('#resume'))) { won=true; break; }
+      await page.tap('#hint');
+      const hit=await page.evaluate(()=>{
+        const inspect=document.querySelector('#shelves').inspect();
+        const target=inspect.slots.find(s=>s.suggested);
+        if(!target) return {error:'missing hint'};
+        const cx=target.x+target.width/2, cy=target.y+target.height/2;
+        if(inspect.hitTest(cx,cy)!==target.slot) return {error:'unreachable slot '+target.slot};
+        return {cx,cy};
+      });
+      assert.equal(hit.error,undefined,hit.error);
+      await page.touchscreen.tap(hit.cx,hit.cy);
+    }
+    assert.ok(won,'Board should finish within 150 hint moves');
   });
 }
 
@@ -1154,10 +1171,7 @@ test('Sweet Shop loops both lanes in opposite directions and freezes during paus
   await page.tap('#size-grid [value="14"]');
   await page.tap('#shop-modes [value="belt"] + span');
   await page.tap('#start-mode');
-  const positions=()=>page.evaluate(()=>['left','right'].map(direction=>{
-    const el=document.querySelector('[data-direction="'+direction+'"]');
-    return new DOMMatrix(getComputedStyle(el).transform).m41;
-  }));
+  const positions=async()=>(await shopInspect(page)).belts.map(b=>b.firstX);
   const initial=await positions();
   await page.clock.runFor(600);
   const moved=await positions();
@@ -1171,4 +1185,42 @@ test('Sweet Shop loops both lanes in opposite directions and freezes during paus
   await page.clock.runFor(12500);
   const wrapped=await positions();
   assert.ok(wrapped.every((x,i)=>Math.abs(x-initial[i])<60));
+});
+
+test('Sweet Shop renders large moving belt boards on Canvas with zero shelf DOM nodes and culls offscreen shelves',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640},deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  await page.tap('#size-grid [value="38"]');
+  await page.tap('#shop-modes [value="belt"] + span');
+  await page.tap('#start-mode');
+  const metrics=await page.evaluate(()=>{
+    const area=document.querySelector('#shelf-area');
+    const canvas=document.querySelector('#shelves');
+    const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    let painted=0;
+    for(let i=3;i<data.length;i+=16) if(data[i]>0) painted++;
+    const inspect=canvas.inspect();
+    const visible=inspect.shelves.filter(s=>s.visible).length;
+    const culled=inspect.shelves.filter(s=>!s.visible).length;
+    return {
+      tag:canvas.tagName,
+      domChildren:area.querySelectorAll('*').length,
+      svgCount:area.querySelectorAll('svg').length,
+      painted,
+      total:inspect.shelves.length,
+      visible,
+      culled
+    };
+  });
+  assert.equal(metrics.tag,'CANVAS');
+  assert.equal(metrics.domChildren,1);
+  assert.equal(metrics.svgCount,0);
+  assert.ok(metrics.painted>1000,'Canvas should draw shelf and item pixels');
+  assert.equal(metrics.total,38);
+  assert.ok(metrics.culled>=20 && metrics.visible<=17,`Expected offscreen belt shelves to be culled (${metrics.visible} visible, ${metrics.culled} culled)`);
 });

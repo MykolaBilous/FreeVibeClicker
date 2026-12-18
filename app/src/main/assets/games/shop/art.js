@@ -1,5 +1,5 @@
 // Pixel bounds within each sheet, indexed by the stable item IDs in saves.
-const atlas = [
+export const atlas = [
   null,
   [8,84,239,237], [262,63,178,269], [463,65,195,274], [672,79,196,250],
   [904,57,151,282], [1086,50,203,284], [1301,87,225,234],
@@ -19,28 +19,71 @@ const atlas = [
   [6,490,148,140], [209,486,62,148], [326,488,148,143], [487,486,146,148]
 ];
 
+export const sheets = [
+  {last:21,file:'products.webp',width:1536,height:1024},
+  {last:37,file:'groceries.webp',width:640,height:640},
+  {last:53,file:'market-goods.webp',width:640,height:640}
+];
+
 // Fit each crop to one shelf slot. Keep the sprite viewport tight so that
 // every shape squashes from its base and no neighboring pixels show.
-function spriteSize(id) {
+export function spriteSize(id) {
   const [,,w,h]=atlas[id];
   const scale=Math.min(45/w,73/h);
   return {width:w*scale,height:h*scale};
 }
 
+export function sheetIndexFor(id) {
+  return id<=21 ? 0 : id<=37 ? 1 : 2;
+}
+
+let cachedSheets;
+const listeners = new Set();
+
+function makeDimmed(img, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, width >> 1);
+  canvas.height = Math.max(1, height >> 1);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = 'rgba(28, 12, 4, 0.5)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+// Load each sprite sheet once per app session and pre-bake a dimmed copy for
+// back-row stock so rendering never touches per-sprite CSS/Canvas filters.
+export function loadSheets(onLoad) {
+  if (!cachedSheets) {
+    cachedSheets = sheets.map(spec => {
+      const img = new Image();
+      const entry = {img, dim: null, ready: false};
+      img.decoding = 'async';
+      img.onload = () => {
+        entry.dim = makeDimmed(img, spec.width, spec.height);
+        entry.ready = true;
+        for (const fn of listeners) fn();
+      };
+      img.src = 'games/shop/' + spec.file;
+      return entry;
+    });
+  }
+  if (onLoad) listeners.add(onLoad);
+  return {
+    sheets: cachedSheets,
+    dispose() { if (onLoad) listeners.delete(onLoad); }
+  };
+}
+
 export function product(id) {
   const {width,height}=spriteSize(id);
-  const sheet=sheets.find(entry=>id<=entry.last);
+  const sheet=sheets[sheetIndexFor(id)];
   return `<svg viewBox="${atlas[id].join(' ')}" width="${width}" height="${height}"
     overflow="hidden" preserveAspectRatio="none" aria-hidden="true">
     <image href="games/shop/${sheet.file}" width="${sheet.width}" height="${sheet.height}"/>
   </svg>`;
 }
-
-const sheets=[
-  {last:21,file:'products.webp',width:1536,height:1024},
-  {last:37,file:'groceries.webp',width:640,height:640},
-  {last:53,file:'market-goods.webp',width:640,height:640}
-];
 
 const sign = [1,1,1,2,5,2,6,3,6,4,4,4].map((id,i) => {
   const x=35+i%6*55+(i%6>=3?15:0);

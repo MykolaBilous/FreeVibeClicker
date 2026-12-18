@@ -6,7 +6,6 @@ import {shelfView} from './view.js';
 import {currentStage} from '../../shared/campaign.js';
 import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
-import {product} from './art.js';
 import {names,shopEnglish} from './locales.js';
 import {hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
@@ -38,7 +37,7 @@ const markup = {
     <label><input type="checkbox" id="shop-single"><span>Одиночна полиця</span></label>
   </div>
   <p id="fall-note" hidden>Полиці падають без замків і прихованих товарів.</p>`,
-  surface:'<div id="shelf-area"><div id="shelves"></div></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
+  surface:'<div id="shelf-area"><canvas id="shelves"></canvas></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
   actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
@@ -71,6 +70,7 @@ export function createSession(context) {
     storage.write(campaign);
   }
   const free = campaign.free;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let level, state, selected, destination, audio, earned;
   const shell = bindGameShell(context,{
     markup,t,stars,
@@ -134,8 +134,7 @@ export function createSession(context) {
     bonus.textContent=t('+5 с');
     bonus.hidden=false;
     bonusAnimation?.cancel();
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    bonusAnimation=bonus.animate(reduced ? [{opacity:1},{opacity:1}] : [
+    bonusAnimation=bonus.animate(reduced.matches ? [{opacity:1},{opacity:1}] : [
       {opacity:0,transform:'translateY(8px)'},{opacity:1,offset:.2},
       {opacity:1,offset:.75},{opacity:0,transform:'translateY(-5px)'}
     ],1100);
@@ -160,66 +159,13 @@ export function createSession(context) {
   }
 
   const view = shelfView(get('shelf-area'),board,{
-    canInteract,paint,pick,
+    canInteract,pick,
     drop(from,to){
       if (state.slots[to]!==0) return;
       selected=from;
       pick(to);
     }
   });
-  function paintLock(shelf,lock) {
-    let badge=shelf.querySelector('.shelf-lock');
-    shelf.classList.toggle('locked-shelf',!!lock);
-    if(!lock) {
-      badge?.remove();
-      return;
-    }
-    if(!badge) {
-      badge=document.createElement('span');
-      badge.className='shelf-lock';
-      badge.innerHTML='<i class="lock-icon"></i><strong></strong>';
-      badge.setAttribute('role','img');
-      shelf.append(badge);
-    }
-    badge.classList.toggle('active',state.locks.find(entry=>entry.left)===lock);
-    const count=badge.querySelector('strong');
-    if(count.textContent!==String(lock.left)) {
-      if(count.textContent && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-        count.animate([{transform:'scale(1.6)'},{transform:'none'}],240);
-      count.textContent=lock.left;
-    }
-    badge.setAttribute('aria-label',t('Замок {order}, залишилось трійок: {left}',{order:state.locks.indexOf(lock)+1,left:lock.left}));
-  }
-
-  function paint(button,i) {
-    const item = state.slots[i] ?? 0;
-    const id=Math.floor(i/3);
-    const single=id===state.single;
-    const queue=state.queues?.[id];
-    const behind=single ? 0 : queue?.[0]?.[i%3] || 0;
-    const lock=locked(state,id);
-    const shelf=button.parentElement;
-    if(single) {
-      const count=queue.length+Number(!!item);
-      button.dataset.count=count;
-      button.setAttribute('aria-label',[t('Одиночна полиця'),t(names[item]),t('Товарів: {count}',{count})].join(', '));
-    } else {
-      button.setAttribute('aria-label',t('Полиця')+' '+(1+id)+', '+t(names[item]));
-      if(i%3===0) {
-        if(queue?.length) shelf.dataset.rows=queue.length+1;
-        else delete shelf.dataset.rows;
-        if(state.locks) paintLock(shelf,lock);
-      }
-    }
-    button.disabled=!!lock || (single && !item);
-    button.setAttribute('aria-pressed',String(i===selected));
-    button.classList.toggle('suggested',i===destination);
-    if (button.dataset.item !== String(item) || button.dataset.behind!==String(behind)) {
-      button.dataset.behind=behind;
-      button.dataset.item = item;
-      button.innerHTML = (behind ? '<span class="stock">'+product(behind)+'</span>' : '') + (item ? product(item) : '');
-    }
-  }
 
   function update() {
     if (!state) return;
@@ -241,12 +187,8 @@ export function createSession(context) {
     get('moves-title').textContent = t(level ? 'Ходи на ★★★' : 'Ходи');
     get('moves-count').textContent = level ? state.moves+' / '+state.budget : state.moves;
     get('shop-undo').disabled = !canInteract() || !state.history.length;
+    view.sync(state,selected,destination);
     view.run(destination==null ? null : {from:selected,to:destination});
-    paintBoard();
-  }
-
-  function paintBoard() {
-    board.querySelectorAll('button').forEach(button=>paint(button,+button.value));
   }
 
   function openCampaign(n,reset=false) {
@@ -315,7 +257,7 @@ export function createSession(context) {
     selected = null;
     try { feedback(action.matched); } catch { /* Sound may be unavailable in WebView. */ }
     if (action.matched) extendStreak(action);
-    const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate=!reduced.matches;
     const finished=action.matched && !remaining(state);
     if (finished && level) {
       earned = stars.finish(level,{level,moves:state.moves,budget:state.budget});
@@ -334,7 +276,7 @@ export function createSession(context) {
     if (animate) {
       if(action.lock!=null && !state.locks[action.lock].left) view.unlock(state.locks[action.lock].shelf);
       const target=Math.floor(i/3);
-      if (action.matched) view.celebrate(target,product(action.item),combo);
+      if (action.matched) view.celebrate(target,action.item,combo);
       else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
