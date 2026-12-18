@@ -29,6 +29,7 @@ public final class MainActivity extends Activity {
         game.setBackgroundColor(0xfff7f6f1);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
+        game.getSettings().setMediaPlaybackRequiresUserGesture(false);
         game.getSettings().setAllowFileAccess(false);
         game.getSettings().setAllowContentAccess(false);
         game.setWebViewClient(new WebViewClient() {
@@ -62,13 +63,7 @@ public final class MainActivity extends Activity {
                     case "/audio/bgm-2.mp3":
                     case "/audio/bgm-3.mp3":
                     case "/audio/victory.mp3":
-                    case "/audio/loss.mp3":
-                    case "/audio/shelf-place.mp3":
-                    case "/audio/shelf-pick.mp3":
-                    case "/audio/shelf-shift.mp3":
-                    case "/audio/lock-tick.mp3":
-                    case "/audio/lock-open.mp3":
-                    case "/audio/arrow-bump.mp3": mimeType = "audio/mpeg"; break;
+                    case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
                     case "/style.css": mimeType = "text/css"; break;
                     case "/app.js":
                     case "/shared/audio.js":

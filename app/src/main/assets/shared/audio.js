@@ -1,29 +1,29 @@
 const audioUrl = name => new URL('../audio/' + name, import.meta.url).href;
 
 const BGM_TRACKS = ['bgm-1.mp3', 'bgm-2.mp3', 'bgm-3.mp3'];
-const SAMPLES = [
-  'shelf-place', 'shelf-pick', 'shelf-shift',
-  'lock-tick', 'lock-open', 'arrow-bump',
-  'victory', 'loss'
-];
+const JINGLES = ['victory', 'loss'];
 
-const BGM_LEVEL = 0.24;
-const BGM_DUCK = 0.07;
+const BGM_LEVEL = 0.48;
+const BGM_DUCK = 0.14;
 const COMBO_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
 export function createAudio(settings) {
   let ctx = null;
-  let noiseBuffer = null;
-  let preloaded = false;
+  let bgmGain = null;
+  let jinglesLoaded = false;
   let unlocked = false;
   let background = false;
-  let bgmEl = null;
   let trackIndex = Math.floor(Math.random() * BGM_TRACKS.length);
-  let fadeRaf = 0;
+  let bgmSource = null;
+  let bgmBuffer = null;
+  let bgmBufferIndex = -1;
+  let bgmOffset = 0;
+  let bgmStartedAt = 0;
+  let bgmLoadingIndex = -1;
+  let bgmStopTimer = 0;
   let duckTimer = 0;
   let ducked = false;
   let jingleSource = null;
-  let jingleEl = null;
   let lastShiftAt = 0;
   const buffers = new Map();
   const pendingLoads = new Map();
@@ -31,11 +31,21 @@ export function createAudio(settings) {
   function ensureContext() {
     if (typeof window === 'undefined' || !window.AudioContext) return null;
     try {
-      ctx ??= new AudioContext();
-      if (ctx.state === 'suspended' && !background) void ctx.resume().catch(() => {});
-      if (!preloaded) {
-        preloaded = true;
-        for (const name of SAMPLES) void loadSample(name);
+      if (!ctx) {
+        ctx = new AudioContext();
+        bgmGain = ctx.createGain();
+        bgmGain.gain.setValueAtTime(0, ctx.currentTime);
+        bgmGain.connect(ctx.destination);
+        ctx.addEventListener?.('statechange', () => {
+          if (ctx?.state === 'running') syncMusic();
+        });
+      }
+      if (ctx.state === 'suspended' && !background) {
+        void ctx.resume().then(() => syncMusic()).catch(() => {});
+      }
+      if (!jinglesLoaded) {
+        jinglesLoaded = true;
+        for (const name of JINGLES) void loadBuffer(name, name + '.mp3');
       }
       return ctx;
     } catch {
@@ -43,181 +53,169 @@ export function createAudio(settings) {
     }
   }
 
-  function loadSample(name) {
-    if (buffers.has(name)) return Promise.resolve(buffers.get(name));
-    if (pendingLoads.has(name)) return pendingLoads.get(name);
+  function loadBuffer(key, filename) {
+    if (buffers.has(key)) return Promise.resolve(buffers.get(key));
+    if (pendingLoads.has(key)) return pendingLoads.get(key);
     const activeCtx = ctx;
     if (!activeCtx || typeof fetch !== 'function') return Promise.resolve(null);
-    const task = fetch(audioUrl(name + '.mp3'))
+    const task = fetch(audioUrl(filename))
       .then(res => (res.ok ? res.arrayBuffer() : null))
       .then(data => (data ? activeCtx.decodeAudioData(data) : null))
       .then(buf => {
-        if (buf) buffers.set(name, buf);
+        if (buf) buffers.set(key, buf);
         return buf;
       })
       .catch(() => null)
-      .finally(() => pendingLoads.delete(name));
-    pendingLoads.set(name, task);
+      .finally(() => pendingLoads.delete(key));
+    pendingLoads.set(key, task);
     return task;
   }
 
-  function getNoise(activeCtx) {
-    if (noiseBuffer) return noiseBuffer;
-    const len = Math.floor(activeCtx.sampleRate * 0.25);
-    const buf = activeCtx.createBuffer(1, len, activeCtx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    noiseBuffer = buf;
-    return buf;
+  function rampBgmGain(target, durationSec) {
+    if (!ctx || !bgmGain) return;
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, target));
+    try {
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setValueAtTime(bgmGain.gain.value, now);
+      if (durationSec <= 0.005) bgmGain.gain.setValueAtTime(clamped, now);
+      else bgmGain.gain.linearRampToValueAtTime(clamped, now + durationSec);
+    } catch { /* Ignore audio scheduling errors. */ }
   }
 
-  function stopFade() {
-    if (fadeRaf) {
-      cancelAnimationFrame(fadeRaf);
-      fadeRaf = 0;
+  function stopBgmSource(immediate = false) {
+    clearTimeout(bgmStopTimer);
+    if (!bgmSource) return;
+    const src = bgmSource;
+    bgmSource = null;
+    src.onended = null;
+    if (ctx && bgmBuffer) {
+      const elapsed = Math.max(0, ctx.currentTime - bgmStartedAt);
+      bgmOffset = (bgmOffset + elapsed) % Math.max(0.1, bgmBuffer.duration);
+    }
+    if (immediate || !ctx) {
+      rampBgmGain(0, 0);
+      try { src.stop(); } catch { /* Already stopped. */ }
+    } else {
+      rampBgmGain(0, 0.22);
+      bgmStopTimer = setTimeout(() => {
+        try { src.stop(); } catch { /* Already stopped. */ }
+      }, 240);
     }
   }
 
-  function fadeBgmTo(target, durationMs = 420, pauseAtZero = false) {
-    if (!bgmEl) return;
-    stopFade();
-    const startVol = bgmEl.volume;
-    const clampedTarget = Math.max(0, Math.min(1, target));
-    if (Math.abs(startVol - clampedTarget) < 0.005 || durationMs <= 0) {
-      bgmEl.volume = clampedTarget;
-      if (pauseAtZero && clampedTarget === 0) bgmEl.pause();
+  function startBgmBuffer(buf, index) {
+    if (!ctx || !bgmGain || !settings.music || background || ctx.state !== 'running') return;
+    if (bgmSource && bgmBufferIndex === index) {
+      rampBgmGain(ducked ? BGM_DUCK : BGM_LEVEL, 0.35);
       return;
     }
-    const startAt = performance.now();
-    function step(now) {
-      if (!bgmEl) { fadeRaf = 0; return; }
-      const p = Math.min(1, (now - startAt) / durationMs);
-      bgmEl.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * p));
-      if (p < 1) {
-        fadeRaf = requestAnimationFrame(step);
-      } else {
-        fadeRaf = 0;
-        if (pauseAtZero && clampedTarget === 0) bgmEl.pause();
-      }
+    stopBgmSource(true);
+    bgmBuffer = buf;
+    bgmBufferIndex = index;
+    const offset = bgmOffset >= buf.duration - 0.5 ? 0 : bgmOffset;
+    bgmOffset = offset;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(bgmGain);
+      bgmSource = src;
+      bgmStartedAt = ctx.currentTime;
+      src.onended = () => {
+        if (bgmSource !== src) return;
+        bgmSource = null;
+        bgmOffset = 0;
+        if (!settings.music || background) return;
+        trackIndex = (trackIndex + 1) % BGM_TRACKS.length;
+        syncMusic();
+      };
+      const now = ctx.currentTime;
+      bgmGain.gain.cancelScheduledValues(now);
+      bgmGain.gain.setValueAtTime(0, now);
+      bgmGain.gain.linearRampToValueAtTime(ducked ? BGM_DUCK : BGM_LEVEL, now + 0.65);
+      src.start(0, offset);
+    } catch {
+      bgmSource = null;
     }
-    fadeRaf = requestAnimationFrame(step);
-  }
-
-  function ensureBgmElement() {
-    if (bgmEl || typeof Audio === 'undefined') return bgmEl;
-    bgmEl = new Audio();
-    bgmEl.preload = 'auto';
-    bgmEl.volume = 0;
-    bgmEl.src = audioUrl(BGM_TRACKS[trackIndex]);
-    bgmEl.addEventListener('ended', () => {
-      if (!settings.music || background) return;
-      trackIndex = (trackIndex + 1) % BGM_TRACKS.length;
-      bgmEl.src = audioUrl(BGM_TRACKS[trackIndex]);
-      bgmEl.volume = ducked ? BGM_DUCK : BGM_LEVEL;
-      void bgmEl.play().catch(() => {});
-    });
-    return bgmEl;
   }
 
   function syncMusic() {
     const shouldPlay = Boolean(settings.music) && !background && unlocked;
     if (!shouldPlay) {
-      if (bgmEl && !bgmEl.paused) {
-        if (background) {
-          stopFade();
-          bgmEl.pause();
-          bgmEl.volume = 0;
-        } else {
-          fadeBgmTo(0, 260, true);
-        }
-      }
+      stopBgmSource(background);
       return;
     }
-    const el = ensureBgmElement();
-    if (!el) return;
-    const target = ducked ? BGM_DUCK : BGM_LEVEL;
-    if (el.paused) {
-      el.volume = 0;
-      const playAttempt = el.play();
-      if (playAttempt && typeof playAttempt.then === 'function') {
-        playAttempt.then(() => {
-          if (settings.music && !background) fadeBgmTo(ducked ? BGM_DUCK : BGM_LEVEL, 650);
-          else el.pause();
-        }).catch(() => {});
-      }
-    } else {
-      fadeBgmTo(target, 350);
+    const activeCtx = ensureContext();
+    if (!activeCtx || activeCtx.state !== 'running') return;
+    const index = trackIndex;
+    if (bgmBuffer && bgmBufferIndex === index) {
+      startBgmBuffer(bgmBuffer, index);
+      return;
     }
+    if (bgmLoadingIndex === index) return;
+    bgmLoadingIndex = index;
+    const filename = BGM_TRACKS[index];
+    fetch(audioUrl(filename))
+      .then(res => (res.ok ? res.arrayBuffer() : null))
+      .then(data => (data && ctx ? ctx.decodeAudioData(data) : null))
+      .then(buf => {
+        if (bgmLoadingIndex === index) bgmLoadingIndex = -1;
+        if (!buf || index !== trackIndex) return;
+        bgmOffset = 0;
+        startBgmBuffer(buf, index);
+      })
+      .catch(() => {
+        if (bgmLoadingIndex === index) bgmLoadingIndex = -1;
+      });
   }
 
   function duckBgm(ms) {
     clearTimeout(duckTimer);
     ducked = true;
-    if (bgmEl && !bgmEl.paused) fadeBgmTo(BGM_DUCK, 180);
+    if (bgmSource) rampBgmGain(BGM_DUCK, 0.16);
     duckTimer = setTimeout(() => {
       ducked = false;
-      if (settings.music && !background && bgmEl && !bgmEl.paused) {
-        fadeBgmTo(BGM_LEVEL, 700);
-      }
+      if (settings.music && !background && bgmSource) rampBgmGain(BGM_LEVEL, 0.7);
     }, ms);
   }
 
   function unlock() {
-    if (!unlocked) {
-      unlocked = true;
-      ensureContext();
-      syncMusic();
-    } else if (ctx?.state === 'suspended' && !background) {
-      void ctx.resume().catch(() => {});
-    }
+    unlocked = true;
+    const activeCtx = ensureContext();
+    if (activeCtx?.state === 'running') syncMusic();
   }
 
   if (typeof window !== 'undefined') {
     const onGesture = () => unlock();
-    window.addEventListener('pointerdown', onGesture, { passive: true });
-    window.addEventListener('keydown', onGesture, { passive: true });
+    for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
+      window.addEventListener(type, onGesture, { passive: true, capture: true });
+    }
   }
 
   function canPlaySfx() {
     return Boolean(settings.sound) && !background;
   }
 
-  function playSample(name, { gain = 0.7, rate = 1, jitter = 0 } = {}) {
-    if (!canPlaySfx()) return false;
-    const activeCtx = ensureContext();
-    if (!activeCtx) return false;
-    const buf = buffers.get(name);
-    if (!buf) {
-      void loadSample(name);
-      return false;
-    }
-    try {
-      const src = activeCtx.createBufferSource();
-      const vol = activeCtx.createGain();
-      src.buffer = buf;
-      src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
-      vol.gain.value = gain;
-      src.connect(vol).connect(activeCtx.destination);
-      src.start();
-      return true;
-    } catch {
-      return false;
-    }
+  function jitter(amount) {
+    return 1 + (Math.random() * 2 - 1) * amount;
   }
 
-  function tone(activeCtx, { freq, endFreq, type = 'sine', delay = 0, attack = 0.008, decay = 0.2, gain = 0.06 }) {
+  // Soft rounded sine voice: smooth cosine-like attack, warm exponential tail, zero clicks.
+  function voice(activeCtx, { freq, endFreq, delay = 0, attack = 0.006, decay = 0.12, gain = 0.06 }) {
     const at = activeCtx.currentTime + delay;
     const osc = activeCtx.createOscillator();
     const vol = activeCtx.createGain();
-    osc.type = type;
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, at);
-    if (endFreq != null) osc.frequency.exponentialRampToValueAtTime(endFreq, at + decay);
+    if (endFreq != null && endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, at + decay);
+    }
     vol.gain.setValueAtTime(0.0001, at);
     vol.gain.linearRampToValueAtTime(gain, at + attack);
-    vol.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    vol.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
     osc.connect(vol).connect(activeCtx.destination);
     osc.start(at);
-    osc.stop(at + decay + 0.02);
+    osc.stop(at + attack + decay + 0.02);
   }
 
   function stopJingles() {
@@ -226,13 +224,9 @@ export function createAudio(settings) {
       try { jingleSource.stop(); } catch { /* Already stopped. */ }
       jingleSource = null;
     }
-    if (jingleEl) {
-      try { jingleEl.pause(); jingleEl.currentTime = 0; } catch { /* Ignore. */ }
-      jingleEl = null;
-    }
     if (ducked) {
       ducked = false;
-      if (settings.music && !background && bgmEl && !bgmEl.paused) fadeBgmTo(BGM_LEVEL, 450);
+      if (settings.music && !background && bgmSource) rampBgmGain(BGM_LEVEL, 0.45);
     }
   }
 
@@ -241,8 +235,9 @@ export function createAudio(settings) {
     stopJingles();
     duckBgm(duckMs);
     const activeCtx = ensureContext();
-    const buf = activeCtx && buffers.get(name);
-    if (buf) {
+    if (!activeCtx) return;
+    const playBuf = buf => {
+      if (!buf || !canPlaySfx()) return;
       try {
         const src = activeCtx.createBufferSource();
         const vol = activeCtx.createGain();
@@ -252,20 +247,13 @@ export function createAudio(settings) {
         jingleSource = src;
         src.onended = () => { if (jingleSource === src) jingleSource = null; };
         src.start();
-        return;
       } catch {
         jingleSource = null;
       }
-    }
-    if (typeof Audio !== 'undefined') {
-      try {
-        const el = new Audio(audioUrl(name + '.mp3'));
-        el.volume = Math.min(1, gain);
-        jingleEl = el;
-        el.onended = () => { if (jingleEl === el) jingleEl = null; };
-        void el.play().catch(() => {});
-      } catch { /* Audio is optional. */ }
-    }
+    };
+    const cached = buffers.get(name);
+    if (cached) playBuf(cached);
+    else void loadBuffer(name, name + '.mp3').then(playBuf);
   }
 
   return {
@@ -278,73 +266,104 @@ export function createAudio(settings) {
       background = Boolean(value);
       if (background) {
         stopJingles();
-        syncMusic();
+        stopBgmSource(true);
         if (ctx?.state === 'running') void ctx.suspend().catch(() => {});
       } else {
-        if (ctx?.state === 'suspended' && unlocked) void ctx.resume().catch(() => {});
-        syncMusic();
+        if (ctx?.state === 'suspended' && unlocked) {
+          void ctx.resume().then(() => syncMusic()).catch(() => {});
+        } else {
+          syncMusic();
+        }
       }
     },
+    // Soft hollow wooden shelf "tok" (cozy cushioned marimba-wood placement).
     place() {
-      if (!playSample('shelf-place', { gain: 0.78, jitter: 0.045 })) {
-        const activeCtx = canPlaySfx() && ensureContext();
-        if (activeCtx) tone(activeCtx, { freq: 195, endFreq: 105, type: 'triangle', decay: 0.085, gain: 0.08 });
-      }
+      if (!canPlaySfx()) return;
+      const activeCtx = ensureContext();
+      if (!activeCtx) return;
+      try {
+        const p = jitter(0.045);
+        voice(activeCtx, { freq: 215 * p, endFreq: 132 * p, attack: 0.004, decay: 0.095, gain: 0.14 });
+        voice(activeCtx, { freq: 430 * p, endFreq: 310 * p, attack: 0.003, decay: 0.055, gain: 0.052 });
+        voice(activeCtx, { freq: 680 * p, endFreq: 520 * p, attack: 0.002, decay: 0.028, gain: 0.016 });
+      } catch { /* Audio is optional. */ }
     },
+    // Soft tiny upward wooden-bubble "pip" when picking up / selecting an item.
     pick() {
-      playSample('shelf-pick', { gain: 0.36, jitter: 0.05 });
+      if (!canPlaySfx()) return;
+      const activeCtx = ensureContext();
+      if (!activeCtx) return;
+      try {
+        const p = jitter(0.04);
+        voice(activeCtx, { freq: 360 * p, endFreq: 520 * p, attack: 0.005, decay: 0.065, gain: 0.065 });
+        voice(activeCtx, { freq: 720 * p, endFreq: 960 * p, attack: 0.004, decay: 0.04, gain: 0.016 });
+      } catch { /* Audio is optional. */ }
     },
+    // Soft cushioned wooden settle when back row reveals or shelves drop.
     shift() {
+      if (!canPlaySfx()) return;
       const now = performance.now();
       if (now - lastShiftAt < 140) return;
       lastShiftAt = now;
-      playSample('shelf-shift', { gain: 0.48, jitter: 0.03 });
-    },
-    lockTick() {
-      playSample('lock-tick', { gain: 0.52, jitter: 0.04 });
-    },
-    lockOpen() {
-      playSample('lock-open', { gain: 0.62 });
-      const activeCtx = canPlaySfx() && ensureContext();
+      const activeCtx = ensureContext();
       if (!activeCtx) return;
-      tone(activeCtx, { freq: 783.99, type: 'triangle', delay: 0.05, decay: 0.24, gain: 0.045 });
-      tone(activeCtx, { freq: 1174.66, type: 'sine', delay: 0.11, decay: 0.32, gain: 0.05 });
+      try {
+        const p = jitter(0.03);
+        voice(activeCtx, { freq: 185 * p, endFreq: 130 * p, attack: 0.01, decay: 0.095, gain: 0.068 });
+        voice(activeCtx, { freq: 235 * p, endFreq: 165 * p, delay: 0.06, attack: 0.008, decay: 0.105, gain: 0.062 });
+      } catch { /* Audio is optional. */ }
     },
+    // Delicate soft bell tick when golden lock counter decreases.
+    lockTick() {
+      if (!canPlaySfx()) return;
+      const activeCtx = ensureContext();
+      if (!activeCtx) return;
+      try {
+        const p = jitter(0.03);
+        voice(activeCtx, { freq: 620 * p, endFreq: 560 * p, attack: 0.004, decay: 0.085, gain: 0.062 });
+        voice(activeCtx, { freq: 1240 * p, endFreq: 1180 * p, attack: 0.003, decay: 0.055, gain: 0.018 });
+      } catch { /* Audio is optional. */ }
+    },
+    // Warm sparkling celesta arpeggio when a locked shelf opens.
+    lockOpen() {
+      if (!canPlaySfx()) return;
+      const activeCtx = ensureContext();
+      if (!activeCtx) return;
+      try {
+        [587.33, 783.99, 987.77, 1174.66].forEach((freq, i) => {
+          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.007, decay: 0.24, gain: 0.055 });
+        });
+      } catch { /* Audio is optional. */ }
+    },
+    // Soft cushioned muted bump when an arrow is blocked.
     arrowBump() {
-      if (!playSample('arrow-bump', { gain: 0.68, jitter: 0.04 })) {
-        const activeCtx = canPlaySfx() && ensureContext();
-        if (activeCtx) tone(activeCtx, { freq: 150, endFreq: 85, type: 'triangle', decay: 0.09, gain: 0.08 });
-      }
+      if (!canPlaySfx()) return;
+      const activeCtx = ensureContext();
+      if (!activeCtx) return;
+      try {
+        const p = jitter(0.04);
+        voice(activeCtx, { freq: 165 * p, endFreq: 95 * p, attack: 0.005, decay: 0.085, gain: 0.12 });
+        voice(activeCtx, { freq: 250 * p, endFreq: 175 * p, attack: 0.004, decay: 0.048, gain: 0.032 });
+      } catch { /* Audio is optional. */ }
     },
+    // Smooth, soft rising game glide-pop when an arrow slides free (no harsh noise).
     arrowRelease(goal = false) {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        const now = activeCtx.currentTime;
-        const noise = activeCtx.createBufferSource();
-        noise.buffer = getNoise(activeCtx);
-        const filter = activeCtx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.Q.value = 2.2;
-        filter.frequency.setValueAtTime(goal ? 900 : 750, now);
-        filter.frequency.exponentialRampToValueAtTime(goal ? 2600 : 1900, now + 0.12);
-        const nGain = activeCtx.createGain();
-        nGain.gain.setValueAtTime(0.0001, now);
-        nGain.gain.linearRampToValueAtTime(goal ? 0.09 : 0.065, now + 0.015);
-        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-        noise.connect(filter).connect(nGain).connect(activeCtx.destination);
-        noise.start(now);
-        noise.stop(now + 0.15);
-
-        playSample('shelf-pick', { gain: 0.28, rate: goal ? 1.15 : 1.02, jitter: 0.03 });
-        tone(activeCtx, { freq: goal ? 659.25 : 460, endFreq: goal ? 987.77 : 620, type: 'triangle', attack: 0.006, decay: 0.12, gain: 0.045 });
+        const p = jitter(0.03);
         if (goal) {
-          tone(activeCtx, { freq: 1046.5, type: 'sine', delay: 0.06, decay: 0.28, gain: 0.055 });
-          tone(activeCtx, { freq: 1318.51, type: 'sine', delay: 0.12, decay: 0.34, gain: 0.055 });
+          [523.25, 659.25, 783.99].forEach((freq, i) => {
+            voice(activeCtx, { freq, delay: i * 0.05, attack: 0.007, decay: 0.24, gain: 0.068 });
+          });
+        } else {
+          voice(activeCtx, { freq: 330 * p, endFreq: 560 * p, attack: 0.008, decay: 0.11, gain: 0.085 });
+          voice(activeCtx, { freq: 660 * p, endFreq: 990 * p, delay: 0.012, attack: 0.008, decay: 0.085, gain: 0.025 });
         }
       } catch { /* Audio is optional. */ }
     },
+    // Warm cozy marimba/celesta chord that climbs a pentatonic scale with combo.
     match(combo = 1) {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
@@ -352,53 +371,64 @@ export function createAudio(settings) {
       try {
         const step = Math.max(0, Math.min(COMBO_SCALE.length - 1, combo - 1));
         const root = COMBO_SCALE[step];
-        tone(activeCtx, { freq: root, type: 'triangle', delay: 0, attack: 0.006, decay: 0.26, gain: 0.065 });
-        tone(activeCtx, { freq: root * 1.25, type: 'sine', delay: 0.05, attack: 0.008, decay: 0.3, gain: 0.052 });
-        tone(activeCtx, { freq: root * 1.5, type: 'sine', delay: 0.1, attack: 0.008, decay: 0.36, gain: 0.045 });
+        [root, root * 1.25, root * 1.5].forEach((freq, i) => {
+          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.008, decay: 0.26, gain: 0.072 - i * 0.008 });
+          voice(activeCtx, { freq: freq * 2, delay: i * 0.055, attack: 0.006, decay: 0.14, gain: 0.015 });
+        });
       } catch { /* Audio is optional. */ }
     },
+    // Bright gentle 3-note chime for +5s combo bonus.
     timeBonus() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        tone(activeCtx, { freq: 783.99, type: 'triangle', delay: 0, decay: 0.2, gain: 0.055 });
-        tone(activeCtx, { freq: 987.77, type: 'sine', delay: 0.075, decay: 0.24, gain: 0.055 });
-        tone(activeCtx, { freq: 1174.66, type: 'sine', delay: 0.15, decay: 0.38, gain: 0.06 });
+        [783.99, 987.77, 1174.66].forEach((freq, i) => {
+          voice(activeCtx, { freq, delay: i * 0.07, attack: 0.007, decay: 0.25, gain: 0.058 });
+        });
       } catch { /* Audio is optional. */ }
     },
+    // Subtle soft wooden clock tick during final 10 seconds.
     timerTick(seconds = 10) {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
         const urgent = seconds <= 3;
-        tone(activeCtx, { freq: urgent ? 1120 : 880, endFreq: urgent ? 760 : 620, type: 'triangle', attack: 0.002, decay: 0.045, gain: urgent ? 0.04 : 0.026 });
+        voice(activeCtx, {
+          freq: urgent ? 880 : 720,
+          endFreq: urgent ? 660 : 540,
+          attack: 0.004,
+          decay: 0.045,
+          gain: urgent ? 0.042 : 0.028
+        });
       } catch { /* Audio is optional. */ }
     },
+    // Soft two-note downward pluck for undo.
     undo() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        tone(activeCtx, { freq: 523.25, type: 'triangle', delay: 0, decay: 0.1, gain: 0.042 });
-        tone(activeCtx, { freq: 392.0, type: 'sine', delay: 0.055, decay: 0.14, gain: 0.038 });
+        voice(activeCtx, { freq: 493.88, endFreq: 440, attack: 0.006, decay: 0.085, gain: 0.052 });
+        voice(activeCtx, { freq: 392.0, endFreq: 349.23, delay: 0.055, attack: 0.006, decay: 0.11, gain: 0.046 });
       } catch { /* Audio is optional. */ }
     },
+    // Soft airy shimmer for hint.
     hint() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        tone(activeCtx, { freq: 659.25, type: 'sine', delay: 0, decay: 0.2, gain: 0.04 });
-        tone(activeCtx, { freq: 987.77, type: 'sine', delay: 0.065, decay: 0.28, gain: 0.042 });
+        voice(activeCtx, { freq: 659.25, attack: 0.01, decay: 0.2, gain: 0.045 });
+        voice(activeCtx, { freq: 987.77, delay: 0.065, attack: 0.01, decay: 0.26, gain: 0.042 });
       } catch { /* Audio is optional. */ }
     },
     victory() {
       playJingle('victory', 0.85, 3600);
     },
     loss() {
-      playJingle('loss', 0.8, 2700);
+      playJingle('loss', 0.8, 4300);
     },
     stopJingles
   };

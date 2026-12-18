@@ -359,19 +359,17 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   }, level.pieces.slice(1).map(piece => piece.id));
   await page.reload();
   await page.evaluate(() => {
+    window.bgmStarted = 0;
     window.victoryAudioStarted = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function(...args) {
-      if (this.buffer && this.buffer.duration > 2.5) window.victoryAudioStarted++;
+      if (this.buffer && this.buffer.duration > 20) window.bgmStarted++;
+      else if (this.buffer && this.buffer.duration > 2.5) window.victoryAudioStarted++;
       return start.apply(this, args);
-    };
-    const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function(...args) {
-      if (this.src.includes('victory.mp3')) window.victoryAudioStarted++;
-      return play.apply(this, args);
     };
   });
   await page.tap('[data-game=arrow-cube] button');
+  await page.waitForFunction(() => window.bgmStarted > 0);
   await page.tap('#start-mode');
   await page.tap('#hint');
   const [, x, y] = level.pieces[0].path.at(-1);
