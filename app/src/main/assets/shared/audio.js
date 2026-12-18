@@ -3,13 +3,14 @@ const audioUrl = name => new URL('../audio/' + name, import.meta.url).href;
 const BGM_TRACKS = ['bgm-1.mp3', 'bgm-2.mp3', 'bgm-3.mp3'];
 const JINGLES = ['victory', 'loss'];
 
-const BGM_LEVEL = 0.48;
-const BGM_DUCK = 0.14;
+const BGM_LEVEL = 0.16;
+const BGM_DUCK = 0.05;
 const COMBO_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
 export function createAudio(settings) {
   let ctx = null;
   let bgmGain = null;
+  let sfxBus = null;
   let jinglesLoaded = false;
   let unlocked = false;
   let background = false;
@@ -36,6 +37,18 @@ export function createAudio(settings) {
         bgmGain = ctx.createGain();
         bgmGain.gain.setValueAtTime(0, ctx.currentTime);
         bgmGain.connect(ctx.destination);
+        if (typeof ctx.createDynamicsCompressor === 'function') {
+          const limiter = ctx.createDynamicsCompressor();
+          limiter.threshold.setValueAtTime(-6, ctx.currentTime);
+          limiter.knee.setValueAtTime(12, ctx.currentTime);
+          limiter.ratio.setValueAtTime(4, ctx.currentTime);
+          limiter.attack.setValueAtTime(0.003, ctx.currentTime);
+          limiter.release.setValueAtTime(0.12, ctx.currentTime);
+          limiter.connect(ctx.destination);
+          sfxBus = limiter;
+        } else {
+          sfxBus = ctx.destination;
+        }
         ctx.addEventListener?.('statechange', () => {
           if (ctx?.state === 'running') syncMusic();
         });
@@ -201,22 +214,24 @@ export function createAudio(settings) {
     return 1 + (Math.random() * 2 - 1) * amount;
   }
 
-  // Soft rounded sine voice: smooth cosine-like attack, warm exponential tail, zero clicks.
-  function voice(activeCtx, { freq, endFreq, delay = 0, attack = 0.006, decay = 0.12, gain = 0.06 }) {
+  // Soft rounded sine voice using natural exponential decay (tau) routed through sfxBus.
+  function voice(activeCtx, { freq, endFreq, delay = 0, attack = 0.005, tau = 0.04, glide, gain = 0.3 }) {
     const at = activeCtx.currentTime + delay;
     const osc = activeCtx.createOscillator();
     const vol = activeCtx.createGain();
+    const glideDur = glide ?? tau * 3.2;
+    const stopAt = at + attack + tau * 6.5;
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, at);
     if (endFreq != null && endFreq !== freq) {
-      osc.frequency.exponentialRampToValueAtTime(endFreq, at + decay);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, at + glideDur);
     }
     vol.gain.setValueAtTime(0.0001, at);
     vol.gain.linearRampToValueAtTime(gain, at + attack);
-    vol.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
-    osc.connect(vol).connect(activeCtx.destination);
+    vol.gain.setTargetAtTime(0.0001, at + attack, tau);
+    osc.connect(vol).connect(sfxBus ?? activeCtx.destination);
     osc.start(at);
-    osc.stop(at + attack + decay + 0.02);
+    osc.stop(stopAt);
   }
 
   function stopJingles() {
@@ -277,27 +292,27 @@ export function createAudio(settings) {
         }
       }
     },
-    // Soft hollow wooden shelf "tok" (cozy cushioned marimba-wood placement).
+    // Soft hollow wooden shelf "tok" tuned for phone speakers (290->195 Hz warm wood body).
     place() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
         const p = jitter(0.045);
-        voice(activeCtx, { freq: 215 * p, endFreq: 132 * p, attack: 0.004, decay: 0.095, gain: 0.14 });
-        voice(activeCtx, { freq: 430 * p, endFreq: 310 * p, attack: 0.003, decay: 0.055, gain: 0.052 });
-        voice(activeCtx, { freq: 680 * p, endFreq: 520 * p, attack: 0.002, decay: 0.028, gain: 0.016 });
+        voice(activeCtx, { freq: 290 * p, endFreq: 195 * p, attack: 0.004, tau: 0.036, glide: 0.14, gain: 0.56 });
+        voice(activeCtx, { freq: 580 * p, endFreq: 430 * p, attack: 0.003, tau: 0.02, glide: 0.09, gain: 0.24 });
+        voice(activeCtx, { freq: 920 * p, endFreq: 720 * p, attack: 0.002, tau: 0.01, glide: 0.05, gain: 0.08 });
       } catch { /* Audio is optional. */ }
     },
-    // Soft tiny upward wooden-bubble "pip" when picking up / selecting an item.
+    // Soft upward wooden-bubble "pip" when picking up / selecting an item.
     pick() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
         const p = jitter(0.04);
-        voice(activeCtx, { freq: 360 * p, endFreq: 520 * p, attack: 0.005, decay: 0.065, gain: 0.065 });
-        voice(activeCtx, { freq: 720 * p, endFreq: 960 * p, attack: 0.004, decay: 0.04, gain: 0.016 });
+        voice(activeCtx, { freq: 440 * p, endFreq: 640 * p, attack: 0.005, tau: 0.025, glide: 0.09, gain: 0.30 });
+        voice(activeCtx, { freq: 880 * p, endFreq: 1180 * p, attack: 0.004, tau: 0.015, glide: 0.06, gain: 0.09 });
       } catch { /* Audio is optional. */ }
     },
     // Soft cushioned wooden settle when back row reveals or shelves drop.
@@ -310,8 +325,8 @@ export function createAudio(settings) {
       if (!activeCtx) return;
       try {
         const p = jitter(0.03);
-        voice(activeCtx, { freq: 185 * p, endFreq: 130 * p, attack: 0.01, decay: 0.095, gain: 0.068 });
-        voice(activeCtx, { freq: 235 * p, endFreq: 165 * p, delay: 0.06, attack: 0.008, decay: 0.105, gain: 0.062 });
+        voice(activeCtx, { freq: 270 * p, endFreq: 190 * p, attack: 0.008, tau: 0.036, glide: 0.12, gain: 0.34 });
+        voice(activeCtx, { freq: 340 * p, endFreq: 240 * p, delay: 0.06, attack: 0.007, tau: 0.038, glide: 0.12, gain: 0.30 });
       } catch { /* Audio is optional. */ }
     },
     // Delicate soft bell tick when golden lock counter decreases.
@@ -321,8 +336,8 @@ export function createAudio(settings) {
       if (!activeCtx) return;
       try {
         const p = jitter(0.03);
-        voice(activeCtx, { freq: 620 * p, endFreq: 560 * p, attack: 0.004, decay: 0.085, gain: 0.062 });
-        voice(activeCtx, { freq: 1240 * p, endFreq: 1180 * p, attack: 0.003, decay: 0.055, gain: 0.018 });
+        voice(activeCtx, { freq: 680 * p, endFreq: 600 * p, attack: 0.004, tau: 0.032, glide: 0.1, gain: 0.34 });
+        voice(activeCtx, { freq: 1360 * p, endFreq: 1240 * p, attack: 0.003, tau: 0.02, glide: 0.08, gain: 0.10 });
       } catch { /* Audio is optional. */ }
     },
     // Warm sparkling celesta arpeggio when a locked shelf opens.
@@ -332,22 +347,22 @@ export function createAudio(settings) {
       if (!activeCtx) return;
       try {
         [587.33, 783.99, 987.77, 1174.66].forEach((freq, i) => {
-          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.007, decay: 0.24, gain: 0.055 });
+          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.006, tau: 0.075, gain: 0.32 });
         });
       } catch { /* Audio is optional. */ }
     },
-    // Soft cushioned muted bump when an arrow is blocked.
+    // Soft cushioned muted wooden bump when an arrow is blocked.
     arrowBump() {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
         const p = jitter(0.04);
-        voice(activeCtx, { freq: 165 * p, endFreq: 95 * p, attack: 0.005, decay: 0.085, gain: 0.12 });
-        voice(activeCtx, { freq: 250 * p, endFreq: 175 * p, attack: 0.004, decay: 0.048, gain: 0.032 });
+        voice(activeCtx, { freq: 245 * p, endFreq: 150 * p, attack: 0.004, tau: 0.03, glide: 0.11, gain: 0.52 });
+        voice(activeCtx, { freq: 370 * p, endFreq: 255 * p, attack: 0.003, tau: 0.018, glide: 0.08, gain: 0.18 });
       } catch { /* Audio is optional. */ }
     },
-    // Smooth, soft rising game glide-pop when an arrow slides free (no harsh noise).
+    // Smooth, soft rising game glide-pop when an arrow slides free.
     arrowRelease(goal = false) {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
@@ -356,11 +371,11 @@ export function createAudio(settings) {
         const p = jitter(0.03);
         if (goal) {
           [523.25, 659.25, 783.99].forEach((freq, i) => {
-            voice(activeCtx, { freq, delay: i * 0.05, attack: 0.007, decay: 0.24, gain: 0.068 });
+            voice(activeCtx, { freq, delay: i * 0.05, attack: 0.007, tau: 0.08, gain: 0.36 });
           });
         } else {
-          voice(activeCtx, { freq: 330 * p, endFreq: 560 * p, attack: 0.008, decay: 0.11, gain: 0.085 });
-          voice(activeCtx, { freq: 660 * p, endFreq: 990 * p, delay: 0.012, attack: 0.008, decay: 0.085, gain: 0.025 });
+          voice(activeCtx, { freq: 380 * p, endFreq: 640 * p, attack: 0.007, tau: 0.042, glide: 0.13, gain: 0.42 });
+          voice(activeCtx, { freq: 760 * p, endFreq: 1140 * p, delay: 0.012, attack: 0.007, tau: 0.03, glide: 0.11, gain: 0.14 });
         }
       } catch { /* Audio is optional. */ }
     },
@@ -373,8 +388,8 @@ export function createAudio(settings) {
         const step = Math.max(0, Math.min(COMBO_SCALE.length - 1, combo - 1));
         const root = COMBO_SCALE[step];
         [root, root * 1.25, root * 1.5].forEach((freq, i) => {
-          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.008, decay: 0.26, gain: 0.072 - i * 0.008 });
-          voice(activeCtx, { freq: freq * 2, delay: i * 0.055, attack: 0.006, decay: 0.14, gain: 0.015 });
+          voice(activeCtx, { freq, delay: i * 0.055, attack: 0.007, tau: 0.085, gain: 0.38 - i * 0.03 });
+          voice(activeCtx, { freq: freq * 2, delay: i * 0.055, attack: 0.005, tau: 0.045, gain: 0.08 });
         });
       } catch { /* Audio is optional. */ }
     },
@@ -385,7 +400,7 @@ export function createAudio(settings) {
       if (!activeCtx) return;
       try {
         [783.99, 987.77, 1174.66].forEach((freq, i) => {
-          voice(activeCtx, { freq, delay: i * 0.07, attack: 0.007, decay: 0.25, gain: 0.058 });
+          voice(activeCtx, { freq, delay: i * 0.07, attack: 0.007, tau: 0.08, gain: 0.34 });
         });
       } catch { /* Audio is optional. */ }
     },
@@ -400,8 +415,9 @@ export function createAudio(settings) {
           freq: urgent ? 880 : 720,
           endFreq: urgent ? 660 : 540,
           attack: 0.004,
-          decay: 0.045,
-          gain: urgent ? 0.042 : 0.028
+          tau: 0.018,
+          glide: 0.05,
+          gain: urgent ? 0.30 : 0.22
         });
       } catch { /* Audio is optional. */ }
     },
@@ -411,8 +427,8 @@ export function createAudio(settings) {
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        voice(activeCtx, { freq: 493.88, endFreq: 440, attack: 0.006, decay: 0.085, gain: 0.052 });
-        voice(activeCtx, { freq: 392.0, endFreq: 349.23, delay: 0.055, attack: 0.006, decay: 0.11, gain: 0.046 });
+        voice(activeCtx, { freq: 523.25, endFreq: 466.16, attack: 0.006, tau: 0.032, glide: 0.09, gain: 0.30 });
+        voice(activeCtx, { freq: 392.0, endFreq: 349.23, delay: 0.055, attack: 0.006, tau: 0.04, glide: 0.11, gain: 0.26 });
       } catch { /* Audio is optional. */ }
     },
     // Soft airy shimmer for hint.
@@ -421,15 +437,15 @@ export function createAudio(settings) {
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        voice(activeCtx, { freq: 659.25, attack: 0.01, decay: 0.2, gain: 0.045 });
-        voice(activeCtx, { freq: 987.77, delay: 0.065, attack: 0.01, decay: 0.26, gain: 0.042 });
+        voice(activeCtx, { freq: 659.25, attack: 0.008, tau: 0.07, gain: 0.28 });
+        voice(activeCtx, { freq: 987.77, delay: 0.065, attack: 0.008, tau: 0.085, gain: 0.26 });
       } catch { /* Audio is optional. */ }
     },
     victory() {
-      playJingle('victory', 0.85, 3600);
+      playJingle('victory', 0.36, 3600);
     },
     loss() {
-      playJingle('loss', 0.8, 4300);
+      playJingle('loss', 0.34, 4300);
     },
     stopJingles
   };
