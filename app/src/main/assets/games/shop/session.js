@@ -61,7 +61,7 @@ const markup = {
 };
 
 export function createSession(context) {
-  const {settings,storage,haptics} = context;
+  const {settings,audio,storage,haptics} = context;
   const campaign = storage.read() ?? {completed:0,boards:{}};
   const stars = campaignStars(campaign,score);
   const current = () => currentStage(campaign.completed);
@@ -71,7 +71,7 @@ export function createSession(context) {
   }
   const free = campaign.free;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let level, state, selected, destination, audio, earned;
+  let level, state, selected, destination, earned, lastTickSecond = null;
   const shell = bindGameShell(context,{
     markup,t,stars,
     completedLevels:()=>campaign.completed,
@@ -89,6 +89,7 @@ export function createSession(context) {
       if (!hint) return;
       selected = hint.from;
       destination = hint.to;
+      audio?.hint?.();
       update();
     }
   });
@@ -124,6 +125,11 @@ export function createSession(context) {
   const clock=createCountdown(ms=>{
     const previous=state.timeLeft;
     state.timeLeft=ms;
+    const sec=Math.ceil(ms/1000);
+    if(sec>0 && sec<=10 && sec!==lastTickSecond) {
+      lastTickSecond=sec;
+      audio?.timerTick?.(sec);
+    }
     displayTime(ms);
     if(ms===0) { clearStreak(); update(); save(); }
     else if(Math.floor(previous/5000)!==Math.floor(ms/5000)) save();
@@ -131,6 +137,8 @@ export function createSession(context) {
   function awardTime(action) {
     action.timeBonus=5000;
     clock.adjust(action.timeBonus);
+    lastTickSecond=null;
+    audio?.timeBonus?.();
     bonus.textContent=t('+5 с');
     bonus.hidden=false;
     bonusAnimation?.cancel();
@@ -160,6 +168,7 @@ export function createSession(context) {
 
   const view = shelfView(get('shelf-area'),board,{
     canInteract,pick,
+    grab(){ audio?.pick?.(); },
     drop(from,to){
       if (state.slots[to]!==0) return;
       selected=from;
@@ -216,6 +225,7 @@ export function createSession(context) {
     clockFace.hidden=!level;
     // Allow time for scanning the shelves and waiting for the next belt.
     const seconds=level ? Math.max(60,20+state.budget*(state.belts ? 5 : 3)) : 0;
+    lastTickSecond=null;
     clock.reset(state.timeLeft ?? seconds*1000);
     // Preserve playable large legacy saves on two belts at the new fixed scale.
     if(!state.stacks && state.slots.length>36 && (state.generator ?? 0)<4) state.belts ??= 2;
@@ -227,26 +237,13 @@ export function createSession(context) {
     save();
   }
 
-  function feedback(match) {
-    if (settings.vibration) haptics.pulse(match ? 32 : 10);
-    if (!settings.sound || !window.AudioContext) return;
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
-    const tone = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
-    tone.frequency.value = match ? 784 : 390;
-    gain.gain.setValueAtTime(.055,now);
-    gain.gain.exponentialRampToValueAtTime(.0001,now+.18);
-    tone.connect(gain).connect(audio.destination);
-    tone.start();
-    tone.stop(now+.2);
-  }
-
   function pick(i) {
     if (!canInteract() || locked(state,Math.floor(i/3)) || state.slots[i]===null) return;
     if(level && !clock.remaining()) { update(); save(); return; }
     destination = null;
     if (state.slots[i]) {
       selected = selected === i ? null : i;
+      audio?.pick?.();
       update();
       return;
     }
@@ -255,8 +252,15 @@ export function createSession(context) {
     state.history.push(action);
     if (state.history.length>50) state.history.shift();
     selected = null;
-    try { feedback(action.matched); } catch { /* Sound may be unavailable in WebView. */ }
+    if (settings.vibration) haptics.pulse(action.matched ? 32 : 10);
     if (action.matched) extendStreak(action);
+    audio?.place?.();
+    if (action.matched) audio?.match?.(combo);
+    if (action.lock!=null) {
+      if (!state.locks[action.lock].left) audio?.lockOpen?.();
+      else audio?.lockTick?.();
+    }
+    if (action.revealed.length || action.row!=null) audio?.shift?.();
     const animate=!reduced.matches;
     const finished=action.matched && !remaining(state);
     if (finished && level) {
@@ -286,6 +290,7 @@ export function createSession(context) {
 
   get('shop-undo').onclick = () => {
     if (!canInteract() || !state.history.length) return;
+    audio?.undo?.();
     view.clearEffects();
     clearStreak();
     const previous = state.history.pop();
@@ -326,7 +331,6 @@ export function createSession(context) {
       clearStreak();
       view.dispose();
       shell.dispose();
-      audio?.close();
     }
   };
 }

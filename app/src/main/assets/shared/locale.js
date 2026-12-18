@@ -55,6 +55,8 @@ export const english={
   "Інтерфейс": "Interface",
   "Мова": "Language",
   "Звук і вібрація": "Sound and vibration",
+  "Фонова музика": "Background music",
+  "Спокійна музика під час гри": "Calm music during play",
   "Звукові ефекти": "Sound effects",
   "Звуки під час гри": "In-game sounds",
   "Вібрація": "Vibration",

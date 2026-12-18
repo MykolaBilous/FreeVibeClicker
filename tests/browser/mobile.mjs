@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
-const types = { '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
+const types = { '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 let server, browser, origin;
 
 before(async () => {
@@ -95,6 +95,10 @@ for (const { locale, width, height } of [
       assert.equal(await find('#preferences [role=tabpanel]:visible').getAttribute('id'), tab + '-panel');
       assert.ok(await find('#preferences .sheet-body').evaluate(el => el.scrollHeight <= el.clientHeight));
     }
+    const music = find('#music');
+    const originalMusic = await music.isChecked();
+    await tap('label:has(#music)');
+    assert.equal(await music.isChecked(), !originalMusic);
     const sound = find('#sound');
     const originalSound = await sound.isChecked();
     await tap('label:has(#sound)');
@@ -355,11 +359,16 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   }, level.pieces.slice(1).map(piece => piece.id));
   await page.reload();
   await page.evaluate(() => {
-    window.notes = [];
-    const start = OscillatorNode.prototype.start;
-    OscillatorNode.prototype.start = function(...args) {
-      window.notes.push(this.frequency.value);
+    window.victoryAudioStarted = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      if (this.buffer && this.buffer.duration > 2.5) window.victoryAudioStarted++;
       return start.apply(this, args);
+    };
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function(...args) {
+      if (this.src.includes('victory.mp3')) window.victoryAudioStarted++;
+      return play.apply(this, args);
     };
   });
   await page.tap('[data-game=arrow-cube] button');
@@ -373,7 +382,7 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   const delays = await page.locator('#victory-stars .earned').evaluateAll(stars =>
     stars.map(star => parseFloat(getComputedStyle(star).animationDelay)));
   assert.ok(delays.length === 3 && delays[0] < delays[1] && delays[1] < delays[2]);
-  assert.ok(await page.evaluate(() => window.notes.includes(1046.5)));
+  assert.ok(await page.evaluate(() => window.victoryAudioStarted > 0));
   await page.tap('#resume');
   assert.equal(await page.innerText('#level-count'), '2 / 100');
   assert.equal(await page.locator('.victory-confetti, #victory-stars i').count(), 0);

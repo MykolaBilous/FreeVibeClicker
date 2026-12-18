@@ -11,7 +11,7 @@ import {cubeStars} from './games/arrow-cube/stars.js';
 
 const t=translator(cubeEnglish);
 export function createSession(context){
-const {settings,storage,haptics,pause}=context;
+const {settings,audio,storage,haptics,pause}=context;
 const saved = storage.read() || {};
 const compatible=saved.generator===3 || saved.generator===4;
 const clamp = (value,min,max) => Number.isInteger(value) ? Math.max(min,Math.min(max,value)) : min;
@@ -46,7 +46,6 @@ let finishing=false;
 let pieces = [];
 let hint;
 let status = '';
-let audio;
 let cube;
 let disposed=false;
 
@@ -95,29 +94,16 @@ function render() {
   cube.update(pieces, hint);
 }
 
-function feedback(released) {
+function feedback(released, goal) {
   if (settings.vibration) haptics.pulse(released ? 18 : 35);
-  if (!settings.sound || !window.AudioContext) return;
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') void audio.resume().catch(() => {});
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.frequency.value = released ? 490 : 155;
-    volume.gain.setValueAtTime(.075, audio.currentTime);
-    volume.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .13);
-    tone.connect(volume).connect(audio.destination);
-    tone.start();
-    tone.stop(audio.currentTime + .14);
-  } catch {
-    // Audio availability does not affect gameplay.
-  }
+  if (released) audio?.arrowRelease?.(goal);
+  else audio?.arrowBump?.();
 }
 
 function onPiece(piece) {
   if (!canInteract()) return;
   const released = layout.dependencies[piece.id].every(id=>removed.has(id));
-  feedback(released);
+  feedback(released, piece.goal);
   if (released) {
     removed.add(piece.id);
     finishing=piece.goal;
@@ -179,6 +165,7 @@ function showHint() {
   hint=[0,...layout.required].map(id=>layout.pieces[id]).find(piece=>
     !removed.has(piece.id) && layout.dependencies[piece.id].every(id=>removed.has(id)));
   if (hint) {
+    audio?.hint?.();
     cube.show(hint);
     status="Ця стрілка відкриває шлях до перемоги.";
     render();
@@ -191,7 +178,6 @@ return {
     disposed=true;
     shell.dispose();
     cube?.dispose();
-    if (audio) void audio.close().catch(()=>{});
     layout=undefined;
     pieces=[];
     removed.clear();

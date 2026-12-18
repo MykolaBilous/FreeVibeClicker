@@ -208,7 +208,7 @@ function buildShelfTexture(kind,texScale) {
   return canvas;
 }
 
-export function shelfView(area,canvas,{canInteract,pick,drop}) {
+export function shelfView(area,canvas,{canInteract,pick,drop,grab}) {
   const ctx=canvas.getContext('2d');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let state, selected=null, destination=null;
@@ -1076,6 +1076,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     const py=event.clientY-areaRect.top;
     if(!dragging) {
       dragging={from:startSlot,item:state.slots[startSlot],x:px,y:py,start:performance.now()};
+      grab?.(startSlot);
     } else {
       dragging.x=px;
       dragging.y=py;

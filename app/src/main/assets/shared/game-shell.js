@@ -9,7 +9,7 @@ import {bindVictory} from './victory.js';
 // Both games use the same launch, pause and board lifecycle. Only game rules
 // and the contents of the play surface, objectives and controls vary.
 export function bindGameShell(context, options) {
-  const {root,settings,pause,exit,openSettings,localize} = context;
+  const {root,settings,audio,pause,exit,openSettings,localize} = context;
   const {markup,t,scenes=winterScenes,stars,completedLevels,range,sizeText,free,preferredMode,openCampaign,openFree,restart,hasMoves} = options;
   if (scenes.reduce((sum,scene)=>sum+scene.x.length,0)!==campaignLength) {
     throw new RangeError('Map must cover the entire campaign');
@@ -25,12 +25,14 @@ export function bindGameShell(context, options) {
   const get = id => root.querySelector('#'+id);
   const tasks = bindLevelTasks(root);
   const victory = bindVictory(get('overlay'),get('victory-stars'),t);
-  let mode, level, size, won, loss, finishing;
+  let mode, level, size, won, loss, finishing, lossPlayed = false;
   const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
 
   function showBoard() {
     document.getElementById('menu').hidden=true;
     get('game').hidden=false;
+    lossPlayed = false;
+    audio?.stopJingles?.();
     victory.reset();
     tasks.reset(mode==='free' || level>3);
   }
@@ -44,7 +46,8 @@ export function bindGameShell(context, options) {
   }
 
   function render(state) {
-    const {earned,audio,status,seed} = state;
+    const {earned,status,seed} = state;
+    const stateAudio = state.audio ?? audio;
     won = state.won;
     loss = state.loss;
     finishing = !!state.finishing;
@@ -54,7 +57,13 @@ export function bindGameShell(context, options) {
     get('level-count').textContent = mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     get('status').textContent = t(status);
     get('overlay').hidden = !won && !loss && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
-    if (won && !pause.paused) victory.show(earned,settings.sound ? audio : undefined);
+    if (won && !pause.paused) victory.show(earned,settings.sound ? stateAudio : undefined);
+    if (loss && !pause.paused && !lossPlayed) {
+      lossPlayed = true;
+      if (settings.sound) stateAudio?.loss?.();
+    } else if (!loss) {
+      lossPlayed = false;
+    }
     const final = mode==='campaign' && level===lastLevel;
     get('victory-lock').hidden = !(won && final);
     if(won && final) get('locked-range').textContent=t('Рівні {range}',{range:lockedLevels});
@@ -154,6 +163,7 @@ export function bindGameShell(context, options) {
   const levelMap=get('level-map');
   const lockedLevel=get('locked-level');
   function explainLock(level) {
+    audio?.lockTick?.();
     const current=currentLevel();
     const message = level>lastLevel
       ? t('Тут стежка ще засніжена! Рівні {range} поки недоступні в цій версії гри.',{range:lockedLevels})
@@ -260,6 +270,8 @@ export function bindGameShell(context, options) {
     return true;
   }
   function dispose() {
+    lossPlayed = false;
+    audio?.stopJingles?.();
     victory.reset();
     tasks.dispose();
     launch.onclose=menu.onclose=controls.onclose=null;

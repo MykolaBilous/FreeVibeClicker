@@ -37,46 +37,16 @@ function confetti(overlay) {
   return layer;
 }
 
-function fanfare(audio, count, notes) {
-  if (!audio || audio.state !== 'running') return;
-  const start = audio.currentTime;
-  function bell(hz, ms, gain, decay) {
-    const at = start + ms/1000;
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.frequency.value = hz;
-    volume.gain.setValueAtTime(0, at);
-    volume.gain.linearRampToValueAtTime(gain, at + .012);
-    volume.gain.exponentialRampToValueAtTime(.0001, at + decay);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(at);
-    tone.stop(at + decay + .02);
-    notes.push(tone);
-  }
-  bell(392, 0, .055, .36);
-  bell(493.88, 85, .045, .35);
-  const chimes = [523.25, 659.25, 783.99].slice(0, count || 3);
-  chimes.forEach((hz, i) => {
-    const delay = firstStar + 125 + interval*i;
-    bell(hz, delay, .078, .6);
-    bell(hz*2, delay, .023, .3);
-  });
-  const end = firstStar + 80 + interval*chimes.length;
-  bell(523.25, end, .038, .75);
-  bell(1046.5, end, .055, .82);
-}
-
-// Pass the game's unlocked AudioContext only when sound is enabled.
 // A zero rating celebrates an unranked win. Reset between boards or on exit.
 export function bindVictory(overlay, rating, t) {
-  let active = false, layer;
-  const notes = [];
+  let active = false, layer, currentAudio;
   function reset() {
     if (!active) return;
     active = false;
     layer?.remove();
     layer = undefined;
-    for (const tone of notes.splice(0)) tone.stop();
+    currentAudio?.stopJingles?.();
+    currentAudio = undefined;
     overlay.classList.remove('is-victory');
     rating.replaceChildren();
     rating.hidden = true;
@@ -85,6 +55,7 @@ export function bindVictory(overlay, rating, t) {
     if (count) rating.setAttribute('aria-label', starLabel(count, t));
     if (active) return;
     active = true;
+    currentAudio = audio;
     rating.hidden = !count;
     if (count) {
       const row = starRow(count);
@@ -97,7 +68,7 @@ export function bindVictory(overlay, rating, t) {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches && Element.prototype.animate) {
       layer = confetti(overlay);
     }
-    try { fanfare(audio, count, notes); } catch { /* Audio is optional. */ }
+    try { audio?.victory?.(count); } catch { /* Audio is optional. */ }
   }
   return {show, reset};
 }

@@ -440,9 +440,11 @@ dialog::backdrop { background: #21192f66; }
   #preferences-title { font-size: 1.65rem; }
   .preferences-tabs button { flex-direction: row; min-height: 44px; padding: 4px; }
   .preferences-tabs svg { width: 18px; height: 18px; }
-  #preferences .sheet-body { padding-block: 12px; }
+  #preferences .sheet-body { padding-block: 10px; }
   #preferences h3 { margin-bottom: 8px; font-size: 1rem; }
-  .preference { min-height: 50px; padding: 10px 14px; }
+  .preference { min-height: 44px; padding: 8px 14px; }
+  .preference + .preference { margin-top: 7px; }
+  .preference small { margin-top: 2px; line-height: 1.3; }
   #preferences .primary { min-height: 46px; }
 }
 @media (max-height: 540px) and (min-width: 540px) {
