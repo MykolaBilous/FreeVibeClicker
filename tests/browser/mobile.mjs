@@ -99,10 +99,14 @@ for (const { locale, width, height } of [
     const originalMusic = await music.isChecked();
     await tap('label:has(#music)');
     assert.equal(await music.isChecked(), !originalMusic);
+    await find('#music-volume').fill('65');
+    assert.equal(await find('#music-volume-value').innerText(), '65%');
     const sound = find('#sound');
     const originalSound = await sound.isChecked();
     await tap('label:has(#sound)');
     assert.equal(await sound.isChecked(), !originalSound);
+    await find('#sound-volume').fill('80');
+    assert.equal(await find('#sound-volume-value').innerText(), '80%');
     await tap('#preferences .primary');
     await tap('[data-game=arrow-cube] button');
     assert.equal(await find('html').getAttribute('lang'), locale.slice(0, 2));

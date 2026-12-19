@@ -2,16 +2,35 @@ import {deviceLanguage} from './locale.js';
 
 export function bindPreferences(dialog, settings, onChange) {
   const form = dialog.querySelector('form');
+  function syncOutput(input) {
+    if (input.type !== 'range' || !input.id) return;
+    const output = form.querySelector(`output[for="${input.id}"]`);
+    if (output) output.textContent = `${input.value}%`;
+  }
   for (const input of form.querySelectorAll('input')) {
     const value = settings[input.name];
-    input.checked = input.type === 'checkbox' ? value : value === input.value;
+    if (input.type === 'checkbox') input.checked = Boolean(value);
+    else if (input.type === 'range') {
+      input.value = String(value ?? 100);
+      syncOutput(input);
+    } else input.checked = value === input.value;
   }
   const device = dialog.querySelector('#device-language');
   device.lang = deviceLanguage;
   device.textContent = deviceLanguage === 'uk' ? 'Українська' : 'English';
+  form.oninput = ({target}) => {
+    if (target.type !== 'range') return;
+    settings[target.name] = Number(target.value);
+    syncOutput(target);
+    onChange(target.name, true);
+  };
   form.onchange = ({target}) => {
-    settings[target.name] = target.type === 'checkbox' ? target.checked : target.value;
-    onChange(target.name);
+    if (target.type === 'checkbox') settings[target.name] = target.checked;
+    else if (target.type === 'range') {
+      settings[target.name] = Number(target.value);
+      syncOutput(target);
+    } else settings[target.name] = target.value;
+    onChange(target.name, false);
   };
 
   const tablist = dialog.querySelector('[role=tablist]');

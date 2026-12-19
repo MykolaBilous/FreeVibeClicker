@@ -8,7 +8,7 @@ import {migrate,settingsKey,scopedStorage} from './shared/storage.js';
 import {createAudio} from './shared/audio.js';
 const get=id=>document.getElementById(id);
 migrate(platform.storage);
-const settings={music:true,sound:true,vibration:true,controls:'auto',language:'system',...platform.storage.read(settingsKey)};
+const settings={music:true,musicVolume:100,sound:true,soundVolume:100,vibration:true,controls:'auto',language:'system',...platform.storage.read(settingsKey)};
 const audio=createAudio(settings);
 setLanguage(settings.language);
 document.documentElement.lang=language;
@@ -18,10 +18,13 @@ const pause=createPauseController(()=>active?.setPaused(pause.paused));
 const root=get('session-root');
 function home(){if(active){const session=active;active=null;session.save();session.dispose();root.replaceChildren();}audio.stopJingles();pause.set('menu',false);get('menu').hidden=false;launchButton?.focus();}
 get('home').onclick=home;
-bindPreferences(get('preferences'),settings,name=>{
-  platform.storage.write(settingsKey,settings);
-  if(name==='sound'||name==='music') audio.syncSettings();
-  if(name==='language'){
+bindPreferences(get('preferences'),settings,(name,live)=>{
+  if(!live) platform.storage.write(settingsKey,settings);
+  if(name==='sound'||name==='music'||name==='musicVolume'||name==='soundVolume') {
+    audio.syncSettings(live);
+    if(!live && name==='soundVolume' && settings.sound && settings.soundVolume>0) audio.place();
+  }
+  if(!live && name==='language'){
     setLanguage(settings.language);
     document.documentElement.lang=language;
     for(const refresh of translations) refresh();

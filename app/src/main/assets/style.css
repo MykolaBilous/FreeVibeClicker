@@ -385,6 +385,12 @@ dialog::backdrop { background: #21192f66; }
 .preference + .preference { margin-top: 10px; }
 .preference strong { font-weight: 650; }
 .preference small { display: block; margin-top: 4px; color: var(--muted); line-height: 1.45; }
+.preference-audio { flex-direction: column; align-items: stretch; gap: 10px; cursor: default; }
+.preference-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.preference-volume { display: flex; align-items: center; gap: 10px; transition: opacity .16s ease; }
+.preference-audio:has([role=switch]:not(:checked)) .preference-volume { opacity: .42; }
+.preference-volume input[type=range] { flex: 1; min-width: 0; height: 22px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.preference-volume output { min-width: 3.1em; text-align: end; font-size: .88rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); }
 .preference:has([type=radio]:checked) { background: #eef5e7; border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .preference input[type=radio] {
   appearance: none; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
@@ -443,6 +449,9 @@ dialog::backdrop { background: #21192f66; }
   #preferences .sheet-body { padding-block: 10px; }
   #preferences h3 { margin-bottom: 8px; font-size: 1rem; }
   .preference { min-height: 44px; padding: 8px 14px; }
+  .preference-audio { gap: 5px; }
+  .preference-volume input[type=range] { height: 18px; }
+  .preference-volume output { font-size: .82rem; }
   .preference + .preference { margin-top: 7px; }
   .preference small { margin-top: 2px; line-height: 1.3; }
   #preferences .primary { min-height: 46px; }

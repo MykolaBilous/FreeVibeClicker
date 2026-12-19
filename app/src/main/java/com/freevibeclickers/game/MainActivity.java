@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
                     case "/audio/bgm-1.mp3":
                     case "/audio/bgm-2.mp3":
                     case "/audio/bgm-3.mp3":
+                    case "/audio/shelf-place.mp3":
                     case "/audio/victory.mp3":
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
                     case "/style.css": mimeType = "text/css"; break;

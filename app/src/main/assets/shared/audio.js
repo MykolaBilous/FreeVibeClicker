@@ -1,17 +1,23 @@
 const audioUrl = name => new URL('../audio/' + name, import.meta.url).href;
 
 const BGM_TRACKS = ['bgm-1.mp3', 'bgm-2.mp3', 'bgm-3.mp3'];
-const JINGLES = ['victory', 'loss'];
+const PRELOAD_SAMPLES = ['shelf-place', 'victory', 'loss'];
 
 const BGM_LEVEL = 0.16;
 const BGM_DUCK = 0.05;
 const COMBO_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 
+const clamp01 = value => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n / 100)) : 1;
+};
+
 export function createAudio(settings) {
   let ctx = null;
   let bgmGain = null;
+  let sfxGain = null;
   let sfxBus = null;
-  let jinglesLoaded = false;
+  let samplesLoaded = false;
   let unlocked = false;
   let background = false;
   let trackIndex = Math.floor(Math.random() * BGM_TRACKS.length);
@@ -29,6 +35,22 @@ export function createAudio(settings) {
   const buffers = new Map();
   const pendingLoads = new Map();
 
+  const musicScale = () => (settings.music ? clamp01(settings.musicVolume ?? 100) : 0);
+  const sfxScale = () => (settings.sound ? clamp01(settings.soundVolume ?? 100) : 0);
+  const targetBgmGain = () => (ducked ? BGM_DUCK : BGM_LEVEL) * musicScale();
+
+  function syncSfxGain(durationSec = 0.04) {
+    if (!ctx || !sfxGain) return;
+    const now = ctx.currentTime;
+    const target = sfxScale();
+    try {
+      sfxGain.gain.cancelScheduledValues(now);
+      sfxGain.gain.setValueAtTime(sfxGain.gain.value, now);
+      if (durationSec <= 0.005) sfxGain.gain.setValueAtTime(target, now);
+      else sfxGain.gain.linearRampToValueAtTime(target, now + durationSec);
+    } catch { /* Ignore audio scheduling errors. */ }
+  }
+
   function ensureContext() {
     if (typeof window === 'undefined' || !window.AudioContext) return null;
     try {
@@ -37,6 +59,9 @@ export function createAudio(settings) {
         bgmGain = ctx.createGain();
         bgmGain.gain.setValueAtTime(0, ctx.currentTime);
         bgmGain.connect(ctx.destination);
+
+        sfxGain = ctx.createGain();
+        sfxGain.gain.setValueAtTime(sfxScale(), ctx.currentTime);
         if (typeof ctx.createDynamicsCompressor === 'function') {
           const limiter = ctx.createDynamicsCompressor();
           limiter.threshold.setValueAtTime(-6, ctx.currentTime);
@@ -44,11 +69,12 @@ export function createAudio(settings) {
           limiter.ratio.setValueAtTime(4, ctx.currentTime);
           limiter.attack.setValueAtTime(0.003, ctx.currentTime);
           limiter.release.setValueAtTime(0.12, ctx.currentTime);
-          limiter.connect(ctx.destination);
-          sfxBus = limiter;
+          sfxGain.connect(limiter).connect(ctx.destination);
         } else {
-          sfxBus = ctx.destination;
+          sfxGain.connect(ctx.destination);
         }
+        sfxBus = sfxGain;
+
         ctx.addEventListener?.('statechange', () => {
           if (ctx?.state === 'running') syncMusic();
         });
@@ -56,9 +82,9 @@ export function createAudio(settings) {
       if (ctx.state === 'suspended' && !background) {
         void ctx.resume().then(() => syncMusic()).catch(() => {});
       }
-      if (!jinglesLoaded) {
-        jinglesLoaded = true;
-        for (const name of JINGLES) void loadBuffer(name, name + '.mp3');
+      if (!samplesLoaded) {
+        samplesLoaded = true;
+        for (const name of PRELOAD_SAMPLES) void loadBuffer(name, name + '.mp3');
       }
       return ctx;
     } catch {
@@ -117,11 +143,11 @@ export function createAudio(settings) {
     }
   }
 
-  function startBgmBuffer(buf, index) {
-    if (!ctx || !bgmGain || !settings.music || background || ctx.state === 'closed') return;
+  function startBgmBuffer(buf, index, rampSec = 0.65) {
+    if (!ctx || !bgmGain || musicScale() <= 0 || background || ctx.state === 'closed') return;
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     if (bgmSource && bgmBufferIndex === index) {
-      rampBgmGain(ducked ? BGM_DUCK : BGM_LEVEL, 0.35);
+      rampBgmGain(targetBgmGain(), rampSec);
       return;
     }
     stopBgmSource(true);
@@ -139,22 +165,22 @@ export function createAudio(settings) {
         if (bgmSource !== src) return;
         bgmSource = null;
         bgmOffset = 0;
-        if (!settings.music || background) return;
+        if (musicScale() <= 0 || background) return;
         trackIndex = (trackIndex + 1) % BGM_TRACKS.length;
         syncMusic();
       };
       const now = ctx.currentTime;
       bgmGain.gain.cancelScheduledValues(now);
       bgmGain.gain.setValueAtTime(0, now);
-      bgmGain.gain.linearRampToValueAtTime(ducked ? BGM_DUCK : BGM_LEVEL, now + 0.65);
+      bgmGain.gain.linearRampToValueAtTime(targetBgmGain(), now + rampSec);
       src.start(0, offset);
     } catch {
       bgmSource = null;
     }
   }
 
-  function syncMusic() {
-    const shouldPlay = Boolean(settings.music) && !background && unlocked;
+  function syncMusic(live = false) {
+    const shouldPlay = musicScale() > 0 && !background && unlocked;
     if (!shouldPlay) {
       stopBgmSource(background);
       return;
@@ -163,7 +189,7 @@ export function createAudio(settings) {
     if (!activeCtx || activeCtx.state === 'closed') return;
     const index = trackIndex;
     if (bgmBuffer && bgmBufferIndex === index) {
-      startBgmBuffer(bgmBuffer, index);
+      startBgmBuffer(bgmBuffer, index, live ? 0.06 : 0.35);
       return;
     }
     if (bgmLoadingIndex === index) return;
@@ -186,10 +212,10 @@ export function createAudio(settings) {
   function duckBgm(ms) {
     clearTimeout(duckTimer);
     ducked = true;
-    if (bgmSource) rampBgmGain(BGM_DUCK, 0.16);
+    if (bgmSource) rampBgmGain(targetBgmGain(), 0.16);
     duckTimer = setTimeout(() => {
       ducked = false;
-      if (settings.music && !background && bgmSource) rampBgmGain(BGM_LEVEL, 0.7);
+      if (musicScale() > 0 && !background && bgmSource) rampBgmGain(targetBgmGain(), 0.7);
     }, ms);
   }
 
@@ -207,11 +233,34 @@ export function createAudio(settings) {
   }
 
   function canPlaySfx() {
-    return Boolean(settings.sound) && !background;
+    return sfxScale() > 0 && !background;
   }
 
   function jitter(amount) {
     return 1 + (Math.random() * 2 - 1) * amount;
+  }
+
+  function playSample(name, { gain = 0.7, rate = 1, jitterAmount = 0 } = {}) {
+    if (!canPlaySfx()) return false;
+    const activeCtx = ensureContext();
+    if (!activeCtx) return false;
+    const buf = buffers.get(name);
+    if (!buf) {
+      void loadBuffer(name, name + '.mp3');
+      return false;
+    }
+    try {
+      const src = activeCtx.createBufferSource();
+      const vol = activeCtx.createGain();
+      src.buffer = buf;
+      src.playbackRate.value = rate * jitter(jitterAmount);
+      vol.gain.value = gain;
+      src.connect(vol).connect(sfxBus ?? activeCtx.destination);
+      src.start();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // Soft rounded sine voice using natural exponential decay (tau) routed through sfxBus.
@@ -242,7 +291,7 @@ export function createAudio(settings) {
     }
     if (ducked) {
       ducked = false;
-      if (settings.music && !background && bgmSource) rampBgmGain(BGM_LEVEL, 0.45);
+      if (musicScale() > 0 && !background && bgmSource) rampBgmGain(targetBgmGain(), 0.45);
     }
   }
 
@@ -259,7 +308,7 @@ export function createAudio(settings) {
         const vol = activeCtx.createGain();
         src.buffer = buf;
         vol.gain.value = gain;
-        src.connect(vol).connect(activeCtx.destination);
+        src.connect(vol).connect(sfxBus ?? activeCtx.destination);
         jingleSource = src;
         src.onended = () => { if (jingleSource === src) jingleSource = null; };
         src.start();
@@ -274,9 +323,10 @@ export function createAudio(settings) {
 
   return {
     unlock,
-    syncSettings() {
-      syncMusic();
-      if (!settings.sound) stopJingles();
+    syncSettings(live = false) {
+      syncSfxGain(live ? 0.03 : 0.06);
+      syncMusic(live);
+      if (sfxScale() <= 0) stopJingles();
     },
     setBackground(value) {
       background = Boolean(value);
@@ -292,16 +342,16 @@ export function createAudio(settings) {
         }
       }
     },
-    // Soft hollow wooden shelf "tok" tuned for phone speakers (290->195 Hz warm wood body).
+    // Muffled, unmistakable wooden shelf placement thud (heavily low-passed real wood < 720 Hz).
     place() {
       if (!canPlaySfx()) return;
+      if (playSample('shelf-place', { gain: 0.82, jitterAmount: 0.045 })) return;
       const activeCtx = ensureContext();
       if (!activeCtx) return;
       try {
-        const p = jitter(0.045);
-        voice(activeCtx, { freq: 290 * p, endFreq: 195 * p, attack: 0.004, tau: 0.036, glide: 0.14, gain: 0.56 });
-        voice(activeCtx, { freq: 580 * p, endFreq: 430 * p, attack: 0.003, tau: 0.02, glide: 0.09, gain: 0.24 });
-        voice(activeCtx, { freq: 920 * p, endFreq: 720 * p, attack: 0.002, tau: 0.01, glide: 0.05, gain: 0.08 });
+        const p = jitter(0.04);
+        voice(activeCtx, { freq: 185 * p, endFreq: 175 * p, attack: 0.003, tau: 0.022, gain: 0.48 });
+        voice(activeCtx, { freq: 315 * p, endFreq: 300 * p, attack: 0.003, tau: 0.014, gain: 0.22 });
       } catch { /* Audio is optional. */ }
     },
     // Soft upward wooden-bubble "pip" when picking up / selecting an item.
@@ -362,7 +412,7 @@ export function createAudio(settings) {
         voice(activeCtx, { freq: 370 * p, endFreq: 255 * p, attack: 0.003, tau: 0.018, glide: 0.08, gain: 0.18 });
       } catch { /* Audio is optional. */ }
     },
-    // Smooth, soft rising game glide-pop when an arrow slides free.
+    // Silky, pillow-soft upward glide when a normal arrow slides free; bright 3-note chime for red goal arrow.
     arrowRelease(goal = false) {
       if (!canPlaySfx()) return;
       const activeCtx = ensureContext();
@@ -374,8 +424,8 @@ export function createAudio(settings) {
             voice(activeCtx, { freq, delay: i * 0.05, attack: 0.007, tau: 0.08, gain: 0.36 });
           });
         } else {
-          voice(activeCtx, { freq: 380 * p, endFreq: 640 * p, attack: 0.007, tau: 0.042, glide: 0.13, gain: 0.42 });
-          voice(activeCtx, { freq: 760 * p, endFreq: 1140 * p, delay: 0.012, attack: 0.007, tau: 0.03, glide: 0.11, gain: 0.14 });
+          voice(activeCtx, { freq: 250 * p, endFreq: 370 * p, attack: 0.015, tau: 0.045, glide: 0.18, gain: 0.42 });
+          voice(activeCtx, { freq: 500 * p, endFreq: 660 * p, attack: 0.018, tau: 0.032, glide: 0.18, gain: 0.07 });
         }
       } catch { /* Audio is optional. */ }
     },
