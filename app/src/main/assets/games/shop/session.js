@@ -7,7 +7,7 @@ import {currentStage} from '../../shared/campaign.js';
 import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {names,shopEnglish} from './locales.js';
-import {hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
+import {canContinue,hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
 const t = translator(shopEnglish);
 const modeLabels={layers:'Шари',fall:'Падіння',belt:'Рухомі'};
@@ -66,10 +66,14 @@ export function createSession(context) {
   const stars = campaignStars(campaign,score);
   const current = () => currentStage(campaign.completed);
   function save() {
-    if(level && state) state.timeLeft=clock.remaining();
+    if(level && state) {
+      state.timeLeft=clock.remaining();
+      if(!canContinue(state)) delete campaign.boards[level];
+    }
     storage.write(campaign);
   }
   const free = campaign.free;
+  const freeFinished = free && (!free.slots.some(Boolean) || (shopSizes.allows(free.slots.length/3) && !canContinue(free)));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let level, state, selected, destination, earned, lastTickSecond = null;
   const shell = bindGameShell(context,{
@@ -81,7 +85,7 @@ export function createSession(context) {
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
-    free:free && {size:free.size,detail:detail(free),finished:!free.slots.some(Boolean),hasMoves:free.moves>0},
+    free:free && {size:free.size,detail:detail(free),finished:freeFinished,hasMoves:free.moves>0},
     openCampaign,openFree,hasMoves:()=>state.moves>0,
     restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator>=4 ? state.generator : undefined),
     hint(){
@@ -209,7 +213,7 @@ export function createSession(context) {
   function openFree(size,fresh,specifiedSeed,generator) {
     campaign.preferredMode = 'free';
     level = null;
-    if (fresh) {
+    if (fresh || !canContinue(campaign.free)) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
       campaign.free = freeBoard(size,seed,state ? rulesFor(state) : options(),generator);
     }

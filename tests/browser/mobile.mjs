@@ -690,6 +690,43 @@ test('Sweet Shop loses the three vacancies on level 3 and retries the same puzzl
   await page.tap('#resume');
   assert.equal(await places(),3);
   assert.equal(await page.innerText('#level-count'),'3 / 100');
+
+  // Exiting to the games catalog from the defeat screen must reset the lost board and not replay the defeat jingle on reopen.
+  await page.evaluate(()=>{
+    window.lossJingles=0;
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(this.buffer && this.buffer.duration>1.5 && this.buffer.duration<20) window.lossJingles++;
+      return start.apply(this,args);
+    };
+  });
+  await tapShopSlot(page,0);
+  await tapShopSlot(page,5);
+  assert.equal(await page.innerText('#overlay-title'),'No moves left');
+  await page.waitForFunction(()=>window.lossJingles===1);
+  await page.tap('#loss-exit');
+  await page.locator('#catalog:visible').waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:sweet-shop:v1')).boards[3]),undefined);
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#choose-level');
+  await page.tap('.level-trail button[value="3"]');
+  assert.equal(await page.isHidden('#overlay'),true);
+  assert.equal(await places(),3);
+  assert.equal(await page.isDisabled('#hint'),false);
+  assert.equal(await page.evaluate(()=>window.lossJingles),1);
+
+  // A lost free-play board also exits cleanly without offering to resume into defeat.
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',JSON.stringify({
+    completed:2,boards:{},preferredMode:'free',
+    free:{size:4,generator:7,seed:7,moves:2,history:[],slots:[1,1,2,2,2,3,3,3,4,4,4,1]}
+  })));
+  await page.reload();
+  await page.tap('[data-game=sweet-shop] button');
+  assert.equal(await page.isHidden('#resume-free'),true);
+  await page.tap('#start-mode');
+  assert.equal(await page.isHidden('#replace-board'),true);
+  assert.equal(await page.isHidden('#overlay'),true);
+  assert.ok((await places())>0);
 });
 
 test('Sweet Shop counts only active time and awards every fifth match',async t=>{
@@ -731,6 +768,12 @@ test('Sweet Shop counts only active time and awards every fifth match',async t=>
   assert.equal(await page.innerText('#overlay-title'),'Time is up');
   await page.tap('#loss-exit');
   await page.locator('#catalog:visible').waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:sweet-shop:v1')).boards[1]),undefined);
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#start-mode');
+  assert.equal(await page.isHidden('#overlay'),true);
+  assert.notEqual(await page.innerText('#shop-clock b'),'0:00');
+  assert.equal(await page.isDisabled('#hint'),false);
 });
 
 test('Sweet Shop saves a shelf, awards stars and advances independently', async t => {

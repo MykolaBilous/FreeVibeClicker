@@ -96,8 +96,18 @@ function opening(level) {
   return board;
 }
 
+export function canContinue(board) {
+  return Boolean(
+    Array.isArray(board?.slots) &&
+    shopSizes.allows(board.slots.length/3) &&
+    (board.timeLeft==null || board.timeLeft>0) &&
+    remaining(board)>0 &&
+    hasLegalMove(board)
+  );
+}
+
 export function campaignBoard(level,saved) {
-  if ((saved?.moves || saved?.timeLeft!=null) && shopSizes.allows(saved.slots.length/3)) {
+  if ((saved?.moves || saved?.timeLeft!=null) && canContinue(saved)) {
     saved.budget ??= legacyBudgets[level-1] ?? target(level);
     return saved;
   }

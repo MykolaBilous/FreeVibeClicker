@@ -31,6 +31,7 @@ export function createAudio(settings) {
   let duckTimer = 0;
   let ducked = false;
   let jingleSource = null;
+  let jingleToken = 0;
   let lastShiftAt = 0;
   const buffers = new Map();
   const pendingLoads = new Map();
@@ -284,6 +285,7 @@ export function createAudio(settings) {
   }
 
   function stopJingles() {
+    jingleToken++;
     clearTimeout(duckTimer);
     if (jingleSource) {
       try { jingleSource.stop(); } catch { /* Already stopped. */ }
@@ -298,11 +300,12 @@ export function createAudio(settings) {
   function playJingle(name, gain, duckMs) {
     if (!canPlaySfx()) return;
     stopJingles();
+    const token = jingleToken;
     duckBgm(duckMs);
     const activeCtx = ensureContext();
     if (!activeCtx) return;
     const playBuf = buf => {
-      if (!buf || !canPlaySfx()) return;
+      if (!buf || token !== jingleToken || !canPlaySfx()) return;
       try {
         const src = activeCtx.createBufferSource();
         const vol = activeCtx.createGain();

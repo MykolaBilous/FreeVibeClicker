@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {rulesFor,solutionLength,hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {canContinue,rulesFor,solutionLength,hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
 assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
@@ -13,6 +13,13 @@ const legacy={moves:1,slots:freeDeal(10,42),history:[]};
 assert.equal(campaignBoard(30,legacy),legacy);
 assert.equal(legacy.budget,16);
 assert.equal(campaignBoard(30).slots.length,48);
+const expiredSave={...campaignBoard(1),moves:2,timeLeft:0};
+assert.equal(canContinue(expiredSave),false);
+assert.deepEqual(campaignBoard(1,expiredSave),campaignBoard(1));
+const deadlockedSave=campaignBoard(3);
+play(deadlockedSave,0,5);
+assert.equal(canContinue(deadlockedSave),false);
+assert.deepEqual(campaignBoard(3,deadlockedSave),campaignBoard(3));
 
 for (let level=1; level<=lastLevel; level++) {
   const board=campaignBoard(level);
