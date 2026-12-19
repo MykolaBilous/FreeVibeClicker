@@ -168,7 +168,6 @@ export function createSession(context) {
 
   const view = shelfView(get('shelf-area'),board,{
     canInteract,pick,
-    grab(){ audio?.pick?.(); },
     drop(from,to){
       if (state.slots[to]!==0) return;
       selected=from;
@@ -243,7 +242,6 @@ export function createSession(context) {
     destination = null;
     if (state.slots[i]) {
       selected = selected === i ? null : i;
-      audio?.pick?.();
       update();
       return;
     }

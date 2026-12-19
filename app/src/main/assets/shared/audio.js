@@ -354,17 +354,6 @@ export function createAudio(settings) {
         voice(activeCtx, { freq: 315 * p, endFreq: 300 * p, attack: 0.003, tau: 0.014, gain: 0.22 });
       } catch { /* Audio is optional. */ }
     },
-    // Soft upward wooden-bubble "pip" when picking up / selecting an item.
-    pick() {
-      if (!canPlaySfx()) return;
-      const activeCtx = ensureContext();
-      if (!activeCtx) return;
-      try {
-        const p = jitter(0.04);
-        voice(activeCtx, { freq: 440 * p, endFreq: 640 * p, attack: 0.005, tau: 0.025, glide: 0.09, gain: 0.30 });
-        voice(activeCtx, { freq: 880 * p, endFreq: 1180 * p, attack: 0.004, tau: 0.015, glide: 0.06, gain: 0.09 });
-      } catch { /* Audio is optional. */ }
-    },
     // Soft cushioned wooden settle when back row reveals or shelves drop.
     shift() {
       if (!canPlaySfx()) return;
