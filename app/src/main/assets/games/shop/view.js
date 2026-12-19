@@ -4,8 +4,10 @@ import {locked,visibleRows} from './model.js';
 
 const pitchX=150, pitchY=94, gap=10;
 const shelfW=140, shelfH=84, slotW=shelfW/3;
-const padL=8, padT=8, padR=14, padB=16;
-const texW=shelfW+padL+padR, texH=shelfH+padT+padB;
+const frameT=gap/2, seamBleed=.35;
+const bodyPad=6;
+const shadPadL=8, shadPadT=8, shadPadR=16, shadPadB=18;
+const shadW=shelfW+shadPadL+shadPadR, shadH=shelfH+shadPadT+shadPadB;
 
 const lerp=(a,b,t)=>a+(b-a)*t;
 const clamp=(v,lo,hi)=>v<lo ? lo : v>hi ? hi : v;
@@ -47,54 +49,127 @@ function roundRectPath(ctx,x,y,w,h,r) {
   ctx.closePath();
 }
 
-function drawWoodFrame(ctx) {
+function buildShadowTexture(isBelt,texScale) {
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(shadW*texScale);
+  canvas.height=Math.ceil(shadH*texScale);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(texScale,texScale);
+  ctx.translate(shadPadL,shadPadT);
+
+  if(isBelt) {
+    ctx.save();
+    ctx.shadowColor='rgba(122,59,25,.24)';
+    ctx.shadowOffsetX=0;
+    ctx.shadowOffsetY=5;
+    ctx.shadowBlur=6;
+    ctx.fillStyle='#733210';
+    ctx.fillRect(-frameT-seamBleed,-frameT,shelfW+frameT*2+seamBleed*2,shelfH+frameT*2);
+    ctx.restore();
+    return canvas;
+  }
+
   ctx.save();
+  ctx.shadowColor='rgba(122,59,25,.28)';
+  ctx.shadowOffsetX=4;
+  ctx.shadowOffsetY=7;
+  ctx.shadowBlur=7;
   ctx.fillStyle='#b15d27';
-  ctx.fillRect(-3,-1,shelfW+12,shelfH+12);
-  ctx.shadowColor='rgba(122,59,25,.3)';
-  ctx.shadowOffsetX=5;
-  ctx.shadowOffsetY=9;
-  ctx.shadowBlur=8;
-  const frame=ctx.createLinearGradient(0,-6,0,shelfH+6);
-  frame.addColorStop(0,'#ffebaf');
-  frame.addColorStop(4/96,'#ffc975');
-  frame.addColorStop(6/96,'#e4a14c');
-  frame.addColorStop(7/96,'#a95622');
-  frame.addColorStop(89/96,'#a95622');
-  frame.addColorStop(90/96,'#fff1b2');
-  frame.addColorStop(1,'#eca348');
-  ctx.fillStyle=frame;
-  ctx.fillRect(-6,-6,shelfW+12,shelfH+12);
+  ctx.fillRect(-frameT,-frameT,shelfW+frameT*2,shelfH+frameT*2);
   ctx.restore();
 
-  const left=ctx.createLinearGradient(-6,0,0,0);
-  left.addColorStop(0,'#bd692f');
-  left.addColorStop(2/6,'#ffe39b');
-  left.addColorStop(5/6,'#ffc26d');
+  const ex=3, ey=4.5;
+  const x0=-frameT, y0=-frameT, x1=shelfW+frameT, y1=shelfH+frameT;
+  ctx.fillStyle='#b15d27';
+  ctx.beginPath();
+  ctx.moveTo(x0,y1);
+  ctx.lineTo(x0+ex,y1+ey);
+  ctx.lineTo(x1+ex,y1+ey);
+  ctx.lineTo(x1+ex,y0+ey);
+  ctx.lineTo(x1,y0);
+  ctx.lineTo(x1,y1);
+  ctx.closePath();
+  ctx.fill();
+  return canvas;
+}
+
+function drawWoodFrame(ctx) {
+  const outerT=frameT+seamBleed;
+  const totalH=shelfH+outerT*2;
+  const frame=ctx.createLinearGradient(0,-outerT,0,shelfH+outerT);
+  frame.addColorStop(0,'#c97b36');
+  frame.addColorStop(.7/totalH,'#ffebaf');
+  frame.addColorStop(3.6/totalH,'#ffc975');
+  frame.addColorStop(4.6/totalH,'#e4a14c');
+  frame.addColorStop(outerT/totalH,'#a95622');
+  frame.addColorStop((totalH-outerT)/totalH,'#a95622');
+  frame.addColorStop((totalH-outerT+.4)/totalH,'#fff1b2');
+  frame.addColorStop((totalH-.7)/totalH,'#eca348');
+  frame.addColorStop(1,'#c97b36');
+  ctx.fillStyle=frame;
+  ctx.fillRect(-outerT,-outerT,shelfW+outerT*2,totalH);
+
+  const seamW=.7;
+  const postInnerW=outerT-seamW;
+
+  ctx.fillStyle='#b56329';
+  ctx.fillRect(-outerT,-outerT,seamW,totalH);
+  const left=ctx.createLinearGradient(-postInnerW,0,0,0);
+  left.addColorStop(0,'#c87435');
+  left.addColorStop(.32,'#ffe39b');
+  left.addColorStop(.82,'#ffc26d');
   left.addColorStop(1,'#9e4f1b');
   ctx.fillStyle=left;
-  ctx.fillRect(-6,-6,6,shelfH+12);
+  ctx.fillRect(-postInnerW,-outerT,postInnerW,totalH);
 
-  const right=ctx.createLinearGradient(shelfW,0,shelfW+6,0);
-  right.addColorStop(0,'#a95b25');
-  right.addColorStop(1/6,'#ffd38b');
-  right.addColorStop(4/6,'#ffbe5c');
-  right.addColorStop(1,'#bc692d');
+  const right=ctx.createLinearGradient(shelfW,0,shelfW+postInnerW,0);
+  right.addColorStop(0,'#9e4f1b');
+  right.addColorStop(.24,'#ffd38b');
+  right.addColorStop(.74,'#ffbe5c');
+  right.addColorStop(1,'#c87435');
   ctx.fillStyle=right;
-  ctx.fillRect(shelfW,-6,6,shelfH+12);
+  ctx.fillRect(shelfW,-outerT,postInnerW,totalH);
+  ctx.fillStyle='#b56329';
+  ctx.fillRect(shelfW+postInnerW,-outerT,seamW,totalH);
 }
 
 function drawInteriorWood(ctx) {
-  const cx=shelfW/2, cy=shelfH/2;
-  // Four beveled wood planes matching the original conic-gradient shelf walls.
-  ctx.fillStyle='#cb864b';
-  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(shelfW,0); ctx.lineTo(cx,cy); ctx.closePath(); ctx.fill();
-  ctx.fillStyle='#995225';
-  ctx.beginPath(); ctx.moveTo(shelfW,0); ctx.lineTo(shelfW,shelfH); ctx.lineTo(cx,cy); ctx.closePath(); ctx.fill();
-  ctx.fillStyle='#ffda8e';
-  ctx.beginPath(); ctx.moveTo(0,shelfH); ctx.lineTo(shelfW,shelfH); ctx.lineTo(cx,cy); ctx.closePath(); ctx.fill();
+  const cx=shelfW/2;
+  const rx=11, ry=9, rw=shelfW-22, rh=shelfH-23;
+  const rx1=rx+rw, ry1=ry+rh;
+
+  // Side walls meet cleanly behind top/bottom perspective planes and back panel.
   ctx.fillStyle='#bd7134';
-  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,shelfH); ctx.lineTo(cx,cy); ctx.closePath(); ctx.fill();
+  ctx.fillRect(0,0,cx,shelfH);
+  ctx.fillStyle='#995225';
+  ctx.fillRect(cx,0,shelfW-cx,shelfH);
+
+  // Top and bottom beveled planes connect exact outer corners to back-panel corners.
+  ctx.fillStyle='#cb864b';
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.lineTo(shelfW,0);
+  ctx.lineTo(rx1,ry);
+  ctx.lineTo(rx,ry);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0,shelfH);
+  ctx.lineTo(shelfW,shelfH);
+  ctx.lineTo(rx1,ry1);
+  ctx.lineTo(rx,ry1);
+  ctx.closePath();
+  ctx.fillStyle='#ffda8e';
+  ctx.fill();
+  ctx.clip();
+  const floorLip=ctx.createLinearGradient(0,ry1,0,ry1+3.2);
+  floorLip.addColorStop(0,'rgba(115,66,27,.45)');
+  floorLip.addColorStop(1,'rgba(115,66,27,0)');
+  ctx.fillStyle=floorLip;
+  ctx.fillRect(0,ry1,shelfW,3.5);
+  ctx.restore();
 
   const topShade=ctx.createLinearGradient(0,0,0,shelfH*.36);
   topShade.addColorStop(0,'rgba(85,39,17,.56)');
@@ -103,8 +178,7 @@ function drawInteriorWood(ctx) {
   ctx.fillRect(0,0,shelfW,shelfH*.36);
 
   // Recessed back panel
-  const rx=11, ry=9, rw=shelfW-22, rh=shelfH-23;
-  const back=ctx.createLinearGradient(0,ry,0,ry+rh);
+  const back=ctx.createLinearGradient(0,ry,0,ry1);
   back.addColorStop(0,'#704324');
   back.addColorStop(.33,'#aa693d');
   back.addColorStop(.99,'#df9954');
@@ -115,17 +189,16 @@ function drawInteriorWood(ctx) {
   ctx.strokeStyle='rgba(53,18,3,.42)';
   ctx.lineWidth=1.5;
   ctx.strokeRect(rx+.75,ry+.75,rw-1.5,rh-1.5);
-  ctx.fillStyle='rgba(115,66,27,.45)';
-  ctx.fillRect(rx,ry+rh,rw,2.5);
 }
 
 function buildShelfTexture(kind,texScale) {
+  const texW=shelfW+bodyPad*2, texH=shelfH+bodyPad*2;
   const canvas=document.createElement('canvas');
   canvas.width=Math.ceil(texW*texScale);
   canvas.height=Math.ceil(texH*texScale);
   const ctx=canvas.getContext('2d');
   ctx.scale(texScale,texScale);
-  ctx.translate(padL,padT);
+  ctx.translate(bodyPad,bodyPad);
 
   if(kind==='regular') {
     drawWoodFrame(ctx);
@@ -149,25 +222,40 @@ function buildShelfTexture(kind,texScale) {
     ctx.fillStyle=shade;
     ctx.fillRect(0,0,shelfW,10);
   } else {
-    // Belt shelf ('beltLeft' or 'beltRight')
-    ctx.fillStyle='#733210';
-    roundRectPath(ctx,-6,-2,shelfW+12,shelfH+12,4);
-    ctx.fill();
-
-    const frame=ctx.createLinearGradient(0,-6,0,shelfH+6);
-    frame.addColorStop(0,'#fff0a0');
-    frame.addColorStop(.07,'#fca13f');
+    // Belt shelf ('beltLeft' or 'beltRight') sized to exact pitchX/pitchY with matching seam bleed.
+    const outerT=frameT+seamBleed;
+    const totalW=shelfW+outerT*2, totalH=shelfH+outerT*2;
+    const frame=ctx.createLinearGradient(0,-outerT,0,shelfH+outerT);
+    frame.addColorStop(0,'#d9822b');
+    frame.addColorStop(.6/totalH,'#fff0a0');
+    frame.addColorStop(.065,'#fca13f');
     frame.addColorStop(.08,'#894020');
-    frame.addColorStop(.92,'#874320');
+    frame.addColorStop(.91,'#874320');
     frame.addColorStop(.93,'#fff3ad');
     frame.addColorStop(1,'#ff9a24');
     ctx.fillStyle=frame;
-    roundRectPath(ctx,-6,-6,shelfW+12,shelfH+12,4);
-    ctx.fill();
+    ctx.fillRect(-outerT,-outerT,totalW,totalH);
 
-    ctx.fillStyle='#f8b04a';
-    ctx.fillRect(-6,-6,5,shelfH+12);
-    ctx.fillRect(shelfW+1,-6,5,shelfH+12);
+    const seamW=.7, postInnerW=outerT-seamW;
+    ctx.fillStyle='#cf7b26';
+    ctx.fillRect(-outerT,-outerT,seamW,totalH);
+    ctx.fillRect(shelfW+postInnerW,-outerT,seamW,totalH);
+
+    const leftPost=ctx.createLinearGradient(-postInnerW,0,0,0);
+    leftPost.addColorStop(0,'#f0a23d');
+    leftPost.addColorStop(.4,'#ffd17a');
+    leftPost.addColorStop(.86,'#f8b04a');
+    leftPost.addColorStop(1,'#9e4f1b');
+    ctx.fillStyle=leftPost;
+    ctx.fillRect(-postInnerW,-outerT,postInnerW,totalH);
+
+    const rightPost=ctx.createLinearGradient(shelfW,0,shelfW+postInnerW,0);
+    rightPost.addColorStop(0,'#9e4f1b');
+    rightPost.addColorStop(.24,'#ffd17a');
+    rightPost.addColorStop(.78,'#f8b04a');
+    rightPost.addColorStop(1,'#f0a23d');
+    ctx.fillStyle=rightPost;
+    ctx.fillRect(shelfW,-outerT,postInnerW,totalH);
 
     drawInteriorWood(ctx);
 
@@ -177,13 +265,17 @@ function buildShelfTexture(kind,texScale) {
     ctx.fillStyle=inset;
     ctx.fillRect(11,9,shelfW-22,13);
 
-    // Conveyor belt rail along bottom edge with directional chevrons.
-    const railX=-5, railY=shelfH-3, railW=shelfW+10, railH=8;
+    // Conveyor belt rail along bottom edge with periodic chevrons (8 per 150px pitchX).
+    const railX=-outerT, railY=shelfH-4.5, railW=totalW, railH=7.7;
     const rail=ctx.createLinearGradient(0,railY,0,railY+railH);
     rail.addColorStop(0,'#604130');
     rail.addColorStop(1,'#311a13');
     ctx.fillStyle=rail;
     ctx.fillRect(railX,railY,railW,railH);
+
+    // Flush dark base lip ending at shelfH + frameT so stationary rows below meet evenly.
+    ctx.fillStyle='#733210';
+    ctx.fillRect(railX,railY+railH,railW,shelfH+outerT-(railY+railH));
 
     ctx.save();
     ctx.beginPath();
@@ -192,7 +284,10 @@ function buildShelfTexture(kind,texScale) {
     ctx.fillStyle='#ffcc58';
     const dir=kind==='beltRight' ? 1 : -1;
     const midY=railY+railH/2;
-    for(let x=railX-18;x<railX+railW+18;x+=18) {
+    const step=pitchX/8;
+    const baseX=dir>0 ? 0 : 4;
+    for(let k=0;k<8;k++) {
+      const x=baseX+k*step;
       ctx.beginPath();
       ctx.moveTo(x,railY);
       ctx.lineTo(x+5,railY);
@@ -237,15 +332,21 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
   const loader=loadSheets(()=>scheduleDraw());
 
   function ensureShelfCache() {
-    const target=Math.round(clamp(scale*dpr,1,3)*4)/4;
-    if(shelfCache && cachedTexScale===target) return;
+    const target=clamp(scale*dpr,1,4);
+    if(shelfCache && Math.abs(cachedTexScale-target)<1e-4) return;
     cachedTexScale=target;
     shelfCache={
+      shadow:buildShadowTexture(false,target),
+      beltShadow:buildShadowTexture(true,target),
       regular:buildShelfTexture('regular',target),
       single:buildShelfTexture('single',target),
       beltLeft:buildShelfTexture('beltLeft',target),
       beltRight:buildShelfTexture('beltRight',target)
     };
+  }
+
+  function drawCachedTex(tex,x,y) {
+    ctx.drawImage(tex,x,y,tex.width/cachedTexScale,tex.height/cachedTexScale);
   }
 
   function clearEffects() {
@@ -340,8 +441,8 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       canvas.height=ph;
     }
     scale=Math.min(1.3,(w-12)/width,(h-8)/height);
-    originX=(w-width*scale)/2;
-    originY=(h-height*scale)/2;
+    originX=Math.round((w-width*scale)*dpr/2)/dpr;
+    originY=Math.round((h-height*scale)*dpr/2)/dpr;
     areaRect=area.getBoundingClientRect();
     ensureShelfCache();
     return true;
@@ -555,11 +656,14 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     for(const band of belts) {
       const y=gap+band.row*pitchY;
       const dir=band.direction>0 ? 'right' : 'left';
+      const visible=[];
       for(let i=0;i<band.ids.length;i++) {
         const xUnit=beltShelfX(band,i);
         if(xUnit<=-1 || xUnit>=3) continue; // Frustum culling: skip offscreen shelves
-        fn(band.ids[i],gap+xUnit*pitchX,y,dir,false);
+        visible.push({id:band.ids[i],x:gap+xUnit*pitchX});
       }
+      visible.sort((a,b)=>a.x-b.x);
+      for(let i=0;i<visible.length;i++) fn(visible[i].id,visible[i].x,y,dir,false);
     }
   }
 
@@ -817,12 +921,17 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     ctx.restore();
   }
 
+  function drawShelfShadow(sx,sy,direction) {
+    const tex=direction ? shelfCache.beltShadow : shelfCache.shadow;
+    drawCachedTex(tex,sx-shadPadL,sy-shadPadT);
+  }
+
   function drawShelf(id,sx,sy,direction,now) {
     const isSingle=id===state.single;
     const tex=isSingle ? shelfCache.single :
       direction==='left' ? shelfCache.beltLeft :
       direction==='right' ? shelfCache.beltRight : shelfCache.regular;
-    ctx.drawImage(tex,sx-padL,sy-padT,texW,texH);
+    drawCachedTex(tex,sx-bodyPad,sy-bodyPad);
 
     const flash=flashes.get(id);
     if(flash) drawShelfFlash(sx,sy,flash,now);
@@ -952,11 +1061,12 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     if(clipBoard) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0,0,width,height);
+      if(state.belts) ctx.rect(0,-8,width,height+20);
+      else ctx.rect(-8,0,width+24,height+20);
       ctx.clip();
     }
 
-    // Collapsing shelves in fall mode
+    // Pass 1: Background drop shadows and 3D wooden extrusions behind all shelf bodies
     for(const c of collapsing) {
       const el=now-c.start;
       const p=el<c.delay ? 0 : clamp((el-c.delay)/c.duration,0,1);
@@ -964,13 +1074,27 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       ctx.globalAlpha*=1-p;
       ctx.translate(c.x+shelfW/2,c.y+shelfH/2);
       ctx.scale(1,lerp(1,.2,p));
-      ctx.drawImage(shelfCache.regular,-shelfW/2-padL,-shelfH/2-padT,texW,texH);
+      drawCachedTex(shelfCache.shadow,-shelfW/2-shadPadL,-shelfH/2-shadPadT);
+      ctx.restore();
+    }
+    forEachVisibleShelf(now,(_id,sx,sy,dir)=>{
+      drawShelfShadow(sx,sy,dir);
+    });
+
+    // Pass 2: Shelf bodies, items, locks, and match highlights
+    for(const c of collapsing) {
+      const el=now-c.start;
+      const p=el<c.delay ? 0 : clamp((el-c.delay)/c.duration,0,1);
+      ctx.save();
+      ctx.globalAlpha*=1-p;
+      ctx.translate(c.x+shelfW/2,c.y+shelfH/2);
+      ctx.scale(1,lerp(1,.2,p));
+      drawCachedTex(shelfCache.regular,-shelfW/2-bodyPad,-shelfH/2-bodyPad);
       const flash=flashes.get(c.id);
       if(flash) drawShelfFlash(-shelfW/2,-shelfH/2,flash,now);
       ctx.restore();
     }
 
-    // Active visible shelves
     forEachVisibleShelf(now,(id,sx,sy,dir)=>{
       drawShelf(id,sx,sy,dir,now);
     });

@@ -1278,3 +1278,74 @@ test('Sweet Shop renders large moving belt boards on Canvas with zero shelf DOM 
   assert.equal(metrics.total,38);
   assert.ok(metrics.culled>=20 && metrics.visible<=17,`Expected offscreen belt shelves to be culled (${metrics.visible} visible, ${metrics.culled} culled)`);
 });
+
+test('Sweet Shop keeps staggered and stacked shelf joints straight without shadow bleed',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:2.625});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',
+    JSON.stringify({completed:15,level:1,boards:{}})));
+
+  // Level 10: staggered columns meet along x = 155 in board coordinates.
+  // Neither column's shadow/extrude may bleed over the neighbor's post across row joints.
+  await page.goto(origin+'/index.html');
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#choose-level');
+  await page.tap('.level-trail button[value="10"]');
+  const staggered=await page.evaluate(()=>{
+    const area=document.querySelector('#shelf-area').getBoundingClientRect();
+    const canvas=document.querySelector('#shelves');
+    const ctx=canvas.getContext('2d');
+    const dpr=window.devicePixelRatio;
+    const {boardBounds:b,shelves}=canvas.inspect();
+    const leftCol=shelves.filter(s=>Math.round((s.x-b.x)/b.scale)===10);
+    const rightCol=shelves.filter(s=>Math.round((s.x-b.x)/b.scale)===160);
+    const yStart=Math.max(Math.min(...leftCol.map(s=>s.y)),Math.min(...rightCol.map(s=>s.y)))+12;
+    const yEnd=Math.min(Math.max(...leftCol.map(s=>s.y+s.height)),Math.max(...rightCol.map(s=>s.y+s.height)))-12;
+    // Sample inside right column's left post (board x = 157.5, highlight band) from yStart to yEnd.
+    const px=Math.round((b.x-area.left+157.5*b.scale)*dpr);
+    let minAlpha=255, maxDelta=0, ref=null;
+    for(let y=yStart;y<=yEnd;y+=2) {
+      const py=Math.round((y-area.top)*dpr);
+      const [r,g,bl,a]=ctx.getImageData(px,py,1,1).data;
+      if(a<minAlpha) minAlpha=a;
+      if(!ref) ref=[r,g,bl];
+      else maxDelta=Math.max(maxDelta,Math.abs(r-ref[0]),Math.abs(g-ref[1]),Math.abs(bl-ref[2]));
+    }
+    return {minAlpha,maxDelta};
+  });
+  assert.equal(staggered.minAlpha,255,'Staggered vertical post joint must stay fully opaque');
+  assert.ok(staggered.maxDelta<=6,`Staggered vertical post should not step or darken across joints (maxDelta=${staggered.maxDelta})`);
+
+  // Level 11: stacked rows meet vertically without horizontal cracks across vertical uprights.
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#choose-level');
+  await page.tap('.level-trail button[value="11"]');
+  const stacked=await page.evaluate(()=>{
+    const area=document.querySelector('#shelf-area').getBoundingClientRect();
+    const canvas=document.querySelector('#shelves');
+    const ctx=canvas.getContext('2d');
+    const dpr=window.devicePixelRatio;
+    const {boardBounds:b,shelves}=canvas.inspect();
+    const leftCol=shelves.filter(s=>Math.round((s.x-b.x)/b.scale)===10);
+    const y0=Math.min(...leftCol.map(s=>s.y))-area.top+6*b.scale;
+    const y1=Math.max(...leftCol.map(s=>s.y+s.height))-area.top-6*b.scale;
+    // Sample down the outer left upright (board x = 7.5) across all 3 row joints.
+    const px=Math.round((b.x-area.left+7.5*b.scale)*dpr);
+    let minAlpha=255, maxDelta=0, ref=null;
+    for(let y=y0;y<=y1;y+=1) {
+      const py=Math.round(y*dpr);
+      const [r,g,bl,a]=ctx.getImageData(px,py,1,1).data;
+      if(a<minAlpha) minAlpha=a;
+      if(!ref) ref=[r,g,bl];
+      else maxDelta=Math.max(maxDelta,Math.abs(r-ref[0]),Math.abs(g-ref[1]),Math.abs(bl-ref[2]));
+    }
+    return {minAlpha,maxDelta,rows:leftCol.length};
+  });
+  assert.equal(stacked.rows,4);
+  assert.equal(stacked.minAlpha,255,'Stacked vertical upright must have no subpixel seam crack');
+  assert.ok(stacked.maxDelta<=6,`Stacked vertical upright must stay continuous across row joints (maxDelta=${stacked.maxDelta})`);
+});
