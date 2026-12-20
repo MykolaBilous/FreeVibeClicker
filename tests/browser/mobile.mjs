@@ -921,7 +921,15 @@ test('Sweet Shop enforces shared locks on old saves and keeps a fixed camera',as
   assert.equal(await page.locator('#recenter').count(),0);
   for(const [width,height] of [[320,568],[667,320]]) {
     await page.setViewportSize({width,height});
-    await page.waitForFunction(()=>document.querySelector('#shelves').getBoundingClientRect().bottom<=document.querySelector('.game-footer').getBoundingClientRect().top);
+    // CSS can resize the canvas a frame before ResizeObserver updates its bitmap and camera.
+    await page.waitForFunction(([w,h])=>{
+      const canvas=document.querySelector('#shelves');
+      const area=document.querySelector('#shelf-area');
+      const dpr=Math.min(devicePixelRatio,3);
+      return innerWidth===w && innerHeight===h &&
+        canvas.width===Math.round(area.clientWidth*dpr) && canvas.height===Math.round(area.clientHeight*dpr) &&
+        canvas.getBoundingClientRect().bottom<=document.querySelector('.game-footer').getBoundingClientRect().top;
+    },[width,height]);
     const area=await page.locator('#shelf-area').boundingBox();
     const bounds=async()=>(await shopInspect(page)).boardBounds;
     const initial=await bounds();
