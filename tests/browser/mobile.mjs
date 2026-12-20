@@ -1450,12 +1450,24 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   assert.equal(await page.innerText('#level-label'), 'Free play');
   assert.match(await page.innerText('#level-count'), /Easy · 20/);
 
-  // Test Notes toggle, Hint, and Undo on touch screen
+  // Test digit highlight without auto-placement, Notes toggle, Hint, and Undo on touch screen
   await page.setViewportSize({width: 320, height: 568});
   await page.waitForFunction(() => document.querySelector('#sudoku-board').inspect().layout === 'portrait');
   let snap = await sudokuInspect(page);
   const emptyCell = snap.cells.find(c => !c.given && c.value === 0);
+  const key5 = snap.keys.find(k => k.digit === 5);
+  await page.touchscreen.tap(key5.x + key5.width / 2, key5.y + key5.height / 2);
+  snap = await sudokuInspect(page);
+  assert.equal(snap.keys.find(k => k.digit === 5).highlighted, true);
+  assert.equal(await page.innerText('#status'), 'Digit 5 highlighted · select a cell');
+
+  // Tapping an empty cell while a digit is highlighted must ONLY select the cell, not auto-fill 5
   await page.touchscreen.tap(emptyCell.x + emptyCell.width / 2, emptyCell.y + emptyCell.height / 2);
+  snap = await sudokuInspect(page);
+  assert.equal(snap.cells[emptyCell.cell].selected, true);
+  assert.equal(snap.cells[emptyCell.cell].value, 0);
+  assert.equal(snap.keys.find(k => k.digit === 5).highlighted, false);
+
   await page.tap('#sudoku-notes');
   assert.equal(await page.getAttribute('#sudoku-notes', 'aria-pressed'), 'true');
   const key3 = snap.keys.find(k => k.digit === 3);

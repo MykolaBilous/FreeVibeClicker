@@ -164,7 +164,7 @@ export function sudokuView(area, canvas, {
 
   let state = null;
   let selected = null;
-  let stampDigit = null;
+  let highlightDigit = null;
   let hint = null;
   let noteMode = false;
 
@@ -356,7 +356,7 @@ export function sudokuView(area, canvas, {
 
   function focusDigitForHighlights() {
     if (!state) return 0;
-    if (stampDigit) return stampDigit;
+    if (highlightDigit) return highlightDigit;
     if (hint) return hint.digit;
     if (selected != null && state.values[selected] > 0) return state.values[selected];
     return 0;
@@ -524,9 +524,9 @@ export function sudokuView(area, canvas, {
       const rem = Math.max(0, 9 - counts[k.digit]);
       const isDone = rem === 0;
       const isHinted = hint && hint.digit === k.digit;
-      const isStamped = stampDigit === k.digit;
+      const isHighlighted = highlightDigit === k.digit;
 
-      const kind = isHinted ? 'hint' : isStamped ? 'active' : isDone ? 'done' : noteMode ? 'note' : 'normal';
+      const kind = isHinted ? 'hint' : isHighlighted ? 'active' : isDone ? 'done' : noteMode ? 'note' : 'normal';
       const tex = keyCache[kind];
 
       let kScale = 1;
@@ -549,12 +549,12 @@ export function sudokuView(area, canvas, {
       ctx.textBaseline = 'middle';
 
       ctx.font = `750 ${digitPx}px system-ui, sans-serif`;
-      ctx.fillStyle = isHinted ? '#683805' : isStamped ? '#f3ffdf' : isDone ? '#98a69b' : '#22362c';
+      ctx.fillStyle = isHinted ? '#683805' : isHighlighted ? '#f3ffdf' : isDone ? '#98a69b' : '#22362c';
       ctx.fillText(String(k.digit), k.x + k.w / 2, k.y + k.h * (isDone ? 0.5 : 0.42));
 
       if (!isDone) {
         ctx.font = `650 ${subPx}px system-ui, sans-serif`;
-        ctx.fillStyle = isHinted ? '#854b0b' : isStamped ? '#cbe8b0' : '#65776b';
+        ctx.fillStyle = isHinted ? '#854b0b' : isHighlighted ? '#cbe8b0' : '#65776b';
         ctx.fillText(String(rem), k.x + k.w / 2, k.y + k.h * 0.78);
       } else {
         // Subtle checkmark when all 9 instances of this digit are solved
@@ -695,7 +695,7 @@ export function sudokuView(area, canvas, {
     const keys = keyRects.map(k => ({
       digit: k.digit,
       suggested: hint?.digit === k.digit,
-      stamped: stampDigit === k.digit,
+      highlighted: highlightDigit === k.digit,
       x: areaRect.left + k.x,
       y: areaRect.top + k.y,
       width: k.w,
@@ -728,7 +728,7 @@ export function sudokuView(area, canvas, {
       activePointer = null;
       state = nextState;
       selected = null;
-      stampDigit = null;
+      highlightDigit = null;
       hint = null;
       measure();
       scheduleDraw();
@@ -736,7 +736,7 @@ export function sudokuView(area, canvas, {
     sync(nextState, ui) {
       state = nextState;
       selected = ui.selected;
-      stampDigit = ui.stampDigit;
+      highlightDigit = ui.highlightDigit;
       noteMode = ui.noteMode;
       const newHint = ui.hint;
       if (newHint && (!hint || hint.cell !== newHint.cell || hint.digit !== newHint.digit)) {

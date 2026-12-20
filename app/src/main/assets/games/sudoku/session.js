@@ -49,7 +49,7 @@ const markup = {
     </li>`,
   controls: `<dl class="control-list">
     <dt>Вибір і введення</dt><dd>Торкнися порожньої клітинки, а потім цифри 1–9 на панелі. На ПК працюють клавіші 1–9 та стрілки.</dd>
-    <dt>Швидке введення</dt><dd>Торкнися цифри без вибраної порожньої клітинки, щоб підсвітити її на полі та ставити одним дотиком.</dd>
+    <dt>Підсвічування цифр</dt><dd>Торкнися цифри 1–9 без вибраної порожньої клітинки, щоб підсвітити всі такі цифри та нотатки на полі.</dd>
     <dt>Нотатки</dt><dd>Увімкни олівець, щоб записувати можливі цифри в клітинці. Правильний хід автоматично прибирає зайві нотатки поруч.</dd>
     <dt>Стерти</dt><dd>Очищає вибрану клітинку або її нотатки. Початкові цифри змінити не можна.</dd>
     <dt>Скасувати хід</dt><dd>Повертає до 50 останніх дій разом із нотатками.</dd>
@@ -79,7 +79,7 @@ export function createSession(context) {
   let level = null;
   let state = null;
   let selected = null;
-  let stampDigit = null;
+  let highlightDigit = null;
   let activeHint = null;
   let noteMode = false;
   let earned = 0;
@@ -116,7 +116,7 @@ export function createSession(context) {
       if (!next) return;
       activeHint = next;
       selected = next.cell;
-      stampDigit = null;
+      highlightDigit = null;
       if (noteMode) setNoteMode(false);
       audio?.hint?.();
       update();
@@ -148,15 +148,8 @@ export function createSession(context) {
     onSelectCell(cell) {
       if (!canInteract() || !state) return;
       activeHint = null;
-      if (stampDigit != null && isEditableUnsolved(cell)) {
-        selected = cell;
-        applyDigit(cell, stampDigit);
-        return;
-      }
+      highlightDigit = null;
       selected = selected === cell ? null : cell;
-      if (selected != null && isEditableUnsolved(selected)) {
-        stampDigit = null;
-      }
       update();
     },
     onDigit(digit) {
@@ -165,7 +158,9 @@ export function createSession(context) {
         applyDigit(selected, digit);
       } else {
         activeHint = null;
-        stampDigit = stampDigit === digit ? null : digit;
+        const currentShown = highlightDigit ?? (selected != null ? state.values[selected] : 0);
+        selected = null;
+        highlightDigit = currentShown === digit ? null : digit;
         if (settings.vibration) haptics.pulse(8);
         update();
       }
@@ -271,8 +266,8 @@ export function createSession(context) {
     if (selected != null && isCellWrong(state, selected)) {
       return 'Невірна цифра: перевір рядок, стовпець і блок';
     }
-    if (stampDigit != null) {
-      return t(noteMode ? 'Нотатка {digit} вибрана · торкнися клітинки' : 'Цифра {digit} вибрана · торкнися клітинки', {digit: stampDigit});
+    if (highlightDigit != null) {
+      return t('Підсвічено цифру {digit} · вибери клітинку', {digit: highlightDigit});
     }
     if (isEditableUnsolved(selected)) {
       return noteMode ? 'Нотатки увімкнено · вибери цифру 1–9' : 'Вибери цифру 1–9 для клітинки';
@@ -309,7 +304,7 @@ export function createSession(context) {
 
     view.sync(state, {
       selected,
-      stampDigit,
+      highlightDigit,
       hint: activeHint,
       noteMode
     });
@@ -337,7 +332,7 @@ export function createSession(context) {
     victoryTimer = null;
     state = record;
     selected = null;
-    stampDigit = null;
+    highlightDigit = null;
     activeHint = null;
     earned = 0;
     setNoteMode(false);
