@@ -1,22 +1,22 @@
 import {campaignLength, campaignStage, sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
-export const GENERATOR_VERSION = 1;
+export const GENERATOR_VERSION = 2;
 export const lastLevel = campaignLength;
 export const WORLD_W = 380;
 export const WORLD_H = 320;
-export const MARBLE_RADIUS = 12;
-export const MARBLE_DIAM = MARBLE_RADIUS * 2;
-export const LAUNCH_OFFSET = 22;
-export const PROJECTILE_SPEED = 480;
-export const PULLBACK_SPEED = 240;
+export const SHELL_RADIUS = 12;
+export const SHELL_DIAM = SHELL_RADIUS * 2;
+export const LAUNCH_OFFSET = 25;
+export const PROJECTILE_SPEED = 490;
+export const PULLBACK_SPEED = 245;
 
-// 22 marble wave sizes: 18 open (24..92) and 4 locked (96..108).
-export const zumaSizes = Array.from({length: 22}, (_, i) => 24 + 4 * i);
-export const zumaRange = sizeRange(zumaSizes, 92);
+// 22 convoy wave sizes: 18 open (24..92) and 4 locked (96..108).
+export const bastionSizes = Array.from({length: 22}, (_, i) => 24 + 4 * i);
+export const bastionRange = sizeRange(bastionSizes, 92);
 
-export function marbleCount(level) {
-  return campaignStage(level, zumaRange);
+export function shellCount(level) {
+  return campaignStage(level, bastionRange);
 }
 
 export function tierForSize(size) {
@@ -60,12 +60,21 @@ export function score({shots, par}) {
   return 1;
 }
 
-// Six distinct non-overlapping tracks inside 380x320 world coordinates.
-// Every lane maintains >= 46u clearance from other lanes and >= 74u from the launcher.
-const TRACK_TEMPLATES = [
+// Six distinct thematic defense arenas inside 380x320 world coordinates.
+// Every lane maintains >= 46u clearance from other lanes and >= 70u from the cannon tower.
+export const ARENA_THEMES = [
   {
-    id: 'temple-spiral',
-    name: 'Храмова спіраль',
+    id: 'forest',
+    name: 'Лісовий рубіж',
+    palette: {
+      curb: '#2c4734',
+      bed: '#e3ead8',
+      floor: '#f0f5e8',
+      rail: '#516b58',
+      sleeper: 'rgba(64, 88, 62, 0.28)',
+      hazard: 'rgba(216, 72, 52, 0.44)',
+      tint: '#dcebd5'
+    },
     launcher: {x: 190, y: 160},
     points: [
       [42, 76], [110, 32], [190, 28], [276, 34], [342, 84],
@@ -76,8 +85,17 @@ const TRACK_TEMPLATES = [
     ]
   },
   {
-    id: 'serpent-canyon',
-    name: 'Зміїний каньйон',
+    id: 'mountain',
+    name: 'Гірський перевал',
+    palette: {
+      curb: '#2f3742',
+      bed: '#dfe4ec',
+      floor: '#eef1f6',
+      rail: '#785742',
+      sleeper: 'rgba(72, 80, 96, 0.28)',
+      hazard: 'rgba(222, 76, 56, 0.46)',
+      tint: '#d9dfe8'
+    },
     launcher: {x: 190, y: 258},
     points: [
       [34, 46], [110, 34], [190, 38], [272, 34], [338, 48],
@@ -87,8 +105,17 @@ const TRACK_TEMPLATES = [
     ]
   },
   {
-    id: 'twin-horseshoe',
-    name: 'Подвійна підкова',
+    id: 'harbor',
+    name: 'Портова фортеця',
+    palette: {
+      curb: '#214457',
+      bed: '#dfedf2',
+      floor: '#eef7fa',
+      rail: '#3d6d85',
+      sleeper: 'rgba(42, 88, 112, 0.26)',
+      hazard: 'rgba(220, 74, 62, 0.45)',
+      tint: '#cfe7f0'
+    },
     launcher: {x: 190, y: 168},
     points: [
       [38, 274], [34, 190], [40, 92], [84, 36], [152, 42],
@@ -98,8 +125,17 @@ const TRACK_TEMPLATES = [
     ]
   },
   {
-    id: 'moonlit-cove',
-    name: 'Місячна затока',
+    id: 'desert',
+    name: 'Піщана цитадель',
+    palette: {
+      curb: '#633f20',
+      bed: '#f3e7cf',
+      floor: '#fbf3e4',
+      rail: '#9c6b32',
+      sleeper: 'rgba(128, 84, 38, 0.26)',
+      hazard: 'rgba(212, 62, 48, 0.46)',
+      tint: '#f0dfc0'
+    },
     launcher: {x: 112, y: 160},
     points: [
       [196, 32], [104, 34], [42, 76], [32, 160], [42, 244],
@@ -109,8 +145,17 @@ const TRACK_TEMPLATES = [
     ]
   },
   {
-    id: 'emerald-vortex',
-    name: 'Смарагдовий вихор',
+    id: 'frost',
+    name: 'Крижаний бастіон',
+    palette: {
+      curb: '#25425c',
+      bed: '#e5f1fa',
+      floor: '#f3f9fe',
+      rail: '#547fa3',
+      sleeper: 'rgba(54, 96, 134, 0.25)',
+      hazard: 'rgba(224, 72, 76, 0.46)',
+      tint: '#d6eaf8'
+    },
     launcher: {x: 190, y: 160},
     points: [
       [338, 76], [270, 32], [190, 28], [104, 34], [38, 84],
@@ -121,8 +166,17 @@ const TRACK_TEMPLATES = [
     ]
   },
   {
-    id: 'winter-crown',
-    name: 'Зимова корона',
+    id: 'royal',
+    name: 'Королівський замок',
+    palette: {
+      curb: '#3b2b48',
+      bed: '#ede7f4',
+      floor: '#f7f4fb',
+      rail: '#8d6b35',
+      sleeper: 'rgba(84, 62, 102, 0.25)',
+      hazard: 'rgba(214, 58, 72, 0.46)',
+      tint: '#e3d9ef'
+    },
     launcher: {x: 190, y: 72},
     points: [
       [342, 42], [348, 116], [342, 204], [314, 274], [242, 290],
@@ -133,6 +187,19 @@ const TRACK_TEMPLATES = [
     ]
   }
 ];
+
+export const trackCount = ARENA_THEMES.length;
+
+// Campaign progresses in 3-level chapters across all 6 thematic frontiers:
+// Levels 1-3 Forest Outpost, 4-6 Mountain Pass, 7-9 Harbor Fortress,
+// 10-12 Sandstone Citadel, 13-15 Frost Bastion, 16-18 Royal Keep, then harder tours!
+export function arenaIndexForLevel(level) {
+  return Math.floor((level - 1) / 3) % trackCount;
+}
+
+export function arenaById(arenaId) {
+  return ARENA_THEMES.findIndex(a => a.id === arenaId);
+}
 
 function catmullRom(p0, p1, p2, p3, t) {
   const t2 = t * t;
@@ -148,10 +215,10 @@ function catmullRom(p0, p1, p2, p3, t) {
 const compiledTracks = new Map();
 
 export function getTrack(trackIndex) {
-  const idx = ((trackIndex % TRACK_TEMPLATES.length) + TRACK_TEMPLATES.length) % TRACK_TEMPLATES.length;
+  const idx = ((trackIndex % trackCount) + trackCount) % trackCount;
   if (compiledTracks.has(idx)) return compiledTracks.get(idx);
 
-  const tpl = TRACK_TEMPLATES[idx];
+  const tpl = ARENA_THEMES[idx];
   const pts = tpl.points;
   const n = pts.length;
   const ext = [
@@ -160,7 +227,6 @@ export function getTrack(trackIndex) {
     [2 * pts[n - 1][0] - pts[n - 2][0], 2 * pts[n - 1][1] - pts[n - 2][1]]
   ];
 
-  // Sample spline densely, then resample to a uniform arc-length lookup table.
   const rawX = [];
   const rawY = [];
   const rawS = [0];
@@ -214,6 +280,7 @@ export function getTrack(trackIndex) {
     index: idx,
     id: tpl.id,
     name: tpl.name,
+    palette: tpl.palette,
     launcher: {...tpl.launcher},
     length: totalLen,
     samples,
@@ -226,8 +293,6 @@ export function getTrack(trackIndex) {
   compiledTracks.set(idx, compiled);
   return compiled;
 }
-
-export const trackCount = TRACK_TEMPLATES.length;
 
 export function sampleTrack(track, s) {
   if (s <= 0) {
@@ -308,20 +373,20 @@ export function syncShooterColors(state) {
   }
 }
 
-function buildBoard({size, seed, trackIndex, colors, speed, clumpChance, level = null}) {
+function buildBoard({size, seed, trackIndex, arenaChoice = 'auto', colors, speed, clumpChance, level = null}) {
   const cleanSeed = seed >>> 0;
   const rand = seededRandom(cleanSeed ^ 0x2c1b3c6d);
   const wave = buildWaveColors(size, colors, rand, clumpChance);
   const initialCount = Math.min(8, size);
   const chain = [];
   let nextId = 1;
-  // Place initialCount marbles onto the entrance curve (chain[0] near 0, chain[last] furthest along).
   for (let i = 0; i < initialCount; i++) {
     const color = wave[initialCount - 1 - i];
     chain.push({
       id: nextId++,
       color,
-      s: i * MARBLE_DIAM
+      s: i * SHELL_DIAM,
+      shot: false
     });
   }
   const queue = wave.slice(initialCount);
@@ -335,6 +400,7 @@ function buildBoard({size, seed, trackIndex, colors, speed, clumpChance, level =
     total: size,
     seed: cleanSeed,
     trackIndex: track.index,
+    arenaChoice,
     colors,
     speed,
     par: parForTotal(size, colors),
@@ -358,7 +424,7 @@ function buildBoard({size, seed, trackIndex, colors, speed, clumpChance, level =
   };
   state.currentColor = nextSupplyColor(state);
   state.nextColor = nextSupplyColor(state);
-  if ( colors > 1 && state.nextColor === state.currentColor ) {
+  if (colors > 1 && state.nextColor === state.currentColor) {
     const present = activeColors(state).filter(c => c !== state.currentColor);
     if (present.length) state.nextColor = present[rand(present.length)];
   }
@@ -374,12 +440,21 @@ export function canContinue(record) {
   return true;
 }
 
+function recomputeCleared(state) {
+  let waveRemaining = state.queue.length;
+  for (let i = 0; i < state.chain.length; i++) {
+    if (!state.chain[i].shot) waveRemaining++;
+  }
+  state.cleared = Math.max(0, Math.min(state.total, state.total - waveRemaining));
+}
+
 function hydrateBoard(saved, fallbackFactory) {
   if (!canContinue(saved)) return fallbackFactory();
   const track = getTrack(saved.trackIndex ?? 0);
   const hydrated = {
     ...saved,
     trackIndex: track.index,
+    arenaChoice: saved.arenaChoice ?? 'auto',
     chain: saved.chain.map(m => ({id: m.id, color: m.color, s: m.s, shot: Boolean(m.shot)})),
     queue: [...saved.queue],
     projectiles: Array.isArray(saved.projectiles) ? saved.projectiles.map(p => ({...p})) : [],
@@ -397,30 +472,53 @@ export function campaignBoard(level, saved = null) {
   if (!Number.isInteger(level) || level < 1 || level > campaignLength) {
     throw new RangeError('Invalid campaign level');
   }
-  const size = marbleCount(level);
+  const size = shellCount(level);
   const colors = colorCountForLevel(level);
   const speed = speedForLevel(level);
   const seed = campaignSeedFor(level);
-  const trackIndex = (level - 1) % trackCount;
+  const trackIndex = arenaIndexForLevel(level);
   const clumpChance = Math.max(30, 58 - Math.floor(level * 0.32));
-  const create = () => buildBoard({size, seed, trackIndex, colors, speed, clumpChance, level});
+  const create = () => buildBoard({
+    size,
+    seed,
+    trackIndex,
+    arenaChoice: ARENA_THEMES[trackIndex].id,
+    colors,
+    speed,
+    clumpChance,
+    level
+  });
   if (saved && saved.level === level && saved.size === size) {
     return hydrateBoard(saved, create);
   }
   return create();
 }
 
-export function freeBoard(size, seed = 0, generator = GENERATOR_VERSION) {
-  if (!zumaRange.allows(size)) {
-    throw new RangeError(`Unsupported Zuma wave size: ${size}`);
+export function freeBoard(size, seed = 0, options = {}) {
+  if (!bastionRange.allows(size)) {
+    throw new RangeError(`Unsupported Color Bastion wave size: ${size}`);
   }
   const cleanSeed = seed >>> 0;
   const rand = seededRandom(cleanSeed ^ 0x6a09e667);
-  const trackIndex = rand(trackCount);
+  const arenaChoice = typeof options === 'object' && options !== null
+    ? (options.arena ?? 'auto')
+    : 'auto';
+  const explicitIdx = arenaById(arenaChoice);
+  const trackIndex = explicitIdx >= 0 ? explicitIdx : rand(trackCount);
+  const generator = (typeof options === 'number' ? options : options?.generator) ?? GENERATOR_VERSION;
   const colors = colorCountForSize(size);
   const speed = speedForSize(size);
   const clumpChance = size <= 44 ? 52 : size <= 72 ? 42 : 34;
-  const board = buildBoard({size, seed: cleanSeed, trackIndex, colors, speed, clumpChance, level: null});
+  const board = buildBoard({
+    size,
+    seed: cleanSeed,
+    trackIndex,
+    arenaChoice: explicitIdx >= 0 ? arenaChoice : 'auto',
+    colors,
+    speed,
+    clumpChance,
+    level: null
+  });
   board.generator = generator;
   return board;
 }
@@ -434,7 +532,7 @@ export function swapColors(state) {
   return true;
 }
 
-export function shootMarble(state, angle) {
+export function shootShell(state, angle) {
   if (!state || state.won || state.lost || !Number.isFinite(angle)) return null;
   if (state.projectiles.length >= 3) return null;
   const track = getTrack(state.trackIndex);
@@ -460,22 +558,13 @@ function findSameColorRun(chain, index) {
   const color = chain[index].color;
   let start = index;
   let end = index;
-  // Run only spans touching marbles (gap <= MARBLE_DIAM + 1.5).
-  while (start > 0 && chain[start - 1].color === color && chain[start].s - chain[start - 1].s <= MARBLE_DIAM + 1.5) {
+  while (start > 0 && chain[start - 1].color === color && chain[start].s - chain[start - 1].s <= SHELL_DIAM + 1.5) {
     start--;
   }
-  while (end < chain.length - 1 && chain[end + 1].color === color && chain[end + 1].s - chain[end].s <= MARBLE_DIAM + 1.5) {
+  while (end < chain.length - 1 && chain[end + 1].color === color && chain[end + 1].s - chain[end].s <= SHELL_DIAM + 1.5) {
     end++;
   }
   return {start, end, count: end - start + 1, color};
-}
-
-function recomputeCleared(state) {
-  let waveRemaining = state.queue.length;
-  for (let i = 0; i < state.chain.length; i++) {
-    if (!state.chain[i].shot) waveRemaining++;
-  }
-  state.cleared = Math.max(0, Math.min(state.total, state.total - waveRemaining));
 }
 
 function popRunIfMatched(state, track, pivotIndex, isChainReaction) {
@@ -496,7 +585,6 @@ function popRunIfMatched(state, track, pivotIndex, isChainReaction) {
   });
   const mid = items[(items.length / 2) | 0];
 
-  // Knockback gives breathing room and rewards chain reactions.
   state.knockbackVel = -Math.min(230, 88 + combo * 36);
 
   if (state.chain.length === 0 && state.queue.length === 0) {
@@ -518,23 +606,21 @@ function popRunIfMatched(state, track, pivotIndex, isChainReaction) {
   };
 }
 
-function insertMarbleAt(state, track, hitIdx, along, color) {
+function insertShellAt(state, track, hitIdx, along, color) {
   const chain = state.chain;
   let insertIdx;
   let insertS;
 
   if (along >= 0) {
-    // Insert ahead of chain[hitIdx] (closer to exit).
     insertIdx = hitIdx + 1;
-    insertS = chain[hitIdx].s + MARBLE_DIAM;
+    insertS = chain[hitIdx].s + SHELL_DIAM;
   } else {
-    // Insert behind chain[hitIdx] (closer to entrance).
     insertIdx = hitIdx;
-    const hasTouchingBehind = hitIdx > 0 && chain[hitIdx].s - chain[hitIdx - 1].s <= MARBLE_DIAM + 1.2;
+    const hasTouchingBehind = hitIdx > 0 && chain[hitIdx].s - chain[hitIdx - 1].s <= SHELL_DIAM + 1.2;
     if (hasTouchingBehind) {
       insertS = chain[hitIdx].s;
     } else {
-      insertS = Math.max(0, chain[hitIdx].s - MARBLE_DIAM);
+      insertS = Math.max(0, chain[hitIdx].s - SHELL_DIAM);
     }
   }
 
@@ -546,16 +632,14 @@ function insertMarbleAt(state, track, hitIdx, along, color) {
   };
   chain.splice(insertIdx, 0, inserted);
 
-  // Push contiguous marbles ahead of insertIdx forward so nothing overlaps.
   for (let i = insertIdx + 1; i < chain.length; i++) {
-    const minS = chain[i - 1].s + MARBLE_DIAM;
+    const minS = chain[i - 1].s + SHELL_DIAM;
     if (chain[i].s < minS) {
       chain[i].s = minS;
     } else {
       break;
     }
   }
-  // If inserted at s=0 while chain[1] was < MARBLE_DIAM, chain above already shifted chain[1..].
   return insertIdx;
 }
 
@@ -565,15 +649,17 @@ function spawnFromQueue(state) {
       state.chain.push({
         id: state.nextId++,
         color: state.queue.shift(),
-        s: 0
+        s: 0,
+        shot: false
       });
       continue;
     }
-    if (state.chain[0].s >= MARBLE_DIAM) {
+    if (state.chain[0].s >= SHELL_DIAM) {
       state.chain.unshift({
         id: state.nextId++,
         color: state.queue.shift(),
-        s: state.chain[0].s - MARBLE_DIAM
+        s: state.chain[0].s - SHELL_DIAM,
+        shot: false
       });
     } else {
       break;
@@ -589,25 +675,23 @@ export function stepGame(state, dtSeconds) {
 
   const track = getTrack(state.trackIndex);
 
-  // 1. Advance chain segments (unless frozen by an active hint).
+  // 1. Advance convoy segments along the rail trench (unless frozen by an active hint).
   if (!state.hintFrozen) {
     spawnFromQueue(state);
 
     const chain = state.chain;
     if (chain.length > 0) {
       const CONTACT_EPS = 0.05;
-      // Partition into contiguous segments separated by gaps > MARBLE_DIAM + CONTACT_EPS.
       const segments = [];
       let segStart = 0;
       for (let i = 0; i < chain.length - 1; i++) {
-        if (chain[i + 1].s - chain[i].s > MARBLE_DIAM + CONTACT_EPS) {
+        if (chain[i + 1].s - chain[i].s > SHELL_DIAM + CONTACT_EPS) {
           segments.push({start: segStart, end: i});
           segStart = i + 1;
         }
       }
       segments.push({start: segStart, end: chain.length - 1});
 
-      // Determine rear segment velocity.
       let rearVel = state.speed;
       if (state.introLeft > 0) {
         state.introLeft = Math.max(0, state.introLeft - dt);
@@ -625,14 +709,12 @@ export function stepGame(state, dtSeconds) {
         }
       }
 
-      // Move segment 0.
       const delta0 = rearVel * dt;
       const actualDelta0 = chain[0].s + delta0 < 0 ? -chain[0].s : delta0;
       for (let i = segments[0].start; i <= segments[0].end; i++) {
         chain[i].s += actualDelta0;
       }
 
-      // Move detached front segments: pull back if matching color across gap!
       const pullingGaps = new Set();
       for (let segIdx = 1; segIdx < segments.length; segIdx++) {
         const prevSeg = segments[segIdx - 1];
@@ -648,10 +730,9 @@ export function stepGame(state, dtSeconds) {
         }
       }
 
-      // Resolve segment collisions from tail to head with exact complement threshold (<= MARBLE_DIAM + CONTACT_EPS).
       let closedMatchPivot = -1;
       for (let i = 0; i < chain.length - 1; i++) {
-        const minNext = chain[i].s + MARBLE_DIAM;
+        const minNext = chain[i].s + SHELL_DIAM;
         if (chain[i + 1].s <= minNext + CONTACT_EPS) {
           const wasGap = segments.some(s => s.end === i);
           if (chain[i + 1].s < minNext || wasGap) {
@@ -676,15 +757,15 @@ export function stepGame(state, dtSeconds) {
     }
   }
 
-  // 2. Step projectiles with sub-stepping for tunnel-free collision accuracy.
+  // 2. Step fired cannon shells with sub-stepping for tunnel-free collision accuracy.
   if (state.projectiles.length > 0 && !state.won && !state.lost) {
-    const hitRadius = MARBLE_RADIUS * 1.88;
+    const hitRadius = SHELL_RADIUS * 1.88;
     const hitRadiusSq = hitRadius * hitRadius;
 
     for (let pIdx = state.projectiles.length - 1; pIdx >= 0; pIdx--) {
       const proj = state.projectiles[pIdx];
       const travel = Math.hypot(proj.vx, proj.vy) * dt;
-      const subSteps = Math.max(1, Math.ceil(travel / (MARBLE_RADIUS * 0.55)));
+      const subSteps = Math.max(1, Math.ceil(travel / (SHELL_RADIUS * 0.55)));
       const subDt = dt / subSteps;
       let removedProj = false;
 
@@ -699,14 +780,13 @@ export function stepGame(state, dtSeconds) {
           break;
         }
 
-        // Test against visible marbles on the track.
         let bestIdx = -1;
         let bestDistSq = hitRadiusSq;
         let bestSample = null;
 
         for (let i = 0; i < state.chain.length; i++) {
           const m = state.chain[i];
-          if (m.s < -MARBLE_RADIUS * 0.4) continue;
+          if (m.s < -SHELL_RADIUS * 0.4) continue;
           const pos = sampleTrack(track, m.s);
           const dx = proj.x - pos.x;
           const dy = proj.y - pos.y;
@@ -722,7 +802,7 @@ export function stepGame(state, dtSeconds) {
           state.projectiles.splice(pIdx, 1);
           removedProj = true;
           const along = (proj.x - bestSample.x) * bestSample.tx + (proj.y - bestSample.y) * bestSample.ty;
-          const insertedIdx = insertMarbleAt(state, track, bestIdx, along, proj.color);
+          const insertedIdx = insertShellAt(state, track, bestIdx, along, proj.color);
           const popEv = popRunIfMatched(state, track, insertedIdx, false);
           if (popEv) {
             events.push(popEv);
@@ -745,9 +825,10 @@ export function stepGame(state, dtSeconds) {
     }
   }
 
-  // 3. Check victory or exit vortex defeat.
+  // 3. Check victory or citadel breach defeat.
   if (!state.won && state.chain.length === 0 && state.queue.length === 0) {
     state.won = true;
+    state.cleared = state.total;
     state.projectiles.length = 0;
   }
   if (!state.won && !state.lost && state.chain.length > 0) {
@@ -762,17 +843,16 @@ export function stepGame(state, dtSeconds) {
   return events;
 }
 
-// Simulate firing a ray at `angle` from the launcher against the current chain.
 export function simulateShot(state, angle) {
   const track = getTrack(state.trackIndex);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   let x = track.launcher.x + cos * LAUNCH_OFFSET;
   let y = track.launcher.y + sin * LAUNCH_OFFSET;
-  const stepDist = MARBLE_RADIUS * 0.45;
-  const hitRadiusSq = (MARBLE_RADIUS * 1.88) ** 2;
+  const stepDist = SHELL_RADIUS * 0.45;
+  const hitRadiusSq = (SHELL_RADIUS * 1.88) ** 2;
 
-  const marbleSamples = state.chain.map(m => (m.s >= -MARBLE_RADIUS * 0.4 ? sampleTrack(track, m.s) : null));
+  const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 ? sampleTrack(track, m.s) : null));
 
   for (let iter = 0; iter < 120; iter++) {
     x += cos * stepDist;
@@ -782,7 +862,7 @@ export function simulateShot(state, angle) {
     let bestIdx = -1;
     let bestDistSq = hitRadiusSq;
     for (let i = 0; i < state.chain.length; i++) {
-      const pos = marbleSamples[i];
+      const pos = shellSamples[i];
       if (!pos) continue;
       const dx = x - pos.x;
       const dy = y - pos.y;
@@ -794,15 +874,15 @@ export function simulateShot(state, angle) {
     }
 
     if (bestIdx !== -1) {
-      const pos = marbleSamples[bestIdx];
+      const pos = shellSamples[bestIdx];
       const along = (x - pos.x) * pos.tx + (y - pos.y) * pos.ty;
       return {
         hitIdx: bestIdx,
         along,
         hitX: x,
         hitY: y,
-        marbleX: pos.x,
-        marbleY: pos.y
+        shellX: pos.x,
+        shellY: pos.y
       };
     }
   }
@@ -815,20 +895,19 @@ function evaluateInsertion(chain, hitIdx, along, color, trackLen) {
   let insertS;
   if (along >= 0) {
     insertIdx = hitIdx + 1;
-    insertS = sim[hitIdx].s + MARBLE_DIAM;
+    insertS = sim[hitIdx].s + SHELL_DIAM;
   } else {
     insertIdx = hitIdx;
-    const hasBehind = hitIdx > 0 && sim[hitIdx].s - sim[hitIdx - 1].s <= MARBLE_DIAM + 1.2;
-    insertS = hasBehind ? sim[hitIdx].s : Math.max(0, sim[hitIdx].s - MARBLE_DIAM);
+    const hasBehind = hitIdx > 0 && sim[hitIdx].s - sim[hitIdx - 1].s <= SHELL_DIAM + 1.2;
+    insertS = hasBehind ? sim[hitIdx].s : Math.max(0, sim[hitIdx].s - SHELL_DIAM);
   }
   sim.splice(insertIdx, 0, {color, s: insertS});
   for (let i = insertIdx + 1; i < sim.length; i++) {
-    const minS = sim[i - 1].s + MARBLE_DIAM;
+    const minS = sim[i - 1].s + SHELL_DIAM;
     if (sim[i].s < minS) sim[i].s = minS;
     else break;
   }
 
-  // Don't recommend a non-popping insertion that pushes the head directly into the exit!
   const run = findSameColorRun(sim, insertIdx);
   const pops = run.count >= 3;
   if (!pops && sim[sim.length - 1].s >= trackLen - 4) {
@@ -837,7 +916,6 @@ function evaluateInsertion(chain, hitIdx, along, color, trackLen) {
 
   const urgency = sim[insertIdx].s / Math.max(1, trackLen);
   if (pops) {
-    // Check if popping exposes matching colors across the newly formed gap (cascade bonus!).
     const leftIdx = run.start - 1;
     const rightIdx = run.end + 1;
     const cascade = leftIdx >= 0 && rightIdx < sim.length && sim[leftIdx].color === sim[rightIdx].color ? 400 : 0;
@@ -856,7 +934,7 @@ export function hintFor(state) {
   const ly = track.launcher.y;
 
   let best = null;
-  const offsets = [0, -MARBLE_RADIUS * 0.42, MARBLE_RADIUS * 0.42];
+  const offsets = [0, -SHELL_RADIUS * 0.42, SHELL_RADIUS * 0.42];
   const colorChoices = state.currentColor === state.nextColor
     ? [{color: state.currentColor, needSwap: false}]
     : [
@@ -866,7 +944,7 @@ export function hintFor(state) {
 
   for (let i = 0; i < state.chain.length; i++) {
     const m = state.chain[i];
-    if (m.s < MARBLE_RADIUS * 0.2 || m.s >= track.length) continue;
+    if (m.s < SHELL_RADIUS * 0.2 || m.s >= track.length) continue;
     const pos = sampleTrack(track, m.s);
 
     for (const off of offsets) {
@@ -878,19 +956,18 @@ export function hintFor(state) {
 
       for (const choice of colorChoices) {
         const rawScore = evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, track.length);
-        // Slightly prefer keeping currentColor unless swapping upgrades the match tier.
         const adjusted = rawScore - (choice.needSwap ? 35 : 0);
         if (!best || adjusted > best.score) {
           const hitPos = sampleTrack(track, state.chain[hit.hitIdx].s);
-          const targetX = hitPos.x + hitPos.tx * (hit.along >= 0 ? MARBLE_RADIUS * 0.35 : -MARBLE_RADIUS * 0.35);
-          const targetY = hitPos.y + hitPos.ty * (hit.along >= 0 ? MARBLE_RADIUS * 0.35 : -MARBLE_RADIUS * 0.35);
+          const targetX = hitPos.x + hitPos.tx * (hit.along >= 0 ? SHELL_RADIUS * 0.35 : -SHELL_RADIUS * 0.35);
+          const targetY = hitPos.y + hitPos.ty * (hit.along >= 0 ? SHELL_RADIUS * 0.35 : -SHELL_RADIUS * 0.35);
           best = {
             score: adjusted,
             angle,
             targetX,
             targetY,
             hitIdx: hit.hitIdx,
-            marbleId: state.chain[hit.hitIdx].id,
+            shellId: state.chain[hit.hitIdx].id,
             color: choice.color,
             needSwap: choice.needSwap,
             reason: rawScore >= 1000 ? 'pop' : rawScore >= 300 ? 'pair' : 'aim'

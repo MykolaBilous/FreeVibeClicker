@@ -1397,7 +1397,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'zuma']);
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
   // Seeded free play, notes, mistakes, erase, undo, and persistence
@@ -1518,9 +1518,9 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   assert.deepEqual(errors, []);
 });
 
-const zumaInspect = page => page.evaluate(() => document.querySelector('#zuma-board').inspect());
+const bastionInspect = page => page.evaluate(() => document.querySelector('#bastion-board').inspect());
 
-test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret swap, hints, pause, defeat retry, and 3-star campaign victory', async t => {
+test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon sprites, shell swap, hints, defeat retry, and 3-star victory', async t => {
   const page = await browser.newPage({
     locale: 'uk-UA',
     isMobile: true,
@@ -1535,22 +1535,34 @@ test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret s
   page.on('pageerror', e => errors.push(e.message));
 
   await page.goto(origin + '/index.html');
-  assert.equal(await page.innerText('[data-game=zuma] h2'), 'Зума');
+  assert.equal(await page.innerText('[data-game=color-bastion] h2'), 'Кольоровий бастіон');
+  const coverLoaded = await page.locator('[data-game=color-bastion] img.game-cover').evaluate(async img => {
+    if (!img.complete) await img.decode();
+    return img.naturalWidth > 0 && img.naturalHeight > 0;
+  });
+  assert.equal(coverLoaded, true, 'Color Bastion WebP cover must load cleanly');
 
-  // Open Zuma -> Free play -> verify 18 open sizes (24..92) and locked badge 96 – 108
-  await page.tap('[data-game=zuma] button');
+  // Open Color Bastion -> Free play -> select Harbor Fortress arena, size 28, seed 11
+  await page.tap('[data-game=color-bastion] button');
   await page.tap('#free-tab');
   await page.tap('#free-size');
   assert.equal(await page.locator('#size-grid button').count(), 18);
   assert.match(await page.innerText('#size-picker .lock-badge'), /96 – 108/);
   await page.tap('#size-grid [value="28"]');
+  await page.selectOption('#bastion-arena', 'harbor');
   await page.fill('#seed-input', '11');
   await page.tap('#start-mode');
-  await page.waitForSelector('#zuma-board:visible');
+  await page.waitForSelector('#bastion-board:visible');
+  await page.waitForFunction(() => {
+    const info = document.querySelector('#bastion-board')?.inspect();
+    return info?.spritesLoaded && info?.arenasLoaded;
+  });
+
+  assert.equal(await page.innerText('#bastion-theme'), 'Портова фортеця');
 
   const canvasCheck = await page.evaluate(() => {
-    const area = document.querySelector('#zuma-area');
-    const canvas = document.querySelector('#zuma-board');
+    const area = document.querySelector('#bastion-area');
+    const canvas = document.querySelector('#bastion-board');
     const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     let painted = 0;
     for (let i = 3; i < data.length; i += 16) if (data[i] > 0) painted++;
@@ -1565,34 +1577,35 @@ test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret s
   assert.equal(canvasCheck.tag, 'CANVAS');
   assert.equal(canvasCheck.domChildren, 1);
   assert.equal(canvasCheck.svgCount, 0);
-  assert.ok(canvasCheck.painted > 1000, 'Zuma canvas must render track, marbles and launcher');
+  assert.ok(canvasCheck.painted > 2000, 'Color Bastion canvas must render arena, trench, shells and cannon');
   assert.equal(canvasCheck.inspect.layout, 'portrait');
+  assert.equal(canvasCheck.inspect.arenaId, 'harbor');
   assert.ok(canvasCheck.inspect.visibleCount >= 8);
 
-  // Swap colors via footer button and via direct tap on turret center
-  let snap = await zumaInspect(page);
+  // Swap shells via footer button and via direct tap on cannon tower
+  let snap = await bastionInspect(page);
   const c0 = snap.launcher.currentColor;
   const c1 = snap.launcher.nextColor;
   assert.notEqual(c0, c1);
-  await page.tap('#zuma-swap');
-  snap = await zumaInspect(page);
+  await page.tap('#bastion-swap');
+  snap = await bastionInspect(page);
   assert.equal(snap.launcher.currentColor, c1);
   assert.equal(snap.launcher.nextColor, c0);
 
   await page.touchscreen.tap(snap.launcher.x, snap.launcher.y);
-  snap = await zumaInspect(page);
+  snap = await bastionInspect(page);
   assert.equal(snap.launcher.currentColor, c0);
   assert.equal(snap.launcher.nextColor, c1);
 
-  // Hint freezes the rolling chain (animating === false in reducedMotion) and highlights a target
+  // Hint freezes the convoy (animating === false in reducedMotion) and aims the cannon
   await page.tap('#hint');
-  snap = await zumaInspect(page);
-  assert.ok(snap.hint, 'Expected active Zuma hint');
+  snap = await bastionInspect(page);
+  assert.ok(snap.hint, 'Expected active Color Bastion hint');
   assert.equal(snap.animating, false, 'Hint-frozen board with reduced motion must halt rAF');
 
-  // Rotate to landscape 667x320, switch language to English, and verify board fits cleanly
+  // Rotate to landscape 667x320, switch language to English, and verify themed HUD localization
   await page.setViewportSize({width: 667, height: 320});
-  await page.waitForFunction(() => document.querySelector('#zuma-board').inspect().layout === 'landscape');
+  await page.waitForFunction(() => document.querySelector('#bastion-board').inspect().layout === 'landscape');
   await page.tap('#pause');
   await page.tap('#game-settings');
   await page.tap('#language-tab');
@@ -1601,41 +1614,45 @@ test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret s
   await page.tap('#back');
   assert.equal(await page.innerText('#level-label'), 'Free play');
   assert.match(await page.innerText('#level-count'), /Easy · 28/);
+  assert.equal(await page.innerText('#bastion-theme'), 'Harbor Fortress');
 
-  // Shoot at the hinted target, wait for projectile to resolve, exit and resume saved free game
-  snap = await zumaInspect(page);
+  // Fire cannon at the hinted target, wait for shell to land, exit and resume saved battle
+  snap = await bastionInspect(page);
   await page.touchscreen.tap(snap.hint.targetX, snap.hint.targetY);
-  await page.waitForFunction(() => document.querySelector('#zuma-board').inspect().projectiles.length === 0);
+  await page.waitForFunction(() => document.querySelector('#bastion-board').inspect().projectiles.length === 0);
   assert.equal(await page.innerText('#shots-count'), '1');
 
   await page.tap('#pause');
   await page.tap('#leave');
-  assert.equal(await page.innerText('[data-game=zuma] h2'), 'Zuma');
-  await page.tap('[data-game=zuma] button');
+  assert.equal(await page.innerText('[data-game=color-bastion] h2'), 'Color Bastion');
+  await page.tap('[data-game=color-bastion] button');
+  assert.match(await page.innerText('#resume-free-label'), /Harbor Fortress/);
   await page.tap('#resume-free');
   assert.equal(await page.innerText('#shots-count'), '1');
+  assert.equal(await page.innerText('#bastion-theme'), 'Harbor Fortress');
   await page.tap('#pause');
   await page.tap('#leave');
 
-  // Verify defeat screen & retry when a marble reaches the exit vortex
+  // Verify breach defeat screen & retry when convoy reaches the citadel core
   await page.setViewportSize({width: 360, height: 640});
   await page.evaluate(() => {
-    localStorage.setItem('free-vibe-clickers:game:zuma:v1', JSON.stringify({
+    localStorage.setItem('free-vibe-clickers:game:color-bastion:v1', JSON.stringify({
       completed: 0,
       preferredMode: 'campaign',
       boards: {
         1: {
-          generator: 1,
+          generator: 2,
           level: 1,
           size: 24,
           total: 24,
           seed: 123,
           trackIndex: 0,
+          arenaChoice: 'forest',
           colors: 4,
           speed: 35,
           par: 15,
           nextId: 10,
-          chain: [{id: 1, color: 0, s: 10000}],
+          chain: [{id: 1, color: 0, s: 10000, shot: false}],
           queue: [],
           projectiles: [],
           cleared: 23,
@@ -1652,36 +1669,38 @@ test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret s
     }));
   });
   await page.reload();
-  await page.tap('[data-game=zuma] button');
+  await page.tap('[data-game=color-bastion] button');
   await page.tap('#start-mode');
   await page.waitForSelector('#resume:visible');
-  assert.equal(await page.innerText('#overlay-title'), 'Marbles reached the exit');
+  assert.equal(await page.innerText('#overlay-title'), 'Convoy breached the bastion');
   await page.tap('#resume');
   assert.equal(await page.isHidden('#overlay'), true);
-  assert.equal(await page.innerText('#marbles-count'), '0 / 24');
+  assert.equal(await page.innerText('#shells-count'), '0 / 24');
+  assert.equal(await page.innerText('#bastion-theme'), 'Forest Outpost');
   await page.tap('#pause');
   await page.tap('#leave');
 
-  // Verify 3-star campaign victory when popping the final group within par shots -> advances to level 2
+  // Verify 3-star campaign victory on level 4 (Mountain Pass) -> advances to level 5
   await page.evaluate(() => {
-    localStorage.setItem('free-vibe-clickers:game:zuma:v1', JSON.stringify({
-      completed: 0,
+    localStorage.setItem('free-vibe-clickers:game:color-bastion:v1', JSON.stringify({
+      completed: 3,
       preferredMode: 'campaign',
       boards: {
-        1: {
-          generator: 1,
-          level: 1,
+        4: {
+          generator: 2,
+          level: 4,
           size: 24,
           total: 24,
-          seed: 123,
-          trackIndex: 0,
+          seed: 456,
+          trackIndex: 1,
+          arenaChoice: 'mountain',
           colors: 4,
           speed: 10,
           par: 15,
           nextId: 10,
           chain: [
-            {id: 1, color: 2, s: 220},
-            {id: 2, color: 2, s: 244}
+            {id: 1, color: 2, s: 220, shot: false},
+            {id: 2, color: 2, s: 244, shot: false}
           ],
           queue: [],
           projectiles: [],
@@ -1699,14 +1718,16 @@ test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret s
     }));
   });
   await page.reload();
-  await page.tap('[data-game=zuma] button');
+  await page.tap('[data-game=color-bastion] button');
   await page.tap('#start-mode');
+  assert.equal(await page.innerText('#bastion-theme'), 'Mountain Pass');
   await page.tap('#hint');
-  snap = await zumaInspect(page);
+  snap = await bastionInspect(page);
   await page.touchscreen.tap(snap.hint.targetX, snap.hint.targetY);
   await page.waitForSelector('#victory-stars:visible');
   assert.equal(await page.locator('#victory-stars .earned').count(), 3);
   await page.tap('#resume');
-  assert.equal(await page.innerText('#level-count'), '2 / 100');
+  assert.equal(await page.innerText('#level-count'), '5 / 100');
+  assert.equal(await page.innerText('#bastion-theme'), 'Mountain Pass');
   assert.deepEqual(errors, []);
 });

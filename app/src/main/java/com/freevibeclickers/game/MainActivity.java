@@ -52,6 +52,9 @@ public final class MainActivity extends Activity {
                     case "/games/shop/products.webp":
                     case "/games/shop/groceries.webp":
                     case "/games/shop/market-goods.webp":
+                    case "/games/bastion/cover.webp":
+                    case "/games/bastion/arenas.webp":
+                    case "/games/bastion/sprites.webp":
                     case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":
@@ -78,11 +81,11 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/model.js":
                     case "/games/sudoku/view.js":
                     case "/games/sudoku/session.js":
-                    case "/games/zuma/art.js":
-                    case "/games/zuma/locales.js":
-                    case "/games/zuma/model.js":
-                    case "/games/zuma/view.js":
-                    case "/games/zuma/session.js":
+                    case "/games/bastion/art.js":
+                    case "/games/bastion/locales.js":
+                    case "/games/bastion/model.js":
+                    case "/games/bastion/view.js":
+                    case "/games/bastion/session.js":
                     case "/shared/storage.js":
                     case "/games/arrow-cube/locales.js":
                     case "/games/arrow-cube/markup.js":

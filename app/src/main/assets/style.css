@@ -589,30 +589,39 @@ dialog::backdrop { background: #21192f66; }
   .board:has(#sudoku-board) .game-footer button { padding-inline:8px; font-size:.82rem; }
 }
 
-[data-game="zuma"] { background:radial-gradient(ellipse at 50% 42%,#eefaf5,#c8e5d9); }
-.board:has(#zuma-board) {
-  background:radial-gradient(ellipse at 50% 42%,#f6fcf9,#d7ebe2 66%,#bad9cb);
+[data-game="color-bastion"] { background:radial-gradient(ellipse at 50% 42%,#f4efe3,#d7ccb6); }
+[data-game="color-bastion"] .game-cover { object-fit:cover; }
+.board:has(#bastion-board) {
+  background:radial-gradient(ellipse at 50% 42%,#f7f3ea,#e4dccb 66%,#cbbda4);
 }
-.board:has(#zuma-board)::before {
-  background-image:radial-gradient(#25463820 1.2px,transparent 1.2px);
+.board:has(#bastion-board)::before {
+  background-image:radial-gradient(#3b312420 1.2px,transparent 1.2px);
   background-size:20px 20px;
 }
-#zuma-area {
-  position:absolute; inset:max(134px,calc(env(safe-area-inset-top) + 130px)) 0 max(106px,calc(env(safe-area-inset-bottom) + 100px));
+#bastion-area {
+  position:absolute; inset:max(138px,calc(env(safe-area-inset-top) + 134px)) 0 max(106px,calc(env(safe-area-inset-bottom) + 100px));
   overflow:clip; touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
-#zuma-board {
+#bastion-board {
   width:100%; height:100%; display:block; touch-action:none;
 }
+#bastion-theme {
+  color:var(--green); font-size:.73rem; font-weight:700; line-height:1.15;
+}
+#bastion-theme:empty { display:none; }
+#bastion-arena {
+  width:min(12.5em,65%); min-height:48px; border:1px solid var(--line); border-radius:12px;
+  padding:8px 10px; background:#f8f7f3; font:inherit; color:inherit;
+}
 @media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
-  .board #zuma-area { inset:8px max(176px,env(safe-area-inset-right)) 76px max(110px,env(safe-area-inset-left)); }
-  .board:has(#zuma-board) .game-topbar { grid-template-columns:1fr 164px; }
+  .board #bastion-area { inset:8px max(176px,env(safe-area-inset-right)) 76px max(112px,env(safe-area-inset-left)); }
+  .board:has(#bastion-board) .game-topbar { grid-template-columns:1fr 164px; }
 }
 @media (min-width:560px), (orientation:landscape) and (max-height:440px) {
-  #zuma-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
+  #bastion-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
 }
 @media (max-width:380px) {
-  .board:has(#zuma-board) .game-footer { gap:4px; }
-  .board:has(#zuma-board) .game-footer-actions { gap:5px; }
-  .board:has(#zuma-board) .game-footer button { padding-inline:8px; font-size:.82rem; }
+  .board:has(#bastion-board) .game-footer { gap:4px; }
+  .board:has(#bastion-board) .game-footer-actions { gap:5px; }
+  .board:has(#bastion-board) .game-footer button { padding-inline:8px; font-size:.82rem; }
 }

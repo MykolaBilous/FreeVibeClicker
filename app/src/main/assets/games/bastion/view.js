@@ -1,149 +1,100 @@
 import {
   LAUNCH_OFFSET,
-  MARBLE_RADIUS,
+  SHELL_RADIUS,
   WORLD_H,
   WORLD_W,
   getTrack,
   sampleTrack,
   simulateShot
 } from './model.js';
+import {
+  SHELL_CONTENT_PX,
+  SPRITE_INDEX,
+  SPRITE_TILE,
+  arenaRect,
+  loadBastionArt,
+  spriteRect
+} from './art.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-// Six high-contrast marble palettes with distinct inner geometric runes for colorblind clarity.
-export const MARBLE_PALETTE = [
-  {fill: '#e84a5f', dark: '#a62033', rim: '#7c1624', hi: '#ffc2ca', rune: 'ring'},
-  {fill: '#f5a623', dark: '#b86d09', rim: '#844c04', hi: '#ffe7ad', rune: 'triangle'},
-  {fill: '#2bb673', dark: '#167948', rim: '#0f5532', hi: '#a9f5ce', rune: 'diamond'},
-  {fill: '#3b82f6', dark: '#1d4ed8', rim: '#163899', hi: '#b8d4ff', rune: 'plus'},
-  {fill: '#9b5de5', dark: '#662bb0', rim: '#481b80', hi: '#e3caff', rune: 'star'},
-  {fill: '#14b8a6', dark: '#0d7a6f', rim: '#09564e', hi: '#a5f7ec', rune: 'hex'}
+export const SHELL_PALETTE = [
+  {fill: '#e84a5f', dark: '#9e1c2e', rim: '#6e3b20', hi: '#ffc4cc', rune: 'ring'},
+  {fill: '#f5a623', dark: '#b36806', rim: '#7e5213', hi: '#ffe8b0', rune: 'triangle'},
+  {fill: '#2bb673', dark: '#157646', rim: '#7c4825', hi: '#abfad0', rune: 'diamond'},
+  {fill: '#3b82f6', dark: '#1d4ed8', rim: '#49617a', hi: '#bdd7ff', rune: 'plus'},
+  {fill: '#9b5de5', dark: '#662bb0', rim: '#9a7322', hi: '#e5cdff', rune: 'star'},
+  {fill: '#14b8a6', dark: '#0d7a6f', rim: '#374c54', hi: '#a7f9ee', rune: 'hex'}
 ];
 
-function drawRune(ctx, rune, r) {
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255, 253, 248, 0.9)';
-  ctx.fillStyle = 'rgba(255, 253, 248, 0.9)';
-  ctx.lineWidth = Math.max(1.2, r * 0.14);
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  const s = r * 0.36;
-
-  if (rune === 'ring') {
-    ctx.beginPath();
-    ctx.arc(0, 0, s * 0.88, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (rune === 'triangle') {
-    ctx.beginPath();
-    ctx.moveTo(0, -s);
-    ctx.lineTo(s * 0.92, s * 0.72);
-    ctx.lineTo(-s * 0.92, s * 0.72);
-    ctx.closePath();
-    ctx.stroke();
-  } else if (rune === 'diamond') {
-    ctx.beginPath();
-    ctx.moveTo(0, -s);
-    ctx.lineTo(s, 0);
-    ctx.lineTo(0, s);
-    ctx.lineTo(-s, 0);
-    ctx.closePath();
-    ctx.stroke();
-  } else if (rune === 'plus') {
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.88, 0);
-    ctx.lineTo(s * 0.88, 0);
-    ctx.moveTo(0, -s * 0.88);
-    ctx.lineTo(0, s * 0.88);
-    ctx.stroke();
-  } else if (rune === 'star') {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rad = i % 2 === 0 ? s * 1.04 : s * 0.46;
-      const px = Math.cos(ang) * rad;
-      const py = Math.sin(ang) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-  } else if (rune === 'hex') {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const ang = (i * Math.PI) / 3;
-      const px = Math.cos(ang) * s * 0.92;
-      const py = Math.sin(ang) * s * 0.92;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-  }
-  ctx.restore();
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
 }
 
-// Pre-render all 6 marble sprites into one offscreen atlas (zero gradients or shadowBlur per frame).
-function buildMarbleAtlas(radiusCss, dpr, withRunes = true) {
-  const pad = Math.ceil(radiusCss * 0.32) + 3;
+// Pre-scale all 6 shell sprites into a crisp DPR-matched offscreen strip (uses Nano Banana sprites.webp when ready,
+// with procedural brass-rimmed fallback during the initial async image decode).
+function buildShellAtlas(radiusCss, dpr, spritesSheet) {
+  const pad = Math.ceil(radiusCss * 0.34) + 3;
   const tileCss = Math.ceil((radiusCss + pad) * 2);
   const tilePx = Math.max(8, Math.round(tileCss * dpr));
   const actualDpr = tilePx / tileCss;
 
   const atlas = document.createElement('canvas');
-  atlas.width = tilePx * MARBLE_PALETTE.length;
+  atlas.width = tilePx * SHELL_PALETTE.length;
   atlas.height = tilePx;
   const ctx = atlas.getContext('2d');
   ctx.scale(actualDpr, actualDpr);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
-  for (let i = 0; i < MARBLE_PALETTE.length; i++) {
-    const pal = MARBLE_PALETTE[i];
+  const spriteDrawSpan = (radiusCss * 2) * (SPRITE_TILE / SHELL_CONTENT_PX);
+
+  for (let i = 0; i < SHELL_PALETTE.length; i++) {
     const cx = i * tileCss + tileCss / 2;
     const cy = tileCss / 2;
-
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Baked soft contact shadow
-    ctx.fillStyle = 'rgba(17, 36, 29, 0.24)';
+    // Baked soft contact shadow (once offscreen)
+    ctx.fillStyle = 'rgba(14, 24, 20, 0.28)';
     ctx.beginPath();
-    ctx.arc(0, radiusCss * 0.16, radiusCss * 1.03, 0, Math.PI * 2);
+    ctx.arc(0, radiusCss * 0.17, radiusCss * 1.03, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3D sphere radial gradient baked once
-    const grad = ctx.createRadialGradient(
-      -radiusCss * 0.32,
-      -radiusCss * 0.34,
-      radiusCss * 0.12,
-      0,
-      0,
-      radiusCss
-    );
-    grad.addColorStop(0, pal.hi);
-    grad.addColorStop(0.28, pal.fill);
-    grad.addColorStop(1, pal.dark);
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, radiusCss, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = pal.rim;
-    ctx.lineWidth = Math.max(1.1, radiusCss * 0.13);
-    ctx.stroke();
-
-    if (withRunes && radiusCss >= 7) {
-      drawRune(ctx, pal.rune, radiusCss);
+    if (spritesSheet?.ready) {
+      const rect = spriteRect(i);
+      ctx.drawImage(
+        spritesSheet.img,
+        rect.sx,
+        rect.sy,
+        rect.sw,
+        rect.sh,
+        -spriteDrawSpan / 2,
+        -spriteDrawSpan / 2,
+        spriteDrawSpan,
+        spriteDrawSpan
+      );
+    } else {
+      const pal = SHELL_PALETTE[i];
+      const grad = ctx.createRadialGradient(-radiusCss * 0.3, -radiusCss * 0.32, radiusCss * 0.1, 0, 0, radiusCss);
+      grad.addColorStop(0, pal.hi);
+      grad.addColorStop(0.32, pal.fill);
+      grad.addColorStop(1, pal.dark);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, radiusCss, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pal.rim;
+      ctx.lineWidth = Math.max(1.4, radiusCss * 0.18);
+      ctx.stroke();
     }
-
-    // Crisp glossy specular highlight
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
-    ctx.save();
-    ctx.translate(-radiusCss * 0.34, -radiusCss * 0.38);
-    ctx.rotate(-0.48);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radiusCss * 0.3, radiusCss * 0.16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
 
     ctx.restore();
   }
@@ -151,98 +102,49 @@ function buildMarbleAtlas(radiusCss, dpr, withRunes = true) {
   return {canvas: atlas, tilePx, tileCss, halfCss: tileCss / 2};
 }
 
-// Pre-render the carved jade idol launcher sprite once per scale/DPR.
-function buildTurretSprite(scale, dpr) {
-  const r = 27 * scale;
-  const pad = Math.ceil(8 * scale) + 4;
-  const sizeCss = Math.ceil((r + pad) * 2);
-  const sizePx = Math.max(16, Math.round(sizeCss * dpr));
-  const actualDpr = sizePx / sizeCss;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = sizePx;
-  canvas.height = sizePx;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(actualDpr, actualDpr);
-  ctx.translate(sizeCss / 2, sizeCss / 2);
-
-  // Baked elevation shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(16, 38, 30, 0.28)';
-  ctx.shadowOffsetY = 3 * scale;
-  ctx.shadowBlur = 7 * scale;
-  ctx.fillStyle = '#1d3c30';
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Forward mouth cradle prongs (pointing toward +X)
-  ctx.fillStyle = '#254638';
-  ctx.strokeStyle = '#152b22';
-  ctx.lineWidth = Math.max(1.4, 2 * scale);
-  ctx.beginPath();
-  ctx.moveTo(r * 0.38, -r * 0.56);
-  ctx.lineTo(r * 1.06, -r * 0.38);
-  ctx.lineTo(r * 1.06, r * 0.38);
-  ctx.lineTo(r * 0.38, r * 0.56);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Main jade body
-  const bodyGrad = ctx.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.1, 0, 0, r * 0.92);
-  bodyGrad.addColorStop(0, '#4f8a72');
-  bodyGrad.addColorStop(0.65, '#2f5d4b');
-  bodyGrad.addColorStop(1, '#1e3e32');
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Inner carved gold-jade trim ring
-  ctx.strokeStyle = '#a9dbc5';
-  ctx.lineWidth = Math.max(1, 1.4 * scale);
-  ctx.beginPath();
-  ctx.arc(-r * 0.06, 0, r * 0.64, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Rear preview socket
-  ctx.fillStyle = '#19352a';
-  ctx.beginPath();
-  ctx.arc(-r * 0.42, 0, r * 0.3, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Friendly idol eyes
-  for (const dir of [-1, 1]) {
-    const ey = dir * r * 0.44;
-    const ex = r * 0.16;
-    ctx.fillStyle = '#fffefa';
-    ctx.beginPath();
-    ctx.arc(ex, ey, r * 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#152b22';
-    ctx.beginPath();
-    ctx.arc(ex + r * 0.04, ey, r * 0.075, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  return {canvas, sizeCss, halfCss: sizeCss / 2};
-}
-
-// Pre-render the static carved track groove, danger zone chevrons, portal, vortex & pedestal once.
-function buildTrackTexture(track, viewW, viewH, offsetX, offsetY, scale, dpr) {
+// Pre-render the themed arena terrain + armored rail trench + sleepers + stone tower base once per resize/level!
+function buildArenaAndTrackCache(track, viewW, viewH, offsetX, offsetY, scale, dpr, art) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(viewW * dpr));
   canvas.height = Math.max(1, Math.round(viewH * dpr));
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const boardW = WORLD_W * scale;
+  const boardH = WORLD_H * scale;
+  const cornerR = Math.max(12, 18 * scale);
+  const pal = track.palette;
+
+  // 1. Arena card frame & Nano Banana illustrated tactical arena background
+  ctx.save();
+  ctx.shadowColor = 'rgba(20, 32, 28, 0.22)';
+  ctx.shadowOffsetY = 4 * scale;
+  ctx.shadowBlur = 10 * scale;
+  ctx.fillStyle = pal.curb;
+  roundRectPath(ctx, offsetX, offsetY, boardW, boardH, cornerR);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  roundRectPath(ctx, offsetX + 1.5, offsetY + 1.5, boardW - 3, boardH - 3, Math.max(10, cornerR - 1.5));
+  ctx.clip();
+  if (art.arenas.ready) {
+    const ar = arenaRect(track.index);
+    ctx.drawImage(art.arenas.img, ar.sx, ar.sy, ar.sw, ar.sh, offsetX, offsetY, boardW, boardH);
+    // Subtle veil over the ground so vibrant shells & rails maintain crisp contrast everywhere
+    ctx.fillStyle = 'rgba(255, 253, 248, 0.1)';
+    ctx.fillRect(offsetX, offsetY, boardW, boardH);
+  } else {
+    ctx.fillStyle = pal.tint;
+    ctx.fillRect(offsetX, offsetY, boardW, boardH);
+  }
 
   const toX = wx => offsetX + wx * scale;
   const toY = wy => offsetY + wy * scale;
-  const grooveW = MARBLE_RADIUS * 2.18 * scale;
-  const outerW = grooveW + Math.max(4, 5.6 * scale);
+  const grooveW = SHELL_RADIUS * 2.16 * scale;
+  const outerW = grooveW + Math.max(4.5, 6.2 * scale);
 
   const traceTrackPath = () => {
     ctx.beginPath();
@@ -255,124 +157,136 @@ function buildTrackTexture(track, viewW, viewH, offsetX, offsetY, scale, dpr) {
     ctx.lineTo(toX(track.lutX[track.samples]), toY(track.lutY[track.samples]));
   };
 
-  // 1. Baked soft track elevation shadow (executed once offscreen)
+  // 2. Armored rail trench outer stone/iron curb (with baked elevation shadow)
   ctx.save();
-  ctx.shadowColor = 'rgba(20, 48, 38, 0.18)';
-  ctx.shadowOffsetY = 3 * scale;
-  ctx.shadowBlur = 7 * scale;
+  ctx.shadowColor = 'rgba(12, 20, 18, 0.34)';
+  ctx.shadowOffsetY = 2.5 * scale;
+  ctx.shadowBlur = 6 * scale;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#24473a';
+  ctx.strokeStyle = pal.curb;
   ctx.lineWidth = outerW;
   traceTrackPath();
   ctx.stroke();
   ctx.restore();
 
-  // 2. Recessed stone groove interior
+  // 3. Recessed rail bed & floor
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#dfeee7';
+  ctx.strokeStyle = pal.bed;
   ctx.lineWidth = grooveW;
   traceTrackPath();
   ctx.stroke();
 
-  // Subtle inner track floor tint
-  ctx.strokeStyle = '#eef7f2';
-  ctx.lineWidth = grooveW * 0.64;
-  traceTrackPath();
-  ctx.stroke();
-
-  // Center guide dashes
-  ctx.strokeStyle = 'rgba(46, 89, 73, 0.24)';
-  ctx.lineWidth = Math.max(1.2, 1.8 * scale);
-  ctx.setLineDash([5.5 * scale, 7.5 * scale]);
+  ctx.strokeStyle = pal.floor;
+  ctx.lineWidth = grooveW * 0.68;
   traceTrackPath();
   ctx.stroke();
   ctx.restore();
 
-  // 3. Danger-zone warning chevrons along the final 18% of the track
-  const dangerStart = track.length * 0.82;
-  const chevStep = 22;
+  // 4. Cross-sleepers & twin steel guide rails along the trench
   ctx.save();
-  ctx.strokeStyle = 'rgba(217, 72, 62, 0.36)';
-  ctx.lineWidth = Math.max(1.4, 2 * scale);
+  ctx.strokeStyle = pal.sleeper;
+  ctx.lineWidth = Math.max(1.4, 2.4 * scale);
+  ctx.lineCap = 'butt';
+  const halfTie = grooveW * 0.37;
+  for (let s = 10; s < track.length - 10; s += 15) {
+    const p = sampleTrack(track, s);
+    const cx = toX(p.x), cy = toY(p.y);
+    const nx = -p.ty, ny = p.tx;
+    ctx.beginPath();
+    ctx.moveTo(cx - nx * halfTie, cy - ny * halfTie);
+    ctx.lineTo(cx + nx * halfTie, cy + ny * halfTie);
+    ctx.stroke();
+  }
+
+  // Twin parallel iron rails
+  const railOffset = SHELL_RADIUS * 0.56 * scale;
+  ctx.strokeStyle = pal.rail;
+  ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    for (let i = 0; i <= track.samples; i += 3) {
+      const nx = -track.lutTy[i] * railOffset * side;
+      const ny = track.lutTx[i] * railOffset * side;
+      const lx = toX(track.lutX[i]) + nx;
+      const ly = toY(track.lutY[i]) + ny;
+      if (i === 0) ctx.moveTo(lx, ly);
+      else ctx.lineTo(lx, ly);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 5. Breach warning chevrons in the final 18% danger stretch
+  const dangerStart = track.length * 0.82;
+  ctx.save();
+  ctx.strokeStyle = pal.hazard;
+  ctx.lineWidth = Math.max(1.5, 2.2 * scale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (let s = dangerStart; s < track.length - 18; s += chevStep) {
+  for (let s = dangerStart; s < track.length - 20; s += 20) {
     const p = sampleTrack(track, s);
     const cx = toX(p.x), cy = toY(p.y);
     const ang = Math.atan2(p.ty, p.tx);
-    const cs = 5.2 * scale;
+    const cs = 5.4 * scale;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.beginPath();
     ctx.moveTo(-cs * 0.7, -cs);
-    ctx.lineTo(cs * 0.6, 0);
+    ctx.lineTo(cs * 0.65, 0);
     ctx.lineTo(-cs * 0.7, cs);
     ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
 
-  // 4. Entrance tunnel archway at s = 0
-  const start = sampleTrack(track, 0);
-  const startAng = Math.atan2(start.ty, start.tx);
-  ctx.save();
-  ctx.translate(toX(start.x), toY(start.y));
-  ctx.rotate(startAng);
-  const archR = MARBLE_RADIUS * 1.38 * scale;
-  ctx.fillStyle = '#183329';
-  ctx.beginPath();
-  ctx.arc(-archR * 0.25, 0, archR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#6da68e';
-  ctx.lineWidth = Math.max(1.6, 2.4 * scale);
-  ctx.beginPath();
-  ctx.arc(-archR * 0.25, 0, archR, Math.PI * 0.55, Math.PI * 1.45);
-  ctx.stroke();
-  ctx.restore();
-
-  // 5. Exit vortex altar at s = track.length
-  const end = sampleTrack(track, track.length);
-  const ex = toX(end.x), ey = toY(end.y);
-  const vr = MARBLE_RADIUS * 1.56 * scale;
-  ctx.save();
-  ctx.translate(ex, ey);
-  ctx.fillStyle = '#24473a';
-  ctx.beginPath();
-  ctx.arc(0, 0, vr * 1.15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#10211b';
-  ctx.beginPath();
-  ctx.arc(0, 0, vr * 0.82, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#f2b84b';
-  ctx.lineWidth = Math.max(1.5, 2.2 * scale);
-  ctx.beginPath();
-  ctx.arc(0, 0, vr * 0.96, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  // 6. Carved stone pedestal under the launcher
+  // 6. Stationary stone tower battlement base under the rotating cannon
   const lx = toX(track.launcher.x);
   const ly = toY(track.launcher.y);
-  const pedR = 31 * scale;
+  const baseRadius = 33 * scale;
   ctx.save();
-  ctx.fillStyle = 'rgba(36, 71, 58, 0.14)';
+  ctx.shadowColor = 'rgba(12, 20, 18, 0.34)';
+  ctx.shadowOffsetY = 3 * scale;
+  ctx.shadowBlur = 7 * scale;
+  ctx.fillStyle = 'rgba(26, 34, 30, 0.42)';
   ctx.beginPath();
-  ctx.arc(lx, ly, pedR, 0, Math.PI * 2);
+  ctx.arc(lx, ly, baseRadius * 0.9, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(36, 71, 58, 0.28)';
-  ctx.lineWidth = Math.max(1, 1.5 * scale);
+  ctx.restore();
+
+  if (art.sprites.ready) {
+    const br = spriteRect(SPRITE_INDEX.TOWER_BASE);
+    const span = baseRadius * 2.24;
+    ctx.drawImage(art.sprites.img, br.sx, br.sy, br.sw, br.sh, lx - span / 2, ly - span / 2, span, span);
+  } else {
+    ctx.save();
+    ctx.fillStyle = '#5e6568';
+    ctx.strokeStyle = '#2d3336';
+    ctx.lineWidth = Math.max(2, 2.5 * scale);
+    ctx.beginPath();
+    ctx.arc(lx, ly, baseRadius * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // Crisp outer frame border
+  ctx.save();
+  ctx.strokeStyle = pal.curb;
+  ctx.lineWidth = Math.max(2, 2.4 * scale);
+  roundRectPath(ctx, offsetX + 1, offsetY + 1, boardW - 2, boardH - 2, cornerR);
   ctx.stroke();
   ctx.restore();
 
   return canvas;
 }
 
-export function zumaView(area, canvas, {
+export function bastionView(area, canvas, {
   canInteract,
   onStep,
   onShoot,
@@ -391,8 +305,7 @@ export function zumaView(area, canvas, {
   let scale = 1, offsetX = 0, offsetY = 0;
 
   let trackCache = null, cachedTrackKey = '';
-  let marbleAtlas = null, miniAtlas = null, cachedMarbleKey = '';
-  let turretCache = null, cachedTurretKey = '';
+  let shellAtlas = null, miniAtlas = null, cachedShellKey = '';
 
   let frame = 0;
   let lastTickAt = 0;
@@ -400,11 +313,21 @@ export function zumaView(area, canvas, {
   let pointerAiming = false;
   let pointerCancelled = false;
 
-  const bursts = []; // {wx, wy, vx, vy, color, start, duration, r}
-  const floaters = []; // {wx, wy, text, start, duration}
+  let muzzleFlash = null; // {angle, start, duration}
+  let recoilAnim = null;  // {start, duration}
+  const shockwaves = [];  // {wx, wy, start, duration}
+  const bursts = [];      // {wx, wy, vx, vy, color, start, duration, r}
+  const floaters = [];    // {wx, wy, text, start, duration}
   let hintPulse = null;
   let lastVisibleCount = 0;
   let lastCulledCount = 0;
+
+  const art = loadBastionArt(() => {
+    // Invalidate caches when WebP sheets finish decoding so sprites & arena terrain appear immediately.
+    cachedTrackKey = '';
+    cachedShellKey = '';
+    scheduleDraw();
+  });
 
   const toLocalX = wx => offsetX + wx * scale;
   const toLocalY = wy => offsetY + wy * scale;
@@ -414,30 +337,25 @@ export function zumaView(area, canvas, {
   function ensureCaches() {
     if (!state || viewW <= 0 || viewH <= 0) return;
     const track = getTrack(state.trackIndex);
+    const artState = `${Number(art.arenas.ready)}${Number(art.sprites.ready)}`;
 
-    const tKey = `${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}`;
+    const tKey = `${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}:${artState}`;
     if (tKey !== cachedTrackKey) {
       cachedTrackKey = tKey;
-      trackCache = buildTrackTexture(track, viewW, viewH, offsetX, offsetY, scale, dpr);
+      trackCache = buildArenaAndTrackCache(track, viewW, viewH, offsetX, offsetY, scale, dpr, art);
     }
 
-    const rCss = MARBLE_RADIUS * scale;
-    const mKey = `${rCss.toFixed(3)}@${dpr}`;
-    if (mKey !== cachedMarbleKey && rCss > 2) {
-      cachedMarbleKey = mKey;
-      marbleAtlas = buildMarbleAtlas(rCss, dpr, true);
-      miniAtlas = buildMarbleAtlas(rCss * 0.56, dpr, false);
-    }
-
-    const turKey = `${scale.toFixed(4)}@${dpr}`;
-    if (turKey !== cachedTurretKey) {
-      cachedTurretKey = turKey;
-      turretCache = buildTurretSprite(scale, dpr);
+    const rCss = SHELL_RADIUS * scale;
+    const sKey = `${rCss.toFixed(3)}@${dpr}:${Number(art.sprites.ready)}`;
+    if (sKey !== cachedShellKey && rCss > 2) {
+      cachedShellKey = sKey;
+      shellAtlas = buildShellAtlas(rCss, dpr, art.sprites);
+      miniAtlas = buildShellAtlas(rCss * 0.58, dpr, art.sprites);
     }
   }
 
   function computeLayout() {
-    const pad = 6;
+    const pad = 4;
     const availW = Math.max(40, viewW - pad * 2);
     const availH = Math.max(40, viewH - pad * 2);
     layoutMode = availW > availH * 1.16 && availW >= 320 ? 'landscape' : 'portrait';
@@ -470,22 +388,34 @@ export function zumaView(area, canvas, {
     for (let i = bursts.length - 1; i >= 0; i--) {
       if (now >= bursts[i].start + bursts[i].duration) bursts.splice(i, 1);
     }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      if (now >= shockwaves[i].start + shockwaves[i].duration) shockwaves.splice(i, 1);
+    }
     for (let i = floaters.length - 1; i >= 0; i--) {
       if (now >= floaters[i].start + floaters[i].duration) floaters.splice(i, 1);
     }
-    if (hintPulse && now >= hintPulse.start + hintPulse.duration) {
-      hintPulse = null;
-    }
+    if (muzzleFlash && now >= muzzleFlash.start + muzzleFlash.duration) muzzleFlash = null;
+    if (recoilAnim && now >= recoilAnim.start + recoilAnim.duration) recoilAnim = null;
+    if (hintPulse && now >= hintPulse.start + hintPulse.duration) hintPulse = null;
+  }
+
+  function hasVisualEffects() {
+    return bursts.length > 0 ||
+      shockwaves.length > 0 ||
+      floaters.length > 0 ||
+      muzzleFlash !== null ||
+      recoilAnim !== null ||
+      hintPulse !== null;
   }
 
   function needsLoop() {
     if (!state || !viewW) return false;
-    const hasVisualEffects = bursts.length > 0 || floaters.length > 0 || hintPulse !== null;
+    const fx = hasVisualEffects();
     if (!canInteract()) return false;
-    if (state.won || state.lost) return hasVisualEffects;
+    if (state.won || state.lost) return fx;
     if (state.projectiles.length > 0) return true;
     if (!state.hintFrozen) return true;
-    return hasVisualEffects || pointerAiming;
+    return fx || pointerAiming;
   }
 
   function stopLoop() {
@@ -531,9 +461,9 @@ export function zumaView(area, canvas, {
     }
   }
 
-  function blitMarble(atlas, colorIndex, lx, ly, extraScale = 1) {
+  function blitShell(atlas, colorIndex, lx, ly, extraScale = 1) {
     if (!atlas) return;
-    const c = clamp(colorIndex | 0, 0, MARBLE_PALETTE.length - 1);
+    const c = clamp(colorIndex | 0, 0, SHELL_PALETTE.length - 1);
     const size = atlas.tileCss * extraScale;
     const half = size / 2;
     ctx.drawImage(
@@ -549,33 +479,131 @@ export function zumaView(area, canvas, {
     );
   }
 
+  function drawGateCaps(track, now) {
+    const start = sampleTrack(track, -SHELL_RADIUS * 0.45);
+    const end = sampleTrack(track, track.length);
+    const sx = toLocalX(start.x), sy = toLocalY(start.y);
+    const ex = toLocalX(end.x), ey = toLocalY(end.y);
+    const gateSpan = SHELL_RADIUS * 3.1 * scale;
+
+    if (art.sprites.ready) {
+      const hr = spriteRect(SPRITE_INDEX.HATCH);
+      ctx.drawImage(art.sprites.img, hr.sx, hr.sy, hr.sw, hr.sh, sx - gateSpan / 2, sy - gateSpan / 2, gateSpan, gateSpan);
+
+      const cr = spriteRect(SPRITE_INDEX.CORE);
+      const coreSpan = gateSpan * 1.08;
+      ctx.drawImage(art.sprites.img, cr.sx, cr.sy, cr.sw, cr.sh, ex - coreSpan / 2, ey - coreSpan / 2, coreSpan, coreSpan);
+    } else {
+      ctx.fillStyle = '#293238';
+      ctx.beginPath();
+      ctx.arc(sx, sy, SHELL_RADIUS * 1.35 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b3544';
+      ctx.strokeStyle = '#f2b84b';
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.beginPath();
+      ctx.arc(ex, ey, SHELL_RADIUS * 1.45 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Pulsing breach alarm ring when convoy enters final 26% of trench
+    const headS = state.chain.length > 0 ? state.chain[state.chain.length - 1].s : 0;
+    if (headS > track.length * 0.74 && !reduced.matches) {
+      const danger = clamp((headS - track.length * 0.74) / (track.length * 0.26), 0, 1);
+      const pulse = 1 + Math.sin(now * 0.009) * 0.14 * danger;
+      ctx.save();
+      ctx.strokeStyle = `rgba(235, 64, 64, ${(0.4 + danger * 0.48).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, 2.8 * scale);
+      ctx.beginPath();
+      ctx.arc(ex, ey, SHELL_RADIUS * 1.85 * scale * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawCannonTurret(track, now) {
+    const turLx = toLocalX(track.launcher.x);
+    const turLy = toLocalY(track.launcher.y);
+    let recoilPx = 0;
+    if (recoilAnim && !reduced.matches) {
+      const p = clamp((now - recoilAnim.start) / recoilAnim.duration, 0, 1);
+      recoilPx = Math.sin(p * Math.PI) * (6.5 * scale);
+    }
+
+    ctx.save();
+    ctx.translate(turLx, turLy);
+    ctx.rotate(state.aimAngle);
+
+    const span = 58 * scale;
+    if (art.sprites.ready) {
+      const cr = spriteRect(SPRITE_INDEX.CANNON);
+      // Pivot around circular turret dome at (0.39, 0.50) inside the 224x224 tile
+      ctx.drawImage(
+        art.sprites.img,
+        cr.sx,
+        cr.sy,
+        cr.sw,
+        cr.sh,
+        -span * 0.39 - recoilPx,
+        -span * 0.5,
+        span,
+        span
+      );
+    } else {
+      ctx.fillStyle = '#8b6529';
+      ctx.strokeStyle = '#33230d';
+      ctx.lineWidth = Math.max(1.5, 2 * scale);
+      ctx.fillRect(0 - recoilPx, -8 * scale, 28 * scale, 16 * scale);
+      ctx.strokeRect(0 - recoilPx, -8 * scale, 28 * scale, 16 * scale);
+      ctx.beginPath();
+      ctx.arc(0 - recoilPx, 0, 16 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Show loaded shell gleaming in chamber/muzzle collar & next shell in rear loader socket
+    if (!state.won && !state.lost) {
+      blitShell(miniAtlas, state.nextColor, -15.5 * scale - recoilPx * 0.6, 0, 0.96);
+      blitShell(shellAtlas, state.currentColor, 8.5 * scale - recoilPx, 0, 0.78);
+    }
+
+    // Muzzle flash star at barrel tip on firing
+    if (muzzleFlash && art.sprites.ready && !reduced.matches) {
+      const p = clamp((now - muzzleFlash.start) / muzzleFlash.duration, 0, 1);
+      const flashSpan = (28 + p * 12) * scale;
+      const fr = spriteRect(SPRITE_INDEX.MUZZLE_FLASH);
+      ctx.save();
+      ctx.globalAlpha = 1 - p * 0.85;
+      ctx.drawImage(
+        art.sprites.img,
+        fr.sx,
+        fr.sy,
+        fr.sw,
+        fr.sh,
+        (LAUNCH_OFFSET + 6) * scale - flashSpan / 2,
+        -flashSpan / 2,
+        flashSpan,
+        flashSpan
+      );
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   function draw(now) {
-    if (!state || !trackCache || !marbleAtlas || !turretCache) return;
+    if (!state || !trackCache || !shellAtlas) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, viewW, viewH);
+    ctx.imageSmoothingEnabled = true;
 
-    // 1. Pre-rendered static track groove, portal, vortex & pedestal
+    // 1. Pre-rendered Nano Banana arena background + armored rail trench + stone tower base
     ctx.drawImage(trackCache, 0, 0, viewW, viewH);
 
     const track = getTrack(state.trackIndex);
 
-    // Subtle animated vortex swirl ring when chain approaches the exit
-    const headS = state.chain.length > 0 ? state.chain[state.chain.length - 1].s : 0;
-    if (headS > track.length * 0.72 && !reduced.matches) {
-      const end = sampleTrack(track, track.length);
-      const ex = toLocalX(end.x), ey = toLocalY(end.y);
-      const danger = clamp((headS - track.length * 0.72) / (track.length * 0.28), 0, 1);
-      const pulse = 1 + Math.sin(now * 0.008) * 0.14 * danger;
-      ctx.save();
-      ctx.strokeStyle = `rgba(229, 72, 77, ${(0.35 + danger * 0.45).toFixed(3)})`;
-      ctx.lineWidth = Math.max(1.8, 2.6 * scale);
-      ctx.beginPath();
-      ctx.arc(ex, ey, MARBLE_RADIUS * 1.75 * scale * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 2. Aiming trajectory guide & predicted hit ghost (shown during touch-aim or active hint)
+    // 2. Cannon trajectory sighting line & predicted impact marker
     const showAimRay = (pointerAiming && !pointerCancelled) || Boolean(hint);
     if (showAimRay && canInteract() && !state.won && !state.lost) {
       const rayAngle = hint && !pointerAiming ? hint.angle : state.aimAngle;
@@ -584,14 +612,14 @@ export function zumaView(area, canvas, {
       const hit = simulateShot(state, rayAngle);
       const endWx = hit ? hit.hitX : lx + Math.cos(rayAngle) * 340;
       const endWy = hit ? hit.hitY : ly + Math.sin(rayAngle) * 340;
-      const startWx = lx + Math.cos(rayAngle) * (LAUNCH_OFFSET + MARBLE_RADIUS * 0.7);
-      const startWy = ly + Math.sin(rayAngle) * (LAUNCH_OFFSET + MARBLE_RADIUS * 0.7);
+      const startWx = lx + Math.cos(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
+      const startWy = ly + Math.sin(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
 
-      const pal = MARBLE_PALETTE[clamp(state.currentColor, 0, MARBLE_PALETTE.length - 1)];
+      const pal = SHELL_PALETTE[clamp(state.currentColor, 0, SHELL_PALETTE.length - 1)];
       ctx.save();
-      ctx.strokeStyle = pal.fill;
-      ctx.globalAlpha = 0.68;
-      ctx.lineWidth = Math.max(2, 2.6 * scale);
+      ctx.strokeStyle = '#fffefa';
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = Math.max(3.2, 4.2 * scale);
       ctx.setLineDash([5 * scale, 6 * scale]);
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -599,24 +627,29 @@ export function zumaView(area, canvas, {
       ctx.lineTo(toLocalX(endWx), toLocalY(endWy));
       ctx.stroke();
 
+      ctx.strokeStyle = pal.fill;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = Math.max(2, 2.5 * scale);
+      ctx.stroke();
+
       if (hit) {
         ctx.setLineDash([]);
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.52;
         ctx.fillStyle = pal.fill;
         ctx.beginPath();
-        ctx.arc(toLocalX(hit.hitX), toLocalY(hit.hitY), MARBLE_RADIUS * 0.65 * scale, 0, Math.PI * 2);
+        ctx.arc(toLocalX(hit.hitX), toLocalY(hit.hitY), SHELL_RADIUS * 0.68 * scale, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    // 3. Rolling marbles along the track with frustum culling
-    const cullPad = marbleAtlas.halfCss + 2;
+    // 3. Rolling convoy shells along the rail trench (with frustum culling)
+    const cullPad = shellAtlas.halfCss + 2;
     let visible = 0;
     let culled = 0;
     for (let i = 0; i < state.chain.length; i++) {
       const m = state.chain[i];
-      if (m.s < -MARBLE_RADIUS * 0.45) {
+      if (m.s < -SHELL_RADIUS * 0.45) {
         culled++;
         continue;
       }
@@ -628,12 +661,15 @@ export function zumaView(area, canvas, {
         continue;
       }
       visible++;
-      blitMarble(marbleAtlas, m.color, lx, ly);
+      blitShell(shellAtlas, m.color, lx, ly);
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;
 
-    // 4. Hint target pulsing golden reticle
+    // 4. Armored supply tunnel hatch & citadel core caps (shells emerge cleanly from beneath hatch!)
+    drawGateCaps(track, now);
+
+    // 5. Hint target golden artillery reticle
     if (hint && !state.won && !state.lost) {
       const hx = toLocalX(hint.targetX);
       const hy = toLocalY(hint.targetY);
@@ -642,51 +678,51 @@ export function zumaView(area, canvas, {
         const p = clamp((now - hintPulse.start) / hintPulse.duration, 0, 1);
         ringScale = 1 + Math.sin(p * Math.PI * 2) * 0.16;
       }
-      const hr = MARBLE_RADIUS * 1.32 * scale * ringScale;
+      const hr = SHELL_RADIUS * 1.35 * scale * ringScale;
       ctx.save();
       ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = Math.max(2.2, 3 * scale);
+      ctx.lineWidth = Math.max(2.4, 3.2 * scale);
       ctx.beginPath();
       ctx.arc(hx, hy, hr, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(1.2, 1.8 * scale);
       ctx.beginPath();
-      ctx.arc(hx, hy, hr * 0.78, 0, Math.PI * 2);
+      ctx.arc(hx, hy, hr * 0.76, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 5. In-flight projectiles (with frustum culling)
+    // 6. Fired cannon shells in flight (frustum culled)
     for (let i = 0; i < state.projectiles.length; i++) {
       const proj = state.projectiles[i];
       const lx = toLocalX(proj.x);
       const ly = toLocalY(proj.y);
       if (lx < -cullPad || lx > viewW + cullPad || ly < -cullPad || ly > viewH + cullPad) continue;
-      blitMarble(marbleAtlas, proj.color, lx, ly);
+      blitShell(shellAtlas, proj.color, lx, ly);
     }
 
-    // 6. Rotating jade turret + active marble in mouth + next preview marble on back
-    const turLx = toLocalX(track.launcher.x);
-    const turLy = toLocalY(track.launcher.y);
-    ctx.save();
-    ctx.translate(turLx, turLy);
-    ctx.rotate(state.aimAngle);
-    ctx.drawImage(
-      turretCache.canvas,
-      -turretCache.halfCss,
-      -turretCache.halfCss,
-      turretCache.sizeCss,
-      turretCache.sizeCss
-    );
-    if (!state.won && !state.lost) {
-      blitMarble(miniAtlas, state.nextColor, -27 * 0.42 * scale, 0);
-      blitMarble(marbleAtlas, state.currentColor, LAUNCH_OFFSET * 0.74 * scale, 0, 0.88);
-    }
-    ctx.restore();
+    // 7. Rotating brass cannon turret + recoil + loaded/next shells + muzzle blast
+    drawCannonTurret(track, now);
 
-    // 7. Match pop burst particles & floating combo badges (frustum culled)
+    // 8. Shockwave rings, detonation particles & floating combo callouts
+    if (shockwaves.length > 0 && art.sprites.ready) {
+      const sr = spriteRect(SPRITE_INDEX.SHOCKWAVE);
+      for (let i = 0; i < shockwaves.length; i++) {
+        const sw = shockwaves[i];
+        const p = clamp((now - sw.start) / sw.duration, 0, 1);
+        const span = (26 + p * 44) * scale;
+        const lx = toLocalX(sw.wx);
+        const ly = toLocalY(sw.wy);
+        if (lx < -span || lx > viewW + span || ly < -span || ly > viewH + span) continue;
+        ctx.save();
+        ctx.globalAlpha = 1 - p;
+        ctx.drawImage(art.sprites.img, sr.sx, sr.sy, sr.sw, sr.sh, lx - span / 2, ly - span / 2, span, span);
+        ctx.restore();
+      }
+    }
+
     for (let i = 0; i < bursts.length; i++) {
       const b = bursts[i];
       const p = clamp((now - b.start) / b.duration, 0, 1);
@@ -696,7 +732,7 @@ export function zumaView(area, canvas, {
       const lx = toLocalX(wx);
       const ly = toLocalY(wy);
       if (lx < -20 || lx > viewW + 20 || ly < -20 || ly > viewH + 20) continue;
-      const pal = MARBLE_PALETTE[clamp(b.color, 0, MARBLE_PALETTE.length - 1)];
+      const pal = SHELL_PALETTE[clamp(b.color, 0, SHELL_PALETTE.length - 1)];
       ctx.save();
       ctx.globalAlpha = 1 - p;
       ctx.fillStyle = pal.fill;
@@ -730,7 +766,7 @@ export function zumaView(area, canvas, {
   }
 
   function turretHitRadiusCss() {
-    return Math.max(24, 27 * scale);
+    return Math.max(24, 29 * scale);
   }
 
   function hitTestLocal(lx, ly) {
@@ -738,13 +774,10 @@ export function zumaView(area, canvas, {
     const track = getTrack(state.trackIndex);
     const tx = toLocalX(track.launcher.x);
     const ty = toLocalY(track.launcher.y);
-    const dist = Math.hypot(lx - tx, ly - ty);
-    if (dist <= turretHitRadiusCss()) {
+    if (Math.hypot(lx - tx, ly - ty) <= turretHitRadiusCss()) {
       return {type: 'launcher'};
     }
-    const wx = toWorldX(lx);
-    const wy = toWorldY(ly);
-    const angle = Math.atan2(wy - track.launcher.y, wx - track.launcher.x);
+    const angle = Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x);
     return {type: 'aim', angle};
   }
 
@@ -768,9 +801,7 @@ export function zumaView(area, canvas, {
 
     if (!startedOnTurret) {
       pointerAiming = true;
-      const wx = toWorldX(lx);
-      const wy = toWorldY(ly);
-      onAimChange(Math.atan2(wy - track.launcher.y, wx - track.launcher.x));
+      onAimChange(Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x));
     }
     canvas.setPointerCapture?.(event.pointerId);
     scheduleDraw();
@@ -780,7 +811,6 @@ export function zumaView(area, canvas, {
     if (!state || !canInteract()) return;
     const track = getTrack(state.trackIndex);
 
-    // Desktop hover aiming without calling getBoundingClientRect()
     if (activePointer === null) {
       if (event.pointerType === 'mouse' && areaRect.width > 0) {
         const lx = event.clientX - areaRect.left;
@@ -915,18 +945,17 @@ export function zumaView(area, canvas, {
   });
   observer.observe(area);
 
-  // Deterministic inspection API for Playwright mobile tests
   canvas.inspect = () => {
     areaRect = area.getBoundingClientRect();
     const track = state ? getTrack(state.trackIndex) : getTrack(0);
-    const rCss = MARBLE_RADIUS * scale;
-    const cullPad = (marbleAtlas?.halfCss ?? rCss) + 2;
+    const rCss = SHELL_RADIUS * scale;
+    const cullPad = (shellAtlas?.halfCss ?? rCss) + 2;
 
-    const marbles = (state?.chain ?? []).map(m => {
+    const shells = (state?.chain ?? []).map(m => {
       const pos = sampleTrack(track, m.s);
       const lx = toLocalX(pos.x);
       const ly = toLocalY(pos.y);
-      const visible = m.s >= -MARBLE_RADIUS * 0.45 &&
+      const visible = m.s >= -SHELL_RADIUS * 0.45 &&
         lx >= -cullPad && lx <= viewW + cullPad &&
         ly >= -cullPad && ly <= viewH + cullPad;
       return {
@@ -934,7 +963,7 @@ export function zumaView(area, canvas, {
         color: m.color,
         s: m.s,
         visible,
-        suggested: hint?.marbleId === m.id,
+        suggested: hint?.shellId === m.id,
         x: areaRect.left + lx,
         y: areaRect.top + ly,
         radius: rCss
@@ -943,7 +972,10 @@ export function zumaView(area, canvas, {
 
     return {
       layout: layoutMode,
-      trackId: track.id,
+      arenaId: track.id,
+      arenaName: track.name,
+      spritesLoaded: art.sprites.ready,
+      arenasLoaded: art.arenas.ready,
       trackLength: track.length,
       boardBounds: {
         x: areaRect.left + offsetX,
@@ -960,7 +992,7 @@ export function zumaView(area, canvas, {
         currentColor: state?.currentColor ?? 0,
         nextColor: state?.nextColor ?? 0
       },
-      marbles,
+      shells,
       projectiles: (state?.projectiles ?? []).map(p => ({
         color: p.color,
         x: areaRect.left + toLocalX(p.x),
@@ -971,7 +1003,7 @@ export function zumaView(area, canvas, {
         targetY: areaRect.top + toLocalY(hint.targetY),
         angle: hint.angle,
         color: hint.color,
-        marbleId: hint.marbleId,
+        shellId: hint.shellId,
         reason: hint.reason
       },
       visibleCount: lastVisibleCount,
@@ -987,7 +1019,10 @@ export function zumaView(area, canvas, {
     reset(nextState) {
       stopLoop();
       bursts.length = 0;
+      shockwaves.length = 0;
       floaters.length = 0;
+      muzzleFlash = null;
+      recoilAnim = null;
       hintPulse = null;
       activePointer = null;
       pointerAiming = false;
@@ -999,7 +1034,7 @@ export function zumaView(area, canvas, {
     },
     sync(nextState, nextHint) {
       state = nextState;
-      if (nextHint && (!hint || hint.marbleId !== nextHint.marbleId || hint.angle !== nextHint.angle)) {
+      if (nextHint && (!hint || hint.shellId !== nextHint.shellId || hint.angle !== nextHint.angle)) {
         hintPulse = reduced.matches ? null : {start: performance.now(), duration: 680};
       } else if (!nextHint) {
         hintPulse = null;
@@ -1008,9 +1043,22 @@ export function zumaView(area, canvas, {
       if (!viewW) measure();
       scheduleDraw();
     },
+    animateCannonFire(angle) {
+      if (reduced.matches) return;
+      const now = performance.now();
+      muzzleFlash = {angle, start: now, duration: 140};
+      recoilAnim = {start: now, duration: 180};
+      scheduleDraw();
+    },
     spawnPopEffect(popEvent, comboText) {
       if (reduced.matches) return;
       const now = performance.now();
+      shockwaves.push({
+        wx: popEvent.x,
+        wy: popEvent.y,
+        start: now,
+        duration: 340
+      });
       for (const item of popEvent.items) {
         for (let k = 0; k < 5; k++) {
           const ang = (k * Math.PI * 2) / 5 + (item.id % 3) * 0.4;
@@ -1045,6 +1093,7 @@ export function zumaView(area, canvas, {
     },
     dispose() {
       stopLoop();
+      art.dispose();
       observer.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

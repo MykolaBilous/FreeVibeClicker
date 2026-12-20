@@ -4,50 +4,58 @@ import {bindGameShell} from '../../shared/game-shell.js';
 import {currentStage} from '../../shared/campaign.js';
 import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
-import {zumaEnglish} from './locales.js';
-import {zumaView} from './view.js';
+import {bastionEnglish} from './locales.js';
+import {bastionView} from './view.js';
 import {
+  ARENA_THEMES,
+  bastionRange,
   campaignBoard,
   canContinue,
   freeBoard,
   getTrack,
   hintFor,
   score,
-  shootMarble,
+  shootShell,
   stepGame,
   swapColors,
-  tierForSize,
-  zumaRange
+  tierForSize
 } from './model.js';
 
-const t = translator(zumaEnglish);
+const t = translator(bastionEnglish);
 
 const hintMessages = {
-  swapped: 'Кульку змінено · стріляй у підсвічену ціль!',
-  pop: 'Цей постріл підірве групу кульок!',
-  pair: 'Поєднай кульку з парою того ж кольору.',
-  aim: 'Стріляй у підсвічену ділянку ланцюжка.'
+  swapped: 'Снаряд змінено · стріляй у підсвічену ціль!',
+  pop: 'Цей залп підірве групу снарядів!',
+  pair: 'Додай снаряд до пари того ж кольору.',
+  aim: 'Стріляй із гармати у підсвічену ділянку колони.'
 };
 
+const arenaOptionsMarkup = [
+  `<option value="auto">За сідом</option>`,
+  ...ARENA_THEMES.map(arena => `<option value="${arena.id}">${arena.name}</option>`)
+].join('');
+
 const markup = {
-  title: 'Зума',
-  sizeLabel: 'Кульок у хвилі',
-  resumeLabel: 'Продовжити збережену гру',
-  surface: '<div id="zuma-area"><canvas id="zuma-board"></canvas></div>',
-  actions: `<button id="zuma-swap" type="button">${menuIcon('M7 7h11l-3-3m3 3-3 3M17 17H6l3-3m-3 3 3 3')}Змінити кульку</button>`,
-  tasks: `${progressTask('marbles', 'Знищити кульки', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm-3-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7 4a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z')}
+  title: 'Кольоровий бастіон',
+  sizeLabel: 'Снарядів у колоні',
+  resumeLabel: 'Продовжити збережений бій',
+  levelDetail: '<small id="bastion-theme"></small>',
+  freeFields: `<label class="field-row" for="bastion-arena"><span>Рубіж оборони</span><select id="bastion-arena">${arenaOptionsMarkup}</select></label>`,
+  surface: '<div id="bastion-area"><canvas id="bastion-board"></canvas></div>',
+  actions: `<button id="bastion-swap" type="button">${menuIcon('M7 7h11l-3-3m3 3-3 3M17 17H6l3-3m-3 3 3 3')}Змінити снаряд</button>`,
+  tasks: `${progressTask('shells', 'Знешкодити снаряди', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v8m-4-4h8')}
     <li class="level-task" id="shots-task">
       <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
       <span class="task-body task-title" id="shots-title"></span>
       <span class="task-count" id="shots-count"></span>
     </li>`,
   controls: `<dl class="control-list">
-    <dt>Прицілювання і постріл</dt><dd>Торкнися потрібної ділянки ланцюжка або проведи пальцем для прицілювання й відпусти, щоб вистрілити.</dd>
-    <dt>Зміна кульки</dt><dd>Торкнися пускової установки в центрі, кнопки «Змінити кульку» або натисни Пробіл на ПК.</dd>
-    <dt>Комбо та відкат</dt><dd>Три й більше однакових кульок поспіль вибухають. Якщо краї розриву одного кольору, передня частина притягується назад і запускає каскадне комбо.</dd>
-    <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух ланцюжка й підсвітити найкращу ціль для пострілу.</dd>
+    <dt>Наведення і залп</dt><dd>Торкнися цілі в колоні або веди пальцем для прицілювання гармати й відпусти, щоб зробити залп.</dd>
+    <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
+    <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
+    <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.</dd>
   </dl>
-  <p class="control-note">Не дай кулькам дістатися виходу-виру. Заверши рівень кампанії в межах ліміту пострілів, щоб здобути три зірки.</p>`
+  <p class="control-note">Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.</p>`
 };
 
 export function createSession(context) {
@@ -78,20 +86,21 @@ export function createSession(context) {
 
   const free = campaign.free;
   const freeFinished = free ? !canContinue(free) : true;
-  const detail = record => t(tierForSize(record.size));
+  const arenaTitle = record => t(getTrack(record.trackIndex ?? 0).name);
+  const detail = record => `${t(tierForSize(record.size))} · ${arenaTitle(record)}`;
 
   const shell = bindGameShell(context, {
     markup,
     t,
     stars,
     completedLevels: () => campaign.completed,
-    range: zumaRange,
+    range: bastionRange,
     sizeText: String,
     freeReadout: size => t('{tier} · {size}', {tier: t(tierForSize(size)), size}),
-    seedLabel: 'Сід: {seed} · кульок: {size}',
-    createTitle: 'Створити нову хвилю',
-    replaceTitle: 'Створити нову хвилю?',
-    winTitle: 'Хвилю очищено!',
+    seedLabel: 'Сід: {seed} · снарядів: {size}',
+    createTitle: 'Створити новий рубіж',
+    replaceTitle: 'Створити новий рубіж?',
+    winTitle: 'Рубіж оборонено!',
     preferredMode: campaign.preferredMode === 'free' ? 'free' : 'campaign',
     free: free && {
       size: free.size,
@@ -102,7 +111,10 @@ export function createSession(context) {
     openCampaign,
     openFree,
     hasMoves: () => Boolean(state && (state.shots > 0 || state.cleared > 0)),
-    restart: () => (level ? openCampaign(level, true) : openFree(state.size, true, state.seed, state.generator)),
+    restart: () => (level ? openCampaign(level, true) : openFree(state.size, true, state.seed, {
+      arena: state.arenaChoice ?? 'auto',
+      generator: state.generator
+    })),
     hint() {
       if (!state || state.won || state.lost) return;
       const next = hintFor(state);
@@ -120,7 +132,17 @@ export function createSession(context) {
   });
 
   const {get, canInteract} = shell;
-  const swapBtn = get('zuma-swap');
+  const swapBtn = get('bastion-swap');
+  const arenaSelect = get('bastion-arena');
+  const themeReadout = get('bastion-theme');
+
+  if (campaign.freeArena && ARENA_THEMES.some(a => a.id === campaign.freeArena)) {
+    arenaSelect.value = campaign.freeArena;
+  }
+  arenaSelect.onchange = () => {
+    campaign.freeArena = arenaSelect.value;
+    save();
+  };
 
   function handleSwap() {
     if (!canInteract() || !state) return;
@@ -139,13 +161,14 @@ export function createSession(context) {
     if (!canInteract() || !state) return;
     const now = performance.now();
     if (now - lastFireAt < 110) return;
-    const proj = shootMarble(state, angle);
+    const proj = shootShell(state, angle);
     if (!proj) return;
     lastFireAt = now;
     activeHint = null;
     hintSwapped = false;
-    if (settings.vibration) haptics.pulse(10);
+    if (settings.vibration) haptics.pulse(12);
     audio?.arrowRelease?.(false);
+    view.animateCannonFire(angle);
     update();
     save();
   }
@@ -168,7 +191,7 @@ export function createSession(context) {
     save();
   }
 
-  const view = zumaView(get('zuma-area'), get('zuma-board'), {
+  const view = bastionView(get('bastion-area'), get('bastion-board'), {
     canInteract,
     onStep(dt, now) {
       if (!state) return;
@@ -250,10 +273,10 @@ export function createSession(context) {
       return t('Комбо ×{combo}!', {combo: lastComboBanner});
     }
     if (isDanger(state)) {
-      return 'Обережно: ланцюжок біля виходу!';
+      return 'Тривога: колона біля брами цитаделі!';
     }
     if (state.shots === 0) {
-      return 'Торкнися поля для пострілу · на башті можна змінити колір';
+      return 'Наведи гармату дотиком · торкнися башти, щоб змінити снаряд';
     }
     return '';
   }
@@ -261,7 +284,9 @@ export function createSession(context) {
   function syncHud() {
     if (!state) return;
     const won = state.won && !victoryTimer;
-    const loss = state.lost ? 'Кульки дісталися виходу' : false;
+    const loss = state.lost ? 'Колона прорвала бастіон' : false;
+
+    themeReadout.textContent = arenaTitle(state);
 
     shell.render({
       won,
@@ -274,8 +299,8 @@ export function createSession(context) {
       freeDetail: level ? null : detail(state)
     });
 
-    shell.progress('marbles', state.cleared, state.total);
-    get('shots-title').textContent = t(level ? 'Постріли на ★★★' : 'Постріли');
+    shell.progress('shells', state.cleared, state.total);
+    get('shots-title').textContent = t(level ? 'Залпи на ★★★' : 'Залпи');
     get('shots-count').textContent = level ? `${state.shots} / ${state.par}` : String(state.shots);
     get('shots-task').dataset.state = won && state.shots <= state.par ? 'done' : 'active';
 
@@ -296,12 +321,17 @@ export function createSession(context) {
     start(campaign.boards[n]);
   }
 
-  function openFree(size, fresh, specifiedSeed, generator) {
+  function openFree(size, fresh, specifiedSeed, explicitOptions) {
     campaign.preferredMode = 'free';
     level = null;
     if (fresh || !canContinue(campaign.free)) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      campaign.free = freeBoard(size, seed, generator);
+      const arena = explicitOptions?.arena ?? arenaSelect.value ?? 'auto';
+      campaign.freeArena = arena;
+      campaign.free = freeBoard(size, seed, {
+        arena,
+        generator: explicitOptions?.generator
+      });
     }
     start(campaign.free);
   }
