@@ -1378,3 +1378,130 @@ test('Sweet Shop keeps staggered and stacked shelf joints straight without shado
   assert.equal(stacked.minAlpha,255,'Stacked vertical upright must have no subpixel seam crack');
   assert.ok(stacked.maxDelta<=6,`Stacked vertical upright must stay continuous across row joints (maxDelta=${stacked.maxDelta})`);
 });
+
+const sudokuInspect = page => page.evaluate(() => document.querySelector('#sudoku-board').inspect());
+
+test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad on rotation, and handles notes, undo, free play and 3-star victory', async t => {
+  const page = await browser.newPage({
+    locale: 'uk-UA',
+    isMobile: true,
+    hasTouch: true,
+    viewport: {width: 360, height: 640},
+    deviceScaleFactor: 2,
+    reducedMotion: 'reduce'
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+
+  await page.goto(origin + '/index.html');
+  const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku']);
+  assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
+
+  // Seeded free play, notes, mistakes, erase, undo, and persistence
+  await page.tap('[data-game=sudoku] button');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  assert.equal(await page.locator('#size-grid button').count(), 19);
+  await page.tap('#size-grid [value="20"]');
+  await page.fill('#seed-input', '7');
+  await page.tap('#start-mode');
+  await page.waitForSelector('#sudoku-board:visible');
+
+  const canvasCheck = await page.evaluate(() => {
+    const area = document.querySelector('#sudoku-area');
+    const canvas = document.querySelector('#sudoku-board');
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 16) if (data[i] > 0) painted++;
+    return {
+      tag: canvas.tagName,
+      domChildren: area.querySelectorAll('*').length,
+      svgCount: area.querySelectorAll('svg').length,
+      painted,
+      inspect: canvas.inspect()
+    };
+  });
+  assert.equal(canvasCheck.tag, 'CANVAS');
+  assert.equal(canvasCheck.domChildren, 1);
+  assert.equal(canvasCheck.svgCount, 0);
+  assert.ok(canvasCheck.painted > 1000);
+  assert.equal(canvasCheck.inspect.layout, 'portrait');
+  assert.equal(canvasCheck.inspect.animating, false, 'Static Sudoku board must not spin requestAnimationFrame');
+  for (const key of canvasCheck.inspect.keys) {
+    assert.ok(key.width >= 44 && key.height >= 44, `Portrait key ${key.digit} must meet 44x44px target (${key.width}x${key.height})`);
+  }
+
+  // Rotate to landscape 667x320 and switch language to English
+  await page.setViewportSize({width: 667, height: 320});
+  await page.waitForFunction(() => document.querySelector('#sudoku-board').inspect().layout === 'landscape');
+  const landSnap = await sudokuInspect(page);
+  for (const key of landSnap.keys) {
+    assert.ok(key.width >= 44 && key.height >= 44, `Landscape key ${key.digit} must meet 44x44px target (${key.width}x${key.height})`);
+  }
+  await page.tap('#pause');
+  await page.tap('#game-settings');
+  await page.tap('#language-tab');
+  await page.tap('[name=language][value=en]');
+  await page.tap('#preferences .primary');
+  await page.tap('#back');
+  assert.equal(await page.innerText('#level-label'), 'Free play');
+  assert.match(await page.innerText('#level-count'), /Easy · 20/);
+
+  // Test Notes toggle, Hint, and Undo on touch screen
+  await page.setViewportSize({width: 320, height: 568});
+  await page.waitForFunction(() => document.querySelector('#sudoku-board').inspect().layout === 'portrait');
+  let snap = await sudokuInspect(page);
+  const emptyCell = snap.cells.find(c => !c.given && c.value === 0);
+  await page.touchscreen.tap(emptyCell.x + emptyCell.width / 2, emptyCell.y + emptyCell.height / 2);
+  await page.tap('#sudoku-notes');
+  assert.equal(await page.getAttribute('#sudoku-notes', 'aria-pressed'), 'true');
+  const key3 = snap.keys.find(k => k.digit === 3);
+  await page.touchscreen.tap(key3.x + key3.width / 2, key3.y + key3.height / 2);
+  snap = await sudokuInspect(page);
+  assert.equal(snap.cells[emptyCell.cell].notes, 1 << 2);
+
+  await page.tap('#sudoku-undo');
+  snap = await sudokuInspect(page);
+  assert.equal(snap.cells[emptyCell.cell].notes, 0);
+
+  // Use Hint to make 1 confirmed move, exit to catalog, and resume saved free game
+  await page.tap('#hint');
+  snap = await sudokuInspect(page);
+  const hintedKey = snap.keys.find(k => k.suggested);
+  assert.ok(hintedKey);
+  await page.touchscreen.tap(hintedKey.x + hintedKey.width / 2, hintedKey.y + hintedKey.height / 2);
+  assert.equal(await page.innerText('#cells-count'), '1 / 20');
+
+  await page.tap('#pause');
+  await page.tap('#leave');
+  assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Sudoku');
+  await page.tap('[data-game=sudoku] button');
+  await page.tap('#resume-free');
+  assert.equal(await page.innerText('#cells-count'), '1 / 20');
+  await page.tap('#pause');
+  await page.tap('#leave');
+
+  // Campaign level 1 -> solve via hints with 0 mistakes -> 3 stars -> advance to level 2
+  await page.tap('[data-game=sudoku] button');
+  await page.tap('#campaign-tab');
+  await page.tap('#start-mode');
+  assert.equal(await page.innerText('#level-count'), '1 / 100');
+  assert.equal(await page.innerText('#mistakes-count'), '0 / 0');
+
+  for (let step = 0; step < 20; step++) {
+    if (!(await page.isHidden('#resume'))) break;
+    await page.tap('#hint');
+    const s = await sudokuInspect(page);
+    const k = s.keys.find(entry => entry.suggested);
+    assert.ok(k, 'Expected hinted keypad button');
+    await page.touchscreen.tap(k.x + k.width / 2, k.y + k.height / 2);
+  }
+  await page.waitForSelector('#victory-stars:visible');
+  assert.equal(await page.locator('#victory-stars .earned').count(), 3);
+  await page.tap('#resume');
+  assert.equal(await page.innerText('#level-count'), '2 / 100');
+  assert.deepEqual(errors, []);
+});
