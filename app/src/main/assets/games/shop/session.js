@@ -34,9 +34,9 @@ const markup = {
   </fieldset>
   <div id="shop-extras">
     <label><input type="checkbox" id="shop-locks"><span>Замки</span></label>
-    <label><input type="checkbox" id="shop-single"><span>Одиночна полиця</span></label>
+    <label id="shop-single-wrap"><input type="checkbox" id="shop-single"><span>Одиночна полиця</span></label>
   </div>
-  <p id="fall-note" hidden>Полиці падають без замків і прихованих товарів.</p>`,
+  <p id="fall-note" hidden>Порожня полиця також опускає стовпчик зверху.</p>`,
   surface:'<div id="shelf-area"><canvas id="shelves"></canvas></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
   actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
@@ -47,7 +47,7 @@ const markup = {
     </li>`,
   controls:`<dl class="control-list">
     <dt>Перемістити товар</dt><dd>Перетягни товар на будь-яке вільне місце, навіть на тій самій полиці. Або торкнися товару, потім місця.</dd>
-    <dt>Падіння</dt><dd>Трійка прибирає полицю. Верхні полиці опускаються. Число над стовпчиком показує, скільки ще приховано.</dd>
+    <dt>Падіння</dt><dd>Трійка або звільнена полиця опускає верхні полиці. Число над стовпчиком показує, скільки ще приховано.</dd>
     <dt>Рухомі полиці</dt><dd>Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.</dd>
     <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду. Залиш місце для ходу, коли задній ряд вийде вперед.</dd>
     <dt>Замки</dt><dd>Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.</dd>
@@ -104,14 +104,17 @@ export function createSession(context) {
   picker.querySelector('[value="'+initial.mode+'"]').checked=true;
   get('shop-locks').checked=initial.locks;
   get('shop-single').checked=initial.single;
-  const options=()=>({
-    mode:picker.querySelector(':checked').value,
-    locks:get('shop-locks').checked,
-    single:get('shop-single').checked
-  });
+  const options=()=>{
+    const mode=picker.querySelector(':checked').value;
+    return {
+      mode,
+      locks:get('shop-locks').checked,
+      single:mode!=='fall' && get('shop-single').checked
+    };
+  };
   function showExtras(){
-    const falling=options().mode==='fall';
-    get('shop-extras').hidden=falling;
+    const falling=picker.querySelector(':checked').value==='fall';
+    get('shop-single-wrap').hidden=falling;
     get('fall-note').hidden=!falling;
   }
   picker.onchange=showExtras;
@@ -286,7 +289,7 @@ export function createSession(context) {
       else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
-    if(action.row!=null) view.collapse(Math.floor(i/3),action.row,animate);
+    if(action.row!=null) view.collapse(action.collapsed ?? Math.floor(i/3),action.row,animate,action.matched);
     save();
   }
 

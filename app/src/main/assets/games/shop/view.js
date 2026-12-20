@@ -452,7 +452,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     if(measure()) scheduleDraw();
   }
 
-  function alignColumn(col,fromRow=Infinity) {
+  function alignColumn(col,fromRow=Infinity,fallDelay=380) {
     const stack=state.stacks[col];
     const now=performance.now();
     const visible=stack.slice(0,visibleRows);
@@ -473,7 +473,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       if(row>=fromRow) {
         falls.set(id,{
           start:now,
-          delay:380,
+          delay:fallDelay,
           duration:280,
           fromY:-(pitchY+(incoming ? 26 : 0))
         });
@@ -533,14 +533,15 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     scheduleDraw();
   }
 
-  function collapse(id,row,animate) {
+  function collapse(id,row,animate,matched=true) {
     const info=fallShelves.get(id);
+    const col=info ? info.col : state.stacks.findIndex(s=>s.includes(id));
     knownFallIds.delete(id);
     fallShelves.delete(id);
     if(animate && info) {
-      collapsing.push({id,x:info.x,y:info.y,start:performance.now(),delay:320,duration:180});
+      collapsing.push({id,x:info.x,y:info.y,start:performance.now(),delay:matched ? 320 : 40,duration:180});
     }
-    alignColumn(id%3,animate ? row : Infinity);
+    if(col>=0) alignColumn(col,animate ? row : Infinity,matched ? 380 : 90);
     scheduleDraw();
   }
 

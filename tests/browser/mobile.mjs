@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
@@ -1067,8 +1068,11 @@ test('Sweet Shop selects mode separately, conceals the next item and restores se
   await tap('#shop-locks');
   await tap('#shop-single');
   await mode('fall');
-  assert.equal(await page.isVisible('#shop-extras'),false);
+  assert.equal(await page.isVisible('#shop-extras'),true);
+  assert.equal(await page.isVisible('#shop-single-wrap'),false);
+  assert.equal(await page.isVisible('#fall-note'),true);
   await mode('layers');
+  assert.equal(await page.isVisible('#shop-single-wrap'),true);
   assert.ok(await page.isChecked('#shop-locks') && await page.isChecked('#shop-single'));
   await page.fill('#seed-input','42');
   await tap('#start-mode');
@@ -1132,14 +1136,14 @@ for (const [size,mode] of [[22,'belt'],[36,'fall']]) {
     await page.tap('#shop-modes [value="'+mode+'"] + span');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
-    const total=size-1;
+    const total=freeBoard(size,0,{mode}).total;
     let info=await shopInspect(page);
-    assert.equal(info.slots.filter(s=>s.behind).length,0);
+    assert.equal(info.slots.filter(s=>s.behind).length>0,mode==='belt');
     assert.equal(await page.innerText('#triples-count'),'0 / '+total);
     assert.equal(info.shelves.length,size===36 ? 9 : size);
     const ids=async()=>(await shopInspect(page)).shelves.map(s=>s.id).sort((a,b)=>a-b);
     const initial=await ids();
-    for(let step=0;step<4;step++) {
+    for(let step=0;step<6;step++) {
       await page.tap('#hint');
       const before=(await shopInspect(page)).boardBounds;
       await tapSuggested(page);
@@ -1195,7 +1199,7 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
     await page.tap('#resume-free');
     assert.deepEqual(await contents(),saved);
     let won=false;
-    for(let i=0;i<150;i++) {
+    for(let i=0;i<220;i++) {
       if(!(await page.isHidden('#resume'))) { won=true; break; }
       await page.tap('#hint');
       const hit=await page.evaluate(()=>{
@@ -1209,9 +1213,34 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
       assert.equal(hit.error,undefined,hit.error);
       await page.touchscreen.tap(hit.cx,hit.cy);
     }
-    assert.ok(won,'Board should finish within 150 hint moves');
+    assert.ok(won,'Board should finish within 220 hint moves');
   });
 }
+
+test('Sweet Shop falling columns block all free shelves when an emptied shelf drops a full shelf',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640},reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.evaluate(()=>localStorage.setItem('free-vibe-clickers:game:sweet-shop:v1',
+    JSON.stringify({completed:16,level:17,boards:{}})));
+  await page.reload();
+  await page.tap('[data-game=sweet-shop] button');
+  await page.tap('#start-mode');
+  assert.equal(await page.getAttribute('#shelves','data-mode'),'fall');
+  const snap=await shopInspect(page);
+  assert.equal(snap.slots.filter(s=>s.item===0).length,3);
+  const trapShelf=snap.shelves.find(sh=>snap.slots.filter(s=>s.shelf===sh.id && s.item===0).length===2);
+  const fromSlot=snap.slots.find(s=>s.shelf===trapShelf.id && s.item>0);
+  const toSlot=snap.slots.find(s=>s.shelf!==trapShelf.id && s.item===0);
+  await tapShopSlot(page,fromSlot.slot);
+  await tapShopSlot(page,toSlot.slot);
+  assert.equal((await shopInspect(page)).slots.filter(s=>s.item===0).length,0);
+  assert.equal(await page.innerText('#overlay-title'),'Ходів більше немає');
+  await page.tap('#resume');
+  assert.equal(await page.isHidden('#overlay'),true);
+  assert.equal((await shopInspect(page)).slots.filter(s=>s.item===0).length,3);
+});
 
 test('Sweet Shop loops both lanes in opposite directions and freezes during pause',async t=>{
   const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640}});

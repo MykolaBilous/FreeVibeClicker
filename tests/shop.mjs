@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {names} from '../app/src/main/assets/games/shop/locales.js';
 import {product} from '../app/src/main/assets/games/shop/art.js';
-import {canContinue,rulesFor,solutionLength,hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
+import {canContinue,hasLegalMove,rulesFor,solutionLength,hintFor,visibleShelves,freeBoard,shopSizes,layeredBoard,play,reverse,remaining,campaignBoard,shelfSizes,freeDeal,suggestMove,lastLevel,move,score,target} from '../app/src/main/assets/games/shop/model.js';
 
 assert.equal(lastLevel,100);
 assert.deepEqual(shelfSizes,Array.from({length:24},(_,i)=>4+2*i));
@@ -33,7 +33,9 @@ for (let level=1; level<=lastLevel; level++) {
     assert.equal(board.stacks.length,3);
     assert.equal(visibleShelves(board).length,9);
     assert.equal(play(board,27,board.slots.indexOf(0)),null);
-  } else if(!board.belts) assert.ok(board.queues.some(q=>q.length));
+    if(size>=16) assert.ok(new Set(board.stacks.map(s=>s.length)).size>=2);
+    assert.ok(board.budget>=board.total*1.9,`Expected non-linear falling puzzle on level ${level}`);
+  } else assert.ok(board.queues.some(q=>q.length));
   const items=board.slots.concat(board.queues?.flat(2)??[]).filter(Boolean);
   assert.equal(items.length,3*board.total);
   for(const id of new Set(items)){
@@ -78,9 +80,10 @@ for(const size of shopSizes.open) {
     for(const locks of [false,true]) for(const single of [false,true]) {
       const rules={mode,locks,single};
       const board=freeBoard(size,42,rules);
-      assert.deepEqual(rulesFor(board),mode==='fall' ? {mode,locks:false,single:false} : rules);
+      assert.deepEqual(rulesFor(board),mode==='fall' ? {mode,locks,single:false} : rules);
       assert.equal(board.slots.length,size*3);
       assert.ok(solutionLength(board)>0);
+      if(locks) assert.ok(board.locks?.length>=1);
       if(board.single!=null) {
         assert.ok(board.queues[board.single].length>=2);
         assert.ok(board.queues[board.single].every(row=>row[0]===null && row[1] && row[2]===null));
@@ -91,6 +94,30 @@ for(const size of shopSizes.open) {
 assert.throws(()=>freeBoard(8,0,{mode:'unknown'}),RangeError);
 assert.ok(campaignBoard(26).locks);
 assert.ok(campaignBoard(28).single!=null);
+assert.ok(campaignBoard(29).stacks && campaignBoard(29).locks?.length);
+
+// Emptying a trap shelf without matching collapses the column or reveals a full back row, blocking all free slots.
+for(const deadBoard of [
+  campaignBoard(17), // fall mode
+  campaignBoard(27), // large belt mode
+  campaignBoard(22)  // layers mode
+]) {
+  const snapshot=structuredClone(deadBoard);
+  const vis=visibleShelves(deadBoard);
+  const trapId=vis.find(id=>id!==deadBoard.single && !deadBoard.locks?.some(l=>l.shelf===id) &&
+    deadBoard.slots.slice(id*3,id*3+3).filter(x=>x===0).length===2);
+  assert.notEqual(trapId,undefined);
+  const from=[0,1,2].map(j=>trapId*3+j).find(s=>deadBoard.slots[s]>0);
+  const to=vis.flatMap(id=>id===trapId || id===deadBoard.single || deadBoard.locks?.some(l=>l.shelf===id) ? [] : [id*3,id*3+1,id*3+2])
+    .find(s=>deadBoard.slots[s]===0);
+  assert.notEqual(to,undefined);
+  const blunder=play(deadBoard,from,to);
+  assert.ok(blunder && !blunder.matched);
+  assert.equal(hasLegalMove(deadBoard),false);
+  assert.equal(canContinue(deadBoard),false);
+  reverse(deadBoard,blunder);
+  assert.deepEqual(deadBoard,snapshot);
+}
 for(const level of [56,84]) {
   const board=campaignBoard(level);
   assert.ok(board.single!=null);
