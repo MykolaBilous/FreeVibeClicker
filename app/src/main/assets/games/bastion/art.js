@@ -1,8 +1,6 @@
-// Session-wide cached WebP sprite & arena sheets for Color Bastion (loaded once per app session).
+// Shared atlas for the turret, gates, shells and effects.
 export const SPRITE_TILE = 224;
 export const SHELL_CONTENT_PX = 196; // Exact normalized outer diameter of shells 0..5 inside 224x224 tile
-export const ARENA_CELL_W = 456;
-export const ARENA_CELL_H = 384;
 
 // Tile indices inside games/bastion/sprites.webp (4 columns x 3 rows):
 // 0..5: Elemental artillery shells (flame, lightning, crystal, frost, arcane, sonic)
@@ -32,50 +30,37 @@ export function spriteRect(index) {
   };
 }
 
-export function arenaRect(arenaIndex) {
-  const idx = ((arenaIndex % 6) + 6) % 6;
-  const col = idx % 3;
-  const row = (idx / 3) | 0;
-  return {
-    sx: col * ARENA_CELL_W,
-    sy: row * ARENA_CELL_H,
-    sw: ARENA_CELL_W,
-    sh: ARENA_CELL_H
-  };
-}
-
-let cached = null;
+let sprites;
+const scenes = new Map();
 const listeners = new Set();
 
+function loadImage(src) {
+  const entry = {img: new Image(), ready: false};
+  entry.img.decoding = 'async';
+  entry.img.onload = () => {
+    entry.ready = true;
+    for (const fn of listeners) fn();
+  };
+  entry.img.src = 'games/bastion/' + src + '.webp';
+  return entry;
+}
+
 export function loadBastionArt(onLoad) {
-  if (!cached && typeof Image !== 'undefined') {
-    const sprites = {img: new Image(), ready: false};
-    const arenas = {img: new Image(), ready: false};
-    const notify = () => {
-      for (const fn of listeners) fn();
-    };
-    sprites.img.decoding = 'async';
-    sprites.img.onload = () => {
-      sprites.ready = true;
-      notify();
-    };
-    sprites.img.src = 'games/bastion/sprites.webp';
-
-    arenas.img.decoding = 'async';
-    arenas.img.onload = () => {
-      arenas.ready = true;
-      notify();
-    };
-    arenas.img.src = 'games/bastion/arenas.webp';
-
-    cached = {sprites, arenas};
-  }
-  if (onLoad) listeners.add(onLoad);
+  sprites ??= loadImage('sprites');
+  listeners.add(onLoad);
   return {
-    sprites: cached?.sprites ?? {img: null, ready: false},
-    arenas: cached?.arenas ?? {img: null, ready: false},
+    sprites,
+    scene(id, portrait) {
+      const key = id + (portrait ? '-tall' : '');
+      if (!scenes.has(key)) {
+        // Keep both orientations of the current arena without retaining 16 decoded panoramas.
+        if (scenes.size >= 2) scenes.delete(scenes.keys().next().value);
+        scenes.set(key, loadImage('scenes/' + key));
+      }
+      return scenes.get(key);
+    },
     dispose() {
-      if (onLoad) listeners.delete(onLoad);
+      listeners.delete(onLoad);
     }
   };
 }

@@ -60,21 +60,12 @@ export function score({shots, par}) {
   return 1;
 }
 
-// Six distinct thematic defense arenas inside 380x320 world coordinates.
-// Every lane maintains >= 46u clearance from other lanes and >= 70u from the cannon tower.
+// Keep the first six route indices stable for saved battles.
 export const ARENA_THEMES = [
   {
     id: 'forest',
     name: 'Лісовий рубіж',
-    palette: {
-      curb: '#2c4734',
-      bed: '#e3ead8',
-      floor: '#f0f5e8',
-      rail: '#516b58',
-      sleeper: 'rgba(64, 88, 62, 0.28)',
-      hazard: 'rgba(216, 72, 52, 0.44)',
-      tint: '#dcebd5'
-    },
+    accent: '#73f4b8',
     launcher: {x: 190, y: 160},
     points: [
       [42, 76], [110, 32], [190, 28], [276, 34], [342, 84],
@@ -87,15 +78,7 @@ export const ARENA_THEMES = [
   {
     id: 'mountain',
     name: 'Гірський перевал',
-    palette: {
-      curb: '#2f3742',
-      bed: '#dfe4ec',
-      floor: '#eef1f6',
-      rail: '#785742',
-      sleeper: 'rgba(72, 80, 96, 0.28)',
-      hazard: 'rgba(222, 76, 56, 0.46)',
-      tint: '#d9dfe8'
-    },
+    accent: '#ff925c',
     launcher: {x: 190, y: 258},
     points: [
       [34, 46], [110, 34], [190, 38], [272, 34], [338, 48],
@@ -107,15 +90,7 @@ export const ARENA_THEMES = [
   {
     id: 'harbor',
     name: 'Портова фортеця',
-    palette: {
-      curb: '#214457',
-      bed: '#dfedf2',
-      floor: '#eef7fa',
-      rail: '#3d6d85',
-      sleeper: 'rgba(42, 88, 112, 0.26)',
-      hazard: 'rgba(220, 74, 62, 0.45)',
-      tint: '#cfe7f0'
-    },
+    accent: '#62e8fc',
     launcher: {x: 190, y: 168},
     points: [
       [38, 274], [34, 190], [40, 92], [84, 36], [152, 42],
@@ -127,15 +102,7 @@ export const ARENA_THEMES = [
   {
     id: 'desert',
     name: 'Піщана цитадель',
-    palette: {
-      curb: '#633f20',
-      bed: '#f3e7cf',
-      floor: '#fbf3e4',
-      rail: '#9c6b32',
-      sleeper: 'rgba(128, 84, 38, 0.26)',
-      hazard: 'rgba(212, 62, 48, 0.46)',
-      tint: '#f0dfc0'
-    },
+    accent: '#ffcc58',
     launcher: {x: 112, y: 160},
     points: [
       [196, 32], [104, 34], [42, 76], [32, 160], [42, 244],
@@ -147,15 +114,7 @@ export const ARENA_THEMES = [
   {
     id: 'frost',
     name: 'Крижаний бастіон',
-    palette: {
-      curb: '#25425c',
-      bed: '#e5f1fa',
-      floor: '#f3f9fe',
-      rail: '#547fa3',
-      sleeper: 'rgba(54, 96, 134, 0.25)',
-      hazard: 'rgba(224, 72, 76, 0.46)',
-      tint: '#d6eaf8'
-    },
+    accent: '#a6eaff',
     launcher: {x: 190, y: 160},
     points: [
       [338, 76], [270, 32], [190, 28], [104, 34], [38, 84],
@@ -168,15 +127,7 @@ export const ARENA_THEMES = [
   {
     id: 'royal',
     name: 'Королівський замок',
-    palette: {
-      curb: '#3b2b48',
-      bed: '#ede7f4',
-      floor: '#f7f4fb',
-      rail: '#8d6b35',
-      sleeper: 'rgba(84, 62, 102, 0.25)',
-      hazard: 'rgba(214, 58, 72, 0.46)',
-      tint: '#e3d9ef'
-    },
+    accent: '#edabff',
     launcher: {x: 190, y: 72},
     points: [
       [342, 42], [348, 116], [342, 204], [314, 274], [242, 290],
@@ -185,16 +136,116 @@ export const ARENA_THEMES = [
       [234, 226], [282, 196], [286, 126], [240, 150], [190, 164],
       [146, 150]
     ]
+  },
+  {
+    id: 'volcano',
+    name: 'Драконяча кузня',
+    accent: '#ff793b',
+    launcher: {x: 190, y: 165},
+    points: [
+      [36, 260], [38, 166], [34, 74], [74, 34], [134, 42],
+      [190, 79], [246, 42], [306, 34], [346, 74], [342, 166],
+      [344, 260], [296, 286], [240, 264], [190, 234], [140, 264],
+      [95, 274], [89, 210], [108, 158], [90, 100]
+    ]
+  },
+  {
+    id: 'astral',
+    name: 'Зоряний храм',
+    accent: '#bf91ff',
+    launcher: {x: 192, y: 158},
+    points: [
+      [102, 222], [90, 160], [136, 102], [210, 86], [276, 126],
+      [274, 198], [216, 242], [130, 282], [60, 265], [32, 192],
+      [54, 104], [130, 42], [222, 28], [308, 64], [350, 142],
+      [328, 224], [266, 282]
+    ]
   }
 ];
 
-export const trackCount = ARENA_THEMES.length;
+// The second and third tours introduce new approaches, then reverse the siege.
+// Each pair is a route and a firing position, independent of the scenery.
+const alternateRoutes = [
+  {
+    launcher: {x: 104, y: 158},
+    points: [
+      [34, 208], [36, 96], [86, 40], [166, 44], [218, 102], [216, 213],
+      [268, 274], [328, 266], [348, 196], [344, 106], [308, 36],
+      [266, 62], [276, 150], [298, 202]
+    ]
+  },
+  {
+    launcher: {x: 192, y: 90},
+    points: [
+      [32, 282], [80, 228], [82, 138], [54, 64], [104, 32],
+      [192, 28], [282, 32], [330, 72], [296, 142], [296, 226],
+      [332, 270], [304, 289], [244, 274], [190, 224], [130, 270], [104, 289]
+    ]
+  },
+  {
+    launcher: {x: 268, y: 162},
+    points: [
+      [174, 96], [108, 84], [84, 144], [128, 194], [188, 214],
+      [252, 268], [318, 282], [346, 218], [346, 104], [298, 40],
+      [204, 30], [84, 30], [32, 94], [36, 204], [94, 276], [164, 284]
+    ]
+  },
+  {
+    launcher: {x: 188, y: 238},
+    points: [
+      [36, 272], [38, 140], [62, 52], [114, 42], [148, 118],
+      [190, 162], [232, 118], [266, 42], [316, 54], [342, 142],
+      [344, 250], [304, 278], [280, 218], [290, 138]
+    ]
+  },
+  {
+    launcher: {x: 184, y: 168},
+    points: [
+      [252, 174], [294, 118], [244, 70], [186, 31], [118, 62],
+      [54, 106], [30, 172], [76, 230], [140, 272], [208, 286],
+      [288, 250], [344, 180], [340, 96], [294, 36]
+    ]
+  },
+  {
+    launcher: {x: 189, y: 141},
+    points: [
+      [34, 34], [78, 86], [134, 64], [190, 28], [246, 64],
+      [282, 94], [322, 55], [348, 84], [336, 148], [298, 216], [246, 208],
+      [190, 210], [134, 208], [94, 214], [58, 162], [30, 192], [46, 258],
+      [116, 286], [204, 276], [290, 286], [344, 258]
+    ]
+  },
+  {
+    launcher: {x: 278, y: 103},
+    points: [
+      [36, 64], [84, 34], [144, 52], [164, 110], [122, 156],
+      [88, 208], [140, 230], [192, 168], [214, 76], [272, 32],
+      [338, 62], [348, 158], [308, 233], [230, 276], [136, 287],
+      [52, 264], [30, 190], [68, 124]
+    ]
+  },
+  {
+    launcher: {x: 112, y: 208},
+    points: [
+      [192, 272], [256, 282], [326, 240], [348, 174], [314, 100],
+      [248, 42], [150, 30], [72, 66], [32, 156], [48, 248],
+      [106, 284], [174, 228], [196, 140], [146, 94], [92, 128]
+    ]
+  }
+];
+const arenaCount = ARENA_THEMES.length;
+export const trackCount = arenaCount * 4;
 
-// Campaign progresses in 3-level chapters across all 6 thematic frontiers:
-// Levels 1-3 Forest Outpost, 4-6 Mountain Pass, 7-9 Harbor Fortress,
-// 10-12 Sandstone Citadel, 13-15 Frost Bastion, 16-18 Royal Keep, then harder tours!
+// Each three-stage chapter ends with a forge or temple challenge.
 export function arenaIndexForLevel(level) {
-  return Math.floor((level - 1) / 3) % trackCount;
+  const chapter = Math.floor((level - 1) / 3);
+  return level % 3 ? chapter % 6 : 6 + chapter % 2;
+}
+
+export function routeForLevel(level) {
+  const arena = arenaIndexForLevel(level);
+  const tour = arena < 6 ? Math.floor((level - 1) / 18) * 2 + (level - 1) % 3 : Math.floor((level - 1) / 6);
+  return arena + (tour % 4) * arenaCount;
 }
 
 export function arenaById(arenaId) {
@@ -218,8 +269,10 @@ export function getTrack(trackIndex) {
   const idx = ((trackIndex % trackCount) + trackCount) % trackCount;
   if (compiledTracks.has(idx)) return compiledTracks.get(idx);
 
-  const tpl = ARENA_THEMES[idx];
-  const pts = tpl.points;
+  const theme = ARENA_THEMES[idx % arenaCount];
+  const variant = Math.floor(idx / arenaCount);
+  const tpl = variant % 2 ? alternateRoutes[idx % arenaCount] : theme;
+  const pts = variant >= 2 ? tpl.points.slice().reverse() : tpl.points;
   const n = pts.length;
   const ext = [
     [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]],
@@ -278,9 +331,9 @@ export function getTrack(trackIndex) {
 
   const compiled = {
     index: idx,
-    id: tpl.id,
-    name: tpl.name,
-    palette: tpl.palette,
+    id: theme.id,
+    name: theme.name,
+    accent: theme.accent,
     launcher: {...tpl.launcher},
     length: totalLen,
     samples,
@@ -410,6 +463,9 @@ function buildBoard({size, seed, trackIndex, arenaChoice = 'auto', colors, speed
     projectiles: [],
     cleared: 0,
     shots: 0,
+    charge: 0,
+    powerArmed: false,
+    powersUsed: 0,
     maxCombo: 0,
     chainCombo: 0,
     drawStep: 0,
@@ -435,7 +491,7 @@ export function canContinue(record) {
   if (!record || record.generator !== GENERATOR_VERSION) return false;
   if (record.won || record.lost) return false;
   if (!Array.isArray(record.chain) || !Array.isArray(record.queue)) return false;
-  if (record.cleared >= record.total) return false;
+  // A wave may still contain unmatched shells fired by the player.
   if (record.chain.length === 0 && record.queue.length === 0) return false;
   return true;
 }
@@ -452,6 +508,9 @@ function hydrateBoard(saved, fallbackFactory) {
   if (!canContinue(saved)) return fallbackFactory();
   const track = getTrack(saved.trackIndex ?? 0);
   const hydrated = {
+    charge: 0,
+    powersUsed: 0,
+    powerArmed: false,
     ...saved,
     trackIndex: track.index,
     arenaChoice: saved.arenaChoice ?? 'auto',
@@ -476,13 +535,13 @@ export function campaignBoard(level, saved = null) {
   const colors = colorCountForLevel(level);
   const speed = speedForLevel(level);
   const seed = campaignSeedFor(level);
-  const trackIndex = arenaIndexForLevel(level);
+  const trackIndex = routeForLevel(level);
   const clumpChance = Math.max(30, 58 - Math.floor(level * 0.32));
   const create = () => buildBoard({
     size,
     seed,
     trackIndex,
-    arenaChoice: ARENA_THEMES[trackIndex].id,
+    arenaChoice: getTrack(trackIndex).id,
     colors,
     speed,
     clumpChance,
@@ -504,7 +563,7 @@ export function freeBoard(size, seed = 0, options = {}) {
     ? (options.arena ?? 'auto')
     : 'auto';
   const explicitIdx = arenaById(arenaChoice);
-  const trackIndex = explicitIdx >= 0 ? explicitIdx : rand(trackCount);
+  const trackIndex = explicitIdx >= 0 ? explicitIdx : rand(arenaCount);
   const generator = (typeof options === 'number' ? options : options?.generator) ?? GENERATOR_VERSION;
   const colors = colorCountForSize(size);
   const speed = speedForSize(size);
@@ -523,7 +582,26 @@ export function freeBoard(size, seed = 0, options = {}) {
   return board;
 }
 
+export function powerFor(state) {
+  const {id} = getTrack(state.trackIndex);
+  if (id === 'volcano') return 'blast';
+  if (id === 'astral') return 'prism';
+  return state.powersUsed % 2 ? 'prism' : 'blast';
+}
+
+export function chargeGoal(state) {
+  const {id} = getTrack(state.trackIndex);
+  return id === 'volcano' || id === 'astral' ? 3 : 5;
+}
+
+export function togglePower(state) {
+  if (!state || state.won || state.lost || state.charge < chargeGoal(state)) return false;
+  state.powerArmed = !state.powerArmed;
+  return true;
+}
+
 export function swapColors(state) {
+  if (state?.powerArmed) return togglePower(state);
   if (!state || state.won || state.lost) return false;
   if (state.currentColor === state.nextColor) return false;
   const tmp = state.currentColor;
@@ -545,12 +623,20 @@ export function shootShell(state, angle) {
     vy: sin * PROJECTILE_SPEED,
     color: state.currentColor
   };
+  if (state.powerArmed) {
+    projectile.power = powerFor(state);
+    state.powerArmed = false;
+    state.charge = 0;
+    state.powersUsed++;
+  }
   state.aimAngle = angle;
   state.projectiles.push(projectile);
   state.shots++;
   state.hintFrozen = false;
-  state.currentColor = state.nextColor;
-  state.nextColor = nextSupplyColor(state);
+  if (!projectile.power) {
+    state.currentColor = state.nextColor;
+    state.nextColor = nextSupplyColor(state);
+  }
   return projectile;
 }
 
@@ -572,11 +658,26 @@ function popRunIfMatched(state, track, pivotIndex, isChainReaction) {
   const run = findSameColorRun(state.chain, pivotIndex);
   if (run.count < 3) return null;
 
+  const removed = state.chain.splice(run.start, run.count);
+  return finishPop(state, track, removed, isChainReaction);
+}
+
+export function powerTargets(chain, hitIdx, power) {
+  const target = chain[hitIdx];
+  return chain.filter(m => power === 'prism'
+    ? m.color === target.color
+    : Math.abs(m.s - target.s) <= 2 * SHELL_DIAM + 1);
+}
+
+function finishPop(state, track, removed, isChainReaction, power = null, center = null) {
   const combo = isChainReaction ? state.chainCombo + 1 : 1;
   state.chainCombo = combo;
   if (combo > state.maxCombo) state.maxCombo = combo;
 
-  const removed = state.chain.splice(run.start, run.count);
+  if (!power) {
+    const gain = removed.filter(m => !m.shot).length;
+    state.charge = Math.min(chargeGoal(state), state.charge + gain);
+  }
   recomputeCleared(state);
 
   const items = removed.map(m => {
@@ -599,9 +700,10 @@ function popRunIfMatched(state, track, pivotIndex, isChainReaction) {
     type: 'pop',
     combo,
     count: removed.length,
-    color: run.color,
-    x: mid.x,
-    y: mid.y,
+    color: mid.color,
+    power,
+    x: center?.x ?? mid.x,
+    y: center?.y ?? mid.y,
     items
   };
 }
@@ -801,6 +903,12 @@ export function stepGame(state, dtSeconds) {
         if (bestIdx !== -1) {
           state.projectiles.splice(pIdx, 1);
           removedProj = true;
+          if (proj.power) {
+            const targets = powerTargets(state.chain, bestIdx, proj.power);
+            state.chain = state.chain.filter(m => !targets.includes(m));
+            events.push(finishPop(state, track, targets, false, proj.power, bestSample));
+            break;
+          }
           const along = (proj.x - bestSample.x) * bestSample.tx + (proj.y - bestSample.y) * bestSample.ty;
           const insertedIdx = insertShellAt(state, track, bestIdx, along, proj.color);
           const popEv = popRunIfMatched(state, track, insertedIdx, false);
@@ -935,7 +1043,7 @@ export function hintFor(state) {
 
   let best = null;
   const offsets = [0, -SHELL_RADIUS * 0.42, SHELL_RADIUS * 0.42];
-  const colorChoices = state.currentColor === state.nextColor
+  const colorChoices = state.powerArmed || state.currentColor === state.nextColor
     ? [{color: state.currentColor, needSwap: false}]
     : [
         {color: state.currentColor, needSwap: false},
@@ -944,7 +1052,7 @@ export function hintFor(state) {
 
   for (let i = 0; i < state.chain.length; i++) {
     const m = state.chain[i];
-    if (m.s < SHELL_RADIUS * 0.2 || m.s >= track.length) continue;
+    if (m.s < 0 || m.s >= track.length) continue;
     const pos = sampleTrack(track, m.s);
 
     for (const off of offsets) {
@@ -955,7 +1063,9 @@ export function hintFor(state) {
       if (!hit) continue;
 
       for (const choice of colorChoices) {
-        const rawScore = evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, track.length);
+        const rawScore = state.powerArmed
+          ? 1000 + powerTargets(state.chain, hit.hitIdx, powerFor(state)).length * 120
+          : evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, track.length);
         const adjusted = rawScore - (choice.needSwap ? 35 : 0);
         if (!best || adjusted > best.score) {
           const hitPos = sampleTrack(track, state.chain[hit.hitIdx].s);

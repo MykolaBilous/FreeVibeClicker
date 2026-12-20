@@ -592,36 +592,105 @@ dialog::backdrop { background: #21192f66; }
 [data-game="color-bastion"] { background:radial-gradient(ellipse at 50% 42%,#f4efe3,#d7ccb6); }
 [data-game="color-bastion"] .game-cover { object-fit:cover; }
 .board:has(#bastion-board) {
-  background:radial-gradient(ellipse at 50% 42%,#f7f3ea,#e4dccb 66%,#cbbda4);
+  --brass: #ffd891;
+  --panel: linear-gradient(155deg,#293541f5,#101723f5);
+  background: #15262a;
 }
-.board:has(#bastion-board)::before {
-  background-image:radial-gradient(#3b312420 1.2px,transparent 1.2px);
-  background-size:20px 20px;
-}
+.board:has(#bastion-board)::before { content: none; }
 #bastion-area {
-  position:absolute; inset:max(138px,calc(env(safe-area-inset-top) + 134px)) 0 max(106px,calc(env(safe-area-inset-bottom) + 100px));
-  overflow:clip; touch-action:none; user-select:none; -webkit-touch-callout:none;
+  position: absolute; inset: 0;
+  padding: calc(138px + env(safe-area-inset-top)) env(safe-area-inset-right)
+           calc(102px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  background: center / cover no-repeat;
+  touch-action: none; user-select: none; -webkit-touch-callout: none;
 }
-#bastion-board {
-  width:100%; height:100%; display:block; touch-action:none;
+#bastion-area::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center,transparent 45%,#040d1e59 100%),
+              linear-gradient(#03102255,transparent 20% 79%,#03102277);
 }
-#bastion-theme {
-  color:var(--green); font-size:.73rem; font-weight:700; line-height:1.15;
-}
-#bastion-theme:empty { display:none; }
+#bastion-board { position: absolute; touch-action: none; }
+#bastion-theme { font-size: .78rem; color: var(--brass); font-weight: 700; }
+#bastion-theme:empty { display: none; }
 #bastion-arena {
-  width:min(12.5em,65%); min-height:48px; border:1px solid var(--line); border-radius:12px;
-  padding:8px 10px; background:#f8f7f3; font:inherit; color:inherit;
+  width: min(12.5em,65%); min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
+  padding: 8px 10px; background: #f8f7f3; font: inherit; color: inherit;
 }
-@media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
-  .board #bastion-area { inset:8px max(176px,env(safe-area-inset-right)) 76px max(112px,env(safe-area-inset-left)); }
-  .board:has(#bastion-board) .game-topbar { grid-template-columns:1fr 164px; }
+#bastion-area ~ :is(.game-topbar, .game-footer) :is(.icon-button, .level-readout, .level-tasks, .game-status:not(:empty), .game-footer button) {
+  background: var(--panel); color: #fffaed;
+  border: 1px solid #ddb270; border-radius: 12px;
+  box-shadow: inset 0 0 0 2px #11151c, inset 0 2px 6px #ffe5ad55, 0 3px 0 #271d1b, 0 5px 12px #09091666;
+  text-shadow: 0 1px 2px #000;
 }
-@media (min-width:560px), (orientation:landscape) and (max-height:440px) {
-  #bastion-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
+#bastion-area ~ .game-topbar .level-readout {
+  grid-template-columns: auto auto; column-gap: 5px; padding: 8px 11px;
 }
-@media (max-width:380px) {
-  .board:has(#bastion-board) .game-footer { gap:4px; }
-  .board:has(#bastion-board) .game-footer-actions { gap:5px; }
-  .board:has(#bastion-board) .game-footer button { padding-inline:8px; font-size:.82rem; }
+#bastion-theme { grid-column: 1/-1; }
+#bastion-area ~ .game-topbar #hint, #bastion-area ~ .game-footer #bastion-swap {
+  background: linear-gradient(#ffde89,#e7a139 65%,#cf7e2c);
+  color: #39200d; text-shadow: 0 1px #fff6; border-color: #ffe7a0;
+  box-shadow: inset 0 0 0 2px #a15e27, inset 0 4px #fff6, 0 3px #623612, 0 5px 12px #09091655;
+}
+#bastion-area ~ .game-topbar :focus-visible, #bastion-area ~ .game-footer :focus-visible { outline-color: #fff2b5; }
+#bastion-area ~ .game-topbar .level-tasks-toggle {
+  color: var(--brass); background: #ffd6880a; border-color: #ffdfad33; font-size: .82rem;
+}
+#bastion-area ~ .game-topbar .task-mark { color: var(--brass); background: #f2ab4124; }
+#bastion-area ~ .game-topbar .task-count { color: var(--brass); font-size: .74rem; }
+#bastion-area ~ .game-topbar progress::-webkit-progress-bar { background: #080f1a; }
+#bastion-area ~ .game-topbar progress::-webkit-progress-value { background: #74eacc; }
+#bastion-area ~ .game-footer button { font-weight: 750; }
+#bastion-area ~ .game-footer #bastion-power {
+  --gem: #ff8941;
+  opacity: 1; font-variant-numeric: tabular-nums;
+  background: linear-gradient(90deg,var(--gem) var(--charge),#0b1320 var(--charge)) center bottom 6px / calc(100% - 24px) 3px no-repeat,
+              var(--panel);
+  padding-bottom: 10px;
+}
+#bastion-area ~ .game-footer #bastion-power[data-power=prism] { --gem: #cd93ff; }
+#bastion-power i {
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffdf94;
+  background: radial-gradient(circle at 35% 32%,#fff,var(--gem) 35%,#341236);
+  box-shadow: 0 1px 3px #080d18;
+}
+#bastion-power i::after {
+  content: ''; display: block; width: 100%; height: 100%; background: white;
+  clip-path: polygon(50% 0,62% 32%,89% 11%,68% 38%,100% 50%,68% 62%,89% 89%,62% 68%,50% 100%,38% 68%,11% 89%,32% 62%,0 50%,32% 38%,11% 11%,38% 32%);
+}
+#bastion-power[data-power=prism] i::after { clip-path: polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%); }
+#bastion-area ~ .game-footer #bastion-power:enabled {
+  border-color: var(--gem); box-shadow: inset 0 0 12px var(--gem), 0 0 12px var(--gem);
+}
+#bastion-area ~ .game-footer #bastion-power[aria-pressed=true] {
+  background: var(--gem); color: #170d1c; text-shadow: none;
+}
+#game:has(#bastion-board) ~ #level-map .map-scroll { background: #1b2532; }
+#game:has(#bastion-board) ~ #level-map .map-scene { background-size: cover; background-position: center; }
+#game:has(#bastion-board) ~ #level-map .trail-edge { stroke: #211727; }
+#game:has(#bastion-board) ~ #level-map .trail-line { stroke: #e7ad5d; }
+@media (min-aspect-ratio: 7/5) {
+  #bastion-area {
+    padding: env(safe-area-inset-top) max(182px,env(safe-area-inset-right))
+             calc(57px + env(safe-area-inset-bottom)) max(156px,env(safe-area-inset-left));
+  }
+  #bastion-area ~ .game-topbar { grid-template-columns: 144px 168px; justify-content: space-between; }
+  #bastion-area ~ .game-topbar .level-readout { grid-template-columns: auto; }
+  #bastion-area ~ .game-topbar .task-title { font-size: .7rem; }
+}
+@media (min-aspect-ratio: 7/5) and (min-width: 940px) {
+  #bastion-area ~ .game-topbar { grid-template-columns: 180px 210px; }
+  #bastion-area ~ .game-topbar .task-title { font-size: .8rem; }
+  #bastion-area ~ .game-topbar .level-readout { grid-template-columns: auto auto; }
+}
+@media (max-width: 800px) {
+  #bastion-area ~ .game-footer { gap: 5px; }
+  #bastion-area ~ .game-footer .game-footer-actions { gap: 5px; }
+  #bastion-area ~ .game-footer #bastion-swap span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #bastion-area ~ .game-footer .game-footer-help { font-size: 0; gap: 0; }
+  #bastion-area ~ .game-footer .menu-icon { width: 23px; height: 23px; }
+  #bastion-area ~ .game-footer .game-status { font-size: .76rem; }
+}
+@media (max-width: 380px) {
+  #bastion-area ~ .game-topbar .level-readout { font-size: .73rem; grid-template-columns: auto; }
+  #bastion-area ~ .game-topbar .task-title { font-size: .7rem; }
 }

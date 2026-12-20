@@ -4,6 +4,8 @@ import {
   WORLD_H,
   WORLD_W,
   getTrack,
+  powerFor,
+  powerTargets,
   sampleTrack,
   simulateShot
 } from './model.js';
@@ -11,7 +13,6 @@ import {
   SHELL_CONTENT_PX,
   SPRITE_INDEX,
   SPRITE_TILE,
-  arenaRect,
   loadBastionArt,
   spriteRect
 } from './art.js';
@@ -27,27 +28,41 @@ export const SHELL_PALETTE = [
   {fill: '#14b8a6', dark: '#0d7a6f', rim: '#374c54', hi: '#a7f9ee', rune: 'hex'}
 ];
 
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
+const powerIndex = power => power === 'blast' ? 6 : 7;
+const tileCount = SHELL_PALETTE.length + 2;
+
+function drawPower(ctx, r, prism) {
+  const gem = ctx.createRadialGradient(-r * 0.4, -r * 0.4, 0, 0, 0, r);
+  gem.addColorStop(0, prism ? '#baffff' : '#ffef75');
+  gem.addColorStop(0.5, prism ? '#aa50eb' : '#ff6425');
+  gem.addColorStop(1, prism ? '#3c1983' : '#820d21');
   ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = gem;
+  ctx.fill();
+  ctx.lineWidth = r * 0.16;
+  ctx.strokeStyle = prism ? '#77fcff' : '#ffe572';
+  ctx.stroke();
+  ctx.beginPath();
+  const points = prism ? 4 : 8;
+  for (let i = 0; i < points * 2; i++) {
+    const a = Math.PI * i / points;
+    const d = r * (i % 2 ? 0.32 : 0.82);
+    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
   ctx.closePath();
+  ctx.fillStyle = '#fff';
+  ctx.fill();
 }
 
-// Pre-scale all 6 shell sprites into a crisp DPR-matched offscreen strip (uses Nano Banana sprites.webp when ready,
-// with procedural brass-rimmed fallback during the initial async image decode).
-function buildShellAtlas(radiusCss, dpr, spritesSheet) {
+function buildShellAtlas(radiusCss, dpr, spritesSheet, turned) {
   const pad = Math.ceil(radiusCss * 0.34) + 3;
   const tileCss = Math.ceil((radiusCss + pad) * 2);
   const tilePx = Math.max(8, Math.round(tileCss * dpr));
   const actualDpr = tilePx / tileCss;
 
   const atlas = document.createElement('canvas');
-  atlas.width = tilePx * SHELL_PALETTE.length;
+  atlas.width = tilePx * tileCount;
   atlas.height = tilePx;
   const ctx = atlas.getContext('2d');
   ctx.scale(actualDpr, actualDpr);
@@ -56,11 +71,12 @@ function buildShellAtlas(radiusCss, dpr, spritesSheet) {
 
   const spriteDrawSpan = (radiusCss * 2) * (SPRITE_TILE / SHELL_CONTENT_PX);
 
-  for (let i = 0; i < SHELL_PALETTE.length; i++) {
+  for (let i = 0; i < tileCount; i++) {
     const cx = i * tileCss + tileCss / 2;
     const cy = tileCss / 2;
     ctx.save();
     ctx.translate(cx, cy);
+    if (turned) ctx.rotate(-Math.PI / 2);
 
     // Baked soft contact shadow (once offscreen)
     ctx.fillStyle = 'rgba(14, 24, 20, 0.28)';
@@ -68,7 +84,9 @@ function buildShellAtlas(radiusCss, dpr, spritesSheet) {
     ctx.arc(0, radiusCss * 0.17, radiusCss * 1.03, 0, Math.PI * 2);
     ctx.fill();
 
-    if (spritesSheet?.ready) {
+    if (i >= SHELL_PALETTE.length) {
+      drawPower(ctx, radiusCss, i === powerIndex('prism'));
+    } else if (spritesSheet?.ready) {
       const rect = spriteRect(i);
       ctx.drawImage(
         spritesSheet.img,
@@ -102,187 +120,96 @@ function buildShellAtlas(radiusCss, dpr, spritesSheet) {
   return {canvas: atlas, tilePx, tileCss, halfCss: tileCss / 2};
 }
 
-// Pre-render the themed arena terrain + armored rail trench + sleepers + stone tower base once per resize/level!
-function buildArenaAndTrackCache(track, viewW, viewH, offsetX, offsetY, scale, dpr, art) {
+// Build the metal channel, inlays and tower once, in world coordinates.
+function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(viewW * dpr));
-  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  canvas.width = Math.round(viewW * dpr);
+  canvas.height = Math.round(viewH * dpr);
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  const boardW = WORLD_W * scale;
-  const boardH = WORLD_H * scale;
-  const cornerR = Math.max(12, 18 * scale);
-  const pal = track.palette;
-
-  // 1. Arena card frame & Nano Banana illustrated tactical arena background
-  ctx.save();
-  ctx.shadowColor = 'rgba(20, 32, 28, 0.22)';
-  ctx.shadowOffsetY = 4 * scale;
-  ctx.shadowBlur = 10 * scale;
-  ctx.fillStyle = pal.curb;
-  roundRectPath(ctx, offsetX, offsetY, boardW, boardH, cornerR);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  roundRectPath(ctx, offsetX + 1.5, offsetY + 1.5, boardW - 3, boardH - 3, Math.max(10, cornerR - 1.5));
-  ctx.clip();
-  if (art.arenas.ready) {
-    const ar = arenaRect(track.index);
-    ctx.drawImage(art.arenas.img, ar.sx, ar.sy, ar.sw, ar.sh, offsetX, offsetY, boardW, boardH);
-    // Subtle veil over the ground so vibrant shells & rails maintain crisp contrast everywhere
-    ctx.fillStyle = 'rgba(255, 253, 248, 0.1)';
-    ctx.fillRect(offsetX, offsetY, boardW, boardH);
-  } else {
-    ctx.fillStyle = pal.tint;
-    ctx.fillRect(offsetX, offsetY, boardW, boardH);
-  }
-
-  const toX = wx => offsetX + wx * scale;
-  const toY = wy => offsetY + wy * scale;
-  const grooveW = SHELL_RADIUS * 2.16 * scale;
-  const outerW = grooveW + Math.max(4.5, 6.2 * scale);
-
-  const traceTrackPath = () => {
-    ctx.beginPath();
-    for (let i = 0; i <= track.samples; i += 2) {
-      const lx = toX(track.lutX[i]);
-      const ly = toY(track.lutY[i]);
-      if (i === 0) ctx.moveTo(lx, ly);
-      else ctx.lineTo(lx, ly);
-    }
-    ctx.lineTo(toX(track.lutX[track.samples]), toY(track.lutY[track.samples]));
-  };
-
-  // 2. Armored rail trench outer stone/iron curb (with baked elevation shadow)
-  ctx.save();
-  ctx.shadowColor = 'rgba(12, 20, 18, 0.34)';
-  ctx.shadowOffsetY = 2.5 * scale;
-  ctx.shadowBlur = 6 * scale;
+  ctx.scale(scale, scale);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = pal.curb;
-  ctx.lineWidth = outerW;
-  traceTrackPath();
-  ctx.stroke();
-  ctx.restore();
 
-  // 3. Recessed rail bed & floor
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = pal.bed;
-  ctx.lineWidth = grooveW;
-  traceTrackPath();
-  ctx.stroke();
+  const path = new Path2D();
+  for (let i = 0; i <= track.samples; i += 2) path.lineTo(track.lutX[i], track.lutY[i]);
 
-  ctx.strokeStyle = pal.floor;
-  ctx.lineWidth = grooveW * 0.68;
-  traceTrackPath();
-  ctx.stroke();
-  ctx.restore();
-
-  // 4. Cross-sleepers & twin steel guide rails along the trench
-  ctx.save();
-  ctx.strokeStyle = pal.sleeper;
-  ctx.lineWidth = Math.max(1.4, 2.4 * scale);
-  ctx.lineCap = 'butt';
-  const halfTie = grooveW * 0.37;
-  for (let s = 10; s < track.length - 10; s += 15) {
-    const p = sampleTrack(track, s);
-    const cx = toX(p.x), cy = toY(p.y);
-    const nx = -p.ty, ny = p.tx;
-    ctx.beginPath();
-    ctx.moveTo(cx - nx * halfTie, cy - ny * halfTie);
-    ctx.lineTo(cx + nx * halfTie, cy + ny * halfTie);
-    ctx.stroke();
-  }
-
-  // Twin parallel iron rails
-  const railOffset = SHELL_RADIUS * 0.56 * scale;
-  ctx.strokeStyle = pal.rail;
-  ctx.lineWidth = Math.max(1.2, 1.8 * scale);
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    for (let i = 0; i <= track.samples; i += 3) {
-      const nx = -track.lutTy[i] * railOffset * side;
-      const ny = track.lutTx[i] * railOffset * side;
-      const lx = toX(track.lutX[i]) + nx;
-      const ly = toY(track.lutY[i]) + ny;
-      if (i === 0) ctx.moveTo(lx, ly);
-      else ctx.lineTo(lx, ly);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 5. Breach warning chevrons in the final 18% danger stretch
-  const dangerStart = track.length * 0.82;
-  ctx.save();
-  ctx.strokeStyle = pal.hazard;
-  ctx.lineWidth = Math.max(1.5, 2.2 * scale);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let s = dangerStart; s < track.length - 20; s += 20) {
-    const p = sampleTrack(track, s);
-    const cx = toX(p.x), cy = toY(p.y);
-    const ang = Math.atan2(p.ty, p.tx);
-    const cs = 5.4 * scale;
+  function stroke(width, color, dy = 0) {
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.beginPath();
-    ctx.moveTo(-cs * 0.7, -cs);
-    ctx.lineTo(cs * 0.65, 0);
-    ctx.lineTo(-cs * 0.7, cs);
-    ctx.stroke();
+    ctx.translate(0, dy);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(path);
     ctx.restore();
   }
-  ctx.restore();
+  function disc(x, y, r, color) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
 
-  // 6. Stationary stone tower battlement base under the rotating cannon
-  const lx = toX(track.launcher.x);
-  const ly = toY(track.launcher.y);
-  const baseRadius = 33 * scale;
-  ctx.save();
-  ctx.shadowColor = 'rgba(12, 20, 18, 0.34)';
-  ctx.shadowOffsetY = 3 * scale;
-  ctx.shadowBlur = 7 * scale;
-  ctx.fillStyle = 'rgba(26, 34, 30, 0.42)';
-  ctx.beginPath();
-  ctx.arc(lx, ly, baseRadius * 0.9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // The two narrow highlights follow the upper edge of the cast bronze lip.
+  for (let i = 6; i > 0; i--) stroke(32 + i * 1.5, '#0c0b1020', 2 + i * 0.4);
+  stroke(32, '#25151a', 1.6);
+  stroke(31, '#4a2820');
+  stroke(29.5, '#ffdf8e', -0.5);
+  stroke(28.5, '#976236');
+  stroke(26, '#4b3026');
+  stroke(24, '#e6ad5a', 0.6);
+  stroke(23, '#120f19');
+  stroke(20, '#252229', 0.8);
+  stroke(16, '#37343a', 1.7);
+  stroke(10, '#ffffff09', 2.6);
 
+  // Recessed slabs, edge fittings, luminous direction markers and the final warning.
+  for (let s = 16; s < track.length - 16; s += 18) {
+    const p = sampleTrack(track, s);
+    const hazard = s >= track.length * 0.82;
+    const accent = hazard ? '#ff6042' : track.accent;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(p.ty, p.tx));
+    ctx.fillStyle = '#16122299';
+    ctx.fillRect(-1, -10, 1, 20);
+    ctx.fillStyle = '#fff8d815';
+    ctx.fillRect(0, -10, 0.7, 20);
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#40251e';
+      ctx.fillRect(-1.6, side * 13.5 - 1.95, 3.2, 3.9);
+      ctx.fillStyle = '#d79849';
+      ctx.fillRect(-1, side * 13.5 - 1.7, 2, 3.4);
+      disc(-0.3, side * 13.5 - 0.4, 0.72, '#fff0af');
+    }
+    if (s % 54 === 16 || hazard) {
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.moveTo(6, -4.2);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(6, 4.2);
+      ctx.lineTo(8.5, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const {x, y} = track.launcher;
+  disc(x, y + 3, 34, '#160e1a60');
+  disc(x, y, 33, '#42251d');
+  disc(x, y, 32, '#fcce71');
+  disc(x, y, 31, '#46302a');
   if (art.sprites.ready) {
     const br = spriteRect(SPRITE_INDEX.TOWER_BASE);
-    const span = baseRadius * 2.24;
-    ctx.drawImage(art.sprites.img, br.sx, br.sy, br.sw, br.sh, lx - span / 2, ly - span / 2, span, span);
-  } else {
-    ctx.save();
-    ctx.fillStyle = '#5e6568';
-    ctx.strokeStyle = '#2d3336';
-    ctx.lineWidth = Math.max(2, 2.5 * scale);
-    ctx.beginPath();
-    ctx.arc(lx, ly, baseRadius * 0.92, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    ctx.drawImage(art.sprites.img, br.sx, br.sy, br.sw, br.sh, x - 35, y - 35, 70, 70);
   }
-
-  ctx.restore();
-
-  // Crisp outer frame border
-  ctx.save();
-  ctx.strokeStyle = pal.curb;
-  ctx.lineWidth = Math.max(2, 2.4 * scale);
-  roundRectPath(ctx, offsetX + 1, offsetY + 1, boardW - 2, boardH - 2, cornerR);
-  ctx.stroke();
-  ctx.restore();
-
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 4 * i;
+    const cx = x + Math.cos(a) * 27, cy = y + Math.sin(a) * 27;
+    disc(cx, cy, 2.4, '#41291c');
+    disc(cx, cy, 1.6, track.accent);
+    disc(cx - 0.4, cy - 0.6, 0.65, '#fff');
+  }
   return canvas;
 }
 
@@ -302,7 +229,7 @@ export function bastionView(area, canvas, {
   let viewW = 0, viewH = 0, dpr = 1;
   let areaRect = {left: 0, top: 0, width: 0, height: 0};
   let layoutMode = 'portrait';
-  let scale = 1, offsetX = 0, offsetY = 0;
+  let scale = 1;
 
   let trackCache = null, cachedTrackKey = '';
   let shellAtlas = null, miniAtlas = null, cachedShellKey = '';
@@ -322,65 +249,84 @@ export function bastionView(area, canvas, {
   let lastVisibleCount = 0;
   let lastCulledCount = 0;
 
-  const art = loadBastionArt(() => {
-    // Invalidate caches when WebP sheets finish decoding so sprites & arena terrain appear immediately.
-    cachedTrackKey = '';
-    cachedShellKey = '';
-    scheduleDraw();
-  });
+  const art = loadBastionArt(scheduleDraw);
 
-  const toLocalX = wx => offsetX + wx * scale;
-  const toLocalY = wy => offsetY + wy * scale;
-  const toWorldX = lx => (lx - offsetX) / scale;
-  const toWorldY = ly => (ly - offsetY) / scale;
+  const toLocalX = wx => wx * scale;
+  const toLocalY = wy => wy * scale;
+  const toWorldX = lx => lx / scale;
+  const toWorldY = ly => ly / scale;
 
   function ensureCaches() {
     if (!state || viewW <= 0 || viewH <= 0) return;
     const track = getTrack(state.trackIndex);
-    const artState = `${Number(art.arenas.ready)}${Number(art.sprites.ready)}`;
+    const artState = Number(art.sprites.ready);
 
     const tKey = `${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}:${artState}`;
     if (tKey !== cachedTrackKey) {
       cachedTrackKey = tKey;
-      trackCache = buildArenaAndTrackCache(track, viewW, viewH, offsetX, offsetY, scale, dpr, art);
+      trackCache = buildTrackCache(track, viewW, viewH, scale, dpr, art);
     }
 
     const rCss = SHELL_RADIUS * scale;
-    const sKey = `${rCss.toFixed(3)}@${dpr}:${Number(art.sprites.ready)}`;
+    const sKey = `${turned}:${rCss.toFixed(3)}@${dpr}:${Number(art.sprites.ready)}`;
     if (sKey !== cachedShellKey && rCss > 2) {
       cachedShellKey = sKey;
-      shellAtlas = buildShellAtlas(rCss, dpr, art.sprites);
-      miniAtlas = buildShellAtlas(rCss * 0.58, dpr, art.sprites);
+      shellAtlas = buildShellAtlas(rCss, dpr, art.sprites, turned);
+      miniAtlas = buildShellAtlas(rCss * 0.58, dpr, art.sprites, turned);
     }
   }
 
-  function computeLayout() {
-    const pad = 4;
-    const availW = Math.max(40, viewW - pad * 2);
-    const availH = Math.max(40, viewH - pad * 2);
-    layoutMode = availW > availH * 1.16 && availW >= 320 ? 'landscape' : 'portrait';
+  // The landscape lives behind the canvas. Only the moving portion needs a DPR bitmap.
+  // On tall displays turn the playfield a quarter turn without changing the simulation.
+  let turned = false;
+  let centerX = 0, centerY = 0;
+  let scene = null;
 
-    scale = Math.min(availW / WORLD_W, availH / WORLD_H);
-    const boardW = WORLD_W * scale;
-    const boardH = WORLD_H * scale;
-    offsetX = (viewW - boardW) / 2;
-    offsetY = (viewH - boardH) / 2;
-    ensureCaches();
+  function localPoint(clientX, clientY) {
+    const x = clientX - areaRect.left - centerX;
+    const y = clientY - areaRect.top - centerY;
+    return {lx: viewW / 2 + (turned ? y : x), ly: viewH / 2 + (turned ? -x : y)};
+  }
+
+  function screenPoint(lx, ly) {
+    const x = lx - viewW / 2, y = ly - viewH / 2;
+    return {
+      x: areaRect.left + centerX + (turned ? -y : x),
+      y: areaRect.top + centerY + (turned ? x : y)
+    };
   }
 
   function measure() {
-    const w = area.clientWidth, h = area.clientHeight;
-    if (w <= 16 || h <= 16) return false;
-    viewW = w;
-    viewH = h;
-    dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    areaRect = area.getBoundingClientRect();
+    const {width, height} = areaRect;
+    if (width <= 16 || height <= 16 || !state) return false;
+    const css = getComputedStyle(area);
+    const left = parseFloat(css.paddingLeft), right = parseFloat(css.paddingRight);
+    const top = parseFloat(css.paddingTop), bottom = parseFloat(css.paddingBottom);
+    const w = Math.max(40, width - left - right);
+    const h = Math.max(40, height - top - bottom);
+    layoutMode = width > height ? 'landscape' : 'portrait';
+    const track = getTrack(state.trackIndex);
+    scene = art.scene(track.id, layoutMode === 'portrait');
+    area.style.backgroundImage = 'url("' + scene.img.src + '")';
+    turned = h > w;
+    centerX = left + w / 2;
+    centerY = top + h / 2;
+    scale = Math.min((turned ? h : w) / WORLD_W, (turned ? w : h) / WORLD_H);
+    viewW = WORLD_W * scale;
+    viewH = WORLD_H * scale;
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const pw = Math.round(viewW * dpr), ph = Math.round(viewH * dpr);
     if (canvas.width !== pw || canvas.height !== ph) {
       canvas.width = pw;
       canvas.height = ph;
     }
-    areaRect = area.getBoundingClientRect();
-    computeLayout();
+    Object.assign(canvas.style, {
+      left: centerX + 'px', top: centerY + 'px',
+      width: viewW + 'px', height: viewH + 'px',
+      transform: 'translate(-50%, -50%) rotate(' + (turned ? 90 : 0) + 'deg)'
+    });
+    ensureCaches();
     return true;
   }
 
@@ -411,8 +357,8 @@ export function bastionView(area, canvas, {
   function needsLoop() {
     if (!state || !viewW) return false;
     const fx = hasVisualEffects();
-    if (!canInteract()) return false;
-    if (state.won || state.lost) return fx;
+    if (state.won) return fx;
+    if (!canInteract() || state.lost) return false;
     if (state.projectiles.length > 0) return true;
     if (!state.hintFrozen) return true;
     return fx || pointerAiming;
@@ -463,7 +409,7 @@ export function bastionView(area, canvas, {
 
   function blitShell(atlas, colorIndex, lx, ly, extraScale = 1) {
     if (!atlas) return;
-    const c = clamp(colorIndex | 0, 0, SHELL_PALETTE.length - 1);
+    const c = clamp(colorIndex | 0, 0, tileCount - 1);
     const size = atlas.tileCss * extraScale;
     const half = size / 2;
     ctx.drawImage(
@@ -535,7 +481,7 @@ export function bastionView(area, canvas, {
     ctx.translate(turLx, turLy);
     ctx.rotate(state.aimAngle);
 
-    const span = 58 * scale;
+    const span = 66 * scale;
     if (art.sprites.ready) {
       const cr = spriteRect(SPRITE_INDEX.CANNON);
       // Pivot around circular turret dome at (0.39, 0.50) inside the 224x224 tile
@@ -565,7 +511,7 @@ export function bastionView(area, canvas, {
     // Show loaded shell gleaming in chamber/muzzle collar & next shell in rear loader socket
     if (!state.won && !state.lost) {
       blitShell(miniAtlas, state.nextColor, -15.5 * scale - recoilPx * 0.6, 0, 0.96);
-      blitShell(shellAtlas, state.currentColor, 8.5 * scale - recoilPx, 0, 0.78);
+      blitShell(shellAtlas, state.powerArmed ? powerIndex(powerFor(state)) : state.currentColor, 5 * scale - recoilPx, 0, 0.98);
     }
 
     // Muzzle flash star at barrel tip on firing
@@ -598,24 +544,30 @@ export function bastionView(area, canvas, {
     ctx.clearRect(0, 0, viewW, viewH);
     ctx.imageSmoothingEnabled = true;
 
-    // 1. Pre-rendered Nano Banana arena background + armored rail trench + stone tower base
+    // 1. Pre-rendered channel and tower
     ctx.drawImage(trackCache, 0, 0, viewW, viewH);
 
     const track = getTrack(state.trackIndex);
 
     // 2. Cannon trajectory sighting line & predicted impact marker
     const showAimRay = (pointerAiming && !pointerCancelled) || Boolean(hint);
+    let hitPreview;
     if (showAimRay && canInteract() && !state.won && !state.lost) {
       const rayAngle = hint && !pointerAiming ? hint.angle : state.aimAngle;
       const lx = track.launcher.x;
       const ly = track.launcher.y;
       const hit = simulateShot(state, rayAngle);
+      if (state.powerArmed && hit) {
+        hitPreview = new Set(powerTargets(state.chain, hit.hitIdx, powerFor(state)).map(m => m.id));
+      }
       const endWx = hit ? hit.hitX : lx + Math.cos(rayAngle) * 340;
       const endWy = hit ? hit.hitY : ly + Math.sin(rayAngle) * 340;
       const startWx = lx + Math.cos(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
       const startWy = ly + Math.sin(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
 
-      const pal = SHELL_PALETTE[clamp(state.currentColor, 0, SHELL_PALETTE.length - 1)];
+      const pal = state.powerArmed
+        ? {fill: powerFor(state) === 'blast' ? '#ff902f' : '#df9aff'}
+        : SHELL_PALETTE[state.currentColor];
       ctx.save();
       ctx.strokeStyle = '#fffefa';
       ctx.globalAlpha = 0.55;
@@ -643,7 +595,10 @@ export function bastionView(area, canvas, {
       ctx.restore();
     }
 
-    // 3. Rolling convoy shells along the rail trench (with frustum culling)
+    // Keep the very first and last hittable shells visible above the gate sprites.
+    drawGateCaps(track, now);
+
+    // Rolling convoy shells along the rail trench (with frustum culling)
     const cullPad = shellAtlas.halfCss + 2;
     let visible = 0;
     let culled = 0;
@@ -660,14 +615,18 @@ export function bastionView(area, canvas, {
         culled++;
         continue;
       }
+      if (hitPreview?.has(m.id)) {
+        ctx.beginPath();
+        ctx.arc(lx, ly, 13 * scale, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5 * scale;
+        ctx.strokeStyle = '#fff9a7';
+        ctx.stroke();
+      }
       visible++;
       blitShell(shellAtlas, m.color, lx, ly);
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;
-
-    // 4. Armored supply tunnel hatch & citadel core caps (shells emerge cleanly from beneath hatch!)
-    drawGateCaps(track, now);
 
     // 5. Hint target golden artillery reticle
     if (hint && !state.won && !state.lost) {
@@ -700,7 +659,16 @@ export function bastionView(area, canvas, {
       const lx = toLocalX(proj.x);
       const ly = toLocalY(proj.y);
       if (lx < -cullPad || lx > viewW + cullPad || ly < -cullPad || ly > viewH + cullPad) continue;
-      blitShell(shellAtlas, proj.color, lx, ly);
+      const index = proj.power ? powerIndex(proj.power) : proj.color;
+      if (proj.power && !reduced.matches) {
+        ctx.save();
+        for (let j = 3; j > 0; j--) {
+          ctx.globalAlpha = 0.52 - j * 0.12;
+          blitShell(shellAtlas, index, lx - proj.vx * scale * j * 0.022, ly - proj.vy * scale * j * 0.022, 1 - j * 0.18);
+        }
+        ctx.restore();
+      }
+      blitShell(shellAtlas, index, lx, ly);
     }
 
     // 7. Rotating brass cannon turret + recoil + loaded/next shells + muzzle blast
@@ -712,12 +680,25 @@ export function bastionView(area, canvas, {
       for (let i = 0; i < shockwaves.length; i++) {
         const sw = shockwaves[i];
         const p = clamp((now - sw.start) / sw.duration, 0, 1);
-        const span = (26 + p * 44) * scale;
+        const span = (26 + p * (sw.power === 'blast' ? 112 : 44)) * scale;
         const lx = toLocalX(sw.wx);
         const ly = toLocalY(sw.wy);
         if (lx < -span || lx > viewW + span || ly < -span || ly > viewH + span) continue;
         ctx.save();
         ctx.globalAlpha = 1 - p;
+        if (sw.power === 'prism') {
+          ctx.beginPath();
+          for (const item of sw.targets) {
+            ctx.moveTo(lx, ly);
+            ctx.lineTo(toLocalX(item.x), toLocalY(item.y));
+          }
+          ctx.lineWidth = 5 * (1 - p) * scale;
+          ctx.strokeStyle = '#c785ff';
+          ctx.stroke();
+          ctx.lineWidth *= 0.45;
+          ctx.strokeStyle = '#dffcff';
+          ctx.stroke();
+        }
         ctx.drawImage(art.sprites.img, sr.sx, sr.sy, sr.sw, sr.sh, lx - span / 2, ly - span / 2, span, span);
         ctx.restore();
       }
@@ -751,15 +732,19 @@ export function bastionView(area, canvas, {
       for (let i = 0; i < floaters.length; i++) {
         const f = floaters[i];
         const p = clamp((now - f.start) / f.duration, 0, 1);
-        const lx = toLocalX(f.wx);
-        const ly = toLocalY(f.wy - p * 22);
+        const lx = toLocalX(f.wx - (turned ? p * 22 : 0));
+        const ly = toLocalY(f.wy - (turned ? 0 : p * 22));
         if (lx < -40 || lx > viewW + 40 || ly < -20 || ly > viewH + 20) continue;
         ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
-        ctx.strokeStyle = '#fffefa';
         ctx.lineWidth = 3.5;
-        ctx.strokeText(f.text, lx, ly);
-        ctx.fillStyle = '#b45309';
-        ctx.fillText(f.text, lx, ly);
+        ctx.save();
+        ctx.translate(lx, ly);
+        if (turned) ctx.rotate(-Math.PI / 2);
+        ctx.strokeStyle = '#271827';
+        ctx.strokeText(f.text, 0, 0);
+        ctx.fillStyle = '#ffdf86';
+        ctx.fillText(f.text, 0, 0);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -784,8 +769,7 @@ export function bastionView(area, canvas, {
   function onPointerDown(event) {
     if (!canInteract() || !state || event.button !== 0 || activePointer !== null) return;
     areaRect = area.getBoundingClientRect();
-    const lx = event.clientX - areaRect.left;
-    const ly = event.clientY - areaRect.top;
+    const {lx, ly} = localPoint(event.clientX, event.clientY);
     const track = getTrack(state.trackIndex);
     const tx = toLocalX(track.launcher.x);
     const ty = toLocalY(track.launcher.y);
@@ -813,8 +797,7 @@ export function bastionView(area, canvas, {
 
     if (activePointer === null) {
       if (event.pointerType === 'mouse' && areaRect.width > 0) {
-        const lx = event.clientX - areaRect.left;
-        const ly = event.clientY - areaRect.top;
+        const {lx, ly} = localPoint(event.clientX, event.clientY);
         const tx = toLocalX(track.launcher.x);
         const ty = toLocalY(track.launcher.y);
         if (Math.hypot(lx - tx, ly - ty) > turretHitRadiusCss() * 0.6) {
@@ -826,8 +809,7 @@ export function bastionView(area, canvas, {
     }
 
     if (event.pointerId !== activePointer.id) return;
-    const lx = event.clientX - areaRect.left;
-    const ly = event.clientY - areaRect.top;
+    const {lx, ly} = localPoint(event.clientX, event.clientY);
     const tx = toLocalX(track.launcher.x);
     const ty = toLocalY(track.launcher.y);
     const distFromTurret = Math.hypot(lx - tx, ly - ty);
@@ -862,8 +844,7 @@ export function bastionView(area, canvas, {
       return;
     }
 
-    const lx = event.clientX - areaRect.left;
-    const ly = event.clientY - areaRect.top;
+    const {lx, ly} = localPoint(event.clientX, event.clientY);
     const track = getTrack(state.trackIndex);
     const tx = toLocalX(track.launcher.x);
     const ty = toLocalY(track.launcher.y);
@@ -932,12 +913,12 @@ export function bastionView(area, canvas, {
     }
   }
 
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerCancel);
-  canvas.addEventListener('lostpointercapture', onPointerCancel);
-  canvas.addEventListener('contextmenu', onContextMenu);
+  area.addEventListener('pointerdown', onPointerDown);
+  area.addEventListener('pointermove', onPointerMove);
+  area.addEventListener('pointerup', onPointerUp);
+  area.addEventListener('pointercancel', onPointerCancel);
+  area.addEventListener('lostpointercapture', onPointerCancel);
+  area.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
 
   const observer = new ResizeObserver(() => {
@@ -964,8 +945,7 @@ export function bastionView(area, canvas, {
         s: m.s,
         visible,
         suggested: hint?.shellId === m.id,
-        x: areaRect.left + lx,
-        y: areaRect.top + ly,
+        ...screenPoint(lx, ly),
         radius: rCss
       };
     });
@@ -975,32 +955,30 @@ export function bastionView(area, canvas, {
       arenaId: track.id,
       arenaName: track.name,
       spritesLoaded: art.sprites.ready,
-      arenasLoaded: art.arenas.ready,
+      arenasLoaded: scene?.ready,
       trackLength: track.length,
       boardBounds: {
-        x: areaRect.left + offsetX,
-        y: areaRect.top + offsetY,
-        width: WORLD_W * scale,
-        height: WORLD_H * scale,
+        ...screenPoint(0, turned ? viewH : 0),
+        width: turned ? viewH : viewW,
+        height: turned ? viewW : viewH,
         scale
       },
       launcher: {
-        x: areaRect.left + toLocalX(track.launcher.x),
-        y: areaRect.top + toLocalY(track.launcher.y),
+        ...screenPoint(toLocalX(track.launcher.x), toLocalY(track.launcher.y)),
         radius: turretHitRadiusCss(),
         aimAngle: state?.aimAngle ?? 0,
+        power: state?.powerArmed ? powerFor(state) : null,
         currentColor: state?.currentColor ?? 0,
         nextColor: state?.nextColor ?? 0
       },
       shells,
       projectiles: (state?.projectiles ?? []).map(p => ({
         color: p.color,
-        x: areaRect.left + toLocalX(p.x),
-        y: areaRect.top + toLocalY(p.y)
+        ...screenPoint(toLocalX(p.x), toLocalY(p.y))
       })),
       hint: hint && {
-        targetX: areaRect.left + toLocalX(hint.targetX),
-        targetY: areaRect.top + toLocalY(hint.targetY),
+        targetX: screenPoint(toLocalX(hint.targetX), toLocalY(hint.targetY)).x,
+        targetY: screenPoint(toLocalX(hint.targetX), toLocalY(hint.targetY)).y,
         angle: hint.angle,
         color: hint.color,
         shellId: hint.shellId,
@@ -1010,7 +988,8 @@ export function bastionView(area, canvas, {
       culledCount: lastCulledCount,
       animating: frame !== 0,
       hitTest(clientX, clientY) {
-        return hitTestLocal(clientX - areaRect.left, clientY - areaRect.top);
+        const {lx, ly} = localPoint(clientX, clientY);
+        return hitTestLocal(lx, ly);
       }
     };
   };
@@ -1056,6 +1035,8 @@ export function bastionView(area, canvas, {
       shockwaves.push({
         wx: popEvent.x,
         wy: popEvent.y,
+        power: popEvent.power,
+        targets: popEvent.items,
         start: now,
         duration: 340
       });
@@ -1095,12 +1076,12 @@ export function bastionView(area, canvas, {
       stopLoop();
       art.dispose();
       observer.disconnect();
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerCancel);
-      canvas.removeEventListener('lostpointercapture', onPointerCancel);
-      canvas.removeEventListener('contextmenu', onContextMenu);
+      area.removeEventListener('pointerdown', onPointerDown);
+      area.removeEventListener('pointermove', onPointerMove);
+      area.removeEventListener('pointerup', onPointerUp);
+      area.removeEventListener('pointercancel', onPointerCancel);
+      area.removeEventListener('lostpointercapture', onPointerCancel);
+      area.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       delete canvas.inspect;
     }

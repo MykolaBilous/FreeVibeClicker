@@ -8,7 +8,11 @@ import {bastionEnglish} from './locales.js';
 import {bastionView} from './view.js';
 import {
   ARENA_THEMES,
+  arenaIndexForLevel,
   bastionRange,
+  chargeGoal,
+  powerFor,
+  togglePower,
   campaignBoard,
   canContinue,
   freeBoard,
@@ -35,14 +39,23 @@ const arenaOptionsMarkup = [
   ...ARENA_THEMES.map(arena => `<option value="${arena.id}">${arena.name}</option>`)
 ].join('');
 
+const powerNames = {blast: 'Вибух', prism: 'Призма'};
+const scenes = Array.from({length: 10}, (_, i) => ({
+  art: 'games/bastion/scenes/' + ARENA_THEMES[arenaIndexForLevel(i * 10 + 1)].id + '-tall',
+  x: [196, 132, 104, 140, 212, 276, 294, 240, 174, 162],
+  mirrored: i % 2 === 1
+}));
+
 const markup = {
+  campaignTitle: 'Шлях бастіонів',
   title: 'Кольоровий бастіон',
   sizeLabel: 'Снарядів у колоні',
   resumeLabel: 'Продовжити збережений бій',
   levelDetail: '<small id="bastion-theme"></small>',
   freeFields: `<label class="field-row" for="bastion-arena"><span>Рубіж оборони</span><select id="bastion-arena">${arenaOptionsMarkup}</select></label>`,
-  surface: '<div id="bastion-area"><canvas id="bastion-board"></canvas></div>',
-  actions: `<button id="bastion-swap" type="button">${menuIcon('M7 7h11l-3-3m3 3-3 3M17 17H6l3-3m-3 3 3 3')}Змінити снаряд</button>`,
+  surface: '<div id="bastion-area"><canvas id="bastion-board" aria-label="Бій із колоною різнокольорових снарядів навколо вежі з поворотною гарматою"></canvas></div>',
+  actions: `<button id="bastion-power" type="button" aria-pressed="false"><i aria-hidden="true"></i><span></span></button>
+    <button id="bastion-swap" type="button">${menuIcon('M7 7h11l-3-3m3 3-3 3M17 17H6l3-3m-3 3 3 3')}<span>Змінити снаряд</span></button>`,
   tasks: `${progressTask('shells', 'Знешкодити снаряди', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v8m-4-4h8')}
     <li class="level-task" id="shots-task">
       <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
@@ -53,6 +66,9 @@ const markup = {
     <dt>Наведення і залп</dt><dd>Торкнися цілі в колоні або веди пальцем для прицілювання гармати й відпусти, щоб зробити залп.</dd>
     <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
     <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
+    <dt>Особливі снаряди</dt><dd>Знешкодь 5 куль колони, щоб зарядити особливий снаряд. Натисни на заряд, а потім стріляй. Повторне натискання скасує вибір.</dd>
+    <dt>Вибух</dt><dd>Знищує ціль і до двох сусідніх куль з кожного боку. У Драконячій кузні заряджається за 3 кулі.</dd>
+    <dt>Призма</dt><dd>Прибирає з траси всі кулі кольору цілі. У Зоряному храмі заряджається за 3 кулі. На звичайних рубежах Вибух і Призма чергуються.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.</dd>
   </dl>
   <p class="control-note">Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.</p>`
@@ -91,6 +107,8 @@ export function createSession(context) {
 
   const shell = bindGameShell(context, {
     markup,
+    scenes,
+    autoCollapseTasks: true,
     t,
     stars,
     completedLevels: () => campaign.completed,
@@ -132,6 +150,8 @@ export function createSession(context) {
   });
 
   const {get, canInteract} = shell;
+  const powerBtn = get('bastion-power');
+  const powerLabel = powerBtn.querySelector('span');
   const swapBtn = get('bastion-swap');
   const arenaSelect = get('bastion-arena');
   const themeReadout = get('bastion-theme');
@@ -144,13 +164,16 @@ export function createSession(context) {
     save();
   };
 
+  function clearHint() {
+    activeHint = null;
+    hintSwapped = false;
+    state.hintFrozen = false;
+  }
+
   function handleSwap() {
     if (!canInteract() || !state) return;
     if (!swapColors(state)) return;
-    if (activeHint) {
-      activeHint = null;
-      hintSwapped = false;
-    }
+    clearHint();
     if (settings.vibration) haptics.pulse(8);
     audio?.shift?.();
     update();
@@ -256,6 +279,14 @@ export function createSession(context) {
   });
 
   swapBtn.onclick = handleSwap;
+  powerBtn.onclick = () => {
+    if (!canInteract() || !togglePower(state)) return;
+    clearHint();
+    if (settings.vibration) haptics.pulse(12);
+    audio?.shift?.();
+    update();
+    save();
+  };
 
   function isDanger(s) {
     if (!s || !s.chain.length) return false;
@@ -275,8 +306,12 @@ export function createSession(context) {
     if (isDanger(state)) {
       return 'Тривога: колона біля брами цитаделі!';
     }
+    if (state.powerArmed) {
+      return powerFor(state) === 'blast' ? 'Вибух · до 5 сусідніх куль' : 'Призма · усі кулі кольору цілі';
+    }
+    if (state.charge >= chargeGoal(state)) return 'Снаряд готовий! Натисни на заряд.';
     if (state.shots === 0) {
-      return 'Наведи гармату дотиком · торкнися башти, щоб змінити снаряд';
+      return 'Торкнися цілі · збери 3 одного кольору';
     }
     return '';
   }
@@ -305,7 +340,14 @@ export function createSession(context) {
     get('shots-task').dataset.state = won && state.shots <= state.par ? 'done' : 'active';
 
     const interactive = canInteract();
-    swapBtn.disabled = !interactive || state.currentColor === state.nextColor;
+    swapBtn.disabled = !interactive || (!state.powerArmed && state.currentColor === state.nextColor);
+    const power = powerFor(state);
+    const goal = chargeGoal(state);
+    powerBtn.disabled = !interactive || state.charge < goal;
+    powerBtn.dataset.power = power;
+    powerBtn.setAttribute('aria-pressed', String(state.powerArmed));
+    powerBtn.style.setProperty('--charge', (state.charge / goal * 100) + '%');
+    powerLabel.textContent = t(powerNames[power]) + ' ' + state.charge + '/' + goal;
   }
 
   function update() {

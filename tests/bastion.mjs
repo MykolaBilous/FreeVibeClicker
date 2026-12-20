@@ -11,6 +11,9 @@ import {
   bastionSizes,
   campaignBoard,
   canContinue,
+  chargeGoal,
+  powerFor,
+  togglePower,
   freeBoard,
   getTrack,
   hintFor,
@@ -33,12 +36,12 @@ for (const locked of bastionRange.locked) {
   assert.throws(() => freeBoard(locked, 5), RangeError);
 }
 
-// Verify all 6 thematic arenas have English translations, fit world bounds, clear the tower cannon, and never self-overlap.
-assert.equal(trackCount, 6);
+// Verify all routes have English translations, fit world bounds, clear the tower cannon, and never self-overlap.
+assert.equal(ARENA_THEMES.length, 8);
+assert.equal(trackCount, 32);
 for (let t = 0; t < trackCount; t++) {
-  const arena = ARENA_THEMES[t];
-  assert.ok(bastionEnglish[arena.name], `Missing English translation for arena ${arena.name}`);
   const track = getTrack(t);
+  assert.ok(bastionEnglish[track.name], `Missing English translation for arena ${track.name}`);
   assert.ok(track.length > 900, `Track ${track.id} should have generous length`);
   const pts = [];
   for (let s = 0; s <= track.length; s += 8) {
@@ -66,7 +69,7 @@ for (let t = 0; t < trackCount; t++) {
   }
 }
 
-// Verify 3-level thematic chapters across all 6 arenas in campaign levels 1..18
+// Each chapter visits two routes, followed by a special battle.
 assert.deepEqual(
   [1, 4, 7, 10, 13, 16].map(l => ARENA_THEMES[arenaIndexForLevel(l)].id),
   ['forest', 'mountain', 'harbor', 'desert', 'frost', 'royal']
@@ -76,6 +79,11 @@ assert.deepEqual(
 for (let level = 1; level <= lastLevel; level++) {
   const board = campaignBoard(level);
   assert.deepEqual(board, campaignBoard(level));
+  if (level > 1) assert.notEqual(board.trackIndex, campaignBoard(level - 1).trackIndex);
+  if (level % 3 === 0) {
+    assert.equal(getTrack(board.trackIndex).id, level % 6 ? 'volcano' : 'astral');
+    assert.equal(chargeGoal(board), 3);
+  }
   const expectedTotal = shellCount(level);
   assert.equal(bastionRange.allows(expectedTotal), level <= 84);
   assert.equal(board.total, expectedTotal);
@@ -155,6 +163,44 @@ assert.equal(pops[1].combo, 2);
 assert.equal(cascade.won, true);
 assert.equal(cascade.cleared, 5);
 assert.equal(canContinue(cascade), false);
+
+// Charged shots keep both regular rounds, work with hints and persist during flight.
+assert.equal(cascade.charge, 5);
+assert.equal(togglePower(campaignBoard(1)), false);
+for (const [level, power, ids] of [[3, 'blast', [1, 7]], [6, 'prism', [1, 3, 5, 7]]]) {
+  const board = campaignBoard(level);
+  board.charge = chargeGoal(board);
+  assert.equal(togglePower(board), true);
+  assert.equal(powerFor(board), power);
+  assert.equal(swapColors(board), true);
+  assert.equal(board.powerArmed, false);
+  assert.equal(togglePower(board), true);
+  const armed = campaignBoard(level, structuredClone(board));
+  assert.equal(armed.powerArmed, true);
+  assert.equal(hintFor(armed).needSwap, false);
+  const shot = shootShell(armed, hintFor(armed).angle);
+  assert.equal(shot.power, power);
+  assert.equal(armed.currentColor, board.currentColor);
+  assert.equal(armed.nextColor, board.nextColor);
+  const restored = campaignBoard(level, structuredClone(armed));
+  assert.equal(restored.projectiles[0].power, power);
+  assert.equal(restored.charge, 0);
+  assert.equal(restored.powerArmed, false);
+
+  // Deliver a direct center hit against alternating colors with three shells either side.
+  restored.introLeft = restored.speed = 0;
+  restored.chain = Array.from({length: 7}, (_, i) => ({id: i + 1, s: i * SHELL_DIAM, color: i % 2}));
+  restored.queue = [0, 1];
+  restored.total = 9;
+  const target = sampleTrack(getTrack(restored.trackIndex), restored.chain[3].s);
+  Object.assign(restored.projectiles[0], {x: target.x, y: target.y});
+  const [event] = stepGame(restored, 1 / 120);
+  assert.equal(event.power, power);
+  assert.deepEqual(restored.chain.map(m => m.id), ids);
+  assert.deepEqual(restored.queue, [0, 1]);
+  assert.equal(restored.cleared, 7 - ids.length);
+  assert.equal(restored.charge, 0);
+}
 
 // Citadel breach defeat check
 const doomed = freeBoard(24, 3);

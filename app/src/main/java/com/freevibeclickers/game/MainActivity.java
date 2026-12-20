@@ -53,7 +53,22 @@ public final class MainActivity extends Activity {
                     case "/games/shop/groceries.webp":
                     case "/games/shop/market-goods.webp":
                     case "/games/bastion/cover.webp":
-                    case "/games/bastion/arenas.webp":
+                    case "/games/bastion/scenes/forest.webp":
+                    case "/games/bastion/scenes/forest-tall.webp":
+                    case "/games/bastion/scenes/mountain.webp":
+                    case "/games/bastion/scenes/mountain-tall.webp":
+                    case "/games/bastion/scenes/harbor.webp":
+                    case "/games/bastion/scenes/harbor-tall.webp":
+                    case "/games/bastion/scenes/desert.webp":
+                    case "/games/bastion/scenes/desert-tall.webp":
+                    case "/games/bastion/scenes/frost.webp":
+                    case "/games/bastion/scenes/frost-tall.webp":
+                    case "/games/bastion/scenes/royal.webp":
+                    case "/games/bastion/scenes/royal-tall.webp":
+                    case "/games/bastion/scenes/volcano.webp":
+                    case "/games/bastion/scenes/volcano-tall.webp":
+                    case "/games/bastion/scenes/astral.webp":
+                    case "/games/bastion/scenes/astral-tall.webp":
                     case "/games/bastion/sprites.webp":
                     case "/snow.webp":
                     case "/market.webp":

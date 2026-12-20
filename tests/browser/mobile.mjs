@@ -1731,3 +1731,56 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   assert.equal(await page.innerText('#bastion-theme'), 'Mountain Pass');
   assert.deepEqual(errors, []);
 });
+
+test('Bastion scenes fill both orientations and special shots survive rotation and fire by touch', async t => {
+  const page = await browser.newPage({
+    locale: 'en-US', isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+    viewport: {width: 390, height: 844}, deviceScaleFactor: 2
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(7000);
+  await page.goto(origin + '/index.html');
+  for (const [level, power] of [[3, 'blast'], [6, 'prism']]) {
+    await page.evaluate(async n => {
+      const {campaignBoard, chargeGoal} = await import('/games/bastion/model.js');
+      const board = campaignBoard(n);
+      board.charge = chargeGoal(board);
+      localStorage.setItem('free-vibe-clickers:game:color-bastion:v1', JSON.stringify({
+        completed: n - 1, preferredMode: 'campaign', boards: {[n]: board}
+      }));
+    }, level);
+    await page.reload();
+    await page.tap('[data-game=color-bastion] button');
+    await page.tap('#start-mode');
+    await page.tap('#bastion-power');
+    await page.tap('#hint');
+    for (const [width, height] of [[1906, 901], [667, 320], [320, 568], [390, 844]]) {
+      await page.setViewportSize({width, height});
+      await page.waitForFunction(([w, h]) => {
+        const canvas = document.querySelector('#bastion-board');
+        const info = canvas.inspect();
+        const bounds = canvas.getBoundingClientRect();
+        return info.arenasLoaded && info.spritesLoaded && info.layout === (w > h ? 'landscape' : 'portrait') &&
+          Math.abs(bounds.width - info.boardBounds.width) < 1 &&
+          Math.abs(bounds.x + bounds.width / 2 - w / 2) < 16;
+      }, [width, height]);
+      const scene = await page.locator('#bastion-area').evaluate(area => {
+        const {width, height} = area.getBoundingClientRect();
+        return {width, height, background: getComputedStyle(area).backgroundImage};
+      });
+      assert.equal(scene.width, width);
+      assert.equal(scene.height, height);
+      const info = await bastionInspect(page);
+      assert.ok(scene.background.includes(info.arenaId + (width > height ? '.webp' : '-tall.webp')));
+      assert.equal(info.launcher.power, power);
+      const bounds = info.boardBounds;
+      assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
+    }
+    const {hint} = await bastionInspect(page);
+    await page.touchscreen.tap(hint.targetX, hint.targetY);
+    await page.waitForFunction(() => document.querySelector('#shells-progress').value > 0);
+    assert.equal(await page.isDisabled('#bastion-power'), true);
+    await page.tap('#pause');
+    await page.tap('#leave');
+  }
+});
