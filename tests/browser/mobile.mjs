@@ -1397,7 +1397,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku']);
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'zuma']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
   // Seeded free play, notes, mistakes, erase, undo, and persistence
@@ -1511,6 +1511,199 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
     assert.ok(k, 'Expected hinted keypad button');
     await page.touchscreen.tap(k.x + k.width / 2, k.y + k.height / 2);
   }
+  await page.waitForSelector('#victory-stars:visible');
+  assert.equal(await page.locator('#victory-stars .earned').count(), 3);
+  await page.tap('#resume');
+  assert.equal(await page.innerText('#level-count'), '2 / 100');
+  assert.deepEqual(errors, []);
+});
+
+const zumaInspect = page => page.evaluate(() => document.querySelector('#zuma-board').inspect());
+
+test('Zuma appears fourth in catalog, renders purely on Canvas, handles turret swap, hints, pause, defeat retry, and 3-star campaign victory', async t => {
+  const page = await browser.newPage({
+    locale: 'uk-UA',
+    isMobile: true,
+    hasTouch: true,
+    viewport: {width: 360, height: 640},
+    deviceScaleFactor: 2,
+    reducedMotion: 'reduce'
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(7000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+
+  await page.goto(origin + '/index.html');
+  assert.equal(await page.innerText('[data-game=zuma] h2'), 'Зума');
+
+  // Open Zuma -> Free play -> verify 18 open sizes (24..92) and locked badge 96 – 108
+  await page.tap('[data-game=zuma] button');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  assert.equal(await page.locator('#size-grid button').count(), 18);
+  assert.match(await page.innerText('#size-picker .lock-badge'), /96 – 108/);
+  await page.tap('#size-grid [value="28"]');
+  await page.fill('#seed-input', '11');
+  await page.tap('#start-mode');
+  await page.waitForSelector('#zuma-board:visible');
+
+  const canvasCheck = await page.evaluate(() => {
+    const area = document.querySelector('#zuma-area');
+    const canvas = document.querySelector('#zuma-board');
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 16) if (data[i] > 0) painted++;
+    return {
+      tag: canvas.tagName,
+      domChildren: area.querySelectorAll('*').length,
+      svgCount: area.querySelectorAll('svg').length,
+      painted,
+      inspect: canvas.inspect()
+    };
+  });
+  assert.equal(canvasCheck.tag, 'CANVAS');
+  assert.equal(canvasCheck.domChildren, 1);
+  assert.equal(canvasCheck.svgCount, 0);
+  assert.ok(canvasCheck.painted > 1000, 'Zuma canvas must render track, marbles and launcher');
+  assert.equal(canvasCheck.inspect.layout, 'portrait');
+  assert.ok(canvasCheck.inspect.visibleCount >= 8);
+
+  // Swap colors via footer button and via direct tap on turret center
+  let snap = await zumaInspect(page);
+  const c0 = snap.launcher.currentColor;
+  const c1 = snap.launcher.nextColor;
+  assert.notEqual(c0, c1);
+  await page.tap('#zuma-swap');
+  snap = await zumaInspect(page);
+  assert.equal(snap.launcher.currentColor, c1);
+  assert.equal(snap.launcher.nextColor, c0);
+
+  await page.touchscreen.tap(snap.launcher.x, snap.launcher.y);
+  snap = await zumaInspect(page);
+  assert.equal(snap.launcher.currentColor, c0);
+  assert.equal(snap.launcher.nextColor, c1);
+
+  // Hint freezes the rolling chain (animating === false in reducedMotion) and highlights a target
+  await page.tap('#hint');
+  snap = await zumaInspect(page);
+  assert.ok(snap.hint, 'Expected active Zuma hint');
+  assert.equal(snap.animating, false, 'Hint-frozen board with reduced motion must halt rAF');
+
+  // Rotate to landscape 667x320, switch language to English, and verify board fits cleanly
+  await page.setViewportSize({width: 667, height: 320});
+  await page.waitForFunction(() => document.querySelector('#zuma-board').inspect().layout === 'landscape');
+  await page.tap('#pause');
+  await page.tap('#game-settings');
+  await page.tap('#language-tab');
+  await page.tap('[name=language][value=en]');
+  await page.tap('#preferences .primary');
+  await page.tap('#back');
+  assert.equal(await page.innerText('#level-label'), 'Free play');
+  assert.match(await page.innerText('#level-count'), /Easy · 28/);
+
+  // Shoot at the hinted target, wait for projectile to resolve, exit and resume saved free game
+  snap = await zumaInspect(page);
+  await page.touchscreen.tap(snap.hint.targetX, snap.hint.targetY);
+  await page.waitForFunction(() => document.querySelector('#zuma-board').inspect().projectiles.length === 0);
+  assert.equal(await page.innerText('#shots-count'), '1');
+
+  await page.tap('#pause');
+  await page.tap('#leave');
+  assert.equal(await page.innerText('[data-game=zuma] h2'), 'Zuma');
+  await page.tap('[data-game=zuma] button');
+  await page.tap('#resume-free');
+  assert.equal(await page.innerText('#shots-count'), '1');
+  await page.tap('#pause');
+  await page.tap('#leave');
+
+  // Verify defeat screen & retry when a marble reaches the exit vortex
+  await page.setViewportSize({width: 360, height: 640});
+  await page.evaluate(() => {
+    localStorage.setItem('free-vibe-clickers:game:zuma:v1', JSON.stringify({
+      completed: 0,
+      preferredMode: 'campaign',
+      boards: {
+        1: {
+          generator: 1,
+          level: 1,
+          size: 24,
+          total: 24,
+          seed: 123,
+          trackIndex: 0,
+          colors: 4,
+          speed: 35,
+          par: 15,
+          nextId: 10,
+          chain: [{id: 1, color: 0, s: 10000}],
+          queue: [],
+          projectiles: [],
+          cleared: 23,
+          shots: 10,
+          maxCombo: 1,
+          chainCombo: 0,
+          drawStep: 4,
+          currentColor: 0,
+          nextColor: 1,
+          aimAngle: 0,
+          introLeft: 0
+        }
+      }
+    }));
+  });
+  await page.reload();
+  await page.tap('[data-game=zuma] button');
+  await page.tap('#start-mode');
+  await page.waitForSelector('#resume:visible');
+  assert.equal(await page.innerText('#overlay-title'), 'Marbles reached the exit');
+  await page.tap('#resume');
+  assert.equal(await page.isHidden('#overlay'), true);
+  assert.equal(await page.innerText('#marbles-count'), '0 / 24');
+  await page.tap('#pause');
+  await page.tap('#leave');
+
+  // Verify 3-star campaign victory when popping the final group within par shots -> advances to level 2
+  await page.evaluate(() => {
+    localStorage.setItem('free-vibe-clickers:game:zuma:v1', JSON.stringify({
+      completed: 0,
+      preferredMode: 'campaign',
+      boards: {
+        1: {
+          generator: 1,
+          level: 1,
+          size: 24,
+          total: 24,
+          seed: 123,
+          trackIndex: 0,
+          colors: 4,
+          speed: 10,
+          par: 15,
+          nextId: 10,
+          chain: [
+            {id: 1, color: 2, s: 220},
+            {id: 2, color: 2, s: 244}
+          ],
+          queue: [],
+          projectiles: [],
+          cleared: 22,
+          shots: 9,
+          maxCombo: 2,
+          chainCombo: 0,
+          drawStep: 5,
+          currentColor: 2,
+          nextColor: 2,
+          aimAngle: 0,
+          introLeft: 0
+        }
+      }
+    }));
+  });
+  await page.reload();
+  await page.tap('[data-game=zuma] button');
+  await page.tap('#start-mode');
+  await page.tap('#hint');
+  snap = await zumaInspect(page);
+  await page.touchscreen.tap(snap.hint.targetX, snap.hint.targetY);
   await page.waitForSelector('#victory-stars:visible');
   assert.equal(await page.locator('#victory-stars .earned').count(), 3);
   await page.tap('#resume');

@@ -78,6 +78,11 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/model.js":
                     case "/games/sudoku/view.js":
                     case "/games/sudoku/session.js":
+                    case "/games/zuma/art.js":
+                    case "/games/zuma/locales.js":
+                    case "/games/zuma/model.js":
+                    case "/games/zuma/view.js":
+                    case "/games/zuma/session.js":
                     case "/shared/storage.js":
                     case "/games/arrow-cube/locales.js":
                     case "/games/arrow-cube/markup.js":
