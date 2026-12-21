@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as game from '../app/src/main/assets/games/orbit/model.js';
+import {crystal,bombColor,prismColor} from '../app/src/main/assets/games/orbit/formations.js';
 import {campaignBoard} from '../app/src/main/assets/shared/campaign.js';
 
 function flight(){
@@ -115,20 +116,89 @@ assert.deepEqual(shooter,copy);
 assert.ok(shooter.points>0);
 assert.ok(shooter.timers.fire>7);
 const fire=flight();
-fire.blocks=[{x:165,y:300,hp:1,kind:'plain'},{x:194,y:300,hp:1,kind:'plain'}];
+fire.blocks=[{x:165,y:300,hp:1,kind:'plain',color:5},{x:194,y:300,hp:1,kind:'plain',color:5}];
 game.collect(fire,'fire');
 game.advance(fire,.14);
 assert.ok(fire.dy<0);
 assert.equal(fire.blocks.length,1);
 assert.equal(fire.points,100);
 
+// A chip changes color, but only the last hit releases the drop and
+// counts toward the level objective.
+const durable=flight();
+const gold={x:165,y:300,hp:4,kind:'plain',color:2,drop:'wide'};
+durable.blocks=[gold];
+durable.total=1;
+for(const color of [3,0,5]){
+  assert.equal(game.strike(durable,gold),false);
+  assert.equal(gold.color,color);
+  assert.deepEqual(game.progress(durable),[0,1]);
+  assert.deepEqual(durable.drops,[]);
+  assert.ok(game.canResume(structuredClone(durable)));
+}
+assert.equal(game.strike(durable,gold),true);
+assert.equal(durable.drops[0].kind,'wide');
+assert.deepEqual(game.progress(durable),[1,1]);
+
+const prism=()=>({x:165,y:300,hp:1,kind:'prism',color:prismColor});
+const locked=flight();
+locked.blocks=[prism(),{x:136,y:300,kind:'bomb',hp:1,color:bombColor}];
+game.strike(locked,locked.blocks[1]);
+assert.deepEqual(locked.blocks,[prism()]);
+game.advance(locked,.14);
+assert.ok(locked.dy>0);
+assert.deepEqual(locked.blocks,[prism()]);
+assert.equal(locked.drops.length,1);
+assert.equal(locked.drops[0].kind,'guns');
+locked.drops[0].y=415; // missed the only capsule
+game.advance(locked,.02);
+game.advance(locked,.02);
+assert.equal(locked.drops[0].kind,'guns');
+assert.equal(locked.drops.length,1);
+locked.shots.push({x:180,y:315});
+game.advance(locked,.02);
+assert.equal(locked.blocks.length,0);
+
+const powered=flight();
+powered.blocks=[prism()];
+game.collect(powered,'fire');
+game.advance(powered,.14);
+assert.equal(powered.blocks.length,0);
+
+const solid=flight();
+const wall={x:165,y:300,kind:'steel'};
+solid.walls=[wall];
+solid.blocks=[{x:165,y:270,kind:'plain',color:5,hp:1}];
+solid.total=1;
+solid.shots.push({x:180,y:315});
+game.collect(solid,'fire');
+game.advance(solid,.14);
+assert.ok(solid.dy>0);
+assert.equal(solid.shots.length,0);
+assert.equal(solid.blocks.length,1);
+assert.equal(solid.points,0);
+assert.deepEqual(solid.walls,[{x:165,y:300,kind:'steel'}]);
+game.strike(solid,solid.blocks[0]);
+assert.deepEqual(game.progress(solid),[1,1]);
+assert.equal(solid.walls.length,1);
+
 const layouts=new Set();
 for(let level=1;level<=100;level++){
   const board=campaignBoard(game,level);
   assert.ok(board.total>=50);
-  assert.ok(board.blocks.every(b=>['plain','armor','bomb'].includes(b.kind)));
+  assert.ok(game.canResume(JSON.parse(JSON.stringify(board))));
+  assert.ok(board.blocks.every(b=>b.kind!=='plain' || crystal[b.hp]===b.color));
+  for(const [hp,start] of [[1,1],[2,2],[3,6],[4,12]]){
+    assert.equal(board.blocks.some(b=>b.kind==='plain' && b.hp===hp),level>=start);
+  }
+  assert.equal(board.blocks.some(b=>b.kind==='bomb'),level>=3);
+  assert.equal(board.blocks.some(b=>b.kind==='prism'),level>=18);
+  if(level>=18) assert.ok(board.blocks.some(b=>b.drop==='guns'));
+  assert.equal(board.walls.length>0,level>=25);
+  assert.equal(board.total,board.blocks.length);
+  for(const w of board.walls) assert.ok(board.blocks.every(b=>b.x!==w.x || b.y>w.y));
   for(const kind of ['wide','shrink']) assert.ok(board.blocks.filter(b=>b.drop===kind).length>=2);
   layouts.add(board.blocks.map(b=>b.x+','+b.y).join(' '));
 }
 assert.equal(layouts.size,100);
-console.log('Orbit capsules, transformations, multiball, shield, magnet, lasers and restore passed');
+console.log('Orbit ships, weapons, crystal tiers, obstacles, campaign progression and restore passed');

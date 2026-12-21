@@ -10,7 +10,7 @@ for (const game of [reef,grove,orbit]) {
     assert.equal(game.range.allows(size),level<=lastOpenLevel);
     const s=campaignBoard(game,level);
     const {seed}=s;
-    assert.deepEqual(game.create(size,seed),s);
+    assert.deepEqual(game.create(size,seed,level),s);
     assert.deepEqual(JSON.parse(JSON.stringify(s)),s);
     if(game===reef) {
       for(let i=0;i<size;i++){
@@ -78,14 +78,14 @@ assert.equal(tide.cards[16],above);
 assert.equal(tide.cards[0],null);
 
 const volley=orbit.create(8,0);
-const block=(x,y,kind)=>({x,y,kind,hp:kind==='armor' ? 2 : 1});
-volley.blocks=[block(0,0,'bomb'),block(29,0,'bomb'),block(29,15,'armor'),block(58,0,'plain'),block(87,0,'plain')];
+const block=(x,y,kind,hp=1)=>({x,y,kind,hp});
+volley.blocks=[block(0,0,'bomb'),block(29,0,'bomb'),block(29,15,'plain',2),block(58,0,'plain'),block(87,0,'plain')];
 orbit.strike(volley,volley.blocks[0]);
 assert.equal(volley.blocks.length,2);
-assert.equal(volley.blocks[0].hp,1,'A chain only damages armor once');
-assert.equal(volley.points,150+150+100);
+assert.equal(volley.blocks[0].hp,1,'A chain only damages a crystal once');
+assert.equal(volley.points,150+150+100+50);
 orbit.strike(volley,volley.blocks[0]);
-assert.equal(volley.points,650);
+assert.equal(volley.points,550);
 orbit.bounce(volley);
 assert.equal(volley.blocks.length,1);
 for(let seed=0;seed<50;seed++){

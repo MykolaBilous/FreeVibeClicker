@@ -1,6 +1,6 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
-import {pieces,fleet,fx,icons} from './art.js';
-import {brickWidth,brickHeight} from './formations.js';
+import {pieces,fleet,fx,icons,steel} from './art.js';
+import {brickWidth,brickHeight,unlock} from './formations.js';
 import {controls} from './guide.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
@@ -11,6 +11,15 @@ const drag=label('Відбивай кулю й лови капсули','Return 
 const resume=label('Торкнися, щоб продовжити','Tap to continue');
 const hold=label('Магніт · прицілься й відпусти','Magnet · aim and release');
 const fire=label('Вогняна куля · наскрізний удар','Fireball · piercing hits');
+const needLaser=label('Злови капсулу лазерів або вогню','Catch lasers or fire');
+const intro={
+  [unlock.red]:label('Червоний блок — 2 удари','Red blocks take 2 hits'),
+  [unlock.bomb]:label('Помаранчеві блоки вибухають','Orange blocks explode'),
+  [unlock.green]:label('Зелений блок — 3 удари','Green blocks take 3 hits'),
+  [unlock.gold]:label('Золотий блок — 4 удари','Gold blocks take 4 hits'),
+  [unlock.prism]:label('Фіолетові — лише лазер або вогонь','Purple needs lasers or fire'),
+  [unlock.steel]:label('Срібні блоки незламні','Silver blocks are indestructible')
+};
 
 function dot(ctx,x,y,r,color){
   ctx.fillStyle=color;
@@ -24,6 +33,7 @@ function view({canvas,canInteract,change}){
   const trail=[],effects=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const layer=document.createElement('canvas');
+  const bevels=steel.map(([color,path])=>[color,new Path2D(path)]);
   const blocks=bitmap(pieces.url,invalidate);
   const sky=bitmap('games/orbit/sky.webp',invalidate);
   const ships=bitmap(fleet.url,draw);
@@ -36,7 +46,7 @@ function view({canvas,canInteract,change}){
     backdrop=null;
     draw();
   }
-  // The model replaces its block array on every strike, including armor hits.
+  // Rebuild the layer only when a crystal breaks or changes color.
   function paintField(){
     const ctx=layer.getContext('2d');
     ctx.setTransform(layer.width/width,0,0,layer.height/height,0,0);
@@ -49,12 +59,15 @@ function view({canvas,canInteract,change}){
     ctx.strokeRect(1,ceiling-1,width-2,height-ceiling);
     for(const b of s.blocks){
       pieces.draw(ctx,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
-      if(b.kind==='armor' && b.hp===1){
-        const x=b.x+brickWidth/2,y=b.y+brickHeight/2;
-        ctx.strokeStyle='#2c3774';ctx.lineWidth=1.5;
-        ctx.beginPath();ctx.moveTo(x-3,b.y);ctx.lineTo(x+1,y-1);
-        ctx.lineTo(x-2,y+1);ctx.lineTo(x+2,b.y+brickHeight);ctx.stroke();
+    }
+    for(const wall of s.walls){
+      ctx.save();
+      ctx.translate(wall.x,wall.y);
+      for(const [color,path] of bevels){
+        ctx.fillStyle=color;
+        ctx.fill(path);
       }
+      ctx.restore();
     }
     backdrop=s.blocks;
   }
@@ -215,7 +228,14 @@ function view({canvas,canInteract,change}){
   canvas.onpointercancel=()=>{dragging=null;};
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
-    status:()=>guide ? resume : s.hold ? hold : s.dy ? (s.timers.fire ? fire : drag) : launch,
+    status(){
+      if(guide) return resume;
+      if(s.hold) return hold;
+      if(!s.dy) return !s.moves && intro[s.level] || launch;
+      if(s.timers.fire) return fire;
+      if(!s.timers.guns && s.blocks.length && s.blocks.every(b=>b.kind==='prism')) return needLaser;
+      return drag;
+    },
     hint(){
       const copy=JSON.parse(JSON.stringify(s));
       model.launch(copy);
@@ -234,7 +254,7 @@ function view({canvas,canInteract,change}){
 export const createSession=context=>canvasSession(context,{
   ...orbit,model,view,controls,
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
-  sizeLabel:label('Ряди блоків','Block rows'),goal:label('Розбити блоки','Break blocks'),
+  sizeLabel:label('Ряди блоків','Block rows'),goal:label('Розбити кристали','Break crystals'),
   rating:label('Втрати на ★★★','Misses for ★★★'),icon:'M2 5h20v14H2zM2 12h20M12 5v7m-5 0v7m10-7v7',
   win:label('Орбіту очищено!','Orbit cleared!'),loss:label('Життя закінчилися','Out of lives')
 });

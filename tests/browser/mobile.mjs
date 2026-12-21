@@ -2079,7 +2079,9 @@ test('Orbit reports the score and preserves the best result on replay',async t=>
   await page.evaluate(key=>{
     const saved=JSON.parse(localStorage.getItem(key));
     const s=saved.boards[1];
-    s.blocks=[{x:160,y:300,color:0,hp:1,kind:'plain'}];
+    s.blocks=[{x:160,y:300,color:5,hp:1,kind:'plain'}];
+    s.walls=[{x:160,y:255,kind:'steel'}];
+    s.total=1;
     s.dx=.1;
     s.points=1200;
     localStorage.setItem(key,JSON.stringify(saved));

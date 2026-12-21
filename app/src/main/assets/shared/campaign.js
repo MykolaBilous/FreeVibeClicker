@@ -18,5 +18,5 @@ export function campaignStage(level,range) {
 
 export function campaignBoard(model,level) {
   const seed=(model.baseSeed+Math.imul(level,2654435761))>>>0;
-  return model.create(campaignStage(level,model.range),seed);
+  return model.create(campaignStage(level,model.range),seed,level);
 }

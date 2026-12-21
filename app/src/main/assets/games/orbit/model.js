@@ -1,26 +1,27 @@
 import {sizeRange} from '../../shared/campaign.js';
-import {formation,capsules,brickWidth,brickHeight,pitchX,pitchY} from './formations.js';
+import {formation,capsules,brickWidth,brickHeight,pitchX,pitchY,crystal,bombColor,prismColor} from './formations.js';
 
 export {baseSeed,capsules} from './formations.js';
-export const generator=4;
+export const generator=5;
 export const range=sizeRange([8,9,10,11,12,13,14,15,16],14);
 export const width=360, height=400, floor=350, radius=7, ceiling=26;
 export const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 export const hazards=['shrink','fast','tiny'];
 export const durations={magnet:14,guns:10,slow:14,fast:10,tiny:10,fire:8};
-const value={plain:100,armor:250,bomb:150};
+const value={plain:100,bomb:150,prism:300};
 const wings=[21,34,48,62,77];
 export const shipIndex=s=>s.shipLevel+2;
 const smallRadius=4.5;
 export const ballRadius=s=>s.timers.tiny ? smallRadius : radius;
 const cruise=size=>180+size*6;
 
-export function create(size,seed){
-  const {blocks,first}=formation(size,seed);
+// Free play uses the first campaign difficulty for its row count.
+export function create(size,seed,level=1+12*(size-8)){
+  const {blocks,walls,first}=formation(size,seed,level);
   // The default aim introduces a collectible even on a first-tap launch.
   const offset=first.x+brickWidth/2-width/2;
   const dx=offset/Math.hypot(offset,floor-radius-(first.y+brickHeight+radius));
-  return {size,seed,generator,blocks,total:blocks.length,lives:3,moves:0,
+  return {size,seed,level,generator,blocks,walls,total:blocks.length,lives:3,moves:0,
     points:0,shipLevel:0,shield:false,
     timers:{},drops:[],shots:[],extras:[],cooldown:0,hold:0,
     half:wings[2],paddle:180,x:180,y:floor-radius,dx:clamp(dx,-.85,.85),dy:0,
@@ -30,11 +31,16 @@ export function create(size,seed){
 export function canResume(s){
   const finite=(obj,keys)=>keys.every(k=>Number.isFinite(obj?.[k]));
   const position=p=>finite(p,['x','y']);
-  return finite(s,['dx','dy','paddle','half','speed','lives','points','hold','cooldown','total','moves']) &&
+  const validBlock=b=>{
+    if(!position(b) || !Number.isInteger(b.hp) || b.hp<1) return false;
+    if(b.kind==='plain') return b.hp<crystal.length && b.color===crystal[b.hp] && (!b.drop || capsules.includes(b.drop));
+    return b.hp===1 && !b.drop && ((b.kind==='bomb' && b.color===bombColor) || (b.kind==='prism' && b.color===prismColor));
+  };
+  return finite(s,['level','dx','dy','paddle','half','speed','lives','points','hold','cooldown','total','moves']) &&
     position(s) && s.speed>0 && s.timers && Object.entries(s.timers).every(([k,v])=>Object.hasOwn(durations,k) && Number.isFinite(v) && v>0) &&
     Number.isInteger(s.shipLevel) && s.half===wings[shipIndex(s)] && typeof s.shield==='boolean' &&
-    Array.isArray(s.blocks) && s.blocks.every(b=>position(b) && Object.hasOwn(value,b.kind) && b.hp>0 &&
-      Number.isInteger(b.color) && b.color>=0 && b.color<8 && (!b.drop || capsules.includes(b.drop))) &&
+    Array.isArray(s.blocks) && s.blocks.every(validBlock) &&
+    Array.isArray(s.walls) && s.walls.every(b=>position(b) && b.kind==='steel') &&
     Array.isArray(s.drops) && s.drops.every(d=>position(d) && capsules.includes(d.kind)) &&
     Array.isArray(s.shots) && s.shots.every(position) &&
     Array.isArray(s.extras) && s.extras.every(b=>position(b) && finite(b,['dx','dy']));
@@ -86,12 +92,25 @@ export function collect(s,kind){
   }
 }
 
-// One explosion chain can damage a given block only once.
-export function strike(s,target,events){
+function needsWeapon(s){
+  return !s.timers.fire && !s.timers.guns && !s.drops.some(d=>d.kind==='guns' || d.kind==='fire');
+}
+
+// Only a direct weapon hit can open a prism. A blast never inherits the
+// weapon that set it off, and a chain damages each neighbor at most once.
+export function strike(s,target,events,source='ball'){
+  if(target.kind==='steel') return false;
+  if(target.kind==='prism' && source!=='fire' && source!=='laser'){
+    if(needsWeapon(s)) s.drops.push({x:target.x+brickWidth/2,y:target.y+brickHeight,kind:'guns'});
+    return false;
+  }
   const pending=new Set([target]);
   for(const block of pending){
+    if(block.kind==='prism' && block!==target) continue;
     if(--block.hp>0){
-      events?.push({type:'crack',block});
+      block.color=crystal[block.hp];
+      s.points+=50;
+      events?.push({type:'hit',block,points:50});
       continue;
     }
     if(block.kind==='bomb'){
@@ -105,6 +124,7 @@ export function strike(s,target,events){
     events?.push({type:'break',block,points});
   }
   s.blocks=s.blocks.filter(b=>b.hp>0);
+  return target.hp===0;
 }
 
 function returnBall(s,ball){
@@ -143,10 +163,10 @@ function fly(s,b,dt,events){
     return 'place';
   }
   if(b.y>height+r) return 'miss';
-  for(const block of s.blocks){
-    if(b.x<=block.x-r || b.x>=block.x+brickWidth+r || b.y<=block.y-r || b.y>=block.y+brickHeight+r) continue;
-    strike(s,block,events);
-    if(!s.timers.fire || block.hp>0){
+  const block=contact(s,b.x,b.y,r);
+  if(block){
+    const broken=strike(s,block,events,s.timers.fire ? 'fire' : 'ball');
+    if(!s.timers.fire || !broken){
       if(oldY<=block.y-r || oldY>=block.y+brickHeight+r){
         b.y=b.dy>0 ? block.y-r : block.y+brickHeight+r;
         b.dy*=-1;
@@ -155,8 +175,18 @@ function fly(s,b,dt,events){
         b.dx*=-1;
       }
     }
-    return 'match';
+    return broken ? 'match' : 'place';
   }
+}
+
+function overlap(list,x,y,r){
+  for(const b of list){
+    if(x>b.x-r && x<b.x+brickWidth+r && y>b.y-r && y<b.y+brickHeight+r) return b;
+  }
+}
+
+function contact(s,x,y,r){
+  return overlap(s.walls,x,y,r) ?? overlap(s.blocks,x,y,r);
 }
 
 function equipment(s,dt,events){
@@ -186,9 +216,9 @@ function equipment(s,dt,events){
   for(let i=s.shots.length-1;i>=0;i--){
     const shot=s.shots[i];
     shot.y-=dt*465;
-    const target=s.blocks.find(b=>shot.x>=b.x && shot.x<=b.x+brickWidth && shot.y>=b.y && shot.y<=b.y+brickHeight);
-    if(target){
-      strike(s,target,events);
+    const target=contact(s,shot.x,shot.y,0);
+    if(target && target.kind!=='steel'){
+      strike(s,target,events,'laser');
       effect='match';
     }
     if(target || shot.y<ceiling) s.shots.splice(i,1);
@@ -212,6 +242,11 @@ function loseLife(s){
 // Substeps keep even the smallest ball and laser bolts inside a tile on entry.
 export function advance(s,seconds,events){
   if((!s.dy && !s.hold) || !s.blocks.length) return;
+  // Keep a fresh pickup within reach even after a miss or an expired
+  // power-up when no ordinary bricks remain to supply another weapon.
+  if(s.blocks[0].kind==='prism' && s.blocks.every(b=>b.kind==='prism') && needsWeapon(s)){
+    s.drops.push({x:s.paddle,y:ceiling+12,kind:'guns'});
+  }
   const steps=Math.ceil(seconds*180),dt=seconds/steps;
   let effect;
   for(let i=0;i<steps;i++){

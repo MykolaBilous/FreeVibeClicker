@@ -4,74 +4,116 @@ export const baseSeed=71832;
 export const brickWidth=27, brickHeight=12;
 export const pitchX=29, pitchY=15;
 export const capsules=['wide','shrink','split','magnet','guns','shield','heart','slow','fast','tiny','fire'];
+// Atlas cells indexed by remaining hits. No badges are overlaid on the crystals.
+export const crystal=[null,5,0,3,2];
+export const bombColor=1, prismColor=6;
+export const unlock={red:2,bomb:3,green:6,gold:12,prism:18,steel:25};
 
-// Each row runs from the left edge to the center. Mirroring the silhouette
-// leaves deliberate entrances from below and tunnels through the formation.
+// Half silhouettes, outside to center. Stretch the rows as the campaign grows.
 const silhouettes=[
-  // Manta
-  ['#....#','##..##','######','######','.###.#','..####','...###','...#.#'],
-  // Orbital ring
-  ['...###','..####','.###..','###...','###...','.###..','..####','...###'],
-  // Twin towers
-  ['#.#.#.','#####.','#####.','.###..','.#####','.#####','#####.','##.##.'],
-  // Comet
-  ['####..','######','.#####','..##.#','...###','.#####','####..','##....'],
-  // Invader
-  ['.#....','..####','.#####','###.##','######','..###.','.##.##','##..##'],
-  // Diamond
-  ['....##','...###','..##.#','.##.##','##.###','.##.##','..####','...###','....##'],
-  // Launchpad
-  ['##..##','##.###','##.###','##.###','######','######','###..#','##..##'],
-  // Butterfly
-  ['##....','####..','######','.##.##','...###','.#####','####.#','###...'],
-  // Pulsar
-  ['.#..##','###.##','.#####','####..','####..','.#####','###.##','.#..##'],
-  // Hourglass
-  ['######','.#####','..####','...###','....##','...###','..####','.#####','######'],
-  // Crown
-  ['#....#','##..##','###.##','######','.#####','.##.#.','.#####','######'],
-  // Nested chevrons
-  ['##..##','###..#','.###..','#.###.','##.###','###.##','.###.#','..###.','...###'],
-  // Capsules
-  ['.###..','#####.','##.##.','######','######','##.##.','#####.','.###..'],
-  // Star
-  ['.....#','....##','...###','######','.#####','..####','.###.#','###...'],
-  // Channels
-  ['###.##','###.##','..#.##','..####','####..','##.#..','##.###','##.###'],
-  // Gate
-  ['######','######','##..##','##.#..','##.###','##.###','##....','###..#']
+  // Solar wings
+  ['#....#','##..##','###.##','######','.#####','..##.#','...###','....##'],
+  // Observatory
+  ['..####','.#####','##...#','##..##','######','##..##','.####.','..###.'],
+  // Twin rockets
+  ['..#..#','.###.#','.#####','.###..','#####.','######','#.#.##','..#.##'],
+  // Spiral
+  ['..####','.#####','###...','##.###','##.###','##...#','.#####','..####'],
+  // Moon gate
+  ['.#####','######','###..#','##..##','##.###','##...#','###...','####..'],
+  // Ice comet
+  ['###..#','.##.##','..####','...###','..##.#','.###.#','###.##','##..##'],
+  // Faceted star
+  ['....##','.#.###','######','.####.','..####','.##.##','###.##','#....#'],
+  // Spokes
+  ['##.#..','##.###','..####','###..#','######','..##.#','###.##','##.###'],
+  // Rings
+  ['...###','.#####','###..#','##.###','##.###','###..#','.#####','...###'],
+  // Double helix
+  ['###..#','.#####','..####','.####.','###...','####..','.#####','..####'],
+  // Citadel
+  ['#.#..#','###.##','######','##.###','##..##','######','###.##','#.#.#.'],
+  // Crescent
+  ['.#####','######','###..#','##..##','###...','.###..','..####','...###'],
+  // Lantern
+  ['..####','...###','.#####','##.#.#','##.###','.#####','...###','..####'],
+  // Waves
+  ['.#..##','###..#','####..','#.####','##.###','###.##','.#####','..##.#'],
+  // Eclipse
+  ['..####','.#####','###...','######','###.##','###...','.#####','..####'],
+  // Armada
+  ['.#...#','###.##','######','..##.#','.#####','##..##','######','.#..#.']
 ];
 
-export function formation(size,seed){
+export function formation(size,seed,level){
   const random=seededRandom(seed);
   const pattern=silhouettes[((seed-baseSeed-1)>>>0)%silhouettes.length];
-  const hue=random(8),style=random(4);
-  const blocks=[];
+  const style=random(4);
+  const pairs=[];
   for(let row=0;row<size;row++){
     const mask=pattern[Math.round(row*(pattern.length-1)/(size-1))];
-    for(let col=0;col<12;col++){
-      const wing=Math.min(col,11-col);
-      if(mask[wing]!== '#') continue;
-      const band=[row,row+wing,Math.abs(2*row-size+1)+wing,Math.floor(row/2)+Math.floor(wing/2)][style];
-      blocks.push({x:7+pitchX*col,y:46+pitchY*row,color:(hue+band)%8,kind:'plain',hp:1});
+    for(let col=0;col<6;col++){
+      if(mask[col]!== '#') continue;
+      const band=[row, row+col, Math.abs(2*row-size+1)+col, row-col][style];
+      const pair=[col,11-col].map(c=>({x:7+pitchX*c,y:46+pitchY*row,kind:'plain',color:crystal[1],hp:1}));
+      pairs.push({row,col,band,pair});
     }
   }
-  const pool=blocks.slice();
-  const take=items=>items.splice(random(items.length),1)[0];
-  const front=blocks.filter(b=>b.y===blocks.at(-1).y);
-  const first=take(front);
+
+  // Reserve the lowest central pair for an easy first shot. Steel sits at
+  // the top of its column so it can never screen a target from both lasers.
+  const opening=pairs.at(-1);
+  const first=opening.pair[random(2)];
   first.drop='wide';
-  pool.splice(pool.indexOf(first),1);
-  // Deal two expansions and two reductions per deck, only from plain blocks.
+  const take=items=>items.splice(random(items.length),1)[0];
+  const walls=[];
+  const peaks=pairs.filter(p=>p!==opening && p===pairs.find(q=>q.col===p.col));
+  if(level>=unlock.steel){
+    const count=1+Math.floor((level-unlock.steel)/25);
+    for(let i=0;i<count && peaks.length;i++){
+      const peak=take(peaks);
+      pairs.splice(pairs.indexOf(peak),1);
+      for(const {x,y} of peak.pair) walls.push({x,y,kind:'steel'});
+    }
+  }
+
+  const pool=pairs.filter(p=>p!==opening);
+  function special(count,kind,color){
+    for(let i=0;i<count;i++){
+      for(const b of take(pool).pair) Object.assign(b,{kind,color});
+    }
+  }
+  if(level>=unlock.prism) special(1+Math.floor((level-unlock.prism)/20),'prism',prismColor);
+  if(level>=unlock.bomb) special(Math.ceil(pairs.length*.06),'bomb',bombColor);
+
+  // Contiguous bands create readable layers. Share the higher tiers across
+  // the pattern, keeping most of the front line quick to clear.
+  pool.sort((a,b)=>a.band-b.band || a.row-b.row);
+  const tough=Math.min(.64,.14+level*.006);
+  const green=Math.min(.34,.05+(level-unlock.green)*.004);
+  const gold=Math.min(.14,.025+(level-unlock.gold)*.0015);
+  for(const [i,{pair}] of pool.entries()){
+    const rank=i/pool.length;
+    const hp=level>=unlock.gold && rank<gold ? 4 :
+      level>=unlock.green && rank<green ? 3 :
+      level>=unlock.red && rank<tough ? 2 : 1;
+    for(const b of pair) {b.hp=hp;b.color=crystal[hp];}
+  }
+
+  const blocks=pairs.flatMap(p=>p.pair);
+  const available=blocks.filter(b=>b.kind==='plain' && b!==first);
   const deck=[];
+  // Include two expansions and two reductions per deck. Starting with the
+  // first prism, also guarantee a weapon in the front half of the board.
+  if(level>=unlock.prism){
+    const front=available.filter(b=>b.y>=46+pitchY*Math.floor(size/2));
+    const weapon=take(front.length ? front : available.slice());
+    weapon.drop='guns';
+    available.splice(available.indexOf(weapon),1);
+  }
   for(let i=1;i<Math.ceil(blocks.length*.26);i++){
     if(!deck.length) deck.push(...capsules,'shrink',...(i===1 ? [] : ['wide']));
-    take(pool).drop=take(deck);
+    take(available).drop=take(deck);
   }
-  for(let i=0;i<Math.floor(blocks.length*.12);i++){
-    const b=take(pool);
-    b.kind=i%2 ? 'armor' : 'bomb';
-    b.hp=b.kind==='armor' ? 2 : 1;
-  }
-  return {blocks,first};
+  return {blocks,walls,first};
 }
