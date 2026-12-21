@@ -62,8 +62,7 @@ export function formation(size,seed){
   const first=take(front);
   first.drop='wide';
   pool.splice(pool.indexOf(first),1);
-  // Deal two expansions and two reductions per deck. Keep the drops
-  // separate from bombs and armor so every marker stays readable.
+  // Deal two expansions and two reductions per deck, only from plain blocks.
   const deck=[];
   for(let i=1;i<Math.ceil(blocks.length*.26);i++){
     if(!deck.length) deck.push(...capsules,'shrink',...(i===1 ? [] : ['wide']));

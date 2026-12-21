@@ -1,5 +1,5 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
-import {pieces,fleet,fx,icons,symbols,colors} from './art.js';
+import {pieces,fleet,fx,icons} from './art.js';
 import {brickWidth,brickHeight} from './formations.js';
 import {controls} from './guide.js';
 import * as model from './model.js';
@@ -27,7 +27,7 @@ function view({canvas,canInteract,change}){
   const blocks=bitmap(pieces.url,invalidate);
   const sky=bitmap('games/orbit/sky.webp',invalidate);
   const ships=bitmap(fleet.url,draw);
-  const sprites=bitmap(fx.url,invalidate);
+  const sprites=bitmap(fx.url,draw);
 
   function icon(ctx,kind,x,y,size){
     fx.draw(ctx,sprites,icons[kind],x-size/2,y-size/2,size,size);
@@ -47,22 +47,14 @@ function view({canvas,canInteract,change}){
     ctx.fillRect(0,0,width,height);
     ctx.strokeStyle='#b7f6ffb0';ctx.lineWidth=2;
     ctx.strokeRect(1,ceiling-1,width-2,height-ceiling);
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.font='bold 10px sans-serif';
     for(const b of s.blocks){
-      const x=b.x+brickWidth/2,y=b.y+brickHeight/2;
       pieces.draw(ctx,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
       if(b.kind==='armor' && b.hp===1){
+        const x=b.x+brickWidth/2,y=b.y+brickHeight/2;
         ctx.strokeStyle='#2c3774';ctx.lineWidth=1.5;
         ctx.beginPath();ctx.moveTo(x-3,b.y);ctx.lineTo(x+1,y-1);
         ctx.lineTo(x-2,y+1);ctx.lineTo(x+2,b.y+brickHeight);ctx.stroke();
-      }else if(symbols[b.kind]){
-        dot(ctx,x,y,6.5,colors[b.kind]);
-        dot(ctx,x,y,5.6,'#192e70');
-        ctx.fillStyle='white';ctx.fillText(symbols[b.kind],x,y+.6);
       }
-      if(b.drop) icon(ctx,'star',b.x+brickWidth-5,b.y+4,7);
     }
     backdrop=s.blocks;
   }
@@ -141,7 +133,7 @@ function view({canvas,canInteract,change}){
       for(let i=1;i<=9;i++) dot(ctx,s.x+s.dx*i*10,s.y-rise*i*10,1.8,'#fff');
     }
     if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#8cffff');
-    const tint=s.timers.fire ? colors.fire : '#60efff';
+    const tint=s.timers.fire ? '#ffb221' : '#60efff';
     const r=ballRadius(s);
     if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,(i+1)*r/8,tint+'99'));
     function ball(b){

@@ -1,13 +1,11 @@
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {pieces,fleet,fx,icons,symbols} from './art.js';
+import {pieces,fleet,fx,icons} from './art.js';
 import {label} from './catalog.js';
 
 const badge=kind=>fx.icon(icons[kind]);
 const icon=kind=>guideDiagram(stamp(badge(kind),80,38,72));
-const tile=kind=>guideDiagram(stamp(pieces.icon(5,45),80,38,144)+
-  `<circle cx="80" cy="38" r="28" fill="#18367f"/><text x="80" y="51" fill="#fff" font-size="40" text-anchor="middle">${symbols[kind]}</text>`);
 const example=guideDiagram(stamp(fleet.icon(2,28),80,61,96)+
   '<path stroke="#5746a3" stroke-width="3" fill="none" d="M5 60h21M5 60l7-7m-7 7 7 7M155 60h-21m21 0-7-7m7 7-7 7M30 6l44 38 35-29"/>'+
   stamp(badge('ball'),74,42,14)+stamp(pieces.icon(0,45),114,12,48));
@@ -15,7 +13,7 @@ const example=guideDiagram(stamp(fleet.icon(2,28),80,61,96)+
 export const controls=[
   {label:'Правила',example:[example,label('Веди корабель під кулю. Краї крил дають гостріший кут.','Slide under the ball. Wing tips send it farther sideways.')],rows:[
     [actionIcons.tap,label('Запуск','Launch'),label('Веди пальцем убік, щоб прицілитися. Відпусти й рухай корабель. Розбий усі кристали.','Drag sideways to aim. Release to launch, then steer the ship. Break every crystal.')],
-    [icon('star'),label('Капсули','Capsules'),label('З кристалів із зіркою падають капсули. Лови їх крилами, оминай червоні.','Starred crystals drop capsules. Catch them with your wings and dodge red ones.')],
+    [icon('wide'),label('Капсули','Capsules'),label('З деяких розбитих кристалів падають капсули. Лови їх крилами, оминай червоні.','Some crystals drop capsules when broken. Catch them with your wings and dodge red ones.')],
     [actionIcons.stars,'Три зірки',label('Кожна втрата останньої кулі забирає життя. Заверши рівень із трьома життями.','Losing the last ball costs a life. Finish with three lives.')],
     [actionIcons.hint,label('Підказка','Hint'),label('Лампочка зупиняє гру й показує шлях головної кулі. Торкнися поля, щоб продовжити.','The bulb pauses play and traces the main ball. Tap the field to continue.')]
   ]},
@@ -40,7 +38,7 @@ export const controls=[
     [icon('tiny'),label('Мікрокулі','Micro balls'),label('На 10 с кулі стають меншими. Відбивай їх ближче до центру.','Balls shrink for 10s. Aim to return them near the center.')]
   ]},
   {label:label('Блоки','Blocks'),rows:[
-    [tile('armor'),label('Броня','Armor'),label('Два удари руйнують броню. Після першого з’являється тріщина.','Armor takes two hits. The first leaves a crack.')],
-    [tile('bomb'),label('Вибух','Blast'),label('Пошкоджує сусідів і запускає ланцюгову реакцію.','Damages neighbors and triggers chain reactions.')]
+    [guideDiagram(stamp(pieces.icon(5,45),80,38,144)),label('Броня','Armor'),label('Два удари руйнують броню. Після першого з’являється тріщина.','Armor takes two hits. The first leaves a crack.')],
+    [icon('blast'),label('Вибух','Blast'),label('Деякі кристали вибухають і пошкоджують сусідні блоки.','Some crystals explode and damage nearby blocks.')]
   ]}
 ];
