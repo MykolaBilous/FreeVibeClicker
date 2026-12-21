@@ -755,9 +755,16 @@ export function bastionView(area, canvas, {
         const f = floaters[i];
         const p = clamp((now - f.start) / f.duration, 0, 1);
         const rise = (1 - (1 - p) ** 2) * 25;
-        const lx = toLocalX(f.wx - (turned ? rise : 0));
-        const ly = toLocalY(f.wy - (turned ? 0 : rise));
-        if (lx < -40 || lx > viewW + 40 || ly < -20 || ly > viewH + 20) continue;
+        // Text stays upright even when the arena turns. Keep the entire
+        // callout inside the canvas on both sides of the outermost bend.
+        if (f.fontPx !== fontPx) {
+          f.fontPx = fontPx;
+          f.halfWidth = ctx.measureText(f.text).width / 2 + 5;
+        }
+        const padX = turned ? fontPx : f.halfWidth;
+        const padY = turned ? f.halfWidth : fontPx;
+        const lx = clamp(toLocalX(f.wx - (turned ? rise : 0)), padX, viewW - padX);
+        const ly = clamp(toLocalY(f.wy - (turned ? 0 : rise)), padY, viewH - padY);
         ctx.globalAlpha = Math.min(1, p / 0.12, (1 - p) / 0.35);
         ctx.lineWidth = 3.5;
         ctx.save();
