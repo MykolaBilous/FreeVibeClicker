@@ -100,6 +100,20 @@ public final class MainActivity extends Activity {
                     case "/games/shop/model.js":
                     case "/games/shop/view.js":
                     case "/games/shop/session.js":
+                    case "/shared/scene.js":
+                    case "/shared/canvas-session.js":
+                    case "/games/reef/art.js":
+                    case "/games/reef/catalog.js":
+                    case "/games/reef/model.js":
+                    case "/games/reef/session.js":
+                    case "/games/grove/art.js":
+                    case "/games/grove/catalog.js":
+                    case "/games/grove/model.js":
+                    case "/games/grove/session.js":
+                    case "/games/orbit/art.js":
+                    case "/games/orbit/catalog.js":
+                    case "/games/orbit/model.js":
+                    case "/games/orbit/session.js":
                     case "/games/sudoku/art.js":
                     case "/games/sudoku/locales.js":
                     case "/games/sudoku/model.js":

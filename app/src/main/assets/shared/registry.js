@@ -1,3 +1,6 @@
+import {reef} from '../games/reef/catalog.js';
+import {grove} from '../games/grove/catalog.js';
+import {orbit} from '../games/orbit/catalog.js';
 import {coverSvg} from '../games/shop/art.js';
 import {shopEnglish} from '../games/shop/locales.js';
 import {cubeEnglish} from '../games/arrow-cube/locales.js';
@@ -22,3 +25,4 @@ games.push({
   alt:'Бій із колоною різнокольорових снарядів навколо вежі з поворотною гарматою',
   resources:bastionEnglish, load:()=>import('../games/bastion/session.js')
 });
+games.push(reef,grove,orbit);

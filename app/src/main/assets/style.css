@@ -670,3 +670,22 @@ dialog::backdrop { background: #21192f66; }
   #bastion-area ~ .game-topbar .level-readout { font-size: .73rem; grid-template-columns: auto; }
   #bastion-area ~ .game-topbar .task-title { font-size: .7rem; }
 }
+
+.play-area {
+  position:absolute; inset:calc(150px + env(safe-area-inset-top)) 6px calc(108px + env(safe-area-inset-bottom));
+  touch-action:none; user-select:none; -webkit-touch-callout:none;
+}
+.play-area canvas { width:100%; height:100%; display:block; touch-action:none; }
+.board:has(.play-area)::before, .game-card:has(.scene)::before { content:none; }
+.board:has(#reef-board) { background:radial-gradient(ellipse at top,#56d6cc,#10699c 55%,#112d61); }
+.board:has(#grove-board) { background:radial-gradient(ellipse at 48% 25%,#f6ffbf,#a1d49a 55%,#3c9072); }
+.board:has(#orbit-board) { background:radial-gradient(ellipse at 35% 85%,#623581,#28285e 54%,#0a102d); }
+@media (min-width:560px) {
+  .play-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
+}
+@media (orientation:landscape) and (min-width:560px) and (max-height:540px) {
+  .board .play-area { inset:8px max(180px,env(safe-area-inset-right)) 61px max(125px,env(safe-area-inset-left)); }
+  .board:has(.play-area) .game-topbar { grid-template-columns:1fr 164px; }
+  .board:has(.play-area) .game-footer { grid-template-areas:"help status actions"; grid-template-columns:115px 1fr 115px; }
+}
+.game-cover:has(.scene) { height:auto; aspect-ratio:1.55; }

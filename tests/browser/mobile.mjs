@@ -28,7 +28,7 @@ before(async () => {
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ channel: 'chrome' });
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 });
 
 after(async () => {
@@ -1469,7 +1469,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion']);
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
   // Seeded free play, notes, mistakes, erase, undo, and persistence
@@ -1963,4 +1963,85 @@ test('Bastion scenes fill both orientations and special shots survive rotation a
     await page.tap('#pause');
     await page.tap('#leave');
   }
+});
+
+test('Reef, Grove and Orbit save independent seeded boards through pause and rotation', async t => {
+  const context=await browser.newContext({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/index.html');
+  for(const id of ['reef','grove','orbit']) {
+    const key='free-vibe-clickers:game:'+id+':v1';
+    const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).free,key);
+    const launch=()=>page.tap('[data-game='+id+'] button');
+    const canvas=page.locator('#'+id+'-board');
+    await launch();
+    await page.tap('#free-tab');
+    await page.fill('#seed-input','0');
+    await page.tap('#start-mode');
+    await canvas.waitFor();
+    assert.doesNotMatch(await page.innerText('#game'),/[а-яіїєґ]/i);
+    assert.equal((await read()).seed,0);
+    const {x,y,width,height}=await canvas.boundingBox();
+    if(id==='reef') {
+      await page.touchscreen.tap(x+width/3,y+height/2);
+    } else if(id==='grove') {
+      const {paths,size}=await read();
+      const step=paths[0][0], unit=Math.min(width,height)/size;
+      await page.touchscreen.tap(x+width/2+unit*(step%size+.5-size/2),y+height/2+unit*(Math.floor(step/size)+.5-size/2));
+    } else {
+      await canvas.tap();
+      await page.tap('#hint');
+    }
+    await page.tap('#pause');
+    const saved=await read();
+    assert.equal(saved.moves,1,id);
+    await page.setViewportSize({width:667,height:320});
+    await page.tap('#leave');
+    await launch();
+    await page.tap('#resume-free');
+    await canvas.waitFor();
+    assert.deepEqual(await read(),saved);
+    await page.tap('#pause');
+    await page.tap('#restart');
+    await page.tap('#confirm-replace');
+    assert.equal((await read()).moves,0);
+    assert.equal((await read()).seed,0);
+    await page.tap('#pause');
+    await page.tap('#leave');
+    await page.setViewportSize({width:320,height:568});
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('Reef campaign awards stars, replays the same cards and advances',async t=>{
+  const context=await browser.newContext({viewport:{width:360,height:640},isMobile:true,hasTouch:true});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.tap('[data-game=reef] button');
+  await page.tap('#start-mode');
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')));
+  const {cards}= (await read()).boards[1];
+  const {x,y,width,height}=await page.locator('#reef-board').boundingBox();
+  const unit=Math.min(width/2,height/3);
+  async function clear(){
+    for(const face of new Set(cards)) {
+      for(const [i,value] of cards.entries()) {
+        if(value===face) await page.touchscreen.tap(x+width/2+unit*(i%2-.5),y+height/2+unit*(Math.floor(i/2)-1));
+      }
+    }
+    await page.waitForSelector('#replay-level');
+    assert.equal((await read()).stars[1],3);
+  }
+  await clear();
+  await page.tap('#replay-level');
+  assert.deepEqual((await read()).boards[1].cards,cards);
+  await clear();
+  await page.tap('#resume');
+  assert.ok((await read()).boards[2]);
 });
