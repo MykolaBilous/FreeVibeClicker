@@ -54,7 +54,7 @@ export function canvasSession(context, game) {
   const observer = new ResizeObserver(()=>{
     if(!state) return;
     view.resize();
-    shell.get('status').textContent=t(view.status());
+    shell.announce(view.status());
   });
   observer.observe(canvas);
 
@@ -94,8 +94,7 @@ export function canvasSession(context, game) {
     }
     const [value,total]=model.progress(state);
     if(shell.get('goal-progress').value!==value) shell.progress('goal',value,total);
-    const status=shell.get('status'), message=t(view.status());
-    if(status.textContent!==message) status.textContent=message;
+    shell.announce(view.status());
     view.sync();
     pendingSave??=setTimeout(save,1000);
   }

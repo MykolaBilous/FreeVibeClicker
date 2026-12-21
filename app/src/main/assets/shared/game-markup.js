@@ -56,8 +56,8 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
       </div>
       ${levelTasksMarkup(tasks)}
     </div>
+    <span id="game-announcement" class="sr-only" role="status"></span>
     <div class="game-footer">
-      <p id="status" class="game-status" role="status"></p>
       <button id="controls-help" class="game-footer-help" type="button" aria-haspopup="dialog" aria-controls="controls-dialog">${controlsLabel}</button>
       <div class="game-footer-actions">
         ${actions}

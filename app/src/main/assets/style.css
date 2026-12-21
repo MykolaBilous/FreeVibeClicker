@@ -75,7 +75,7 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .hud-actions { display: flex; gap: 7px; }
 #hint { background: #fff3c6; border-color: #e7d3a2; color: #73501b; }
 .hud button { pointer-events: auto; flex: none; padding: 6px; }
-.level-readout, .game-status { background:#fffdf5e8; color:#493668; border-radius:16px; padding:6px 10px; font-size:.8rem; }
+.level-readout { background:#fffdf5e8; color:#493668; border-radius:16px; padding:6px 10px; font-size:.8rem; }
 .level-readout { display: grid; gap: 2px; line-height: 1.2; }
 .level-readout strong { font-variant-numeric: tabular-nums; }
 .level-tasks {
@@ -147,11 +147,9 @@ button.primary span { margin-left: 4px; color: #dcf397; }
 .game-footer {
   position: absolute; left: max(10px,env(safe-area-inset-left)); right: max(10px,env(safe-area-inset-right));
   bottom: max(10px,env(safe-area-inset-bottom)); pointer-events: none;
-  display: grid; grid-template-areas: 'status status' 'help actions'; grid-template-columns: auto 1fr;
+  display: grid; grid-template-areas: 'help actions'; grid-template-columns: auto 1fr;
   align-items: center; gap: 8px;
 }
-.game-status { grid-area: status; justify-self: center; margin: 0; max-width: 32rem; text-align: center; }
-.game-status:empty { padding: 0; }
 .game-footer-help { grid-area: help; justify-self: start; }
 .game-footer-actions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .game-footer button {
@@ -439,12 +437,6 @@ dialog::backdrop { background: #21192f66; }
 #seed-input[aria-invalid="true"] { border-color: #a12e37; }
 #seed-error { display: block; margin: 6px 0; color: #8c2430; }
 
-@media (min-width: 560px), (orientation: landscape) and (max-height: 440px) {
-  .game-footer {
-    grid-template-areas: 'help status actions';
-    grid-template-columns: minmax(max-content,1fr) minmax(0,2fr) minmax(max-content,1fr);
-  }
-}
 @media (max-width: 520px) {
   dialog {
     --sheet-height: calc(100dvh - max(12px, env(safe-area-inset-top)));
@@ -517,7 +509,7 @@ dialog::backdrop { background: #21192f66; }
 #catalog { display:grid; gap:22px; }
 [data-game="sweet-shop"] { background:radial-gradient(ellipse,#fff5c7,#ffdac7); }
 #shelf-area {
-  position:absolute; inset:max(142px,calc(env(safe-area-inset-top) + 138px)) 0 max(118px,calc(env(safe-area-inset-bottom) + 112px));
+  position:absolute; inset:max(142px,calc(env(safe-area-inset-top) + 138px)) 0 calc(72px + env(safe-area-inset-bottom));
   overflow:clip; touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
 .board:has(#shelves) {
@@ -547,9 +539,6 @@ dialog::backdrop { background: #21192f66; }
   .board:has(#shelves) .game-topbar { grid-template-columns:1fr 160px; }
   .board #shop-streak { width:96px; }
 }
-@media (min-width:560px), (orientation:landscape) and (max-height:440px) {
-  #shelf-area { bottom:calc(81px + env(safe-area-inset-bottom)); }
-}
 @media (max-width:380px) {
   .board:has(#shelves) .game-footer { gap:4px; }
   .board:has(#shelves) .game-footer-actions { gap:4px; }
@@ -577,7 +566,7 @@ dialog::backdrop { background: #21192f66; }
   background-size:22px 22px;
 }
 #sudoku-area {
-  position:absolute; inset:max(134px,calc(env(safe-area-inset-top) + 130px)) 0 max(106px,calc(env(safe-area-inset-bottom) + 100px));
+  position:absolute; inset:max(134px,calc(env(safe-area-inset-top) + 130px)) 0 calc(68px + env(safe-area-inset-bottom));
   overflow:clip; touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
 #sudoku-board {
@@ -590,10 +579,9 @@ dialog::backdrop { background: #21192f66; }
   .board #sudoku-area { inset:8px max(176px,env(safe-area-inset-right)) 76px max(110px,env(safe-area-inset-left)); }
   .board:has(#sudoku-board) .game-topbar { grid-template-columns:1fr 164px; }
 }
-@media (min-width:560px), (orientation:landscape) and (max-height:440px) {
-  #sudoku-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
-}
 @media (max-width:380px) {
+  #sudoku-area ~ .game-topbar .level-tasks ul { gap:4px; padding:6px; }
+  #sudoku-area ~ .game-topbar .task-title { font-size:.7rem; }
   .board:has(#sudoku-board) .game-footer { gap:4px; }
   .board:has(#sudoku-board) .game-footer-actions { gap:5px; }
   .board:has(#sudoku-board) .game-footer button { padding-inline:8px; font-size:.82rem; }
@@ -608,7 +596,7 @@ dialog::backdrop { background: #21192f66; }
 #bastion-area {
   position: absolute; inset: 0;
   padding: calc(138px + env(safe-area-inset-top)) env(safe-area-inset-right)
-           calc(102px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+           calc(68px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
   background: center / cover no-repeat;
   touch-action: none; user-select: none; -webkit-touch-callout: none;
 }
@@ -664,7 +652,6 @@ dialog::backdrop { background: #21192f66; }
   #bastion-area ~ .game-footer #bastion-swap span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #bastion-area ~ .game-footer .game-footer-help { font-size: 0; gap: 0; }
   #bastion-area ~ .game-footer .menu-icon { width: 23px; height: 23px; }
-  #bastion-area ~ .game-footer .game-status { font-size: .76rem; }
 }
 @media (max-width: 380px) {
   #bastion-area ~ .game-topbar .level-readout { font-size: .73rem; grid-template-columns: auto; }
@@ -672,7 +659,7 @@ dialog::backdrop { background: #21192f66; }
 }
 
 .play-area {
-  position:absolute; inset:calc(150px + env(safe-area-inset-top)) 6px calc(108px + env(safe-area-inset-bottom));
+  position:absolute; inset:calc(150px + env(safe-area-inset-top)) 6px calc(68px + env(safe-area-inset-bottom));
   touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
 .play-area canvas { width:100%; height:100%; display:block; touch-action:none; }
@@ -686,15 +673,21 @@ dialog::backdrop { background: #21192f66; }
     radial-gradient(ellipse at 10% 85%,#51cbee,transparent 50%),
     linear-gradient(140deg,#1555b5,#4131a9 55%,#a370ea);
 }
+#orbit-area { inset:calc(132px + env(safe-area-inset-top)) 4px calc(66px + env(safe-area-inset-bottom)); }
+#orbit-area ~ .game-topbar .hud button, #orbit-area ~ .game-footer .game-footer-help {
+  min-width:44px; min-height:44px; border-radius:13px;
+}
+#orbit-area ~ .game-topbar .level-tasks-toggle { min-height:38px; padding-block:5px; }
+#orbit-area ~ .game-topbar .level-tasks ul { gap:4px; padding-block:6px; }
 .game-footer #orbit-fire {
-  min-height:48px; min-width:106px; border:2px solid #fff; border-radius:18px;
+  min-height:48px; min-width:76px; padding-inline:7px; border:2px solid #fff; border-radius:15px;
   background:linear-gradient(#fff597,#ffbd46); color:#532805; font-weight:800;
   box-shadow:0 3px 0 #a04136; touch-action:none; user-select:none;
 }
 .game-footer #orbit-fire:active { transform:translateY(2px); box-shadow:none; }
 #orbit-pad {
   display:flex; align-items:center; justify-content:space-between;
-  height:56px; padding:0 16px; border-radius:20px; border:2px solid #abfaff;
+  height:48px; padding:0 14px; border-radius:16px; border:2px solid #abfaff;
   background:linear-gradient(#3768cf,#203c99); color:#d7fbff;
   box-shadow:inset 0 2px 4px #81ecff66,0 3px #172b78;
   pointer-events:auto; touch-action:none; user-select:none; -webkit-touch-callout:none;
@@ -712,37 +705,28 @@ dialog::backdrop { background: #21192f66; }
 @media (hover:hover) and (pointer:fine) {
   .game-footer #orbit-fire, #orbit-pad { display:none; }
 }
-@media (min-width:560px) {
-  .play-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
-}
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px) {
   .board .play-area { inset:8px max(180px,env(safe-area-inset-right)) 61px max(125px,env(safe-area-inset-left)); }
   .board:has(.play-area) .game-topbar { grid-template-columns:1fr 164px; }
-  .board:has(.play-area) .game-footer { grid-template-areas:"help status actions"; grid-template-columns:115px 1fr 115px; }
-  .board #orbit-area { bottom:max(8px,env(safe-area-inset-bottom)); }
-  #orbit-area ~ .game-footer { grid-template-areas:". . status" "help . actions"; grid-template-columns:115px 1fr 158px; }
-  #orbit-area ~ .game-footer .game-status { font-size:.8rem; }
+  .board #orbit-area { inset:max(4px,env(safe-area-inset-top)) max(180px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(122px,env(safe-area-inset-left)); }
   #orbit-area ~ .game-footer button { padding-inline:6px; }
 }
 @media (pointer:coarse), (hover:none) {
   #orbit-area ~ .game-footer .game-footer-actions { display:contents; }
   #orbit-area ~ .game-footer .game-footer-help { font-size:0; gap:0; padding:0; }
-  #orbit-area ~ .game-footer .game-footer-help .menu-icon { width:24px; height:24px; }
-  #orbit-area ~ .game-footer #orbit-fire { min-width:80px; min-height:56px; padding-inline:9px; }
+  #orbit-area ~ .game-footer .game-footer-help .menu-icon { width:22px; height:22px; }
   #orbit-area ~ .game-footer {
-    grid-template-areas:"status status status" "help pad launch";
+    grid-template-areas:"help pad launch";
     grid-template-columns:auto 1fr auto; gap:6px;
   }
   #orbit-pad { grid-area:pad; }
   #orbit-fire { grid-area:launch; }
-  .board #orbit-area { bottom:calc(114px + env(safe-area-inset-bottom)); }
 }
 @media (orientation:landscape) and (min-width:560px) and (max-height:540px) and (pointer:coarse) {
-  .board #orbit-area { bottom:max(8px,env(safe-area-inset-bottom)); }
   #orbit-area ~ .game-footer {
-    grid-template-areas:"pad . status" "help . launch";
-    grid-template-columns:110px 1fr 158px;
+    grid-template-areas:"pad . ." "help . launch";
+    grid-template-columns:104px 1fr 158px;
   }
-  #orbit-area ~ .game-footer #orbit-fire { justify-self:end; min-width:112px; }
+  #orbit-area ~ .game-footer #orbit-fire { justify-self:end; min-width:96px; }
 }
 .game-card:is([data-game=reef],[data-game=grove],[data-game=orbit]) .game-cover { height:auto; aspect-ratio:1.55; object-fit:cover; }

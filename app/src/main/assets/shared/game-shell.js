@@ -24,6 +24,11 @@ export function bindGameShell(context, options) {
   root.innerHTML = gameMarkup({...markup,sizeLock});
   const refreshLanguage = localize(root);
   const get = id => root.querySelector('#'+id);
+  const announcement=get('game-announcement');
+  function announce(status){
+    const text=t(status);
+    if(announcement.textContent!==text) announcement.textContent=text;
+  }
   const tasks = bindLevelTasks(root);
   const overlay=get('overlay');
   const victory = bindVictory(overlay,get('victory-stars'),t);
@@ -65,7 +70,7 @@ export function bindGameShell(context, options) {
     get('seed-note').textContent = mode==='free' ? [t(options.seedLabel,{seed,size}),state.freeDetail].filter(Boolean).join(' · ') : '';
     get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');
     get('level-count').textContent = mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
-    get('status').textContent = t(status);
+    announce(status);
     get('overlay').hidden = !won && !loss && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
     if (won && !pause.paused) victory.show(earned,settings.sound ? stateAudio : undefined);
     if (loss && !pause.paused && !lossPlayed) {
@@ -312,5 +317,5 @@ export function bindGameShell(context, options) {
     for (const dialog of root.querySelectorAll('dialog[open]')) dialog.close();
     pause.set('controls',false);
   }
-  return {open,back,showBoard,render,progress,refreshLanguage,dispose,canInteract,get};
+  return {open,back,showBoard,render,progress,announce,refreshLanguage,dispose,canInteract,get};
 }

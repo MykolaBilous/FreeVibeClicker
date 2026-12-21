@@ -5,7 +5,7 @@ import {controls,fireIcon} from './guide.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
 
-const {width,height,floor,ceiling,ballRadius}=model;
+const {width,ceiling,ballRadius}=model;
 const launch=label('Веди по смузі · торкнися для пуску','Slide to steer · tap to launch');
 const keyboardLaunch=label('Пробіл · запуск','Space · launch');
 const drag=label('Відбивай кулю й лови капсули','Return the ball and catch capsules');
@@ -32,7 +32,7 @@ function dot(ctx,x,y,r,color){
 }
 
 function view({canvas,get,canInteract,change,update}){
-  let s,board,frame,previous,dragging,guide;
+  let s,board,frame,previous,dragging,guide,height,floor;
   const keys=new Set();
   const desktop=matchMedia('(hover:hover) and (pointer:fine)');
   const button=get('orbit-fire');
@@ -68,7 +68,11 @@ function view({canvas,get,canInteract,change,update}){
     ctx.setTransform(layer.width/width,0,0,layer.height/height,0,0);
     ctx.fillStyle='#2464cb';
     ctx.fillRect(0,0,width,height);
-    if(sky.naturalWidth) ctx.drawImage(sky,0,0,width,height);
+    if(sky.naturalWidth){
+      const scale=Math.max(width/sky.naturalWidth,height/sky.naturalHeight);
+      const w=sky.naturalWidth*scale,h=sky.naturalHeight*scale;
+      ctx.drawImage(sky,(width-w)/2,(height-h)/2,w,h);
+    }
     ctx.fillStyle='#162b9340';
     ctx.fillRect(0,0,width,height);
     ctx.strokeStyle='#b7f6ffb0';ctx.lineWidth=2;
@@ -190,6 +194,13 @@ function view({canvas,get,canInteract,change,update}){
     ctx.restore();
   }
   function resize(){
+    if(!canvas.clientWidth || !canvas.clientHeight) return;
+    model.resizeField(s,width*canvas.clientHeight/canvas.clientWidth);
+    height=s.height;
+    floor=model.shipY(s);
+    trail.length=effects.length=0;
+    dragging=null;
+    if(guide) hint();
     board=fit(canvas,width,height);
     const unit=Math.min(canvas.width/width,canvas.height/height);
     background.width=layer.width=Math.max(1,Math.round(width*unit));
@@ -336,6 +347,17 @@ function view({canvas,get,canInteract,change,update}){
     surface.onpointermove=pointerMove;
     surface.onpointerup=surface.onlostpointercapture=surface.onpointercancel=pointerEnd;
   }
+  function hint(){
+    const copy=JSON.parse(JSON.stringify(s));
+    model.launch(copy);
+    guide=[];
+    for(let i=0;i<120;i++){
+      const dx=copy.dx,dy=copy.dy;
+      model.advance(copy,10/copy.speed);
+      guide.push([copy.x,copy.y]);
+      if(!copy.blocks.length || copy.dx!==dx || copy.dy!==dy || copy.y>=floor-ballRadius(copy)) break;
+    }
+  }
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
     status(){
@@ -347,17 +369,7 @@ function view({canvas,get,canInteract,change,update}){
       if(!s.timers.guns && s.blocks.length && s.blocks.every(b=>b.kind==='prism')) return needLaser;
       return drag;
     },
-    hint(){
-      const copy=JSON.parse(JSON.stringify(s));
-      model.launch(copy);
-      guide=[];
-      for(let i=0;i<120;i++){
-        const dx=copy.dx,dy=copy.dy;
-        model.advance(copy,10/copy.speed);
-        guide.push([copy.x,copy.y]);
-        if(!copy.blocks.length || copy.dx!==dx || copy.dy!==dy || copy.y>=floor-ballRadius(copy)) break;
-      }
-    },
+    hint,
     dispose(){
       stop();
       window.removeEventListener('keydown',keyDown);

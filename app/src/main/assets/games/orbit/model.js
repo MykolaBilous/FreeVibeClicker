@@ -5,6 +5,8 @@ export {baseSeed,capsules} from './formations.js';
 export const generator=5;
 export const range=sizeRange([8,9,10,11,12,13,14,15,16],14);
 export const width=360, height=400, floor=350, radius=5, ceiling=26;
+const maxHeight=540;
+export const shipY=s=>s.height-(height-floor);
 export const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 export const hazards=['shrink','fast','tiny'];
 export const durations={magnet:14,guns:10,slow:14,fast:10,fire:8};
@@ -14,20 +16,25 @@ export const shipIndex=s=>s.shipLevel+2;
 export const ballRadius=s=>radius+s.ballLevel;
 const cruise=size=>180+size*6;
 
+function openingAngle(first,ship){
+  const offset=first.x+brickWidth/2-width/2;
+  return clamp(offset/Math.hypot(offset,ship-first.y-brickHeight-2*radius),-.85,.85);
+}
+
 // Free play uses the first campaign difficulty for its row count.
 export function create(size,seed,level=1+12*(size-8)){
   const {blocks,walls,first}=formation(size,seed,level);
-  // The default aim introduces a collectible even on a first-tap launch.
-  const offset=first.x+brickWidth/2-width/2;
-  const dx=offset/Math.hypot(offset,floor-radius-(first.y+brickHeight+radius));
-  return {size,seed,level,generator,blocks,walls,total:blocks.length,lives:3,moves:0,
+  return {size,seed,level,generator,height,blocks,walls,total:blocks.length,lives:3,moves:0,
     points:0,shipLevel:0,ballLevel:0,shield:false,
     timers:{},drops:[],shots:[],extras:[],cooldown:0,hold:false,aim:0,ricochets:0,
-    half:wings[2],paddle:180,x:180,y:floor-radius,dx:clamp(dx,-.85,.85),dy:0,
+    half:wings[2],paddle:180,x:180,y:floor-radius,dx:openingAngle(first,floor),dy:0,
     speed:cruise(size)};
 }
 
 export function canResume(s){
+  // Saves made before variable-height fields always used a 400-unit board.
+  if(s.height===undefined) s.height=height;
+  if(!Number.isInteger(s.height) || s.height<height || s.height>maxHeight) return false;
   const finite=(obj,keys)=>keys.every(k=>Number.isFinite(obj?.[k]));
   const position=p=>finite(p,['x','y']);
   const validBlock=b=>{
@@ -43,7 +50,7 @@ export function canResume(s){
     s.hold=s.hold>0;
     s.aim=s.dx;
     for(const b of s.extras){b.hold=false;b.ricochets=0;}
-    if(!s.dy) s.y=floor-ballRadius(s);
+    if(!s.dy) s.y=shipY(s)-ballRadius(s);
   }
   return finite(s,['level','dx','dy','paddle','half','speed','lives','points','aim','cooldown','total','moves']) &&
     Number.isInteger(s.ballLevel) && Math.abs(s.ballLevel)<=2 && typeof s.hold==='boolean' && (!s.hold || !s.dy) &&
@@ -58,6 +65,29 @@ export function canResume(s){
 
 export const ready=s=>!s.dy || s.extras.some(b=>b.hold);
 export const moving=s=>!!s.dy || s.extras.some(b=>!b.hold);
+
+// Extend only the open lane. Rotation leaves the block grid intact and
+// keeps objects near the wings on the same side of the collision plane.
+export function resizeField(s,availableHeight){
+  const next=clamp(Math.round(availableHeight),height,maxHeight);
+  if(next===s.height) return;
+  const old=shipY(s);
+  s.height=next;
+  const ship=shipY(s);
+  const edge=Math.max(ceiling,...s.blocks.map(b=>b.y+brickHeight),...s.walls.map(b=>b.y+brickHeight))+8;
+  function shift(b){
+    if(b.y>=old-16) b.y+=ship-old;
+    else if(b.y>edge) b.y=edge+(b.y-edge)*(ship-16-edge)/(old-16-edge);
+  }
+  shift(s);
+  s.extras.forEach(shift);
+  s.shots.forEach(shift);
+  s.drops.forEach(shift);
+  if(!s.moves && !s.dy){
+    const first=s.blocks.find(b=>b.drop==='wide' && openingAngle(b,old)===s.dx);
+    if(first) s.dx=openingAngle(first,ship);
+  }
+}
 
 // Keep every caught ball on the ship. Spread their launch angles as well
 // as their positions, even if the pickups arrived at the same instant.
@@ -74,7 +104,7 @@ function dock(s){
     if(b.dy) continue;
     const slot=index++-(count-1)/2;
     b.x=s.paddle+slot*step;
-    b.y=floor-r;
+    b.y=shipY(s)-r;
     if(b.hold) b.dx=s.aim*(1-spread)+slot*2*spread/Math.max(1,count-1);
   }
 }
@@ -105,7 +135,7 @@ export function launch(s){
 
 function shoot(s){
   if(!s.timers.guns || s.cooldown) return;
-  for(const side of [-1,1]) s.shots.push({x:s.paddle+side*(s.half-7),y:floor});
+  for(const side of [-1,1]) s.shots.push({x:s.paddle+side*(s.half-7),y:shipY(s)});
   s.cooldown=.42;
 }
 
@@ -113,7 +143,7 @@ export function bounce(s,ball=s){
   const dx=clamp((ball.x-s.paddle)/s.half*.89,-.89,.89);
   ball.dx=Math.abs(dx)<.11 ? (Math.sign(ball.dx)||1)*.11 : dx;
   ball.dy=-Math.sqrt(1-ball.dx*ball.dx);
-  ball.y=floor-ballRadius(s);
+  ball.y=shipY(s)-ballRadius(s);
 }
 
 function refit(s){
@@ -143,6 +173,7 @@ export function collect(s,kind){
     s.shipLevel=clamp(s.shipLevel+(kind==='wide' ? 1 : -1),-2,2);
     refit(s);
   }else if(kind==='large' || kind==='tiny'){
+    const floor=shipY(s);
     s.ballLevel=clamp(s.ballLevel+(kind==='large' ? 1 : -1),-2,2);
     const r=ballRadius(s);
     for(let i=-1;i<s.extras.length;i++){
@@ -211,6 +242,7 @@ function returnBall(s,ball){
 }
 
 function fly(s,b,dt,events){
+  const floor=shipY(s);
   const r=ballRadius(s);
   const distance=s.speed*dt*(s.timers.slow ? .73 : s.timers.fast ? 1.32 : 1);
   const oldY=b.y;
@@ -233,7 +265,7 @@ function fly(s,b,dt,events){
     events?.push({type:'save',x:b.x,y:b.y});
     return 'place';
   }
-  if(b.y>height+r) return 'miss';
+  if(b.y>s.height+r) return 'miss';
   const block=contact(s,b.x,b.y,r);
   if(block){
     const broken=strike(s,block,events,s.timers.fire ? 'fire' : 'ball');
@@ -268,6 +300,7 @@ function contact(s,x,y,r){
 }
 
 function equipment(s,dt,events){
+  const floor=shipY(s);
   let effect;
   for(const kind in s.timers){
     if((s.timers[kind]-=dt)<=0){
@@ -284,7 +317,7 @@ function equipment(s,dt,events){
       events?.push({type:'catch',kind:d.kind,x:d.x,y:d.y});
       effect=hazards.includes(d.kind) ? 'arrowBump' : 'place';
       s.drops.splice(i,1);
-    }else if(d.y>height+12) s.drops.splice(i,1);
+    }else if(d.y>s.height+12) s.drops.splice(i,1);
   }
   s.cooldown=Math.max(0,s.cooldown-dt);
   shoot(s);

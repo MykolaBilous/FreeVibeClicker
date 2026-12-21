@@ -139,7 +139,7 @@ for (const { locale, width, height } of [
     await find('#game').waitFor();
     assert.match(await find('#level').innerText(), /9×9/);
     const help = find('#controls-help');
-    const status = find('#status');
+    const status = find('#game-announcement');
     const helpTitle = locale === 'uk-UA' ? 'Керування' : 'Controls';
     const tasksTitle = locale === 'uk-UA' ? 'Задачі рівня' : 'Level objectives';
     assert.equal(await help.innerText(), helpTitle);
@@ -205,12 +205,9 @@ for (const { locale, width, height } of [
     await closed('#tools');
     await tap('#hint');
     assert.equal(await status.innerText(), locale === 'uk-UA' ? 'Ця стрілка відкриває шлях до перемоги.' : 'This arrow clears the path to victory.');
-    const statusBox = await status.boundingBox();
-    if (width < height) {
-      assert.ok(statusBox.y + statusBox.height < Math.min(helpBox.y, actionBox.y));
-    } else {
-      assert.ok(statusBox.x > helpBox.x + helpBox.width && statusBox.x + statusBox.width < actionBox.x);
-    }
+    assert.equal(await find('.game-footer [role=status]').count(),0);
+    assert.equal(await status.evaluate(el=>el.classList.contains('sr-only')),true);
+    assert.equal(helpBox.y,actionBox.y);
     await tap('#pause');
     await tap('#leave');
     await tap('[data-game=arrow-cube] button');
@@ -418,6 +415,7 @@ test('Every game has an illustrated, navigable mobile controls guide', async t =
     for (const game of games) {
       await page.tap(`[data-game="${game}"] button`);
       await page.tap('#start-mode');
+      assert.equal(await page.locator('#status,.game-status,.game-footer [role=status]').count(),0,game);
       await page.tap('#controls-help');
       const dialog = page.locator('#controls-dialog');
       assert.ok(await dialog.locator('figure > svg').first().isVisible(), game);
@@ -500,7 +498,7 @@ test('Controls move after level 3 and global preferences survive a relaunch', as
   await tap('#back');
   assert.equal(await page.isVisible('#controls-help'), true);
   assert.equal(await page.innerText('#level-label'), 'Level');
-  assert.equal(await page.innerText('#status'), 'This arrow clears the path to victory.');
+  assert.equal(await page.innerText('#game-announcement'), 'This arrow clears the path to victory.');
   await tap('#pause');
   await tap('#leave');
   assert.equal(await page.innerText('[data-game=arrow-cube] button'), 'Play');
@@ -557,13 +555,13 @@ test('Rotation keeps the map position, guide, pause menu and active board', asyn
   await page.tap('#locate-level');
   await page.tap('.level-trail [aria-current]');
   await page.tap('#hint');
-  const status = await page.innerText('#status');
+  const status = await page.innerText('#game-announcement');
   await page.tap('#pause');
   await page.setViewportSize(portrait);
   await page.tap('#back');
   await page.setViewportSize(landscape);
   await page.waitForSelector('#hint:enabled');
-  assert.equal(await page.innerText('#status'), status);
+  assert.equal(await page.innerText('#game-announcement'), status);
   assert.equal(await page.innerText('#level-count'), '1 / 100');
 });
 
@@ -1533,7 +1531,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   await page.touchscreen.tap(key5.x + key5.width / 2, key5.y + key5.height / 2);
   snap = await sudokuInspect(page);
   assert.equal(snap.keys.find(k => k.digit === 5).highlighted, true);
-  assert.equal(await page.innerText('#status'), 'Digit 5 highlighted · select a cell');
+  assert.equal(await page.innerText('#game-announcement'), 'Digit 5 highlighted · select a cell');
 
   // Tapping an empty cell while a digit is highlighted must ONLY select the cell, not auto-fill 5
   await page.touchscreen.tap(emptyCell.x + emptyCell.width / 2, emptyCell.y + emptyCell.height / 2);
@@ -2016,6 +2014,10 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
     await launch();
     await page.tap('#resume-free');
     await canvas.waitFor();
+    if(id==='orbit'){
+      assert.ok(saved.height>400);
+      orbitModel.resizeField(saved,400);
+    }
     assert.deepEqual(await read(),saved);
     await page.tap('#pause');
     await page.tap('#restart');
@@ -2100,6 +2102,9 @@ test('Orbit lasers fire while balls stay docked, and touch steering supports re-
       const cdp=await context.newCDPSession(page);
       const press=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
       const pad=await page.locator('#orbit-pad').boundingBox();
+      assert.equal(pad.height,48);
+      assert.ok(caught.height>400 && caught.y===orbitModel.shipY(caught)-orbitModel.ballRadius(caught));
+      assert.ok(bounds.height>=440 && bounds.y+bounds.height<=pad.y);
       const finger={x:pad.x+12,y:pad.y+20,id:1};
       await press('touchStart',finger);
       finger.x+=36;
@@ -2140,7 +2145,7 @@ test('Orbit lasers fire while balls stay docked, and touch steering supports re-
     assert.ok(fired.paddle>180 && fired.aim>.2);
     assert.ok([fired,...fired.extras].every(b=>!b.hold && b.dy<0));
     assert.equal(fired.points,300);
-    assert.equal(await page.innerText('#status'),'Lasers fire automatically');
+    assert.equal(await page.innerText('#game-announcement'),'Lasers fire automatically');
     assert.equal(fired.moves,1);
   }
 });
