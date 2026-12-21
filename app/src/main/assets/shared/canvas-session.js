@@ -105,6 +105,9 @@ export function canvasSession(context, game) {
   function start(record) {
     state = record;
     earned = 0;
+    // Reset the WebView scroll offset while the long catalog still occupies
+    // the document, before switching to the fixed full-screen canvas.
+    if(window.scrollY) window.scrollTo(0,0);
     shell.showBoard();
     view.start(state);
     render();

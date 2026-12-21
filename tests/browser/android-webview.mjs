@@ -14,10 +14,22 @@ try {
   const page=await webview.page();
   page.setDefaultTimeout(15000);
   const errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  page.on('pageerror',error=>{
+    console.error(error.stack);
+    errors.push(error.message);
+  });
+  page.on('console',msg=>{if(msg.text().startsWith('input ')) console.log(msg.text());});
   await page.waitForSelector('#catalog .game-card');
   console.log(await page.evaluate(()=>navigator.userAgent));
   const before=version==='before';
+  await page.evaluate(()=>{
+    for(const type of ['pointerdown','pointerup','pointercancel','click']){
+      document.addEventListener(type,e=>{
+        console.log('input '+JSON.stringify({type,target:e.target.id || e.target.tagName,
+          x:e.clientX,y:e.clientY,scrollY,hidden:document.hidden}));
+      },true);
+    }
+  });
   if(before){
     await page.evaluate(()=>localStorage.setItem('upgrade-probe','previous'));
   }else{
@@ -29,7 +41,9 @@ try {
     const el=page.locator(selector);
     await el.waitFor({state:'visible'});
     await el.scrollIntoViewIfNeeded();
-    const [x,y]=await el.evaluate((node,cell)=>{
+    const [x,y]=await el.evaluate(async (node,cell)=>{
+      // Wait for Android to present the frame after closing a dialog.
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
       const rect=node.getBoundingClientRect();
       let x=rect.left+rect.width/2,y=rect.top+rect.height/2;
       if(cell){
@@ -44,33 +58,42 @@ try {
       }
       return [x,y].map(v=>Math.round(v*devicePixelRatio));
     },cell);
+    console.log('Android tap',selector,x,y);
     await device.shell('input tap '+x+' '+y);
   }
 
   for(const id of ['orbit','reef']){
     const launch='[data-game="'+id+'"] button';
-    if(before && !await page.locator(launch).count()) continue;
+    if(before){
+      // Warm the old game modules without requiring a working old UI.
+      if(await page.locator(launch).count()){
+        await page.locator(launch).evaluate(button=>button.click());
+        await page.locator('#start-mode').evaluate(button=>button.click());
+        await page.waitForSelector('#'+id+'-board');
+        await page.reload();
+        await page.waitForSelector('#catalog .game-card');
+      }
+      continue;
+    }
     await tap(launch);
     await tap('#start-mode');
     const canvas='#'+id+'-board';
     await page.waitForSelector(canvas);
     const key='free-vibe-clickers:game:'+id+':v1';
-    if(!before){
-      if(id==='reef'){
-        const state=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
-        const pair=hint(state);
-        assert.equal(pair.length,2);
-        for(const i of pair) await tap(canvas,{cols:state.cols,rows:state.rows,i});
-        await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].found===1,key);
-      }else{
-        await tap(canvas);
-        await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].dy!==0,key);
-      }
+    if(id==='reef'){
+      const state=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
+      const pair=hint(state);
+      assert.equal(pair.length,2);
+      for(const i of pair) await tap(canvas,{cols:state.cols,rows:state.rows,i});
+      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].found===1,key);
+    }else{
+      await tap(canvas);
+      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].dy!==0,key);
     }
     await tap('#pause');
     await tap('#leave');
     await page.waitForSelector('#menu');
-    console.log(id,before ? 'opened before update' : 'input, pause and exit passed');
+    console.log(id,'input, pause and exit passed');
   }
   assert.deepEqual(errors,[]);
 }finally{
