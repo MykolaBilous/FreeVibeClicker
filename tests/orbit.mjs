@@ -60,17 +60,88 @@ catchDrop(s,'heart');
 assert.equal(s.points,500);
 
 const multi=flight();
-for(let i=0;i<3;i++) catchDrop(multi,'split');
-assert.equal(multi.extras.length,4);
+for(const count of [3,9,27]){
+  catchDrop(multi,'split');
+  assert.equal(multi.extras.length+1,count);
+}
 Object.assign(multi,{y:game.height+7,dy:1});
 game.advance(multi,.01);
 assert.equal(multi.lives,3);
-assert.equal(multi.extras.length,3);
+assert.equal(multi.extras.length,25);
 assert.ok(multi.dy<0);
 for(const ball of [multi,...multi.extras]) Object.assign(ball,{y:game.height+7,dy:1});
 game.advance(multi,.01);
 assert.equal(multi.lives,2);
 assert.equal(multi.dy,0);
+
+const sizes=flight();
+assert.equal(game.ballRadius(sizes),5);
+for(const [kind,expected] of [
+  ['tiny',4],['tiny',3],['tiny',3],['large',4],['large',5],
+  ['large',6],['large',7],['large',7],['tiny',6]
+]){
+  catchDrop(sizes,kind);
+  assert.equal(game.ballRadius(sizes),expected);
+  assert.equal(sizes.timers.tiny,undefined);
+  assert.ok(game.canResume(structuredClone(sizes)));
+}
+Object.assign(sizes,{y:410,dy:1});
+game.advance(sizes,.01);
+assert.equal(sizes.ballLevel,0);
+
+const caught=flight();
+game.collect(caught,'magnet');
+game.collect(caught,'split');
+const [left,right]=caught.extras;
+Object.assign(left,{x:100,y:220});
+Object.assign(right,{x:250,y:210});
+incoming(caught,caught.paddle);
+assert.ok(caught.hold && game.moving(caught));
+assert.ok(left.y<220 && right.y<210);
+game.steer(caught,130);
+assert.equal(caught.x,130);
+Object.assign(left,{x:130,y:344,dy:1});
+game.advance(caught,.02);
+assert.equal(left.hold,true);
+const lastY=right.y;
+game.collect(caught,'split');
+assert.equal(caught.extras.length,8);
+assert.equal([caught,...caught.extras].filter(b=>b.hold).length,6);
+assert.equal(caught.extras.filter(b=>b.y===lastY).length,3);
+game.steer(caught,250);
+game.aim(caught,.4);
+game.collect(caught,'large');
+const held=[caught,...caught.extras].filter(b=>b.hold);
+assert.ok(held.every(b=>b.y===344 && Math.abs(b.x-250)<=caught.half));
+assert.equal(new Set(held.map(b=>b.dx)).size,held.length);
+assert.ok(game.canResume(JSON.parse(JSON.stringify(caught))));
+const stillFlying=structuredClone(right);
+game.launch(caught);
+assert.ok([caught,...caught.extras].every(b=>b.dy<0 && !b.hold));
+assert.deepEqual(right,stillFlying);
+
+const last=flight();
+game.collect(last,'magnet');
+game.collect(last,'split');
+Object.assign(last.extras[0],{x:180,y:344,dy:1});
+Object.assign(last.extras[1],{y:410,dy:1});
+Object.assign(last,{y:410,dy:1});
+game.advance(last,.02);
+assert.equal(last.lives,3);
+assert.equal(last.hold,true);
+assert.equal(last.extras.length,0);
+game.steer(last,95);
+game.launch(last);
+assert.ok(last.dy<0 && last.x===95);
+
+const legacy=flight();
+delete legacy.ballLevel;
+delete legacy.aim;
+Object.assign(legacy,{hold:1.5,dy:0,timers:{tiny:4,magnet:8}});
+assert.ok(game.canResume(legacy));
+assert.equal(legacy.ballLevel,-1);
+assert.equal(legacy.hold,true);
+assert.equal(legacy.y,game.floor-game.ballRadius(legacy));
 
 const guard=flight();
 catchDrop(guard,'shield');
@@ -82,10 +153,15 @@ assert.ok(guard.dy<0);
 catchDrop(guard,'magnet');
 incoming(guard,guard.paddle);
 assert.equal(guard.dy,0);
-assert.ok(guard.hold>0);
-game.advance(guard,2.01);
+assert.equal(guard.hold,true);
+game.advance(guard,15);
+assert.equal(guard.dy,0,'Held balls require an explicit launch even after magnet expiry');
+game.steer(guard,90);
+assert.equal(guard.x,90);
+game.launch(guard);
 assert.ok(guard.dy<0);
 assert.equal(guard.moves,1);
+catchDrop(guard,'magnet');
 const before=structuredClone(guard.blocks);
 for(let i=0;i<10;i++){
   game.launch(guard);
@@ -93,10 +169,13 @@ for(let i=0;i<10;i++){
 }
 assert.deepEqual(guard.blocks,before,'Returns alone must never clear a block');
 game.launch(guard);
-assert.equal(guard.hold,0);
+assert.equal(guard.hold,false);
 
 const shooter=flight();
 catchDrop(shooter,'guns');
+assert.equal(shooter.shots.length,0);
+assert.ok(game.shoot(shooter));
+assert.ok(!game.shoot(shooter));
 assert.equal(shooter.shots.length,2);
 catchDrop(shooter,'tiny');
 assert.ok(game.ballRadius(shooter)<game.radius);
@@ -196,6 +275,7 @@ for(let level=1;level<=100;level++){
   if(level>=18) assert.ok(board.blocks.some(b=>b.drop==='guns'));
   assert.equal(board.walls.length>0,level>=25);
   assert.equal(board.total,board.blocks.length);
+  for(const kind of ['large','tiny','split']) assert.ok(board.blocks.some(b=>b.drop===kind));
   for(const w of board.walls) assert.ok(board.blocks.every(b=>b.x!==w.x || b.y>w.y));
   for(const kind of ['wide','shrink']) assert.ok(board.blocks.filter(b=>b.drop===kind).length>=2);
   layouts.add(board.blocks.map(b=>b.x+','+b.y).join(' '));

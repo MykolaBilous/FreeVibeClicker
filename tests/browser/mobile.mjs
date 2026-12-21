@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
+import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import { chromium } from 'playwright-core';
 import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
@@ -2001,7 +2002,10 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
       await page.mouse.move(x+width*.75,y+height/2);
       assert.equal((await read()).dy,0);
       await page.mouse.up();
-      assert.ok((await read()).dx>0);
+      assert.equal((await read()).dy,0);
+      await page.keyboard.press('Space');
+      assert.ok((await read()).dy<0);
+      assert.ok((await read()).paddle>180);
       await page.tap('#hint');
     }
     await page.tap('#pause');
@@ -2060,6 +2064,61 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await clear();
   await page.tap('#resume');
   assert.ok((await read()).boards[2]);
+});
+
+test('Orbit steers with caught balls and fires only on Space or explicit touch',async t=>{
+  const key='free-vibe-clickers:game:orbit:v1';
+  for(const touch of [false,true]){
+    const context=await browser.newContext({locale:'en-US',viewport:touch?{width:360,height:640}:{width:1100,height:800},
+      isMobile:touch,hasTouch:touch});
+    t.after(()=>context.close());
+    const page=await context.newPage();
+    page.setDefaultTimeout(5000);
+    const board=orbitModel.create(8,42);
+    Object.assign(board,{moves:1,hold:true,aim:.2,dx:.2,timers:{magnet:12,guns:10}});
+    orbitModel.collect(board,'split');
+    const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
+    await page.goto(origin+'/index.html');
+    await page.evaluate(({key,board})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:board}})),{key,board});
+    await page.click('[data-game=orbit] button');
+    await page.click('#start-mode');
+    const canvas=page.locator('#orbit-board');
+    await canvas.waitFor();
+    const bounds=await canvas.boundingBox();
+    assert.equal(await page.isVisible('#orbit-fire'),touch);
+    if(touch){
+      const cdp=await context.newCDPSession(page);
+      const press=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      const finger={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2,id:1};
+      await press('touchStart',finger);
+      finger.x+=60;
+      finger.y+=30;
+      await press('touchMove',finger);
+      const button=await page.locator('#orbit-fire').boundingBox();
+      const trigger={id:2,x:button.x+button.width/2,y:button.y+button.height/2};
+      await press('touchStart',finger,trigger);
+      await press('touchEnd');
+    }else{
+      await canvas.click();
+      await page.keyboard.press('KeyD');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('KeyS');
+      await page.keyboard.press('ArrowDown');
+      await page.click('#pause');
+      const held=await read();
+      assert.ok(held.hold && held.extras.every(b=>b.hold));
+      assert.equal(held.shots.length,0);
+      assert.ok(held.paddle>180 && held.aim>.2);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#hint:enabled');
+      await page.keyboard.press('Space');
+    }
+    const fired=await read();
+    assert.ok(fired.paddle>180 && fired.aim>.2);
+    assert.ok([fired,...fired.extras].every(b=>!b.hold && b.dy<0));
+    assert.equal(fired.shots.length,2);
+    assert.equal(fired.moves,1);
+  }
 });
 
 test('Orbit reports the score and preserves the best result on replay',async t=>{

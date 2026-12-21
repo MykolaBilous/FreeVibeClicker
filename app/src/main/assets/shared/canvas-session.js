@@ -28,7 +28,7 @@ export function canvasSession(context, game) {
     markup:{
       title, sizeLabel:game.sizeLabel, resumeLabel:'Продовжити збережену гру',
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
-      actions:'',controls:game.controls,showResult:!!game.result,
+      actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,
       tasks:progressTask('goal',game.goal,game.icon)+
         `<li class="level-task" id="rating-task"><span class="task-mark">${actionIcons.stars}</span>
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`
@@ -45,7 +45,7 @@ export function canvasSession(context, game) {
     }
   });
   const canvas = shell.get(id+'-board');
-  const view = game.view({canvas,canInteract:shell.canInteract,change});
+  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change});
   const observer = new ResizeObserver(()=>{
     if(!state) return;
     view.resize();

@@ -686,6 +686,15 @@ dialog::backdrop { background: #21192f66; }
     radial-gradient(ellipse at 10% 85%,#51cbee,transparent 50%),
     linear-gradient(140deg,#1555b5,#4131a9 55%,#a370ea);
 }
+.game-footer #orbit-fire {
+  min-height:48px; min-width:106px; border:2px solid #fff; border-radius:18px;
+  background:linear-gradient(#fff597,#ffbd46); color:#532805; font-weight:800;
+  box-shadow:0 3px 0 #a04136; touch-action:none; user-select:none;
+}
+.game-footer #orbit-fire:active { transform:translateY(2px); box-shadow:none; }
+@media (hover:hover) and (pointer:fine) {
+  .game-footer #orbit-fire { display:none; }
+}
 @media (min-width:560px) {
   .play-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
 }
@@ -694,9 +703,8 @@ dialog::backdrop { background: #21192f66; }
   .board:has(.play-area) .game-topbar { grid-template-columns:1fr 164px; }
   .board:has(.play-area) .game-footer { grid-template-areas:"help status actions"; grid-template-columns:115px 1fr 115px; }
   .board #orbit-area { bottom:max(8px,env(safe-area-inset-bottom)); }
-  #orbit-area ~ .game-footer { grid-template-areas:"help . status"; grid-template-columns:115px 1fr 158px; }
+  #orbit-area ~ .game-footer { grid-template-areas:". . status" "help . actions"; grid-template-columns:115px 1fr 158px; }
   #orbit-area ~ .game-footer .game-status { font-size:.8rem; }
-  #orbit-area ~ .game-footer .game-footer-actions { display:none; }
   #orbit-area ~ .game-footer button { padding-inline:6px; }
 }
 .game-card:is([data-game=reef],[data-game=grove],[data-game=orbit]) .game-cover { height:auto; aspect-ratio:1.55; object-fit:cover; }

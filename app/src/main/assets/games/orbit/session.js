@@ -1,15 +1,19 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {pieces,fleet,fx,icons,steel} from './art.js';
 import {brickWidth,brickHeight,unlock} from './formations.js';
-import {controls} from './guide.js';
+import {controls,fireIcon} from './guide.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
 
 const {width,height,floor,ceiling,ballRadius}=model;
-const launch=label('Прицілься й відпусти','Aim and release');
+const launch=label('Торкнися поля або «Пуск»','Tap the field or Launch');
+const keyboardLaunch=label('Пробіл · запуск','Space · launch');
 const drag=label('Відбивай кулю й лови капсули','Return the ball and catch capsules');
 const resume=label('Торкнися, щоб продовжити','Tap to continue');
-const hold=label('Магніт · прицілься й відпусти','Magnet · aim and release');
+const hold=label('Магніт · натисни «Пуск»','Magnet · tap Launch');
+const keyboardHold=label('Магніт · натисни пробіл','Magnet · press Space');
+const shoot=label('Утримуй «Пуск» для стрільби','Hold Launch to fire');
+const keyboardShoot=label('Утримуй пробіл для стрільби','Hold Space to fire');
 const fire=label('Вогняна куля · наскрізний удар','Fireball · piercing hits');
 const needLaser=label('Злови капсулу лазерів або вогню','Catch lasers or fire');
 const intro={
@@ -28,8 +32,11 @@ function dot(ctx,x,y,r,color){
   ctx.fill();
 }
 
-function view({canvas,canInteract,change}){
-  let s,board,frame,previous,dragging,guide,backdrop;
+function view({canvas,get,canInteract,change}){
+  let s,board,frame,previous,dragging,guide,backdrop,firePointer;
+  const keys=new Set();
+  const desktop=matchMedia('(hover:hover) and (pointer:fine)');
+  const button=get('orbit-fire');
   const trail=[],effects=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const layer=document.createElement('canvas');
@@ -38,8 +45,19 @@ function view({canvas,canInteract,change}){
   const sky=bitmap('games/orbit/sky.webp',invalidate);
   const ships=bitmap(fleet.url,draw);
   const sprites=bitmap(fx.url,draw);
+  const large=document.createElement('canvas');
+  large.width=large.height=72;
+  const badge=large.getContext('2d');
+  dot(badge,36,36,35,'#fff');
+  dot(badge,36,36,31,'#00965d');
+  dot(badge,31,36,21,'#cefdff');
+  dot(badge,26,29,7,'#fff');
+  dot(badge,53,51,16,'#008a56');
+  badge.fillStyle='white';
+  badge.fillRect(42,48,22,6);badge.fillRect(50,40,6,22);
 
   function icon(ctx,kind,x,y,size){
+    if(kind==='large') return ctx.drawImage(large,x-size/2,y-size/2,size,size);
     fx.draw(ctx,sprites,icons[kind],x-size/2,y-size/2,size,size);
   }
   function invalidate(){
@@ -81,10 +99,13 @@ function view({canvas,canInteract,change}){
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 14px sans-serif';
     ctx.fillStyle='white';ctx.fillText(String(s.points).padStart(6,'0'),56,14);
     const ship=model.shipIndex(s);
-    const span=22+ship*7;
-    fleet.draw(ctx,ships,ship,161-span/2,7,span,12);
+    const span=19+ship*6;
+    fleet.draw(ctx,ships,ship,136-span/2,7,span,12);
     ctx.fillStyle='#ffe682';
-    ctx.fillText(s.shipLevel>0 ? '+'+s.shipLevel : String(s.shipLevel),192,14);
+    ctx.fillText(s.shipLevel>0 ? '+'+s.shipLevel : String(s.shipLevel),161,14);
+    icon(ctx,'ball',195,13,ballRadius(s)*2+4);
+    ctx.fillText(s.ballLevel>0 ? '+'+s.ballLevel : String(s.ballLevel),208,14);
+    if(s.extras.length) ctx.fillText('×'+(1+s.extras.length),237,14);
     let x=348;
     for(const kind in s.timers){
       icon(ctx,kind,x,11,17);
@@ -140,18 +161,18 @@ function view({canvas,canInteract,change}){
     ctx.lineTo(s.paddle+s.half,floor+h*.46);
     ctx.globalAlpha=.28;ctx.fill();ctx.globalAlpha=1;
     ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.6;ctx.stroke();
-    if(s.hold) ctx.fillRect(s.paddle-s.half,floor+30,s.half*s.hold,2);
-    if(!s.dy && !guide){
-      const rise=Math.sqrt(1-s.dx*s.dx);
-      for(let i=1;i<=9;i++) dot(ctx,s.x+s.dx*i*10,s.y-rise*i*10,1.8,'#fff');
-    }
     if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#8cffff');
     const tint=s.timers.fire ? '#ffb221' : '#60efff';
     const r=ballRadius(s);
     if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,(i+1)*r/8,tint+'99'));
     function ball(b){
-      dot(ctx,b.x,b.y,r+2,'#123068');
-      dot(ctx,b.x,b.y,r+1,tint);
+      if(!b.dy && !guide){
+        const rise=Math.sqrt(1-b.dx*b.dx);
+        const steps=s.extras.length ? 5 : 9;
+        for(let i=1;i<=steps;i++) dot(ctx,b.x+b.dx*i*10,b.y-rise*i*10,1.6,'#fff');
+      }
+      dot(ctx,b.x,b.y,r+1.25,'#123068');
+      dot(ctx,b.x,b.y,r+.6,tint);
       icon(ctx,'ball',b.x,b.y,r*2);
     }
     for(const b of s.extras) ball(b);
@@ -165,6 +186,23 @@ function view({canvas,canInteract,change}){
     layer.height=Math.max(1,Math.round(height*unit));
     invalidate();
   }
+  function schedule(){
+    if(frame!=null || guide || !canInteract()) return;
+    if(!keys.size && !model.moving(s) && !s.drops.length && !s.shots.length &&
+        !effects.length && !Object.keys(s.timers).length){
+      previous=null;
+      return;
+    }
+    previous??=performance.now();
+    frame=requestAnimationFrame(tick);
+  }
+  const pressed=(a,b)=>Number(keys.has(a) || keys.has(b));
+  function keyboard(dt){
+    const move=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
+    const turn=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
+    if(move) model.steer(s,s.paddle+move*dt*385);
+    if(turn) model.aim(s,turn*dt*1.7);
+  }
   function tick(now){
     frame=null;
     if(!canInteract() || guide) return;
@@ -172,66 +210,110 @@ function view({canvas,canInteract,change}){
       trail.push([s.x,s.y]);
       if(trail.length>7) trail.shift();
     }
-    const dt=Math.min((now-previous)/1000,.05);
+    const dt=model.clamp((now-previous)/1000,0,.05);
     previous=now;
     for(let i=effects.length-1;i>=0;i--){
       effects[i].age+=dt/.42;
       if(effects[i].age>=1) effects.splice(i,1);
     }
-    const effect=model.advance(s,dt,reduced.matches ? undefined : effects);
+    if(keys.size) keyboard(dt);
+    const effect=model.advance(s,dt,reduced.matches ? undefined : effects,keys.has('Space') || firePointer!=null);
     for(const event of effects) event.age ??= 0;
     if(effect!==undefined) change(effect);
-    else {draw();frame=requestAnimationFrame(tick);}
+    else {draw();schedule();}
+  }
+  function clearInput(){
+    keys.clear();
+    dragging=null;
+    firePointer=null;
   }
   function stop(){
+    clearInput();
     trail.length=0;
     cancelAnimationFrame(frame);
     frame=null;
-    dragging=null;
+    previous=null;
   }
   function sync(){
+    if(!s.dy) trail.length=0;
     if(!s.dy && !s.hold) effects.length=0;
     draw();
-    if(!canInteract() || (!s.dy && !s.hold) || guide) return stop();
-    if(frame==null){previous=performance.now();frame=requestAnimationFrame(tick);}
+    if(!canInteract() || guide) return stop();
+    schedule();
   }
+  function trigger(){
+    if(!s || !canInteract()) return;
+    const resume=!!guide;
+    guide=null;
+    const launched=model.launch(s);
+    const fired=model.shoot(s);
+    if(launched || fired || resume) change('place');
+  }
+  const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
+  function keyDown(e){
+    if(!s || !canInteract() || e.altKey || e.ctrlKey || e.metaKey ||
+        !bindings.includes(e.code) || e.target.closest?.('input,select,textarea,[contenteditable]')) return;
+    e.preventDefault();
+    if(e.repeat || keys.has(e.code) || (guide && e.code!=='Space')) return;
+    keys.add(e.code);
+    if(e.code==='Space') trigger();
+    else {keyboard(1/60);draw();schedule();}
+  }
+  function keyUp(e){keys.delete(e.code);}
+  window.addEventListener('keydown',keyDown);
+  window.addEventListener('keyup',keyUp);
+  window.addEventListener('blur',clearInput);
+  button.onpointerdown=e=>{
+    if(e.pointerType==='mouse' || !canInteract() || firePointer!=null) return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    firePointer=e.pointerId;
+    trigger();
+  };
+  button.onlostpointercapture=button.onpointercancel=button.onpointerup=e=>{
+    if(firePointer===e.pointerId) firePointer=null;
+  };
   canvas.onpointerdown=e=>{
-    if(!canInteract() || !e.isPrimary) return;
-    if(e.pointerType==='mouse' && e.buttons) canvas.setPointerCapture(e.pointerId);
-    dragging={id:e.pointerId,rect:canvas.getBoundingClientRect()};
+    if(!canInteract() || dragging || e.button!==0) return;
+    canvas.setPointerCapture(e.pointerId);
+    const rect=canvas.getBoundingClientRect();
+    const [x,y]=board.point(e,rect);
+    const touch=e.pointerType!=='mouse';
+    dragging={id:e.pointerId,rect,x,y,lastY:y,moved:false,canTap:touch && (model.ready(s) || !!s.timers.guns)};
     if(guide){
+      dragging.canTap=false;
       guide=null;
-      if(!s.dy) model.launch(s);
-      change('place');
+      sync();
       return;
     }
-    if(s.dy) model.steer(s,board.point(e,dragging.rect)[0]);
+    if(!touch && s.dy) model.steer(s,x);
   };
   canvas.onpointermove=e=>{
     if(dragging?.id!==e.pointerId || !canInteract()) return;
-    const x=board.point(e,dragging.rect)[0];
-    if(s.dy) model.steer(s,x);
-    else{
-      const dx=model.clamp((x-s.paddle)/150,-.85,.85);
-      s.dx=Math.abs(dx)<.08 ? (Math.sign(s.dx)||1)*.08 : dx;
-      draw();
-    }
+    const [x,y]=board.point(e,dragging.rect);
+    if(!dragging.moved && Math.hypot(x-dragging.x,y-dragging.y)<5) return;
+    dragging.moved=true;
+    model.steer(s,x);
+    if(model.ready(s)) model.aim(s,(y-dragging.lastY)/110);
+    dragging.lastY=y;
+    if(frame==null) draw();
   };
   canvas.onpointerup=e=>{
     if(dragging?.id!==e.pointerId) return;
+    const tap=dragging.canTap && !dragging.moved;
     dragging=null;
-    if(canInteract() && !s.dy){
-      model.launch(s);
-      change('place');
-    }
+    if(tap) trigger();
   };
-  canvas.onpointercancel=()=>{dragging=null;};
+  canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+    if(dragging?.id===e.pointerId) dragging=null;
+  };
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
     status(){
       if(guide) return resume;
-      if(s.hold) return hold;
-      if(!s.dy) return !s.moves && intro[s.level] || launch;
+      if(s.hold || s.extras.some(b=>b.hold)) return desktop.matches ? keyboardHold : hold;
+      if(!s.dy) return (!s.moves && intro[s.level]) || (desktop.matches ? keyboardLaunch : launch);
+      if(s.timers.guns) return desktop.matches ? keyboardShoot : shoot;
       if(s.timers.fire) return fire;
       if(!s.timers.guns && s.blocks.length && s.blocks.every(b=>b.kind==='prism')) return needLaser;
       return drag;
@@ -247,12 +329,18 @@ function view({canvas,canInteract,change}){
         if(!copy.blocks.length || copy.dx!==dx || copy.dy!==dy || copy.y>=floor-ballRadius(copy)) break;
       }
     },
-    dispose:stop
+    dispose(){
+      stop();
+      window.removeEventListener('keydown',keyDown);
+      window.removeEventListener('keyup',keyUp);
+      window.removeEventListener('blur',clearInput);
+    }
   };
 }
 
 export const createSession=context=>canvasSession(context,{
   ...orbit,model,view,controls,
+  actions:`<button id="orbit-fire" type="button">${fireIcon}${label('Пуск','Launch')}</button>`,
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Ряди блоків','Block rows'),goal:label('Розбити кристали','Break crystals'),
   rating:label('Втрати на ★★★','Misses for ★★★'),icon:'M2 5h20v14H2zM2 12h20M12 5v7m-5 0v7m10-7v7',

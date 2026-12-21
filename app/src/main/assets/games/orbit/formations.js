@@ -3,7 +3,7 @@ import {seededRandom} from '../../random.js';
 export const baseSeed=71832;
 export const brickWidth=27, brickHeight=12;
 export const pitchX=29, pitchY=15;
-export const capsules=['wide','shrink','split','magnet','guns','shield','heart','slow','fast','tiny','fire'];
+export const capsules=['wide','shrink','split','magnet','guns','shield','heart','slow','fast','tiny','large','fire'];
 // Atlas cells indexed by remaining hits. No badges are overlaid on the crystals.
 export const crystal=[null,5,0,3,2];
 export const bombColor=1, prismColor=6;
