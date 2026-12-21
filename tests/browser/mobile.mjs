@@ -1988,18 +1988,20 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
     assert.equal((await read()).seed,0);
     const {x,y,width,height}=await canvas.boundingBox();
     if(id==='reef') {
-      await page.mouse.move(x+width/3,y+height/2);
-      await page.mouse.down();
-      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('top card to bottom'));
-      await page.mouse.up();
-      assert.equal((await read()).moves,0);
-      await page.touchscreen.tap(x+width/3,y+height/2);
+      const unit=Math.min(width,height)/4.64;
+      await page.touchscreen.tap(x+width/2-unit*.5,y+height/2-unit*.5);
+      assert.equal((await read()).selected,5);
     } else if(id==='grove') {
       const {paths,size}=await read();
       const step=paths[0][0], unit=Math.min(width,height)/size;
       await page.touchscreen.tap(x+width/2+unit*(step%size+.5-size/2),y+height/2+unit*(Math.floor(step/size)+.5-size/2));
     } else {
-      await canvas.tap();
+      await page.mouse.move(x+width/2,y+height/2);
+      await page.mouse.down();
+      await page.mouse.move(x+width*.75,y+height/2);
+      assert.equal((await read()).dy,0);
+      await page.mouse.up();
+      assert.ok((await read()).dx>0);
       await page.tap('#hint');
     }
     await page.tap('#pause');
@@ -2032,29 +2034,21 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await page.tap('[data-game=reef] button');
   await page.tap('#start-mode');
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')));
-  const {cards,piles}= (await read()).boards[1];
+  const {cards,cols,rows}= (await read()).boards[1];
   const {x,y,width,height}=await page.locator('#reef-board').boundingBox();
-  let unit=0,cols,rows;
-  for(let n=2;n<=piles.length;n++){
-    const h=Math.ceil(piles.length/n), scale=Math.min(width/n,height/h);
-    if(scale>unit){unit=scale;cols=n;rows=h;}
-  }
+  const unit=Math.min(width/(cols+.64),height/(rows+.64));
   async function clear(){
-    const found=new Set();
-    while(found.size<cards.length/2){
+    for(let n=1;n<=cards.length/2;n++){
       const state=(await read()).boards[1];
       const pair=reefModel.hint(state);
       assert.equal(pair.length,2);
-      const [k,mate]=pair.map(i=>piles.findIndex(p=>p.includes(i)));
-      for(const slot of [k,mate]){
+      for(const slot of pair){
         const row=Math.floor(slot/cols);
-        const offset=row===rows-1 ? (cols*rows-piles.length)/2 : 0;
-        await page.touchscreen.tap(x+width/2+unit*(slot%cols+offset+.5-cols/2),y+height/2+unit*(row+.5-rows/2));
+        await page.touchscreen.tap(x+width/2+unit*(slot%cols+.5-cols/2),y+height/2+unit*(row+.5-rows/2));
       }
-      found.add(cards[pair[0]]);
-      if(found.size<cards.length/2){
-        assert.equal((await read()).boards[1].found.length,found.size);
-        await page.waitForTimeout(540); // allow the matched specimens to turn over
+      if(n<cards.length/2){
+        assert.equal((await read()).boards[1].found,n);
+        await page.waitForTimeout(350);
       }
     }
     await page.waitForSelector('#replay-level');
@@ -2066,4 +2060,37 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await clear();
   await page.tap('#resume');
   assert.ok((await read()).boards[2]);
+});
+
+test('Orbit reports the score and preserves the best result on replay',async t=>{
+  const context=await browser.newContext({locale:'en-US',viewport:{width:360,height:640},isMobile:true,hasTouch:true});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(6000);
+  const key='free-vibe-clickers:game:orbit:v1';
+  await page.goto(origin+'/index.html');
+  const launch=async()=>{
+    await page.tap('[data-game=orbit] button');
+    await page.tap('#start-mode');
+  };
+  await launch();
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.evaluate(key=>{
+    const saved=JSON.parse(localStorage.getItem(key));
+    const s=saved.boards[1];
+    s.blocks=[{x:160,y:300,color:0,hp:1,kind:'plain'}];
+    s.dx=.1;
+    s.points=1200;
+    localStorage.setItem(key,JSON.stringify(saved));
+  },key);
+  await page.reload();
+  await launch();
+  await page.tap('#orbit-board');
+  await page.waitForSelector('#game-result');
+  assert.equal(await page.innerText('#game-result'),'Score 1300 · Best 1300');
+  await page.tap('#replay-level');
+  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  assert.equal(saved.records['level-1'],1300);
+  assert.equal(saved.boards[1].points,0);
 });

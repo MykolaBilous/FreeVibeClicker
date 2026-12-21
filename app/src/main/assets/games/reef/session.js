@@ -2,154 +2,114 @@ import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {backs,clueCard,inks,marks,specimens} from './art.js';
+import {card,specimens} from './art.js';
 import * as model from './model.js';
 import {reef,label} from './catalog.js';
 
-const sums={},gaps={};
-for(let n=9;n<=11;n++) sums[n]=label('Один знак · сума '+n,'Same mark · sum '+n);
-for(let n=5;n<=7;n++) gaps[n]=label('Один знак · різниця '+n,'Same mark · difference '+n);
-const inspect=label('Стос зліва направо: від верхньої картки до дна','Stack from left to right: top card to bottom');
-const again=label('Перевір знак і числа','Check the marks and numbers');
-const peek=label('Цю пару можна зняти','This pair is available');
+const pick=label('З’єднай пару · до 2 поворотів','Link a pair · up to 2 turns');
+const fall=label('До 2 поворотів · карти падають ↓','Up to 2 turns · cards fall ↓');
+const drift=label('До 2 поворотів · карти пливуть →','Up to 2 turns · cards drift →');
+const blocked=label('Шлях перекритий. Звільни прохід','Path blocked. Clear a route');
+const shuffled=label('Ходи скінчилися. Карти перемішано','No moves left. Cards reshuffled');
 const controls=[
-  {label:'Правила',example:[guideDiagram(stamp(clueCard(0,2),40,38,66,-5)+stamp(clueCard(0,7),119,38,66,5)),
-    label('Сума 9: ◆2 і ◆7 утворюють пару','Sum 9: ◆2 and ◆7 make a pair')],
-    rows:[[actionIcons.tap,label('Прочитай сорочки','Read the card backs'),label('Шукай однакові знаки. Числа мають дати вказану внизу суму або різницю. Обери дві картки, щоб відкрити мешканця рифу.','Find two matching marks. Their numbers must give the sum or difference shown below the board. Tap both cards to reveal a reef creature.')],
-      [guideDiagram(stamp(clueCard(1,3),72,32,58)+stamp(clueCard(0,2),87,43,58)),label('Стоси','Stacks'),label('Доступні лише верхні картки. Якщо потрібна картка ще під іншою, зніми іншу пару. Утримуй стос для огляду. Повторний дотик скасовує вибір.','Only the top cards are available. If the card you need is buried, remove another pair first. Hold a stack to inspect it. Tap your selected card again to release it.')]]},
-  {label:label('Течія','Current'),rows:[
-    [actionIcons.tap,label('Огляд стосу','Inspect a stack'),label('Утримуй стос, щоб прочитати всі його картки зліва направо. Огляд безкоштовний: порівняй нижні картки перед вибором пари.','Hold a stack to read every card from left to right. Inspection is free. Compare the buried cards before choosing a pair.')],
-    [guideDiagram(stamp(clueCard(0,2),80,38,67)),label('Продовжуй занурення','Continue a dive'),label('Після пари стоси під нею позначено стрілкою ↧. Візьми хоча б одну наступну картку з такого стосу, щоб продовжити занурення. Пара з двох інших стосів починає нове.','After a match, look for ↧ on the stacks beneath it. Use at least one of those stacks in the next pair to continue your dive. Matching two other stacks starts a new dive.')]
-  ]},
+  {label:'Правила',example:[guideDiagram(stamp(card(0),26,48,45)+stamp(card(0),134,48,45)+
+    '<path d="M26 25V8H134V25" fill="none" stroke="#008575" stroke-width="5" stroke-linejoin="round"/>'),pick],
+    rows:[[actionIcons.tap,label('Однакові малюнки','Matching pictures'),label('Торкнися двох однакових карток. Лінія між ними проходить через порожні місця або навколо поля. Повторний дотик знімає вибір.','Tap two identical cards. The line can cross empty spaces or go around the outside. Tap again to deselect.')],
+      [guideDiagram(stamp(card(1),50,20,34)+stamp(card(1),50,57,34)+'<path d="M98 10V64l-12-13m12 13 12-13" stroke="#007e80" stroke-width="6" fill="none"/>'),label('Течія','Current'),label('На рівнях зі стрілкою карти зсуваються в її бік після кожної пари. Якщо ходи скінчаться, решта карт перемішається.','On levels with an arrow, cards slide that way after each pair. If no moves remain, the remaining cards shuffle.')]]},
   {label:'Поради',rows:[
-    [actionIcons.hint,'Підказка',label('Лампочка підсвітить доступну пару. Коли друга картка схована під іншою, підказка покаже інший хід.','The bulb highlights an available pair. If your partner is buried it shows a different move.')],
-    [actionIcons.stars,'Три зірки',label('Розбери стоси за мінімальну кількість занурень. Кожна помилка й підказка додає одиницю до витрат. Скасування вибору безкоштовне.','Use the fewest dives possible. Each mistake and hint adds one to your cost. Releasing a selected card is free.')]
+    [actionIcons.hint,'Підказка',label('Лампочка покаже вільний шлях. Спершу вибери картку, щоб перевірити її пару.','The bulb shows a clear path. Select a card first to look for its partner.')],
+    [actionIcons.stars,'Три зірки',label('Підказка або спроба з’єднати перекриту пару коштує одного штрафного бала. Зміна вибору безкоштовна.','A hint or an attempt to link a blocked pair costs one penalty point. Changing your selection is free.')]
   ]}
 ];
 
-function view({canvas,canInteract,change}) {
-  let s,board,cols,rows,timer,hold,pressed,preview,shown=[],matched=[];
-  const faces=bitmap(specimens.url,draw), back=bitmap(backs,draw);
-  function resize() {
-    const ratio=canvas.clientWidth/canvas.clientHeight, count=s.piles.length;
-    let best=0;
-    for(let n=2;n<=count;n++) {
-      const height=Math.ceil(count/n);
-      const scale=Math.min(ratio/n,1/height);
-      if(scale>best){best=scale;cols=n;rows=height;}
-    }
-    board=fit(canvas,cols,rows);
+function view({canvas,canInteract,change}){
+  let s,board,rotated,w,h,timer,trace,message;
+  const faces=bitmap(specimens.url,draw);
+  const back=bitmap('games/reef/backs.webp',draw);
+  const margin=.32;
+  function resize(){
+    rotated=canvas.clientWidth>canvas.clientHeight;
+    w=(rotated ? s.rows : s.cols)+2*margin;
+    h=(rotated ? s.cols : s.rows)+2*margin;
+    board=fit(canvas,w,h);
     draw();
   }
-  const offset=row=>row===rows-1 ? (cols*rows-s.piles.length)/2 : 0;
+  function center(x,y){
+    const coord=v=>margin+.5+Math.max(-.7,v);
+    return rotated ? [coord(Math.min(y,s.rows-.3)),coord(Math.min(x,s.cols-.3))] :
+      [coord(Math.min(x,s.cols-.3)),coord(Math.min(y,s.rows-.3))];
+  }
   function draw(){
     if(!board) return;
     const {ctx}=board;
-    ctx.clearRect(0,0,cols,rows);
-    const top=model.tops(s), current=model.currentPiles(s);
-    s.piles.forEach((pile,k)=>{
-      const row=Math.floor(k/cols), x=k%cols+offset(row)+.055, y=row+.04;
-      const i=pile.find(j=>matched.includes(j)) ?? top[k];
-      if(i<0) return;
-      const depth=pile.indexOf(i), face=s.cards[i], group=model.crest(face);
-      const turned=s.open.includes(i) || matched.includes(i);
-      for(let j=Math.min(depth,3);j>0;j--){
-        ctx.fillStyle='#1f494a';ctx.strokeStyle='#c79b60';ctx.lineWidth=.014;
-        ctx.fillRect(x+j*.011,y+j*.035,.86,.83);ctx.strokeRect(x+j*.011,y+j*.035,.86,.83);
+    ctx.clearRect(0,0,w,h);
+    const cards=trace?.cards ?? s.cards;
+    cards.forEach((face,i)=>{
+      const [x,y]=center(i%s.cols,Math.floor(i/s.cols));
+      if(face===null){
+        ctx.globalAlpha=.20;
+        if(back.naturalWidth) ctx.drawImage(back,x-.45,y-.45,.9,.9);
+        ctx.globalAlpha=1;
+        return;
       }
-      ctx.fillStyle='#072d33';ctx.fillRect(x,y,.86,.83);
-      if(turned) specimens.draw(ctx,faces,face,x,y,.86,.83);
-      else if(back.naturalWidth) ctx.drawImage(back,x,y,.86,.83);
-      ctx.strokeStyle=turned || shown.includes(i) ? '#fff09a' : '#b59764';
-      ctx.lineWidth=turned || shown.includes(i) ? .044 : .013;
-      ctx.strokeRect(x,y,.86,.83);
-      ctx.textAlign='center';ctx.textBaseline='middle';
-      if(current[k] && !matched.length){
-        ctx.fillStyle='#e8ba66';ctx.fillRect(x,y,.20,.23);
-        ctx.fillStyle='#263530';ctx.font='bold .20px sans-serif';
-        ctx.fillText('↧',x+.10,y+.12);
-      }
-      if(turned){
-        ctx.fillStyle='#04262de8';ctx.fillRect(x,y+.62,.86,.21);
-        ctx.font='bold .18px sans-serif';ctx.fillStyle=inks[group];
-        ctx.fillText(marks[group]+' '+s.clues[i],x+.43,y+.733);
-      }else{
-        ctx.fillStyle=inks[group];ctx.font='bold .24px sans-serif';
-        ctx.fillText(marks[group],x+.43,y+.28);
-        ctx.fillStyle='#fff6dc';ctx.font='bold .35px sans-serif';
-        ctx.fillText(s.clues[i],x+.43,y+.57);
-      }
+      const marked=trace ? trace.pair.includes(i) : i===s.selected;
+      ctx.fillStyle='#00313e';
+      ctx.lineWidth=marked ? .067 : .02;
+      ctx.strokeStyle=marked ? '#fff272' : '#d4ae72';
+      ctx.beginPath();ctx.roundRect(x-.454,y-.454,.908,.908,.09);ctx.fill();ctx.stroke();
+      specimens.draw(ctx,faces,face,x-.408,y-.408,.816,.816);
     });
-    if(preview!==undefined){
-      const cards=s.piles[preview].filter(i=>!s.found.includes(s.cards[i])).reverse();
-      const side=Math.min(.94,(cols-.12)/cards.length), y=(rows-side)/2;
-      ctx.fillStyle='#031e25e8';ctx.fillRect(0,0,cols,rows);
-      for(const [k,i] of cards.entries()){
-        const x=(cols-cards.length*side)/2+k*side, g=model.crest(s.cards[i]);
-        if(back.naturalWidth) ctx.drawImage(back,x+.015,y,side-.03,side);
-        ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillStyle=inks[g];ctx.font='bold '+side*.24+'px sans-serif';
-        ctx.fillText(marks[g],x+side*.5,y+side*.31);
-        ctx.fillStyle='#fff4df';ctx.font='bold '+side*.34+'px sans-serif';
-        ctx.fillText(s.clues[i],x+side*.5,y+side*.61);
-      }
+    if(!trace) return;
+    ctx.beginPath();
+    for(const [x,y] of trace.path) ctx.lineTo(...center(x,y));
+    ctx.lineJoin=ctx.lineCap='round';
+    for(const [width,color] of [[.135,'#04232c'],[.073,'#69ffe0']]){
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
     }
   }
-
-  canvas.onpointerdown=e=>{
-    if(!canInteract() || shown.length || matched.length || !e.isPrimary) return;
-    const [x,y]=board.point(e);
-    const row=Math.floor(y), col=Math.floor(x-offset(row)), slot=row*cols+col;
-    if(row<0 || col<0 || col>=cols || slot>=s.piles.length) return;
-    if(model.tops(s)[slot]<0 || s.open.length===2) return;
-    canvas.setPointerCapture(e.pointerId);
-    pressed={id:e.pointerId,slot};
-    hold=setTimeout(()=>{if(canInteract()){preview=slot;change();}},380);
-  };
-  function release(){
-    clearTimeout(hold);pressed=undefined;preview=undefined;
-  }
-  canvas.onpointercancel=()=>{release();change();};
-  canvas.onpointerup=e=>{
-    if(pressed?.id!==e.pointerId) return;
-    const {slot}=pressed, inspected=preview!==undefined;
-    release();
-    if(!canInteract()) return;
-    if(inspected){change();return;}
-    const i=model.tops(s)[slot], first=s.open[0];
-    const effect=model.flip(s,i);
-    if(effect==='match') matched=[first,i];
-    if(effect) change(effect);
-  };
   function sync(){
-    if(!canInteract()) release();
     draw();
     clearTimeout(timer);
-    if(!canInteract() || (!shown.length && !matched.length && s.open.length<2)) return;
-    timer=setTimeout(()=>{
-      if(shown.length) shown=[];
-      else if(matched.length) matched=[];
-      else s.open=[];
-      change();
-    },shown.length ? 1200 : matched.length ? 500 : 850);
+    if(canInteract() && (trace || message)){
+      timer=setTimeout(()=>{
+        if(trace) trace=null;
+        else message=null;
+        change();
+      },trace ? trace.hint ? 1300 : 300 : 1400);
+    }
   }
+  canvas.onpointerdown=e=>{
+    if(!canInteract() || !e.isPrimary || trace) return;
+    let [x,y]=board.point(e).map(v=>Math.floor(v-margin));
+    if(rotated) [x,y]=[y,x];
+    if(x<0 || x>=s.cols || y<0 || y>=s.rows) return;
+    const i=y*s.cols+x, first=s.selected;
+    const path=first===null ? null : model.link(s,first,i);
+    if(path) trace={pair:[first,i],path,cards:s.cards.slice()};
+    const before=s.shuffles;
+    const effect=model.pick(s,i);
+    if(!effect) return;
+    message=effect==='arrowBump' ? blocked : s.shuffles!==before ? shuffled : null;
+    change(effect);
+  };
   return {
-    start(record){release();s=record;shown=[];matched=[];resize();},resize,sync,
-    status:()=>preview!==undefined ? inspect : shown.length ? peek : s.open.length===2 ? again : (s.difference ? gaps : sums)[s.target],
+    start(record){s=record;trace=message=null;resize();},resize,sync,
+    status:()=>message ?? (s.gravity ? rotated ? drift : fall : pick),
     hint(){
-      if(shown.length || matched.length || s.open.length===2) return false;
-      shown=model.hint(s);
-      if(!shown.includes(s.open[0])) s.open=[];
-      s.hints++;
-      s.moves++;
+      if(trace) return false;
+      const pair=model.hint(s);
+      trace={pair,path:model.link(s,...pair),hint:true};
+      message=null;
+      s.selected=pair[0];
+      s.hints++;s.moves++;
     },
-    dispose(){release();clearTimeout(timer);}
+    dispose(){clearTimeout(timer);}
   };
 }
 
 export const createSession=context=>canvasSession(context,{
   ...reef,model,view,controls,
   sizeLabel:label('Кількість пар','Number of pairs'),goal:label('Знайти пари','Find pairs'),
-  rating:label('Витрати на ★★★','Cost for ★★★'),icon:'M3 4h7v16H3zM14 4h7v16h-7z',
+  rating:label('Штраф на ★★★','Penalty for ★★★'),icon:'M3 4h7v16H3zM14 4h7v16h-7z',
   win:label('Усі пари знайдено!','All pairs found!')
 });

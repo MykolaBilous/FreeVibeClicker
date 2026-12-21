@@ -4,6 +4,6 @@ export const {resources,label} = captions();
 export const reef = {
   id:'reef',cover:'games/reef/cover.webp',alt:'',resources,
   title:label('Морські пари','Reef Pairs'),
-  description:label('Розшифруй знаки на картках і розкрий усі шари рифу.','Decode the marks on the cards and uncover every layer of the reef.'),
+  description:label('З’єднуй однакові картки шляхом із двома поворотами або менше.','Link matching cards with two turns or fewer.'),
   load:()=>import('./session.js')
 };

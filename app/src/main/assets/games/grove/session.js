@@ -2,17 +2,22 @@ import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {fox,den,plate,pieces} from './art.js';
+import {fox,den,plate,pieces,star} from './art.js';
 import * as model from './model.js';
 import {grove,label} from './catalog.js';
 
-const collect=label('Збери зірки й дістанься нірки','Collect the stars and reach the den');
-const phases=[label('☀ Відкриті сонячні брами','☀ Sun gates are open'),label('☾ Відкриті місячні брами','☾ Moon gates are open')];
+const collect=label('Збери всі зорі й повернися до нірки вдень','Collect every star and reach the den by day');
+const phases=[label('День · збирай зорі ☀','Day · collect ☀ stars'),label('Ніч · збирай зорі ☾','Night · collect ☾ stars')];
+const waitForNight=label('Ця зоря сяє вночі. Знайди плиту','Night star. Find a switch');
+const waitForDay=label('Ця зоря сяє вдень. Знайди плиту','Day star. Find a switch');
+const dawn=label('Увімкни день і йди до нірки','Switch to day and reach the den');
+const home=label('До нірки, поки день!','Get home before nightfall!');
 const locked=label('Брама закрита. Наступи на плиту ☀☾','Gate shut. Step onto a ☀☾ plate');
 const controls=[
   {label:'Правила',example:[guideDiagram(stamp(fox,32,38,52)+'<path stroke="#396755" fill="none" stroke-width="5" d="M63 38h36l-10-10m10 10L89 48"/>'+stamp(plate,132,38,48)),label('Наступи на плиту, щоб змінити відкриті брами','Step on a plate to switch the open gates')],
     rows:[[actionIcons.tap,label('Крок','Step'),label('Проведи пальцем у напрямку кроку, торкнися сусідньої клітинки або натисни стрілку на клавіатурі.','Swipe in the direction of a step, tap a neighboring cell or press an arrow key.')],
       [guideDiagram(stamp(plate,80,38,70)),label('Сонце й Місяць','Sun and moon'),label('Кожен вхід на плиту перемикає фазу. Суцільна перекладина закриває прохід, розрив між стовпчиками відкриває його.','Each entry onto a plate switches the phase. A solid bar shuts the passage. A gap between the posts opens it.')],
+      [guideDiagram(stamp(star,80,38,65)),label('Зорі','Stars'),label('Золоту зорю з ☀ можна забрати вдень, синю з ☾ — вночі. Тьмяна зоря лишиться на місці. Обирай, які зорі зібрати до наступної плити.','Pick up gold ☀ stars by day and blue ☾ stars at night. Dim stars stay put. Decide which stars to collect before the next switch.')],
       [guideDiagram(stamp(den,80,38,74)),label('Нірка','Den'),collect]]},
   {label:'Поради',rows:[
     [actionIcons.hint,'Підказка',label('Блакитна стежка покаже наступні кроки найкоротшого маршруту через решту зірок.','The blue trail shows the next steps on the shortest route via all remaining stars.')],
@@ -34,6 +39,12 @@ function view({canvas,canInteract,change}) {
     ctx.fillStyle='#e9cc8d';
     ctx.fillRect(0,0,n,n);
     if(ground.naturalWidth) ctx.drawImage(ground,0,0,n,n);
+    // Keep each swipe's destination visible even in open junctions.
+    ctx.fillStyle='#71452245';
+    for(let i=1;i<n;i++){
+      ctx.fillRect(i-.009,0,.018,n);
+      ctx.fillRect(0,i-.009,n,.018);
+    }
     ctx.lineCap='round';
     ctx.beginPath();
     s.paths.forEach((paths,i)=>{
@@ -53,8 +64,23 @@ function view({canvas,canInteract,change}) {
     if(!board) return;
     const n=s.size,{ctx}=board;
     ctx.drawImage(tiles,0,0,n,n);
-    function tile(index,i) {
-      pieces.draw(ctx,sprites,index,i%n+.04,Math.floor(i/n)+.04,.92,.92);
+    if(s.phase){
+      ctx.fillStyle='#1a2b6580';
+      ctx.fillRect(0,0,n,n);
+    }
+    function tile(index,i,side=.84) {
+      const margin=(1-side)/2;
+      pieces.draw(ctx,sprites,index,i%n+margin,Math.floor(i/n)+margin,side,side);
+    }
+    function badge(i,phase){
+      const x=i%n+.67,y=Math.floor(i/n)+.66;
+      ctx.fillStyle=phase ? '#17387c' : '#6b360b';
+      ctx.strokeStyle=phase ? '#b7efff' : '#ffdb73';
+      ctx.lineWidth=.035;
+      ctx.beginPath();ctx.arc(x,y,.187,0,2*Math.PI);ctx.fill();ctx.stroke();
+      ctx.font='bold .34px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='#fff';
+      ctx.fillText(phase ? '☾' : '☀',x,y+.01);
     }
     function trail(cells,color) {
       ctx.beginPath();
@@ -91,9 +117,19 @@ function view({canvas,canInteract,change}) {
       ctx.restore();
     }
     tile(2,s.exit);
-    for(const i of s.stars) tile(1,i);
+    badge(s.exit,0);
+    for(const i of s.stars){
+      const phase=s.starPhase[i], active=phase===s.phase;
+      ctx.fillStyle=phase ? '#2761b0' : '#a56613';
+      ctx.beginPath();ctx.arc(i%n+.5,Math.floor(i/n)+.5,.375,0,2*Math.PI);ctx.fill();
+      ctx.globalAlpha=active ? 1 : .48;
+      tile(1,i,active ? .79 : .58);
+      ctx.globalAlpha=1;
+      badge(i,phase);
+    }
     trail([s.pos,...hint],'#1385d8');
     tile(0,s.pos);
+    if(s.stars.includes(s.pos)) badge(s.pos,s.starPhase[s.pos]);
   }
   function move(next) {
     bumped=model.blocked(s,s.pos,next);
@@ -124,7 +160,12 @@ function view({canvas,canInteract,change}) {
   return {
     start(record){s=record;bumped=false;hint=[];gesture=null;resize();},resize,
     sync(){if(!canInteract()) gesture=null; draw();},
-    status:()=>bumped ? locked : phases[s.phase],
+    status(){
+      if(bumped) return locked;
+      if(!s.stars.length) return s.phase ? dawn : home;
+      if(s.stars.includes(s.pos)) return s.phase ? waitForDay : waitForNight;
+      return phases[s.phase];
+    },
     hint(){bumped=false;hint=model.route(s).slice(0,4);},
     dispose(){window.removeEventListener('keydown',key);}
   };

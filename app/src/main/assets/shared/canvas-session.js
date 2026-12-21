@@ -27,7 +27,7 @@ export function canvasSession(context, game) {
     markup:{
       title, sizeLabel:game.sizeLabel, resumeLabel:'Продовжити збережену гру',
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
-      actions:'',controls:game.controls,
+      actions:'',controls:game.controls,showResult:!!game.result,
       tasks:progressTask('goal',game.goal,game.icon)+
         `<li class="level-task" id="rating-task"><span class="task-mark">${actionIcons.stars}</span>
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`
@@ -45,7 +45,11 @@ export function canvasSession(context, game) {
   });
   const canvas = shell.get(id+'-board');
   const view = game.view({canvas,canInteract:shell.canInteract,change});
-  const observer = new ResizeObserver(()=>{if (state) view.resize();});
+  const observer = new ResizeObserver(()=>{
+    if(!state) return;
+    view.resize();
+    shell.get('status').textContent=t(view.status());
+  });
   observer.observe(canvas);
 
   function render() {
@@ -54,6 +58,14 @@ export function canvasSession(context, game) {
       seed:state.seed,status:view.status()});
     shell.progress('goal',...model.progress(state));
     shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
+    if(game.result){
+      const key=level ? 'level-'+level : 'free-'+state.size;
+      const records=campaign.records ??= {};
+      records[key]=Math.max(records[key] ?? 0,state.points);
+      const result=shell.get('game-result');
+      result.textContent=t(game.result,{points:state.points,best:records[key]});
+      result.hidden=!won(state) && state.lives!==0;
+    }
     view.sync();
   }
 
