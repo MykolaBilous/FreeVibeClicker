@@ -88,7 +88,7 @@ try {
       await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].found===1,key);
     }else{
       await tap(canvas);
-      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].dy!==0,key);
+      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].dy<0,key);
     }
     await tap('#pause');
     await tap('#leave');
@@ -96,6 +96,10 @@ try {
     console.log(id,'input, pause and exit passed');
   }
   assert.deepEqual(errors,[]);
+}catch(error){
+  const windows=await device.shell('dumpsys window windows');
+  console.error(windows.toString().split('\n').filter(line=>/Window #|mCurrentFocus|ImmersiveMode/.test(line)));
+  throw error;
 }finally{
   await device.close();
 }

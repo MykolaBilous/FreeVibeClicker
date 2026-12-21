@@ -6,6 +6,8 @@ version_code() {
   adb shell dumpsys package "$package" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -n 1
 }
 
+# A fresh emulator puts Android's first-use fullscreen tutorial over the HUD.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install "$RUNNER_TEMP/previous/app-debug.apk"
 before=$(version_code)
 adb shell run-as "$package" mkdir -p files
