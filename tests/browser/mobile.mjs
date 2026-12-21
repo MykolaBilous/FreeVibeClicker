@@ -183,7 +183,8 @@ for (const { locale, width, height } of [
       () => page.touchscreen.tap(2, 2)]) {
       await help.tap();
       await controls.waitFor();
-      assert.equal(await controls.locator('dt').count(), 5);
+      assert.equal(await controls.getByRole('tab', {selected: true}).innerText(), locale === 'uk-UA' ? 'Ходи' : 'Moves');
+      await controls.getByRole('tab', {name: locale === 'uk-UA' ? 'Огляд' : 'View'}).tap();
       assert.match(await controls.innerText(), locale === 'uk-UA' ? /два пальці/ : /two fingers/);
       assert.equal(await find('#recenter').isDisabled(), true);
       await dismiss();
@@ -389,6 +390,41 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   await page.tap('#resume');
   assert.equal(await page.innerText('#level-count'), '2 / 100');
   assert.equal(await page.locator('.victory-confetti, #victory-stars i').count(), 0);
+});
+
+test('Every game has an illustrated, navigable mobile controls guide', async t => {
+  for (const [locale, width, height] of [['uk-UA', 360, 640], ['en-US', 667, 320]]) {
+    const context = await browser.newContext({locale, viewport: {width, height}, isMobile: true, hasTouch: true});
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.goto(origin + '/index.html');
+    const games = await page.locator('[data-game]').evaluateAll(cards => cards.map(card => card.dataset.game));
+    for (const game of games) {
+      await page.tap(`[data-game="${game}"] button`);
+      await page.tap('#start-mode');
+      await page.tap('#controls-help');
+      const dialog = page.locator('#controls-dialog');
+      assert.ok(await dialog.locator('figure > svg').first().isVisible(), game);
+      const tabs = dialog.getByRole('tab');
+      const count = await tabs.count();
+      for (let i = 0; i < Math.max(count, 1); i++) {
+        if (count) await tabs.nth(i).tap();
+        const panel = count ? dialog.getByRole('tabpanel') : dialog.locator('.sheet-body');
+        assert.equal(await panel.count(), 1);
+        assert.ok(await panel.locator('li').count() > 0, game);
+        assert.equal(await panel.locator('li').count(), await panel.locator('.guide-icon > *').count());
+        if (locale === 'en-US') assert.doesNotMatch(await dialog.innerText(), /[а-яіїєґ]/i, game);
+        assert.ok(await dialog.locator('.sheet-body').evaluate(el => el.scrollWidth <= el.clientWidth), game);
+      }
+      if (count) {
+        await page.keyboard.press('Home');
+        assert.equal(await tabs.first().getAttribute('aria-selected'), 'true');
+      }
+      await dialog.locator('[data-close]').tap();
+      await page.tap('#pause');
+      await page.tap('#leave');
+    }
+  }
 });
 
 test('Controls move after level 3 and global preferences survive a relaunch', async t => {
@@ -1013,7 +1049,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await page.goto(origin+'/index.html');
   await tap(menu);
   await page.waitForSelector('#launch[open]');
-  assert.deepEqual(await page.locator('.mode-tabs button').allInnerTexts(),['Campaign','Free play']);
+  assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Campaign','Free play']);
   await tap('#choose-level');
   await tap('.level-trail [value="2"]');
   assert.equal(await page.innerText('#locked-title'),'Level 2 is locked');

@@ -226,6 +226,8 @@ export function bindGameShell(context, options) {
   };
   const menu=get('tools');
   const controls=get('controls-dialog');
+  const guideTabs = controls.querySelector('[role=tablist]');
+  const selectGuideTab = guideTabs && bindTabs(guideTabs);
   function closeMenu() {
     menu.close();
     pause.set('menu',false);
@@ -238,6 +240,7 @@ export function bindGameShell(context, options) {
   menu.onclose=()=>pause.set('menu',menu.open);
   get('controls-help').onclick=get('menu-controls').onclick=()=>{
     if (!menu.open && !canInteract()) return;
+    selectGuideTab?.('0');
     showDialog(controls);
     pause.set('controls',true);
   };

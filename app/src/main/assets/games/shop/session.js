@@ -1,3 +1,6 @@
+import {actionIcons} from '../../shared/game-icons.js';
+import {guideDiagram} from '../../shared/control-guide.js';
+import {product} from './art.js';
 import {createCountdown} from '../../shared/countdown.js';
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
@@ -38,26 +41,46 @@ const markup = {
   </div>
   <p id="fall-note" hidden>Порожня полиця також опускає стовпчик зверху.</p>`,
   surface:'<div id="shelf-area"><canvas id="shelves"></canvas></div><div id="shop-streak" hidden><i></i><strong></strong></div>',
-  actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
+  actions:`<button id="shop-undo" type="button" aria-label="Скасувати хід">${actionIcons.undo}</button>`,
   tasks:`${progressTask('triples','Зібрати трійки','M3 6h4v12H3zM10 6h4v12h-4zM17 6h4v12h-4z')}
     <li class="level-task" id="moves-task">
-      <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
+      <span class="task-mark" aria-hidden="true">${actionIcons.stars}</span>
       <span class="task-body task-title" id="moves-title"></span>
       <span class="task-count" id="moves-count"></span>
     </li>`,
-  controls:`<dl class="control-list">
-    <dt>Перемістити товар</dt><dd>Перетягни товар на будь-яке вільне місце, навіть на тій самій полиці. Або торкнися товару, потім місця.</dd>
-    <dt>Падіння</dt><dd>Трійка або звільнена полиця опускає верхні полиці. Число над стовпчиком показує, скільки ще приховано.</dd>
-    <dt>Рухомі полиці</dt><dd>Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.</dd>
-    <dt>Новий ряд</dt><dd>Звільни всю полицю, щоб дістатися до товарів позаду. Залиш місце для ходу, коли задній ряд вийде вперед.</dd>
-    <dt>Замки</dt><dd>Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.</dd>
-    <dt>Одиночна полиця</dt><dd>Забери товар, щоб з’явився наступний. Число показує залишок разом із видимим товаром. Покласти сюди товар не можна.</dd>
-    <dt>Таймер кампанії</dt><dd>Очисти полиці, поки є час. Меню та перехід у фон зупиняють таймер.</dd>
-    <dt>Комбо</dt><dd>Вікно комбо скорочується від 5 до 1 секунди. Кожна п’ята трійка поспіль додає 5 секунд до таймера кампанії.</dd>
-    <dt>Підказка</dt><dd>Торкнися лампочки, щоб побачити товар і місце для нього.</dd>
-    <dt>Скасувати хід</dt><dd>Повертає попередню розкладку.</dd>
-  </dl>
-  <p class="control-note">Три однакові товари на полиці зникають. У кампанії вкладися у вказану кількість ходів, щоб отримати три зірки.</p>`
+  controls: [
+    {
+      label: 'Ходи',
+      example: [guideDiagram(`
+        <path d="M3 57h42v8H3zM65 57h92v8H65z" fill="#995a3c"/><g fill="#fff9ef" stroke="#c99a72" stroke-width="2"><rect x="68" y="21" width="26" height="35" rx="4" stroke-dasharray="4 3"/></g>
+        <g transform="translate(8 24) scale(.6)">${product(1)}</g><g transform="translate(95 24) scale(.6)">${product(1)}</g><g transform="translate(124 24) scale(.6)">${product(1)}</g>
+        <path d="M28 21Q56-2 80 18m-1-9 2 10-10-1" fill="none" stroke="#416b52" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
+        'Три однакові товари на одній полиці зникають.'],
+      rows: [
+        [actionIcons.tap, 'Перемістити товар', 'Перетягни товар на будь-яке вільне місце, навіть на тій самій полиці. Або торкнися товару, потім місця.'],
+        [actionIcons.hint, 'Підказка', 'Торкнися лампочки, щоб побачити товар і місце для нього.'],
+        [actionIcons.undo, 'Скасувати хід', 'Повертає попередню розкладку.']
+      ]
+    },
+    {
+      label: 'Полиці',
+      rows: [
+        [menuIcon('menuIcon(modeIcons.layers)'), 'Новий ряд', 'Звільни всю полицю, щоб дістатися до товарів позаду. Залиш місце для ходу, коли задній ряд вийде вперед.'],
+        [menuIcon('menuIcon(modeIcons.fall)'), 'Падіння', 'Трійка або звільнена полиця опускає верхні полиці. Число над стовпчиком показує, скільки ще приховано.'],
+        [menuIcon('menuIcon(modeIcons.belt)'), 'Рухомі полиці', 'Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.'],
+        [menuIcon('M7 10V7a5 5 0 0 1 10 0v3M4 10h16v12H4zM12 14v4'), 'Замки', 'Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.'],
+        [menuIcon('M3 20h18M8 9h8v8H8zM12 9V2m-3 3 3-3 3 3'), 'Одиночна полиця', 'Забери товар, щоб з’явився наступний. Число показує залишок разом із видимим товаром. Покласти сюди товар не можна.']
+      ]
+    },
+    {
+      label: 'Кампанія',
+      rows: [
+        [menuIcon('M12 21a8 8 0 1 0 0-16 8 8 0 1 0 0 16ZM12 8v5l3 2M9 2h6'), 'Таймер кампанії', 'Очисти полиці, поки є час. Меню та перехід у фон зупиняють таймер.'],
+        [menuIcon('M13 2 4 14h7l-1 8L21 9h-8z'), 'Комбо', 'Вікно комбо скорочується від 5 до 1 секунди. Кожна п’ята трійка поспіль додає 5 секунд до таймера кампанії.'],
+        [actionIcons.stars, 'Три зірки', 'Вкладися в ліміт ходів рівня, щоб отримати три зірки.']
+      ]
+    }
+  ]
 };
 
 export function createSession(context) {

@@ -1,10 +1,10 @@
 import {levelTasksMarkup} from './level-tasks.js';
+import {controlGuide} from './control-guide.js';
 
-export function menuIcon(path) {
-  return `<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
-}
+import {actionIcons, menuIcon} from './game-icons.js';
+export {menuIcon} from './game-icons.js';
 
-export const recenterButton = `<button id="recenter" type="button">${menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z')}Відцентрувати</button>`;
+export const recenterButton = `<button id="recenter" type="button">${actionIcons.recenter}Відцентрувати</button>`;
 export const taskCheck = menuIcon('m5 12 4 4L19 6');
 const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 
@@ -45,7 +45,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
       <div class="hud">
         <div class="hud-actions">
           <button id="pause" class="icon-button" aria-label="Меню гри" aria-haspopup="dialog"><i class="pause-icon" aria-hidden="true"></i></button>
-          <button id="hint" class="icon-button" aria-label="Підказка">${menuIcon('M9 16c0-2-3-3.3-3-7a6 6 0 0 1 12 0c0 3.7-3 5-3 7ZM9.5 19h5M11 22h2')}</button>
+          <button id="hint" class="icon-button" aria-label="Підказка">${actionIcons.hint}</button>
         </div>
         <div id="level" class="level-readout">
           <span id="level-label"></span>
@@ -74,9 +74,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
 <dialog id="controls-dialog" aria-labelledby="controls-title">
   <div class="sheet">
     <div class="sheet-heading"><h2 id="controls-title">Керування</h2><button class="close-button" type="button" data-close autofocus aria-label="Закрити"></button></div>
-    <div class="sheet-body">
-      ${controls}
-    </div>
+    ${controlGuide(controls)}
   </div>
 </dialog>
 <dialog id="launch" aria-labelledby="launch-title">

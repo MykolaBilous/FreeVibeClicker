@@ -1,4 +1,10 @@
 export const sudokuEnglish = {
+  'Клавіатура': 'Keyboard',
+  'Торкнися клітинки, потім цифри на панелі.': 'Tap a cell, then a digit on the keypad.',
+  'У кожному рядку, стовпці та блоці 3×3 кожна цифра від 1 до 9 має бути один раз.': 'Use each digit from 1 to 9 once in every row, column and 3×3 box.',
+  'Правила поля': 'Board rules',
+  'Розв’яжи судоку без помилок, щоб отримати три зірки.': 'Solve the puzzle without mistakes to earn three stars.',
+  'На ПК обери клітинку стрілками та введи цифру клавішею 1–9.': 'On a computer, choose a cell with the arrow keys and press 1–9 to enter a digit.',
   'Судоку': 'Sudoku',
   'Заповнюй клітинки цифрами без повторів у рядках, стовпцях і блоках.': 'Fill cells with digits without repeats in rows, columns, or blocks.',
   'Порожніх клітинок': 'Empty cells',

@@ -1,3 +1,5 @@
+import {actionIcons} from '../../shared/game-icons.js';
+import {guideDiagram} from '../../shared/control-guide.js';
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
@@ -38,24 +40,41 @@ const markup = {
   sizeLabel: 'Порожніх клітинок',
   resumeLabel: 'Продовжити збережену гру',
   surface: '<div id="sudoku-area"><canvas id="sudoku-board"></canvas></div>',
-  actions: `<button id="sudoku-notes" type="button" aria-label="Нотатки" aria-pressed="false">${menuIcon('M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z')}</button>
-    <button id="sudoku-erase" type="button" aria-label="Стерти">${menuIcon('m7 21-4.3-4.3a2 2 0 0 1 0-2.8L14.6 2a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L13 18.4M5 21h15')}</button>
-    <button id="sudoku-undo" type="button" aria-label="Скасувати хід">${menuIcon('M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12')}</button>`,
+  actions: `<button id="sudoku-notes" type="button" aria-label="Нотатки" aria-pressed="false">${actionIcons.notes}</button>
+    <button id="sudoku-erase" type="button" aria-label="Стерти">${actionIcons.erase}</button>
+    <button id="sudoku-undo" type="button" aria-label="Скасувати хід">${actionIcons.undo}</button>`,
   tasks: `${progressTask('cells', 'Заповнити клітинки', 'M4 4h16v16H4zM4 9.33h16M4 14.67h16M9.33 4v16M14.67 4v16')}
     <li class="level-task" id="mistakes-task">
-      <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
+      <span class="task-mark" aria-hidden="true">${actionIcons.stars}</span>
       <span class="task-body task-title" id="mistakes-title"></span>
       <span class="task-count" id="mistakes-count"></span>
     </li>`,
-  controls: `<dl class="control-list">
-    <dt>Вибір і введення</dt><dd>Торкнися порожньої клітинки, а потім цифри 1–9 на панелі. На ПК працюють клавіші 1–9 та стрілки.</dd>
-    <dt>Підсвічування цифр</dt><dd>Торкнися цифри 1–9 без вибраної порожньої клітинки, щоб підсвітити всі такі цифри та нотатки на полі.</dd>
-    <dt>Нотатки</dt><dd>Увімкни олівець, щоб записувати можливі цифри в клітинці. Правильний хід автоматично прибирає зайві нотатки поруч.</dd>
-    <dt>Стерти</dt><dd>Очищає вибрану клітинку або її нотатки. Початкові цифри змінити не можна.</dd>
-    <dt>Скасувати хід</dt><dd>Повертає до 50 останніх дій разом із нотатками.</dd>
-    <dt>Підказка</dt><dd>Торкнися лампочки, щоб знайти наступну логічну клітинку та потрібну цифру.</dd>
-  </dl>
-  <p class="control-note">У кожному рядку, стовпці та блоці 3×3 цифри 1–9 зустрічаються по одному разу. Пройди рівень кампанії без помилок, щоб отримати три зірки.</p>`
+  controls: [
+    {
+      label: 'Поле',
+      example: [guideDiagram(`
+        <rect x="4" y="4" width="69" height="69" rx="3" fill="#fffefa" stroke="#77876f"/>
+        <path fill="none" stroke="#b8c3b3" d="M27 4v69M50 4v69M4 27h69M4 50h69"/><rect x="28" y="28" width="21" height="21" rx="3" fill="#e3d9fb" stroke="#795ba3" stroke-width="2"/>
+        <rect x="116" y="20" width="38" height="38" rx="10" fill="#345847"/><g text-anchor="middle" font-family="system-ui" font-weight="700" font-size="17" fill="#445543"><text x="15" y="22">3</text><text x="61" y="45">2</text><text x="38" y="68">8</text><text x="135" y="46" fill="white" font-size="22">7</text></g>
+        <path d="M109 39H83m7-7-7 7 7 7" fill="none" stroke="#785c9f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="38" y="45" text-anchor="middle" font-family="system-ui" font-size="18" font-weight="700" fill="#644292">7</text>`),
+        'Торкнися клітинки, потім цифри на панелі.'],
+      rows: [
+        [menuIcon('M4 4h16v16H4zM4 9h16M4 15h16M9 4v16m6-16v16'), 'Правила поля', 'У кожному рядку, стовпці та блоці 3×3 кожна цифра від 1 до 9 має бути один раз.'],
+        [menuIcon('M2 5h20v14H2zM6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M8 16h8'), 'Клавіатура', 'На ПК обери клітинку стрілками та введи цифру клавішею 1–9.'],
+        [menuIcon('M3 12q9-13 18 0-9 13-18 0Zm12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z'), 'Підсвічування цифр', 'Торкнися цифри 1–9 без вибраної порожньої клітинки, щоб підсвітити всі такі цифри та нотатки на полі.'],
+        [actionIcons.stars, 'Три зірки', 'Розв’яжи судоку без помилок, щоб отримати три зірки.']
+      ]
+    },
+    {
+      label: 'Інструменти',
+      rows: [
+        [actionIcons.notes, 'Нотатки', 'Увімкни олівець, щоб записувати можливі цифри в клітинці. Правильний хід автоматично прибирає зайві нотатки поруч.'],
+        [actionIcons.erase, 'Стерти', 'Очищає вибрану клітинку або її нотатки. Початкові цифри змінити не можна.'],
+        [actionIcons.undo, 'Скасувати хід', 'Повертає до 50 останніх дій разом із нотатками.'],
+        [actionIcons.hint, 'Підказка', 'Торкнися лампочки, щоб знайти наступну логічну клітинку та потрібну цифру.']
+      ]
+    }
+  ]
 };
 
 export function createSession(context) {

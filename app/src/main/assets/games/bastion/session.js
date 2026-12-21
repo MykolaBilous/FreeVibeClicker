@@ -1,8 +1,10 @@
+import {actionIcons} from '../../shared/game-icons.js';
+import {guideDiagram} from '../../shared/control-guide.js';
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
 import {campaignLength} from '../../shared/campaign.js';
-import {icons} from './art.js';
+import {icons, spriteRect, SPRITE_INDEX, SPRITE_TILE} from './art.js';
 import {chapters, hazard} from './adventure.js';
 import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
@@ -45,7 +47,7 @@ const arenaOptionsMarkup = [
 
 const powerNames = {blast: 'Вибух', prism: 'Призма', lightning: 'Блискавка',
   laser: 'Лазер', void: 'Чорна діра', rainbow: 'Веселка', reverse: 'Відкат'};
-const guide = [
+const obstacles = [
   ['shield','Рухомий щит','Зупиняє постріл. Дочекайся, поки він проїде повз ціль.'],
   ['magnet','Магніт','Притягує снаряд. Орієнтуйся на вигин прицілу.'],
   ['gear','Шестерня','Рухається рейкою й блокує постріли.'],
@@ -53,6 +55,8 @@ const guide = [
   ['warp','Телепорт','Кулі входять у фіолетовий портал і виходять із блакитного.'],
   ['fast','Прискорення','На цій ділянці колона рухається швидше.'],
   ['slow','Сповільнення','На цій ділянці колона рухається повільніше.'],
+].map(glossaryRow);
+const shellTypes = [
   ['armor','Броня','Перший постріл розбиває броню.'],
   ['ice','Крига','Зніми лід пострілом або вибухом поруч.'],
   ['bomb','Бомба','Підриває сусідні кулі.'],
@@ -60,6 +64,8 @@ const guide = [
   ['treasure','Скарб','Дає повний заряд і два додаткові залпи на три зірки.'],
   ['shift','Хамелеон','Змінює колір кожні 5 секунд.'],
   ['curse','Прокляття','Прискорює колону до знищення кулі.'],
+].map(glossaryRow);
+const arsenal = [
   ['lightning','Блискавка','Перестрибує між шістьма цілями.'],
   ['laser','Лазер','Пробиває кілька рядів по прямій.'],
   ['void','Чорна діра','Поглинає кулі навколо місця влучання.'],
@@ -67,14 +73,23 @@ const guide = [
   ['reverse','Відкат','Відкидає колону назад.'],
   ['blast','Вибух','Підриває ціль і до чотирьох сусідніх куль.'],
   ['prism','Призма','Прибирає з обох доріжок усі кулі кольору цілі.'],
-];
+].map(glossaryRow);
 function spritePosition(i,cols) {
   return (i%cols)*100/(cols-1) + '% ' + Math.floor(i/cols)*100/(cols-1) + '%';
 }
-const glossary = guide.map(([key,name,description],i) => {
-  const [sheet,cols,index] = i<4 ? ['machines',2,i] : key==='warp' ? ['magic',3,0] : ['medals',4,icons.indexOf(key)];
-  return `<dt class="bastion-entry"><i aria-hidden="true" style="background-image:url(games/bastion/${sheet}.webp);background-size:${cols*100}%;background-position:${spritePosition(index,cols)}"></i><span>${name}</span></dt><dd>${description}</dd>`;
-}).join('');
+function glossaryRow([key, name, description]) {
+  const machine = ['shield','magnet','gear','roots'].indexOf(key);
+  const [sheet, cols, index] = machine >= 0 ? ['machines', 2, machine]
+    : key === 'warp' ? ['magic', 3, 0] : ['medals', 4, icons.indexOf(key)];
+  const icon = `<i class="guide-sprite" style="background-image:url(games/bastion/${sheet}.webp);background-size:${cols * 100}%;background-position:${spritePosition(index, cols)}"></i>`;
+  return [icon, name, description];
+}
+
+function illustratedTile(index, x, y, size) {
+  const {sx, sy, sw, sh} = spriteRect(index);
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${sx} ${sy} ${sw} ${sh}" overflow="hidden">
+    <image href="games/bastion/sprites.webp" width="${SPRITE_TILE * 4}" height="${SPRITE_TILE * 3}"/></svg>`;
+}
 const markup = {
   title: 'Кольоровий бастіон',
   sizeLabel: 'Снарядів у колоні',
@@ -83,25 +98,50 @@ const markup = {
   freeFields: `<label class="field-row" for="bastion-arena"><span>Рубіж оборони</span><select id="bastion-arena">${arenaOptionsMarkup}</select></label>`,
   surface: '<div id="bastion-area"><canvas id="bastion-board" aria-label="Бій із колоною різнокольорових снарядів навколо вежі з поворотною гарматою"></canvas></div>',
   actions: `<button id="bastion-power" type="button" aria-pressed="false"><i aria-hidden="true"></i><span></span></button>
-    <button id="bastion-swap" type="button">${menuIcon('M7 7h11l-3-3m3 3-3 3M17 17H6l3-3m-3 3 3 3')}<span>Змінити снаряд</span></button>`,
+    <button id="bastion-swap" type="button">${actionIcons.swap}<span>Змінити снаряд</span></button>`,
   tasks: `${progressTask('shells', 'Знешкодити снаряди', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v8m-4-4h8')}
     <li class="level-task" id="shots-task">
-      <span class="task-mark" aria-hidden="true">${menuIcon('m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z')}</span>
+      <span class="task-mark" aria-hidden="true">${actionIcons.stars}</span>
       <span class="task-body task-title" id="shots-title"></span>
       <span class="task-count" id="shots-count"></span>
     </li>`,
-  controls: `<dl class="control-list">
-    <dt>Наведення і залп</dt><dd>Торкнися цілі в колоні або веди пальцем для прицілювання гармати й відпусти, щоб зробити залп.</dd>
-    <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
-    <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
-    <dt>Мости й тунелі</dt><dd>Під перекриттям кулі захищені від прямого влучання. На подвійній трасі стеж за обома порталами.</dd>
-    ${glossary}
-    <dt>Битви з босами</dt>
-    <dd>Щодесятого рівня знищуй колону, щоб послабити боса біля воріт. Він атакує частіше з кожною з трьох фаз. Перший прорив стримує автоматичний відкат.</dd>
-    <dt>Особливі снаряди</dt><dd>Заряд накопичується за знешкоджені кулі. Коли підкріплень немає й лишилося до шести куль кампанії, звичайні постріли теж дають заряд. Торкнися заряду, щоб обрати або скасувати особливий снаряд.</dd>
-    <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.</dd>
-  </dl>
-  <p class="control-note">Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.</p>`
+  controls: [
+    {
+      label: 'Бій',
+      example: [guideDiagram(`
+        <path d="M71 24q45 0 85 0" stroke="#a5b6a3" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <g transform="rotate(-19 25 53)">${illustratedTile(SPRITE_INDEX.TOWER_BASE, 2, 31, 44)}${illustratedTile(SPRITE_INDEX.CANNON, 3, 30, 46)}</g>
+        <path d="M44 45 72 30" stroke="#4e7356" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 5"/>
+        ${illustratedTile(0, 50, 31, 15)}${illustratedTile(0, 76, 11, 26)}${illustratedTile(0, 99, 11, 26)}${illustratedTile(3, 122, 11, 26)}`),
+        'Влуч у пару свого кольору, щоб підірвати трійку.'],
+      rows: [
+        [menuIcon('M3 11h4m10 0h4M12 2v4m0 10v5m6-10a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z'), 'Наведення і залп', 'Торкнися цілі для залпу. Щоб точніше прицілитися, веди пальцем і відпусти.'],
+        [actionIcons.swap, 'Перезарядка кольору', 'Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.'],
+        [menuIcon('m13 2 1 6 6-2-3 6 5 3-7 1-2 6-3-6-7 1 4-6-4-4 7 1Z'), 'Каскадні вибухи', 'Після вибуху кулі одного кольору по краях розриву стягуються. Збереться ще трійка — станеться наступний вибух.'],
+        [actionIcons.hint, 'Підказка', 'Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.'],
+        [actionIcons.stars, 'Три зірки', 'Захисти ядро та вкладися в ліміт залпів, щоб отримати три зірки.']
+      ]
+    },
+    {
+      label: 'Траса',
+      rows: [
+        [menuIcon('M2 18h20M4 18v-7a8 8 0 1 1 16 0v7M8 18v-6a4 4 0 1 1 8 0v6'), 'Мости й тунелі', 'Під перекриттям кулі захищені від прямого влучання. На подвійній трасі стеж за обома порталами.'],
+        ...obstacles,
+        [menuIcon('M3 8l5 4 4-8 4 8 5-4-2 12H5z'), 'Битви з босами', 'Щодесятого рівня знищуй колону, щоб послабити боса біля воріт. Він атакує частіше з кожною з трьох фаз. Перший прорив стримує автоматичний відкат.']
+      ]
+    },
+    {
+      label: 'Кулі',
+      rows: shellTypes
+    },
+    {
+      label: 'Арсенал',
+      rows: [
+        [menuIcon('M13 2 4 14h7l-1 8L21 9h-8z'), 'Особливі снаряди', 'Заряд накопичується за знешкоджені кулі. Коли підкріплень немає й лишилося до шести куль кампанії, звичайні постріли теж дають заряд. Торкнися заряду, щоб обрати або скасувати особливий снаряд.'],
+        ...arsenal
+      ]
+    }
+  ]
 };
 
 export function createSession(context) {

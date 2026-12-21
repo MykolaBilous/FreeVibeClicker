@@ -6,6 +6,8 @@ export const names = ['Вільне місце','Пончик','Молоко','�
   'Апельсиновий сік','Персиковий йогурт','Банка печива','Зелений чай',
   'Блокнот','Кольорові олівці','Ножиці','Гумка','Клейка стрічка','Клей-олівець','Акварельні фарби','Точилка'];
 export const shopEnglish = {
+  'Три однакові товари на одній полиці зникають.': 'Three matching items on one shelf disappear.',
+  'Вкладися в ліміт ходів рівня, щоб отримати три зірки.': 'Finish within the level’s move limit to earn three stars.',
   ...Object.fromEntries(names.map((name,i)=>[name,['Empty slot','Donut','Milk','Ice cream','Jam','Juice','Cupcake','Cookie','Ice pop','Candy',
     'Strawberry','Chocolate','Coffee','Banana','Macaron','Watermelon','Blueberries','Popcorn','Cake','Lollipop','Pretzel','Croissant',
     'Honey','Berry yogurt','Pear','Cinnamon roll','Carrot','Cheese','Potato chips','Soda',

@@ -1,4 +1,8 @@
 export const cubeEnglish={
+  'Спершу звільни шлях до краю, потім торкнися червоної стрілки.': 'Clear a path to the edge, then tap the red arrow.',
+  'Торкнися стрілки, перед якою вільний шлях до краю.': 'Tap an arrow with a clear path to the edge.',
+  'Лампочка показує стрілку, яка допоможе розчистити шлях.': 'Tap the bulb to find an arrow that helps clear the path.',
+  'Змінити жест': 'Switch gestures',
   "Куб стрілок": "Arrow Cube",
   "Розплутуй лінії, щоб звільнити червону стрілку.": "Untangle the lines to release the red arrow.",
   "Куб із чорними ламаними стрілками й червоною ціллю на сітці": "A cube with black winding arrows and a red target on a grid",
