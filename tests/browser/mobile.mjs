@@ -1747,6 +1747,72 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   assert.deepEqual(errors, []);
 });
 
+test('Bastion renders procedural effects and respects mute, background and reduced motion', async t => {
+  const page = await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  t.after(() => page.close());
+  page.setDefaultTimeout(7000);
+  await page.goto(origin + '/index.html');
+  await page.evaluate(async () => {
+    const {createAudio} = await import('/shared/audio.js');
+    const settings = {music:false,sound:true,soundVolume:70};
+    const audio = createAudio(settings);
+    const start = AudioBufferSourceNode.prototype.start;
+    const samples = [];
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      if (this.buffer?.sampleRate === 24000) {
+        samples.push(this.buffer);
+        // Keep the accelerated test sweep from playing all effects at once.
+        this.disconnect();
+      }
+      return start.apply(this,args);
+    };
+    window.probe = {settings,audio,samples};
+  });
+  await page.tap('[data-game=color-bastion] button');
+  await page.waitForFunction(() => window.probe.audio.generated('test', () => new Float32Array(240)));
+  const result = await page.evaluate(async () => {
+    const {createFeedback,cues,synthesize} = await import('/games/bastion/effects.js');
+    const {audio,settings,samples} = window.probe;
+    const ctx = document.createElement('canvas').getContext('2d');
+    const reduced = {matches:false};
+    const effects = createFeedback(audio,reduced);
+    const point = {x:48,y:48};
+    const pixels = () => ctx.getImageData(0,0,96,96).data.some(v => v !== 0);
+    let time = 1000;
+    for (const name of Object.keys(cues)) {
+      const count = samples.length;
+      effects.begin(time);
+      effects.trigger(name,point);
+      if (samples.length !== count+1) return 'Missing audio for ' + name;
+      const data = samples.at(-1).getChannelData(0);
+      if (!data.every(v => Math.abs(v) < 1) || !data.some(v => Math.abs(v) > 0.1)) return 'Invalid sound ' + name;
+      ctx.clearRect(0,0,96,96);
+      effects.draw(ctx,time+100,1);
+      if (!pixels()) return 'Missing animation for ' + name;
+      effects.prune(time+1000);
+      if (effects.active) return 'Stale effect ' + name;
+      time += 1000;
+    }
+    reduced.matches = true;
+    effects.begin(time);
+    effects.trigger('laser',point);
+    if (effects.active) return 'Reduced motion ignored';
+    const render = () => synthesize('laser',24000);
+    const plays = () => audio.generated('bastion/laser',render);
+    if (!plays() || samples.at(-1) !== samples.at(-2)) return 'Cache miss';
+    settings.sound = false;
+    if (plays()) return 'Mute ignored';
+    settings.sound = true;
+    settings.soundVolume = 0;
+    if (plays()) return 'Zero volume ignored';
+    settings.soundVolume = 70;
+    audio.setBackground(true);
+    if (plays()) return 'Background ignored';
+    return 'ok';
+  });
+  assert.equal(result,'ok');
+});
+
 test('Bastion switches towers by touch and reaches the final guardian', async t => {
   const page = await browser.newPage({locale:'en-US', isMobile:true, hasTouch:true, viewport:{width:390,height:844}});
   t.after(() => page.close());

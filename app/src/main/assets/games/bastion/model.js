@@ -895,7 +895,7 @@ function finishPop(state, track, removed, isChainReaction, power = null, center 
 
   const items = removed.map(m => {
     const pos = shellPose(track, m);
-    return {id: m.id, color: m.color, s: m.s, x: pos.x, y: pos.y};
+    return {id: m.id, color: m.color, mark: m.mark, s: m.s, x: pos.x, y: pos.y};
   });
   const mid = items[(items.length / 2) | 0];
 
@@ -1000,7 +1000,7 @@ export function dangerProgress(track, chain) {
   return track.secondary ? Math.max(primary, headProgress(track.secondary, chain, 1)) : primary;
 }
 
-export function stepGame(state, dtSeconds) {
+export function stepGame(state, dtSeconds, effect) {
   const events = [];
   if (!state || state.won || state.lost) return events;
   const dt = Math.min(0.05, Math.max(0, dtSeconds));
@@ -1139,7 +1139,17 @@ export function stepGame(state, dtSeconds) {
       let removedProj = false;
 
       for (let step = 0; step < subSteps; step++) {
+        const bounced = proj.bounced;
         const live = fly(proj, subDt, state.quest, barrier);
+        if (effect) {
+          if (!live) effect(barrier.type, proj);
+          if (!bounced && proj.bounced) effect('bounce', proj);
+          if (barrier?.type === 'magnet' && !proj.deflected &&
+              Math.hypot(proj.x - barrier.x, proj.y - barrier.y) < 85) {
+            proj.deflected = true;
+            effect('magnet', barrier);
+          }
+        }
 
         if (!live || proj.x < -36 || proj.x > WORLD_W + 36 || proj.y < -36 || proj.y > WORLD_H + 36) {
           state.projectiles.splice(pIdx, 1);
@@ -1171,15 +1181,17 @@ export function stepGame(state, dtSeconds) {
           removedProj = true;
           const struck = state.chain[bestIdx];
           if (!proj.power && (struck.mark === 'armor' || struck.mark === 'ice')) {
+            events.push({type: 'clack', mark: struck.mark, x: bestSample.x, y: bestSample.y});
             struck.mark = null;
-            events.push({type: 'clack'});
             syncShooterColors(state);
             break;
           }
           if (proj.power) {
             const targets = powerTargets(state.chain, bestIdx, proj.power, track, proj);
             state.chain = state.chain.filter(m => !targets.includes(m));
-            events.push(finishPop(state, track, targets, false, proj.power, bestSample));
+            const impact = finishPop(state, track, targets, false, proj.power, bestSample);
+            impact.angle = Math.atan2(proj.vy, proj.vx);
+            events.push(impact);
             break;
           }
           const along = (proj.x - bestSample.x) * bestSample.tx + (proj.y - bestSample.y) * bestSample.ty;

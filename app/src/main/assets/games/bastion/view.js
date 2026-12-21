@@ -312,6 +312,7 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art, quest) {
 }
 
 export function bastionView(area, canvas, {
+  feedback,
   canInteract,
   onStep,
   onShoot,
@@ -430,6 +431,7 @@ export function bastionView(area, canvas, {
   }
 
   function pruneEffects(now) {
+    feedback.prune(now);
     for (let i = bursts.length - 1; i >= 0; i--) {
       if (now >= bursts[i].start + bursts[i].duration) bursts.splice(i, 1);
     }
@@ -445,7 +447,7 @@ export function bastionView(area, canvas, {
   }
 
   function hasVisualEffects() {
-    return bursts.length > 0 ||
+    return feedback.active || bursts.length > 0 ||
       shockwaves.length > 0 ||
       floaters.length > 0 ||
       muzzleFlash !== null ||
@@ -1039,27 +1041,50 @@ export function bastionView(area, canvas, {
         const ly = toLocalY(sw.wy);
         if (lx < -span || lx > viewW + span || ly < -span || ly > viewH + span) continue;
         ctx.save();
-        if (p < 0.4) {
-          const fade = 1 - p / 0.4;
+        const sink = sw.power === 'void';
+        const lifetime = sink ? 0.82 : 0.4;
+        if (p < lifetime) {
+          const fade = 1 - p / lifetime;
           ctx.globalAlpha = fade;
           for (const item of sw.targets) {
-            blitShell(shellAtlas, item.color, toLocalX(item.x), toLocalY(item.y), fade * (2 - fade));
+            let x = toLocalX(item.x), y = toLocalY(item.y);
+            if (sink) {
+              const dx = (x-lx)*fade, dy = (y-ly)*fade;
+              const a = (1-fade)*1.9;
+              x = lx+dx*Math.cos(a)-dy*Math.sin(a);
+              y = ly+dy*Math.cos(a)+dx*Math.sin(a);
+            }
+            blitShell(shellAtlas, item.color, x, y, fade * (2 - fade));
           }
         }
         ctx.globalAlpha = (1 - p) ** 2;
-        if (['lightning','laser','void','rainbow','reverse'].includes(sw.power)) {
+        if (sw.power === 'lightning' || sw.power === 'laser') {
           ctx.save();
           ctx.strokeStyle = badges[sw.power][1];
           ctx.lineWidth = (1-p)*6*scale;
           ctx.globalAlpha = 1-p;
+          ctx.lineJoin = 'round';
           ctx.beginPath();
-          ctx.moveTo(lx,ly);
-          for (const item of sw.targets) {
-            const x = toLocalX(item.x), y = toLocalY(item.y);
-            if (sw.power === 'void') ctx.moveTo(lx,ly);
-            if (sw.power === 'lightning') ctx.lineTo(x+6*scale,y-9*scale);
-            ctx.lineTo(x,y);
+          if (sw.power === 'laser') {
+            const dx = Math.cos(sw.angle)*scale, dy = Math.sin(sw.angle)*scale;
+            ctx.moveTo(lx-18*dx,ly-18*dy);
+            ctx.lineTo(lx+500*dx,ly+500*dy);
+          } else {
+            let x = lx, y = ly;
+            ctx.moveTo(x,y);
+            for (const item of sw.targets) {
+              const nx = toLocalX(item.x), ny = toLocalY(item.y);
+              const bend = Math.sin(item.id+18*p)*6*scale;
+              ctx.lineTo(x+(nx-x)*0.38+bend,y+(ny-y)*0.38-bend);
+              ctx.lineTo(x+(nx-x)*0.65-bend,y+(ny-y)*0.65+bend);
+              ctx.lineTo(nx,ny);
+              x = nx;
+              y = ny;
+            }
           }
+          ctx.stroke();
+          ctx.lineWidth *= 0.38;
+          ctx.strokeStyle = '#fffdf6';
           ctx.stroke();
           ctx.restore();
         }
@@ -1100,6 +1125,7 @@ export function bastionView(area, canvas, {
       ctx.restore();
     }
 
+    feedback.draw(ctx, now, scale);
     if (floaters.length > 0) {
       ctx.save();
       ctx.textAlign = 'center';
@@ -1404,6 +1430,7 @@ export function bastionView(area, canvas, {
       pointerAiming = false;
       pointerCancelled = false;
       state = nextState;
+      feedback.reset(state);
       turretAngle = state.aimAngle;
       hint = null;
       measure();
@@ -1434,11 +1461,12 @@ export function bastionView(area, canvas, {
         wx: popEvent.x,
         wy: popEvent.y,
         power: popEvent.power,
+        angle: popEvent.angle,
         targets: popEvent.items,
         start: now,
         duration: 425
       });
-      for (const item of popEvent.items) {
+      if (popEvent.power !== 'void') for (const item of popEvent.items) {
         for (let k = 0; k < 5; k++) {
           const ang = (k * Math.PI * 2) / 5 + (item.id % 3) * 0.4;
           const dist = 14 + (k % 2) * 8;

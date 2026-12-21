@@ -7,6 +7,7 @@ import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {bastionEnglish} from './locales.js';
 import {bastionView} from './view.js';
+import {createFeedback} from './effects.js';
 import {
   ARENA_THEMES,
   challenges,
@@ -85,6 +86,7 @@ export function createSession(context) {
   const stars = campaignStars(campaign, score);
   const current = () => Math.min(campaignLength, campaign.completed + 1);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const feedback = createFeedback(audio, reduced);
 
   let level = null;
   let state = null;
@@ -193,7 +195,8 @@ export function createSession(context) {
     activeHint = null;
     hintSwapped = false;
     if (settings.vibration) haptics.pulse(12);
-    audio?.arrowRelease?.(false);
+    if (proj.power) feedback.action('launch',state,proj);
+    else audio?.arrowRelease?.(false);
     view.animateCannonFire(angle);
     update();
     save();
@@ -218,6 +221,7 @@ export function createSession(context) {
   }
 
   const view = bastionView(get('bastion-area'), get('bastion-board'), {
+    feedback,
     canInteract,
     onStep(dt, now) {
       if (!state) return;
@@ -227,7 +231,9 @@ export function createSession(context) {
       const prevDanger = isDanger(state);
       const q = state.quest;
       const oldPhase = q?.phase, casting = !!q?.cast, stopped = !!q?.stop, reversing = !!q?.reverse;
-      const events = stepGame(state, dt);
+      feedback.begin(now);
+      const events = stepGame(state, dt, feedback.trigger);
+      feedback.update(state, events, oldPhase, casting, state.charge >= chargeGoal(state));
 
       let needsHudSync = events.length > 0 || oldPhase !== q?.phase ||
         casting !== !!q?.cast || stopped !== !!q?.stop || reversing !== !!q?.reverse ||
@@ -240,7 +246,7 @@ export function createSession(context) {
       for (const ev of events) {
         if (ev.type === 'pop') {
           if (settings.vibration) haptics.pulse(ev.combo > 1 ? 30 : 18);
-          audio?.match?.(ev.combo);
+          if (!ev.power && !ev.items.some(item => item.mark)) audio?.match?.(ev.combo);
           if (ev.combo > 1) {
             lastComboBanner = ev.combo;
             comboBannerUntil = now + 1500;
@@ -251,7 +257,7 @@ export function createSession(context) {
           if (settings.vibration) haptics.pulse(8);
           audio?.place?.();
         } else if (ev.type === 'clack') {
-          audio?.place?.();
+          if (!ev.mark) audio?.place?.();
         } else if (ev.type === 'loss') {
           if (settings.vibration) haptics.pulse(45);
           save();
@@ -283,7 +289,7 @@ export function createSession(context) {
       state.aimAngle = angle;
       if (switched) {
         clearHint();
-        audio?.shift?.();
+        feedback.action('switch',state);
         update();
         save();
       }
@@ -295,7 +301,8 @@ export function createSession(context) {
     if (!canInteract() || !togglePower(state)) return;
     clearHint();
     if (settings.vibration) haptics.pulse(12);
-    audio?.shift?.();
+    if (state.powerArmed) feedback.action('arm',state);
+    else audio?.shift?.();
     update();
     save();
   };

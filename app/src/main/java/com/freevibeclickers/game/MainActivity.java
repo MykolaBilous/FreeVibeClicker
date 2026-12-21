@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/art.js":
                     case "/games/bastion/locales.js":
                     case "/games/bastion/adventure.js":
+                    case "/games/bastion/effects.js":
                     case "/games/bastion/model.js":
                     case "/games/bastion/view.js":
                     case "/games/bastion/session.js":

@@ -326,6 +326,22 @@ export function createAudio(settings) {
 
   return {
     unlock,
+    // Game-specific procedural samples share the volume, limiter and lifecycle of other SFX.
+    generated(key, render, gain = 0.6, rate = 1) {
+      if (!canPlaySfx()) return false;
+      const active = ensureContext();
+      if (!active || active.state !== 'running') return false;
+      const name = 'generated/' + key;
+      try {
+        if (!buffers.has(name)) {
+          const samples = render(24000);
+          const buffer = active.createBuffer(1, samples.length, 24000);
+          buffer.getChannelData(0).set(samples);
+          buffers.set(name, buffer);
+        }
+        return playSample(name, {gain, rate});
+      } catch { return false; }
+    },
     syncSettings(live = false) {
       syncSfxGain(live ? 0.03 : 0.06);
       syncMusic(live);
