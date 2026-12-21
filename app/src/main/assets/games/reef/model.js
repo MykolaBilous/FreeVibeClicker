@@ -5,6 +5,12 @@ export const baseSeed=34103;
 export const generator=3;
 const widths=new Map([[8,4],[10,4],[12,4],[15,5],[18,6],[21,6],[24,6],[28,7],[32,8]]);
 export const range=sizeRange([...widths.keys()],24);
+export function canResume(s){
+  return s.cols===widths.get(s.size) && s.rows*s.cols===2*s.size &&
+    Array.isArray(s.cards) && s.cards.length===2*s.size &&
+    Number.isInteger(s.found) && s.found===s.cards.filter(face=>face===null).length/2 &&
+    (s.selected===null || Number.isInteger(s.selected) && s.cards[s.selected]!=null);
+}
 range.stage=level=>level<=3 ? 8 : level<=6 ? 10 : level<=10 ? 12 :
   level<=24 ? 15 : level<=44 ? 18 : level<=64 ? 21 : 24;
 

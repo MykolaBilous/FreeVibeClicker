@@ -19,7 +19,8 @@ export function canvasSession(context, game) {
     const [value,total] = model.progress(s);
     return value===total;
   };
-  const playable = s => s?.generator===(model.generator ?? 1) && model.range.allows(s.size) && !won(s) && s.lives!==0;
+  const playable = s => s?.generator===(model.generator ?? 1) && model.range.allows(s.size) &&
+    (!model.canResume || model.canResume(s)) && !won(s) && s.lives!==0;
   const free = campaign.free;
   let level, state, earned;
   const shell = bindGameShell(context,{

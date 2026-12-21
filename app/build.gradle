@@ -5,6 +5,9 @@ plugins {
 android {
     namespace 'com.freevibeclickers.game'
     compileSdk 35
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId 'com.freevibeclickers.game'

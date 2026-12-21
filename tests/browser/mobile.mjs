@@ -2094,3 +2094,52 @@ test('Orbit reports the score and preserves the best result on replay',async t=>
   assert.equal(saved.records['level-1'],1300);
   assert.equal(saved.boards[1].points,0);
 });
+
+test('WebView update isolates old modules and recovers incomplete Orbit and Reef saves',async t=>{
+  const context=await browser.newContext({locale:'uk-UA',viewport:{width:384,height:824},
+    deviceScaleFactor:2.8125,isMobile:true,hasTouch:true});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const host='https://appassets.androidplatform.net';
+  const prefix='/apk-123/';
+  await page.route(host+'/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(!path.startsWith(prefix)){
+      errors.push('Unversioned asset '+path);
+      return route.abort();
+    }
+    const file=new URL(path.slice(prefix.length),assets);
+    await route.fulfill({body:await readFile(file),contentType:types[extname(path)]});
+  });
+  await page.addInitScript(()=>{
+    CanvasRenderingContext2D.prototype.roundRect=undefined;
+    for(const [id,generator,size] of [['orbit',2,2],['reef',3,8]]){
+      const board={generator,size,seed:13,moves:1,blocks:[{hp:1,color:0}],cards:[0,0],found:[]};
+      localStorage.setItem('free-vibe-clickers:game:'+id+':v1',
+        JSON.stringify({completed:1,stars:{1:3},boards:{2:board}}));
+    }
+  });
+  await page.goto(host+prefix+'index.html?lang=uk-UA');
+  for(const id of ['orbit','reef']){
+    await page.tap('[data-game='+id+'] button');
+    await page.tap('#start-mode');
+    const key='free-vibe-clickers:game:'+id+':v1';
+    const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+    const canvas=page.locator('#'+id+'-board');
+    await canvas.waitFor();
+    assert.equal((await read()).stars[1],3);
+    const {x,y,width,height}=await canvas.boundingBox();
+    const unit=Math.min(width,height)/4.64;
+    await page.touchscreen.tap(x+width/2-unit/2,y+height/2-unit/2);
+    const state=(await read()).boards[2];
+    if(id==='orbit') assert.ok(state.dy<0);
+    else assert.equal(state.selected,5);
+    await page.tap('#pause');
+    await page.tap('#leave');
+    await page.waitForSelector('#menu');
+  }
+  assert.deepEqual(errors,[]);
+});

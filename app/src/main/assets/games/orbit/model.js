@@ -58,6 +58,11 @@ export function bounce(s) {
 
 const charges={plasma:4,fire:3,arc:3};
 const value={plain:100,armor:250,bomb:150,laser:150,plasma:150,fire:150,arc:150};
+export function canResume(s){
+  return Array.isArray(s.blocks) && s.blocks.every(b=>b && Object.hasOwn(value,b.kind)) &&
+    [s.x,s.y,s.dx,s.dy,s.paddle,s.half,s.speed,s.lives,s.points,s.combo,s.charges].every(Number.isFinite) &&
+    (s.power===null || Object.hasOwn(charges,s.power));
+}
 export const multiplier=s=>Math.max(1,Math.min(5,s.combo));
 
 // Only a direct hit equips a power. Each blast can trigger more bombs or

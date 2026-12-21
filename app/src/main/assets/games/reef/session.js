@@ -56,7 +56,11 @@ function view({canvas,canInteract,change}){
       ctx.fillStyle='#00313e';
       ctx.lineWidth=marked ? .067 : .02;
       ctx.strokeStyle=marked ? '#fff272' : '#d4ae72';
-      ctx.beginPath();ctx.roundRect(x-.454,y-.454,.908,.908,.09);ctx.fill();ctx.stroke();
+      ctx.beginPath();
+      if(ctx.roundRect) ctx.roundRect(x-.454,y-.454,.908,.908,.09);
+      else ctx.rect(x-.454,y-.454,.908,.908);
+      ctx.fill();
+      ctx.stroke();
       specimens.draw(ctx,faces,face,x-.408,y-.408,.816,.816);
     });
     if(!trace) return;

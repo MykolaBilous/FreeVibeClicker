@@ -81,7 +81,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.upgrade_from_run != ''
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 30
+          api-level: 35
           arch: x86_64
           script: bash tests/android-upgrade.sh
       - name: Upload APK

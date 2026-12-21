@@ -12,6 +12,10 @@ import java.io.IOException;
 
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
+    // Put the entire module graph under the APK version. A query parameter
+    // on index.html alone would leave relative imports at their old URLs.
+    // Keep the origin stable so WebView retains localStorage across updates.
+    private static final String ASSET_ROOT = "/apk-" + BuildConfig.VERSION_CODE;
     private WebView game;
 
     @Override
@@ -44,9 +48,13 @@ public final class MainActivity extends Activity {
                     return new WebResourceResponse("text/plain", "UTF-8", null);
                 }
 
-                final String path = request.getUrl().getPath();
+                final String urlPath = request.getUrl().getPath();
+                if (urlPath == null || !urlPath.startsWith(ASSET_ROOT + "/")) {
+                    return new WebResourceResponse("text/plain", "UTF-8", null);
+                }
+                final String path = urlPath.substring(ASSET_ROOT.length());
                 final String mimeType;
-                switch (path == null ? "" : path) {
+                switch (path) {
                     case "/index.html": mimeType = "text/html"; break;
                     case "/cover.webp":
                     case "/games/shop/products.webp":
@@ -175,7 +183,7 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleGameBack);
         }
-        game.loadUrl("https://" + HOST + "/index.html?lang=" + android.net.Uri.encode(getResources().getConfiguration().getLocales().toLanguageTags()));
+        game.loadUrl("https://" + HOST + ASSET_ROOT + "/index.html?lang=" + android.net.Uri.encode(getResources().getConfiguration().getLocales().toLanguageTags()));
     }
 
     @Override

@@ -80,7 +80,7 @@ function view({canvas,canInteract,change}) {
         ctx.strokeStyle='#fff';ctx.lineWidth=1.7;
         ctx.beginPath();ctx.moveTo(b.x+15,b.y);ctx.lineTo(b.x+22,b.y+7);
         ctx.lineTo(b.x+17,b.y+10);ctx.lineTo(b.x+23,b.y+18);ctx.stroke();
-      }else if(b.kind!=='plain'){
+      }else if(badges.has(b.kind)){
         ctx.drawImage(badges.get(b.kind),b.x+11,b.y,18,18);
       }
     }
@@ -89,7 +89,7 @@ function view({canvas,canInteract,change}) {
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 15px sans-serif';
     ctx.fillStyle='#fff6df';ctx.fillText(String(s.points).padStart(6,'0'),58,13);
     ctx.fillStyle='#ffca67';ctx.fillText('×'+model.multiplier(s),128,13);
-    if(s.power){
+    if(colors[s.power]){
       ctx.drawImage(badges.get(s.power),237,3,19,19);
       for(let i=0;i<s.charges;i++){
         ctx.fillStyle=colors[s.power];ctx.fillRect(262+i*22,8,18,9);
@@ -163,7 +163,8 @@ function view({canvas,canInteract,change}) {
   }
   canvas.onpointerdown=e=>{
     if(!canInteract() || !e.isPrimary) return;
-    canvas.setPointerCapture(e.pointerId);
+    // Touch pointers already have implicit capture in WebView.
+    if(e.pointerType==='mouse' && e.buttons) canvas.setPointerCapture(e.pointerId);
     dragging={id:e.pointerId,rect:canvas.getBoundingClientRect()};
     if(guide){
       guide=null;
