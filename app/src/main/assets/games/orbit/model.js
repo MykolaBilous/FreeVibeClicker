@@ -103,11 +103,10 @@ export function launch(s){
   return true;
 }
 
-export function shoot(s){
-  if(!s.timers.guns || s.cooldown || !s.lives || !s.blocks.length) return false;
+function shoot(s){
+  if(!s.timers.guns || s.cooldown) return;
   for(const side of [-1,1]) s.shots.push({x:s.paddle+side*(s.half-7),y:floor});
   s.cooldown=.42;
-  return true;
 }
 
 export function bounce(s,ball=s){
@@ -268,7 +267,7 @@ function contact(s,x,y,r){
   return overlap(s.walls,x,y,r) ?? overlap(s.blocks,x,y,r);
 }
 
-function equipment(s,dt,events,firing){
+function equipment(s,dt,events){
   let effect;
   for(const kind in s.timers){
     if((s.timers[kind]-=dt)<=0){
@@ -288,7 +287,7 @@ function equipment(s,dt,events,firing){
     }else if(d.y>height+12) s.drops.splice(i,1);
   }
   s.cooldown=Math.max(0,s.cooldown-dt);
-  if(firing) shoot(s);
+  shoot(s);
   for(let i=s.shots.length-1;i>=0;i--){
     const shot=s.shots[i];
     shot.y-=dt*465;
@@ -317,7 +316,7 @@ function loseLife(s){
 }
 
 // Substeps keep even the smallest ball and laser bolts inside a tile on entry.
-export function advance(s,seconds,events,firing=false){
+export function advance(s,seconds,events){
   if((!s.dy && !s.hold) || !s.blocks.length) return;
   // Keep a fresh pickup within reach even after a miss or an expired
   // power-up when no ordinary bricks remain to supply another weapon.
@@ -327,7 +326,7 @@ export function advance(s,seconds,events,firing=false){
   const steps=Math.ceil(seconds*180),dt=seconds/steps;
   let effect;
   for(let i=0;i<steps;i++){
-    effect=equipment(s,dt,events,firing) ?? effect;
+    effect=equipment(s,dt,events) ?? effect;
     if(!s.blocks.length) return 'match';
     // Process the main ball last, so a promoted survivor never moves twice.
     for(let j=s.extras.length-1;j>=-1;j--){

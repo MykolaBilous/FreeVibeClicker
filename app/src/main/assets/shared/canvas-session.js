@@ -14,7 +14,12 @@ export function canvasSession(context, game) {
   const t = translator(resources);
   const campaign = storage.read() ?? {completed:0,boards:{}};
   const stars = campaignStars(campaign,model.score);
-  const save = () => storage.write(campaign);
+  let pendingSave;
+  function save(){
+    clearTimeout(pendingSave);
+    pendingSave=undefined;
+    storage.write(campaign);
+  }
   const won = s => {
     const [value,total] = model.progress(s);
     return value===total;
@@ -45,7 +50,7 @@ export function canvasSession(context, game) {
     }
   });
   const canvas = shell.get(id+'-board');
-  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change});
+  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update});
   const observer = new ResizeObserver(()=>{
     if(!state) return;
     view.resize();
@@ -70,11 +75,33 @@ export function canvasSession(context, game) {
     view.sync();
   }
 
-  function change(effect) {
+  function feedback(effect) {
     if (effect) {
       audio?.[effect]?.();
       if (settings.vibration) haptics.pulse(effect==='match' ? 22 : 8);
     }
+  }
+
+  // Real-time collisions can arrive on adjacent frames. Keep the canvas live
+  // and checkpoint bursts together. Pause, pagehide and results save immediately.
+  let lastFeedback=-Infinity;
+  function update(effect) {
+    if(won(state) || state.lives===0) return change(effect);
+    const now=performance.now();
+    if(effect && now-lastFeedback>=80){
+      feedback(effect);
+      lastFeedback=now;
+    }
+    const [value,total]=model.progress(state);
+    if(shell.get('goal-progress').value!==value) shell.progress('goal',value,total);
+    const status=shell.get('status'), message=t(view.status());
+    if(status.textContent!==message) status.textContent=message;
+    view.sync();
+    pendingSave??=setTimeout(save,1000);
+  }
+
+  function change(effect) {
+    feedback(effect);
     if (level && (won(state) || state.lives===0)) {
       if (won(state)) {
         earned = stars.finish(level,state);
@@ -120,6 +147,7 @@ export function canvasSession(context, game) {
     setPaused(paused){render(); if (paused) save();},
     refreshLanguage(){shell.refreshLanguage(); render();},
     dispose(){
+      clearTimeout(pendingSave);
       window.removeEventListener('pagehide',save);
       observer.disconnect();
       view.dispose?.();

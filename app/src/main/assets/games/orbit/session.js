@@ -6,14 +6,13 @@ import * as model from './model.js';
 import {orbit,label} from './catalog.js';
 
 const {width,height,floor,ceiling,ballRadius}=model;
-const launch=label('Торкнися поля або «Пуск»','Tap the field or Launch');
+const launch=label('Веди по смузі · торкнися для пуску','Slide to steer · tap to launch');
 const keyboardLaunch=label('Пробіл · запуск','Space · launch');
 const drag=label('Відбивай кулю й лови капсули','Return the ball and catch capsules');
 const resume=label('Торкнися, щоб продовжити','Tap to continue');
-const hold=label('Магніт · натисни «Пуск»','Magnet · tap Launch');
+const hold=label('Магніт · торкнися для пуску','Magnet · tap to release');
 const keyboardHold=label('Магніт · натисни пробіл','Magnet · press Space');
-const shoot=label('Утримуй «Пуск» для стрільби','Hold Launch to fire');
-const keyboardShoot=label('Утримуй пробіл для стрільби','Hold Space to fire');
+const shoot=label('Лазери стріляють автоматично','Lasers fire automatically');
 const fire=label('Вогняна куля · наскрізний удар','Fireball · piercing hits');
 const needLaser=label('Злови капсулу лазерів або вогню','Catch lasers or fire');
 const intro={
@@ -32,14 +31,16 @@ function dot(ctx,x,y,r,color){
   ctx.fill();
 }
 
-function view({canvas,get,canInteract,change}){
-  let s,board,frame,previous,dragging,guide,backdrop,firePointer;
+function view({canvas,get,canInteract,change,update}){
+  let s,board,frame,previous,dragging,guide;
   const keys=new Set();
   const desktop=matchMedia('(hover:hover) and (pointer:fine)');
   const button=get('orbit-fire');
+  const pad=get('orbit-pad');
   const trail=[],effects=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const layer=document.createElement('canvas');
+  const background=document.createElement('canvas');
   const bevels=steel.map(([color,path])=>[color,new Path2D(path)]);
   const blocks=bitmap(pieces.url,invalidate);
   const sky=bitmap('games/orbit/sky.webp',invalidate);
@@ -60,13 +61,10 @@ function view({canvas,get,canInteract,change}){
     if(kind==='large') return ctx.drawImage(large,x-size/2,y-size/2,size,size);
     fx.draw(ctx,sprites,icons[kind],x-size/2,y-size/2,size,size);
   }
+  // Keep a clean copy so even chain reactions only repaint affected tiles.
   function invalidate(){
-    backdrop=null;
-    draw();
-  }
-  // Rebuild the layer only when a crystal breaks or changes color.
-  function paintField(){
-    const ctx=layer.getContext('2d');
+    if(!board) return;
+    const ctx=background.getContext('2d');
     ctx.setTransform(layer.width/width,0,0,layer.height/height,0,0);
     ctx.fillStyle='#2464cb';
     ctx.fillRect(0,0,width,height);
@@ -75,9 +73,6 @@ function view({canvas,get,canInteract,change}){
     ctx.fillRect(0,0,width,height);
     ctx.strokeStyle='#b7f6ffb0';ctx.lineWidth=2;
     ctx.strokeRect(1,ceiling-1,width-2,height-ceiling);
-    for(const b of s.blocks){
-      pieces.draw(ctx,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
-    }
     for(const wall of s.walls){
       ctx.save();
       ctx.translate(wall.x,wall.y);
@@ -87,7 +82,23 @@ function view({canvas,get,canInteract,change}){
       }
       ctx.restore();
     }
-    backdrop=s.blocks;
+    const field=layer.getContext('2d');
+    field.resetTransform();
+    field.drawImage(background,0,0);
+    field.setTransform(layer.width/width,0,0,layer.height/height,0,0);
+    for(const b of s.blocks) pieces.draw(field,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
+    draw();
+  }
+  function repaint(b){
+    const field=layer.getContext('2d');
+    const sx=layer.width/width,sy=layer.height/height;
+    const x=Math.floor(b.x*sx),y=Math.floor(b.y*sy);
+    const w=Math.ceil((b.x+brickWidth)*sx)-x,h=Math.ceil((b.y+brickHeight)*sy)-y;
+    field.save();
+    field.resetTransform();
+    field.drawImage(background,x,y,w,h,x,y,w,h);
+    field.restore();
+    if(b.hp) pieces.draw(field,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
   }
   function hud(ctx){
     ctx.fillStyle='#163785ed';ctx.fillRect(0,0,width,ceiling);
@@ -133,7 +144,6 @@ function view({canvas,get,canInteract,change}){
   function draw(){
     if(!board) return;
     const {ctx}=board;
-    if(backdrop!==s.blocks) paintField();
     ctx.save();
     ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
     ctx.drawImage(layer,0,0,width,height);
@@ -182,8 +192,8 @@ function view({canvas,get,canInteract,change}){
   function resize(){
     board=fit(canvas,width,height);
     const unit=Math.min(canvas.width/width,canvas.height/height);
-    layer.width=Math.max(1,Math.round(width*unit));
-    layer.height=Math.max(1,Math.round(height*unit));
+    background.width=layer.width=Math.max(1,Math.round(width*unit));
+    background.height=layer.height=Math.max(1,Math.round(height*unit));
     invalidate();
   }
   function schedule(){
@@ -217,15 +227,21 @@ function view({canvas,get,canInteract,change}){
       if(effects[i].age>=1) effects.splice(i,1);
     }
     if(keys.size) keyboard(dt);
-    const effect=model.advance(s,dt,reduced.matches ? undefined : effects,keys.has('Space') || firePointer!=null);
-    for(const event of effects) event.age ??= 0;
-    if(effect!==undefined) change(effect);
+    const start=effects.length, lives=s.lives;
+    const effect=model.advance(s,dt,effects);
+    for(let i=start;i<effects.length;i++){
+      const event=effects[i];
+      if(event.block) repaint(event.block);
+      event.age=0;
+    }
+    if(reduced.matches) effects.length=0;
+    if(lives!==s.lives) change(effect);
+    else if(effect!==undefined) update(effect);
     else {draw();schedule();}
   }
   function clearInput(){
     keys.clear();
     dragging=null;
-    firePointer=null;
   }
   function stop(){
     clearInput();
@@ -246,8 +262,7 @@ function view({canvas,get,canInteract,change}){
     const resume=!!guide;
     guide=null;
     const launched=model.launch(s);
-    const fired=model.shoot(s);
-    if(launched || fired || resume) change('place');
+    if(launched || resume) change('place');
   }
   const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
   function keyDown(e){
@@ -264,56 +279,70 @@ function view({canvas,get,canInteract,change}){
   window.addEventListener('keyup',keyUp);
   window.addEventListener('blur',clearInput);
   button.onpointerdown=e=>{
-    if(e.pointerType==='mouse' || !canInteract() || firePointer!=null) return;
+    if(e.pointerType==='mouse' || !canInteract()) return;
     e.preventDefault();
-    button.setPointerCapture(e.pointerId);
-    firePointer=e.pointerId;
     trigger();
   };
-  button.onlostpointercapture=button.onpointercancel=button.onpointerup=e=>{
-    if(firePointer===e.pointerId) firePointer=null;
-  };
-  canvas.onpointerdown=e=>{
-    if(!canInteract() || dragging || e.button!==0) return;
-    canvas.setPointerCapture(e.pointerId);
-    const rect=canvas.getBoundingClientRect();
-    const [x,y]=board.point(e,rect);
+  function pointerDown(e){
+    if(!canInteract() || e.button!==0) return;
     const touch=e.pointerType!=='mouse';
-    dragging={id:e.pointerId,rect,x,y,lastY:y,moved:false,canTap:touch && (model.ready(s) || !!s.timers.guns)};
-    if(guide){
-      dragging.canTap=false;
-      guide=null;
-      sync();
+    if(dragging){
+      if(touch && dragging.touch && dragging.id!==e.pointerId){
+        dragging.canTap=false;
+        trigger();
+      }
       return;
     }
-    if(!touch && s.dy) model.steer(s,x);
-  };
-  canvas.onpointermove=e=>{
-    if(dragging?.id!==e.pointerId || !canInteract()) return;
-    const [x,y]=board.point(e,dragging.rect);
-    if(!dragging.moved && Math.hypot(x-dragging.x,y-dragging.y)<5) return;
-    dragging.moved=true;
-    model.steer(s,x);
-    if(model.ready(s)) model.aim(s,(y-dragging.lastY)/110);
-    dragging.lastY=y;
+    const surface=e.currentTarget;
+    surface.setPointerCapture(e.pointerId);
+    const rect=surface.getBoundingClientRect();
+    const {clientX:x,clientY:y}=e;
+    // Relative steering lets a thumb lift and re-grip anywhere. Saturate
+    // at the ship's current edge so reversing never has a dead zone.
+    const gain=width/model.clamp(rect.width*.72,165,240);
+    dragging={id:e.pointerId,rect,touch,gain,x,y,lastX:x,lastY:y,moved:false,
+      canTap:touch && model.ready(s) && !guide};
+    if(guide){
+      guide=null;
+      sync();
+    }else if(!touch && s.dy) model.steer(s,board.point(e,rect)[0]);
+  }
+  function pointerMove(e){
+    const d=dragging;
+    if(d?.id!==e.pointerId || !canInteract()) return;
+    const {clientX:x,clientY:y}=e;
+    if(!d.moved && Math.hypot(x-d.x,y-d.y)<(d.touch ? 5 : 1)) return;
+    d.moved=true;
+    model.steer(s,d.touch ? s.paddle+(x-d.lastX)*d.gain : board.point(e,d.rect)[0]);
+    if(model.ready(s)){
+      // Ignore vertical thumb drift while tracking a ball sideways.
+      if(!d.touch || d.aiming || (Math.abs(y-d.y)>12 && Math.abs(y-d.y)>Math.abs(x-d.x))){
+        d.aiming=true;
+        model.aim(s,(y-d.lastY)/110);
+      }
+    }
+    d.lastX=x;
+    d.lastY=y;
     if(frame==null) draw();
-  };
-  canvas.onpointerup=e=>{
+  }
+  function pointerEnd(e){
     if(dragging?.id!==e.pointerId) return;
-    const tap=dragging.canTap && !dragging.moved;
+    const tap=e.type==='pointerup' && dragging.canTap && !dragging.moved;
     dragging=null;
     if(tap) trigger();
-  };
-  canvas.onlostpointercapture=canvas.onpointercancel=e=>{
-    if(dragging?.id===e.pointerId) dragging=null;
-  };
+  }
+  for(const surface of [canvas,pad]){
+    surface.onpointerdown=pointerDown;
+    surface.onpointermove=pointerMove;
+    surface.onpointerup=surface.onlostpointercapture=surface.onpointercancel=pointerEnd;
+  }
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
     status(){
       if(guide) return resume;
       if(s.hold || s.extras.some(b=>b.hold)) return desktop.matches ? keyboardHold : hold;
       if(!s.dy) return (!s.moves && intro[s.level]) || (desktop.matches ? keyboardLaunch : launch);
-      if(s.timers.guns) return desktop.matches ? keyboardShoot : shoot;
+      if(s.timers.guns) return shoot;
       if(s.timers.fire) return fire;
       if(!s.timers.guns && s.blocks.length && s.blocks.every(b=>b.kind==='prism')) return needLaser;
       return drag;
@@ -340,7 +369,8 @@ function view({canvas,get,canInteract,change}){
 
 export const createSession=context=>canvasSession(context,{
   ...orbit,model,view,controls,
-  actions:`<button id="orbit-fire" type="button">${fireIcon}${label('Пуск','Launch')}</button>`,
+  actions:`<div id="orbit-pad" aria-hidden="true"><i></i></div>
+    <button id="orbit-fire" type="button">${fireIcon}${label('Пуск','Launch')}</button>`,
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Ряди блоків','Block rows'),goal:label('Розбити кристали','Break crystals'),
   rating:label('Втрати на ★★★','Misses for ★★★'),icon:'M2 5h20v14H2zM2 12h20M12 5v7m-5 0v7m10-7v7',

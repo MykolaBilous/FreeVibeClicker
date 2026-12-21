@@ -49,7 +49,7 @@ for (const game of [reef,grove,orbit]) {
       for(let frame=0;frame<60*600 && s.blocks.length;frame++){
         if(orbit.ready(s)) orbit.launch(s);
         orbit.steer(s,s.x+Math.sin(frame*.14)*s.half*.8);
-        orbit.advance(s,1/60,undefined,true);
+        orbit.advance(s,1/60);
         assert.ok(s.x>=0 && s.x<=orbit.width && s.y>=0 && s.y<orbit.height);
       }
     }

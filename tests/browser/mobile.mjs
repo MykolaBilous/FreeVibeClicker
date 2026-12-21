@@ -2066,7 +2066,7 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   assert.ok((await read()).boards[2]);
 });
 
-test('Orbit steers with caught balls and fires only on Space or explicit touch',async t=>{
+test('Orbit lasers fire while balls stay docked, and touch steering supports re-gripping',async t=>{
   const key='free-vibe-clickers:game:orbit:v1';
   for(const touch of [false,true]){
     const context=await browser.newContext({locale:'en-US',viewport:touch?{width:360,height:640}:{width:1100,height:800},
@@ -2077,6 +2077,8 @@ test('Orbit steers with caught balls and fires only on Space or explicit touch',
     const board=orbitModel.create(8,42);
     Object.assign(board,{moves:1,hold:true,aim:.2,dx:.2,timers:{magnet:12,guns:10}});
     orbitModel.collect(board,'split');
+    board.blocks=[{x:126,y:280,hp:1,color:6,kind:'prism'},{x:7,y:46,hp:1,color:5,kind:'plain'}];
+    board.total=2;
     const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
     await page.goto(origin+'/index.html');
     await page.evaluate(({key,board})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:board}})),{key,board});
@@ -2086,12 +2088,34 @@ test('Orbit steers with caught balls and fires only on Space or explicit touch',
     await canvas.waitFor();
     const bounds=await canvas.boundingBox();
     assert.equal(await page.isVisible('#orbit-fire'),touch);
+    assert.equal(await page.isVisible('#orbit-pad'),touch);
+    await page.waitForFunction(()=>document.querySelector('#goal-progress').value===1);
+    await page.click('#pause');
+    const caught=await read();
+    assert.equal(caught.points,300);
+    assert.ok(caught.hold && caught.extras.every(b=>b.hold));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#hint:enabled');
     if(touch){
       const cdp=await context.newCDPSession(page);
       const press=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
-      const finger={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2,id:1};
+      const pad=await page.locator('#orbit-pad').boundingBox();
+      const finger={x:pad.x+12,y:pad.y+20,id:1};
       await press('touchStart',finger);
-      finger.x+=60;
+      finger.x+=36;
+      finger.y+=14;
+      await press('touchMove',finger);
+      await press('touchEnd');
+      await page.click('#pause');
+      await page.waitForSelector('#tools[open]');
+      const moved=await read();
+      assert.ok(moved.hold && moved.paddle>180 && moved.paddle<270);
+      assert.equal(moved.aim,.2,'A sideways swipe must not change the launch angle');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#hint:enabled');
+      finger.x=bounds.x+24;
+      finger.y=bounds.y+bounds.height/2;
+      await press('touchStart',finger);
       finger.y+=30;
       await press('touchMove',finger);
       const button=await page.locator('#orbit-fire').boundingBox();
@@ -2107,7 +2131,6 @@ test('Orbit steers with caught balls and fires only on Space or explicit touch',
       await page.click('#pause');
       const held=await read();
       assert.ok(held.hold && held.extras.every(b=>b.hold));
-      assert.equal(held.shots.length,0);
       assert.ok(held.paddle>180 && held.aim>.2);
       await page.keyboard.press('Escape');
       await page.waitForSelector('#hint:enabled');
@@ -2116,9 +2139,38 @@ test('Orbit steers with caught balls and fires only on Space or explicit touch',
     const fired=await read();
     assert.ok(fired.paddle>180 && fired.aim>.2);
     assert.ok([fired,...fired.extras].every(b=>!b.hold && b.dy<0));
-    assert.equal(fired.shots.length,2);
+    assert.equal(fired.points,300);
+    assert.equal(await page.innerText('#status'),'Lasers fire automatically');
     assert.equal(fired.moves,1);
   }
+});
+
+test('Orbit touch pad launches with one tap in landscape and the game pauses mid-volley',async t=>{
+  const context=await browser.newContext({locale:'uk-UA',viewport:{width:667,height:320},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(5000);
+  const key='free-vibe-clickers:game:orbit:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
+  const board=orbitModel.create(8,42);
+  Object.assign(board,{moves:1,hold:true,timers:{guns:10,magnet:12}});
+  orbitModel.collect(board,'split');
+  await page.goto(origin+'/index.html');
+  await page.evaluate(({key,board})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:board}})),{key,board});
+  await page.tap('[data-game=orbit] button');
+  await page.tap('#start-mode');
+  const pad=await page.locator('#orbit-pad').boundingBox();
+  const canvas=await page.locator('#orbit-board').boundingBox();
+  assert.ok(pad.height>=48 && pad.x+pad.width<=canvas.x);
+  await page.tap('#orbit-pad');
+  const launched=await read();
+  assert.ok([launched,...launched.extras].every(b=>!b.hold && b.dy<0));
+  await page.tap('#pause');
+  const paused=await read();
+  assert.ok(paused.timers.guns<10);
+  await page.waitForTimeout(500);
+  assert.deepEqual(await read(),paused);
 });
 
 test('Orbit reports the score and preserves the best result on replay',async t=>{
