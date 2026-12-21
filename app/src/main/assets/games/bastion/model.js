@@ -9,7 +9,11 @@ export const SHELL_RADIUS = 12;
 export const SHELL_DIAM = SHELL_RADIUS * 2;
 export const LAUNCH_OFFSET = 25;
 export const PROJECTILE_SPEED = 490;
-export const PULLBACK_SPEED = 245;
+export const PULLBACK_SPEED = 215;
+const DOCK_TIME = 0.17;
+export const EMERGE_TIME = 0.14;
+const RECOIL_TIME = 0.38;
+const smoothstep = t => t * t * (3 - 2 * t);
 
 // 22 convoy wave sizes: 18 open (24..92) and 4 locked (96..108).
 export const bastionSizes = Array.from({length: 22}, (_, i) => 24 + 4 * i);
@@ -68,11 +72,11 @@ export const ARENA_THEMES = [
     accent: '#73f4b8',
     launcher: {x: 190, y: 160},
     points: [
-      [42, 76], [110, 32], [190, 28], [276, 34], [342, 84],
-      [348, 160], [338, 238], [272, 286], [190, 290], [104, 282],
-      [46, 230], [44, 156], [68, 104], [126, 78], [190, 76],
-      [256, 86], [292, 136], [284, 198], [232, 232], [164, 232],
-      [112, 196]
+      [34, 80], [109, 25], [190, 28], [278, 30], [347, 81],
+      [353, 160], [343, 241], [274, 290], [190, 293], [101, 286],
+      [40, 233], [38, 155], [65, 104], [125, 74], [190, 72],
+      [260, 81], [299, 134], [290, 201], [234, 238], [163, 236],
+      [104, 192]
     ]
   },
   {
@@ -81,10 +85,10 @@ export const ARENA_THEMES = [
     accent: '#ff925c',
     launcher: {x: 190, y: 258},
     points: [
-      [34, 46], [110, 34], [190, 38], [272, 34], [338, 48],
-      [350, 80], [332, 110], [264, 114], [190, 108], [112, 114],
-      [50, 118], [32, 150], [54, 180], [124, 182], [190, 176],
-      [264, 182], [332, 196], [344, 242], [298, 276]
+      [28, 47], [110, 33], [190, 38], [272, 31], [341, 41],
+      [356, 80], [335, 116], [264, 116], [190, 108], [111, 111],
+      [49, 113], [26, 151], [51, 193], [124, 184], [190, 175],
+      [265, 179], [336, 192], [349, 243], [294, 282]
     ]
   },
   {
@@ -93,10 +97,10 @@ export const ARENA_THEMES = [
     accent: '#62e8fc',
     launcher: {x: 190, y: 168},
     points: [
-      [38, 274], [34, 190], [40, 92], [84, 36], [152, 42],
-      [228, 42], [296, 36], [340, 92], [346, 190], [334, 270],
-      [278, 286], [254, 232], [268, 152], [244, 96], [190, 86],
-      [136, 96], [112, 152], [126, 232], [104, 278]
+      [38, 285], [32, 190], [35, 89], [80, 30], [152, 40],
+      [228, 40], [300, 30], [345, 89], [351, 191], [342, 278],
+      [275, 294], [246, 235], [272, 151], [249, 91], [190, 79],
+      [131, 90], [108, 151], [128, 232], [101, 289]
     ]
   },
   {
@@ -105,10 +109,10 @@ export const ARENA_THEMES = [
     accent: '#ffcc58',
     launcher: {x: 112, y: 160},
     points: [
-      [196, 32], [104, 34], [42, 76], [32, 160], [42, 244],
-      [104, 286], [196, 288], [286, 280], [342, 232], [348, 156],
-      [336, 80], [280, 42], [228, 68], [214, 128], [230, 194],
-      [278, 218], [294, 160], [270, 114]
+      [205, 29], [101, 29], [36, 72], [26, 160], [36, 248],
+      [101, 292], [196, 292], [289, 285], [348, 236], [354, 156],
+      [342, 75], [281, 32], [221, 61], [206, 128], [223, 204],
+      [282, 210], [305, 162], [266, 102]
     ]
   },
   {
@@ -117,11 +121,11 @@ export const ARENA_THEMES = [
     accent: '#a6eaff',
     launcher: {x: 190, y: 160},
     points: [
-      [338, 76], [270, 32], [190, 28], [104, 34], [38, 84],
-      [32, 160], [42, 238], [108, 286], [190, 290], [276, 282],
-      [334, 230], [336, 156], [312, 104], [254, 78], [190, 76],
-      [124, 86], [88, 136], [96, 198], [148, 232], [216, 232],
-      [268, 196]
+      [346, 80], [271, 25], [190, 28], [102, 30], [33, 81],
+      [27, 160], [37, 241], [106, 290], [190, 293], [279, 286],
+      [340, 233], [342, 155], [315, 104], [255, 74], [190, 72],
+      [120, 81], [81, 134], [90, 201], [146, 238], [217, 236],
+      [276, 192]
     ]
   },
   {
@@ -130,11 +134,11 @@ export const ARENA_THEMES = [
     accent: '#edabff',
     launcher: {x: 190, y: 72},
     points: [
-      [342, 42], [348, 116], [342, 204], [314, 274], [242, 290],
-      [190, 274], [138, 290], [66, 274], [38, 204], [32, 116],
-      [44, 46], [96, 42], [94, 116], [98, 196], [146, 226],
-      [234, 226], [282, 196], [286, 126], [240, 150], [190, 164],
-      [146, 150]
+      [341, 28], [350, 116], [348, 206], [320, 282], [243, 295],
+      [190, 273], [137, 295], [60, 282], [32, 206], [24, 120],
+      [36, 36], [106, 37], [117, 114], [83, 201], [142, 235],
+      [237, 234], [300, 202], [294, 137], [240, 126], [190, 168],
+      [146, 151]
     ]
   },
   {
@@ -143,10 +147,10 @@ export const ARENA_THEMES = [
     accent: '#ff793b',
     launcher: {x: 190, y: 165},
     points: [
-      [36, 260], [38, 166], [34, 74], [74, 34], [134, 42],
-      [190, 79], [246, 42], [306, 34], [346, 74], [342, 166],
-      [344, 260], [296, 286], [240, 264], [190, 234], [140, 264],
-      [95, 274], [89, 210], [108, 158], [90, 100]
+      [36, 274], [36, 166], [26, 69], [70, 24], [134, 39],
+      [190, 86], [246, 40], [310, 24], [354, 69], [346, 166],
+      [353, 267], [299, 297], [241, 264], [191, 231], [142, 273],
+      [91, 266], [78, 209], [112, 158], [88, 86]
     ]
   },
   {
@@ -155,10 +159,10 @@ export const ARENA_THEMES = [
     accent: '#bf91ff',
     launcher: {x: 192, y: 158},
     points: [
-      [102, 222], [90, 160], [136, 102], [210, 86], [276, 126],
-      [274, 198], [216, 242], [130, 282], [60, 265], [32, 192],
-      [54, 104], [130, 42], [222, 28], [308, 64], [350, 142],
-      [328, 224], [266, 282]
+      [102, 233], [84, 158], [132, 96], [212, 78], [284, 122],
+      [281, 200], [219, 246], [130, 289], [55, 271], [25, 193],
+      [49, 101], [128, 37], [223, 22], [313, 59], [357, 141],
+      [333, 226], [259, 290]
     ]
   }
 ];
@@ -169,67 +173,70 @@ const alternateRoutes = [
   {
     launcher: {x: 104, y: 158},
     points: [
-      [34, 208], [36, 96], [86, 40], [166, 44], [218, 102], [216, 213],
-      [268, 274], [328, 266], [348, 196], [344, 106], [308, 36],
-      [266, 62], [276, 150], [298, 202]
+      [32, 222], [29, 92], [82, 30], [171, 34], [223, 99],
+      [211, 217], [264, 286], [335, 276], [355, 198], [352, 101],
+      [311, 41], [253, 64], [269, 150], [303, 215]
     ]
   },
   {
     launcher: {x: 192, y: 90},
     points: [
-      [32, 282], [80, 228], [82, 138], [54, 64], [104, 32],
-      [192, 28], [282, 32], [330, 72], [296, 142], [296, 226],
-      [332, 270], [304, 289], [244, 274], [190, 224], [130, 270], [104, 289]
+      [27, 293], [90, 231], [79, 142], [41, 64], [98, 27],
+      [193, 28], [290, 24], [342, 69], [293, 142], [308, 216],
+      [332, 264], [301, 301], [244, 283], [190, 212], [123, 257],
+      [90, 293]
     ]
   },
   {
     launcher: {x: 268, y: 162},
     points: [
-      [174, 96], [108, 84], [84, 144], [128, 194], [188, 214],
-      [252, 268], [318, 282], [346, 218], [346, 104], [298, 40],
-      [204, 30], [84, 30], [32, 94], [36, 204], [94, 276], [164, 284]
+      [186, 95], [101, 75], [72, 144], [124, 197], [188, 214],
+      [251, 274], [323, 292], [353, 221], [353, 101], [302, 34],
+      [204, 28], [80, 24], [24, 91], [28, 207], [90, 282],
+      [176, 287]
     ]
   },
   {
     launcher: {x: 188, y: 238},
     points: [
-      [36, 272], [38, 140], [62, 52], [114, 42], [148, 118],
-      [190, 162], [232, 118], [266, 42], [316, 54], [342, 142],
-      [344, 250], [304, 278], [280, 218], [290, 138]
+      [36, 286], [33, 138], [51, 40], [120, 34], [140, 123],
+      [190, 154], [232, 121], [258, 34], [324, 41], [350, 140],
+      [357, 260], [295, 283], [257, 224], [292, 124]
     ]
   },
   {
     launcher: {x: 184, y: 168},
     points: [
-      [252, 174], [294, 118], [244, 70], [186, 31], [118, 62],
-      [54, 106], [30, 172], [76, 230], [140, 272], [208, 286],
-      [288, 250], [344, 180], [340, 96], [294, 36]
+      [249, 184], [301, 117], [249, 65], [187, 25], [116, 58],
+      [49, 103], [23, 173], [72, 233], [139, 276], [209, 291],
+      [291, 254], [350, 182], [345, 95], [289, 27]
     ]
   },
   {
     launcher: {x: 189, y: 141},
     points: [
-      [34, 34], [78, 86], [134, 64], [190, 28], [246, 64],
-      [282, 94], [322, 55], [348, 84], [336, 148], [298, 216], [246, 208],
-      [190, 210], [134, 208], [94, 214], [58, 162], [30, 192], [46, 258],
-      [116, 286], [204, 276], [290, 286], [344, 258]
+      [26, 26], [71, 105], [134, 75], [192, 26], [239, 64],
+      [280, 86], [316, 63], [357, 84], [352, 154], [311, 237],
+      [248, 213], [190, 209], [132, 218], [103, 198], [66, 170],
+      [22, 192], [28, 272], [111, 299], [204, 279], [295, 299],
+      [353, 242]
     ]
   },
   {
     launcher: {x: 278, y: 103},
     points: [
-      [36, 64], [84, 34], [144, 52], [164, 110], [122, 156],
-      [88, 208], [140, 230], [192, 168], [214, 76], [272, 32],
-      [338, 62], [348, 158], [308, 233], [230, 276], [136, 287],
-      [52, 264], [30, 190], [68, 124]
+      [27, 69], [84, 25], [153, 44], [174, 110], [107, 148],
+      [88, 209], [143, 243], [200, 173], [209, 71], [271, 20],
+      [347, 55], [356, 159], [313, 238], [232, 281], [135, 294],
+      [44, 271], [21, 191], [73, 112]
     ]
   },
   {
     launcher: {x: 112, y: 208},
     points: [
-      [192, 272], [256, 282], [326, 240], [348, 174], [314, 100],
-      [248, 42], [150, 30], [72, 66], [32, 156], [48, 248],
-      [106, 284], [174, 228], [196, 140], [146, 94], [92, 128]
+      [191, 279], [258, 288], [332, 245], [356, 174], [319, 96],
+      [250, 36], [149, 23], [66, 60], [24, 155], [40, 255],
+      [108, 298], [182, 236], [207, 137], [149, 83], [84, 132]
     ]
   }
 ];
@@ -252,15 +259,12 @@ export function arenaById(arenaId) {
   return ARENA_THEMES.findIndex(a => a.id === arenaId);
 }
 
-function catmullRom(p0, p1, p2, p3, t) {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return 0.5 * (
-    (2 * p1) +
-    (-p0 + p2) * t +
-    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
-  );
+// A uniform cubic B-spline gives continuous curvature at every join.
+// Extrapolated end controls keep the two gates at their authored positions.
+function spline(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return (u ** 3 * p0 + (4 - 6 * t * t + 3 * t ** 3) * p1 +
+    (4 - 6 * u * u + 3 * u ** 3) * p2 + t ** 3 * p3) / 6;
 }
 
 const compiledTracks = new Map();
@@ -291,8 +295,8 @@ export function getTrack(trackIndex) {
     const limit = seg === n - 2 ? stepsPerSeg : stepsPerSeg - 1;
     for (let k = 0; k <= limit; k++) {
       const t = k / stepsPerSeg;
-      const x = catmullRom(p0[0], p1[0], p2[0], p3[0], t);
-      const y = catmullRom(p0[1], p1[1], p2[1], p3[1], t);
+      const x = spline(p0[0], p1[0], p2[0], p3[0], t);
+      const y = spline(p0[1], p1[1], p2[1], p3[1], t);
       if (rawX.length > 0) {
         totalLen += Math.hypot(x - rawX[rawX.length - 1], y - rawY[rawY.length - 1]);
         rawS.push(totalLen);
@@ -377,6 +381,21 @@ export function sampleTrack(track, s) {
   tx /= len;
   ty /= len;
   return {x, y, tx, ty};
+}
+
+// A shell reserves its slot on impact. Its visible and hittable center slides
+// into that slot together with the displaced shells, following the track.
+function slideWeight(m) {
+  return m.slide ? 1 - smoothstep(m.slide.age / DOCK_TIME) : 0;
+}
+
+export function shellPose(track, m) {
+  if (!m.slide) return sampleTrack(track, m.s);
+  const k = slideWeight(m);
+  const pos = sampleTrack(track, m.s + m.slide.offset * k);
+  pos.x += m.slide.dx * k;
+  pos.y += m.slide.dy * k;
+  return pos;
 }
 
 function campaignSeedFor(level) {
@@ -473,7 +492,7 @@ function buildBoard({size, seed, trackIndex, arenaChoice = 'auto', colors, speed
     nextColor: 0,
     aimAngle: Number.isFinite(defaultAim) ? defaultAim : -Math.PI / 2,
     introLeft: 1.35,
-    knockbackVel: 0,
+    recoilLeft: 0,
     hintFrozen: false,
     won: false,
     lost: false
@@ -514,10 +533,10 @@ function hydrateBoard(saved, fallbackFactory) {
     ...saved,
     trackIndex: track.index,
     arenaChoice: saved.arenaChoice ?? 'auto',
-    chain: saved.chain.map(m => ({id: m.id, color: m.color, s: m.s, shot: Boolean(m.shot)})),
+    chain: saved.chain.map(m => ({...m, slide: m.slide ? {...m.slide} : null})),
     queue: [...saved.queue],
     projectiles: Array.isArray(saved.projectiles) ? saved.projectiles.map(p => ({...p})) : [],
-    knockbackVel: Number(saved.knockbackVel) || 0,
+    recoilLeft: saved.recoilLeft ?? 0,
     introLeft: Number(saved.introLeft) || 0,
     hintFrozen: false,
     won: false,
@@ -681,12 +700,12 @@ function finishPop(state, track, removed, isChainReaction, power = null, center 
   recomputeCleared(state);
 
   const items = removed.map(m => {
-    const pos = sampleTrack(track, m.s);
+    const pos = shellPose(track, m);
     return {id: m.id, color: m.color, s: m.s, x: pos.x, y: pos.y};
   });
   const mid = items[(items.length / 2) | 0];
 
-  state.knockbackVel = -Math.min(230, 88 + combo * 36);
+  state.recoilLeft = RECOIL_TIME;
 
   if (state.chain.length === 0 && state.queue.length === 0) {
     state.won = true;
@@ -708,7 +727,7 @@ function finishPop(state, track, removed, isChainReaction, power = null, center 
   };
 }
 
-function insertShellAt(state, track, hitIdx, along, color) {
+function insertShellAt(state, track, hitIdx, along, projectile) {
   const chain = state.chain;
   let insertIdx;
   let insertS;
@@ -726,23 +745,38 @@ function insertShellAt(state, track, hitIdx, along, color) {
     }
   }
 
+  const slot = sampleTrack(track, insertS);
   const inserted = {
     id: state.nextId++,
-    color,
+    color: projectile.color,
     s: insertS,
+    slide: {age: 0, offset: 0, dx: projectile.x - slot.x, dy: projectile.y - slot.y},
     shot: true
   };
   chain.splice(insertIdx, 0, inserted);
 
+  const shifted = [];
   for (let i = insertIdx + 1; i < chain.length; i++) {
     const minS = chain[i - 1].s + SHELL_DIAM;
-    if (chain[i].s < minS) {
-      chain[i].s = minS;
-    } else {
-      break;
+    const m = chain[i];
+    if (m.s >= minS) break;
+    shifted.push({m, s: m.s, slide: m.slide});
+    const k = slideWeight(m);
+    m.slide = {
+      age: 0, offset: m.s - minS + (m.slide?.offset ?? 0) * k,
+      dx: (m.slide?.dx ?? 0) * k, dy: (m.slide?.dy ?? 0) * k
+    };
+    m.s = minS;
+  }
+  const pop = popRunIfMatched(state, track, insertIdx, false);
+  if (pop) {
+    // A disappearing match opens a gap without bumping the rest of the convoy forward.
+    for (const {m, s, slide} of shifted) {
+      m.s = s;
+      m.slide = slide;
     }
   }
-  return insertIdx;
+  return pop;
 }
 
 function spawnFromQueue(state) {
@@ -751,7 +785,7 @@ function spawnFromQueue(state) {
       state.chain.push({
         id: state.nextId++,
         color: state.queue.shift(),
-        s: 0,
+        s: 0, emerging: EMERGE_TIME,
         shot: false
       });
       continue;
@@ -760,7 +794,7 @@ function spawnFromQueue(state) {
       state.chain.unshift({
         id: state.nextId++,
         color: state.queue.shift(),
-        s: state.chain[0].s - SHELL_DIAM,
+        s: state.chain[0].s - SHELL_DIAM, emerging: EMERGE_TIME,
         shot: false
       });
     } else {
@@ -783,6 +817,10 @@ export function stepGame(state, dtSeconds) {
 
     const chain = state.chain;
     if (chain.length > 0) {
+      for (const m of chain) {
+        if (m.slide && (m.slide.age += dt) >= DOCK_TIME) m.slide = null;
+        if (m.emerging) m.emerging = Math.max(0, m.emerging - dt);
+      }
       const CONTACT_EPS = 0.05;
       const segments = [];
       let segStart = 0;
@@ -797,12 +835,14 @@ export function stepGame(state, dtSeconds) {
       let rearVel = state.speed;
       if (state.introLeft > 0) {
         state.introLeft = Math.max(0, state.introLeft - dt);
-        const boost = (state.introLeft / 1.35) * 145;
+        const boost = smoothstep(state.introLeft / 1.35) * 145;
         rearVel = state.speed + boost;
       }
-      if (state.knockbackVel < 0) {
-        rearVel = state.knockbackVel;
-        state.knockbackVel = Math.min(0, state.knockbackVel + 380 * dt);
+      if (state.recoilLeft > 0) {
+        const t = 1 - state.recoilLeft / RECOIL_TIME;
+        const envelope = Math.sin(Math.PI * t) ** 2;
+        rearVel -= envelope * (rearVel + Math.min(205, 70 + state.chainCombo * 42));
+        state.recoilLeft = Math.max(0, state.recoilLeft - dt);
       } else {
         const headS = chain[chain.length - 1].s;
         if (headS > track.length * 0.8) {
@@ -823,12 +863,21 @@ export function stepGame(state, dtSeconds) {
         const curSeg = segments[segIdx];
         const leftColor = chain[prevSeg.end].color;
         const rightColor = chain[curSeg.start].color;
+        const lead = chain[curSeg.start];
         if (leftColor === rightColor) {
           pullingGaps.add(prevSeg.end);
-          const pullDelta = -PULLBACK_SPEED * dt;
+          // Accelerate into a gap and brake over the remaining stopping distance.
+          // The rear may already have closed the gap during this step.
+          const gap = Math.max(0, lead.s - chain[prevSeg.end].s - SHELL_DIAM);
+          const acceleration = 1650;
+          lead.pull = Math.min(PULLBACK_SPEED, (lead.pull || 0) + acceleration * dt,
+            Math.sqrt(2 * acceleration * gap));
+          const pullDelta = -lead.pull * dt;
           for (let i = curSeg.start; i <= curSeg.end; i++) {
             chain[i].s += pullDelta;
           }
+        } else {
+          lead.pull = 0;
         }
       }
 
@@ -837,6 +886,7 @@ export function stepGame(state, dtSeconds) {
         const minNext = chain[i].s + SHELL_DIAM;
         if (chain[i + 1].s <= minNext + CONTACT_EPS) {
           const wasGap = segments.some(s => s.end === i);
+          if (wasGap) chain[i + 1].pull = 0;
           if (chain[i + 1].s < minNext || wasGap) {
             chain[i + 1].s = minNext;
           }
@@ -889,7 +939,7 @@ export function stepGame(state, dtSeconds) {
         for (let i = 0; i < state.chain.length; i++) {
           const m = state.chain[i];
           if (m.s < -SHELL_RADIUS * 0.4) continue;
-          const pos = sampleTrack(track, m.s);
+          const pos = shellPose(track, m);
           const dx = proj.x - pos.x;
           const dy = proj.y - pos.y;
           const dSq = dx * dx + dy * dy;
@@ -910,18 +960,16 @@ export function stepGame(state, dtSeconds) {
             break;
           }
           const along = (proj.x - bestSample.x) * bestSample.tx + (proj.y - bestSample.y) * bestSample.ty;
-          const insertedIdx = insertShellAt(state, track, bestIdx, along, proj.color);
-          const popEv = popRunIfMatched(state, track, insertedIdx, false);
+          const popEv = insertShellAt(state, track, bestIdx, along, proj);
           if (popEv) {
             events.push(popEv);
           } else {
             state.chainCombo = 0;
-            const insPos = sampleTrack(track, state.chain[insertedIdx].s);
             events.push({
               type: 'insert',
               color: proj.color,
-              x: insPos.x,
-              y: insPos.y
+              x: proj.x,
+              y: proj.y
             });
             syncShooterColors(state);
           }
@@ -941,7 +989,8 @@ export function stepGame(state, dtSeconds) {
   }
   if (!state.won && !state.lost && state.chain.length > 0) {
     const head = state.chain[state.chain.length - 1];
-    if (head.s >= track.length) {
+    const headPosition = head.s + (head.slide?.offset ?? 0) * slideWeight(head);
+    if (headPosition >= track.length) {
       state.lost = true;
       state.projectiles.length = 0;
       events.push({type: 'loss'});
@@ -960,7 +1009,7 @@ export function simulateShot(state, angle) {
   const stepDist = SHELL_RADIUS * 0.45;
   const hitRadiusSq = (SHELL_RADIUS * 1.88) ** 2;
 
-  const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 ? sampleTrack(track, m.s) : null));
+  const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 ? shellPose(track, m) : null));
 
   for (let iter = 0; iter < 120; iter++) {
     x += cos * stepDist;
@@ -1053,7 +1102,7 @@ export function hintFor(state) {
   for (let i = 0; i < state.chain.length; i++) {
     const m = state.chain[i];
     if (m.s < 0 || m.s >= track.length) continue;
-    const pos = sampleTrack(track, m.s);
+    const pos = shellPose(track, m);
 
     for (const off of offsets) {
       const aimX = pos.x + pos.tx * off;
@@ -1068,7 +1117,7 @@ export function hintFor(state) {
           : evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, track.length);
         const adjusted = rawScore - (choice.needSwap ? 35 : 0);
         if (!best || adjusted > best.score) {
-          const hitPos = sampleTrack(track, state.chain[hit.hitIdx].s);
+          const hitPos = shellPose(track, state.chain[hit.hitIdx]);
           const targetX = hitPos.x + hitPos.tx * (hit.along >= 0 ? SHELL_RADIUS * 0.35 : -SHELL_RADIUS * 0.35);
           const targetY = hitPos.y + hitPos.ty * (hit.along >= 0 ? SHELL_RADIUS * 0.35 : -SHELL_RADIUS * 0.35);
           best = {

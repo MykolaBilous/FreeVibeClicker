@@ -34,7 +34,7 @@ export function bindGameShell(context, options) {
     lossPlayed = false;
     audio?.stopJingles?.();
     victory.reset();
-    tasks.reset(options.autoCollapseTasks || mode==='free' || level>3);
+    tasks.reset(mode==='free' || level>3);
   }
 
   function progress(id,value,total) {

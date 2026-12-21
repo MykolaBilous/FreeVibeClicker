@@ -1550,8 +1550,15 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   });
   assert.equal(coverLoaded, true, 'Color Bastion WebP cover must load cleanly');
 
-  // Open Color Bastion -> Free play -> select Harbor Fortress arena, size 28, seed 11
+  // Bastion uses the same Winter Fair campaign as the other games.
   await page.tap('[data-game=color-bastion] button');
+  assert.equal(await page.innerText('.campaign-info span'), 'Зимовий ярмарок');
+  await page.tap('#choose-level');
+  assert.equal(await page.innerText('#map-title'), 'Зимовий ярмарок');
+  assert.match(await page.locator('.map-scene').first().evaluate(el => el.style.backgroundImage), /market\.webp/);
+  await page.tap('#level-map [data-close]');
+
+  // Free play -> select Harbor Fortress arena, size 28, seed 11
   await page.tap('#free-tab');
   await page.tap('#free-size');
   assert.equal(await page.locator('#size-grid button').count(), 18);

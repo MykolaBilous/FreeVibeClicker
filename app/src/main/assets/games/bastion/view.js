@@ -1,4 +1,5 @@
 import {
+  EMERGE_TIME,
   LAUNCH_OFFSET,
   SHELL_RADIUS,
   WORLD_H,
@@ -7,6 +8,7 @@ import {
   powerFor,
   powerTargets,
   sampleTrack,
+  shellPose,
   simulateShot
 } from './model.js';
 import {
@@ -149,47 +151,43 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
     ctx.fill();
   }
 
-  // The two narrow highlights follow the upper edge of the cast bronze lip.
-  for (let i = 6; i > 0; i--) stroke(32 + i * 1.5, '#0c0b1020', 2 + i * 0.4);
-  stroke(32, '#25151a', 1.6);
-  stroke(31, '#4a2820');
-  stroke(29.5, '#ffdf8e', -0.5);
-  stroke(28.5, '#976236');
-  stroke(26, '#4b3026');
-  stroke(24, '#e6ad5a', 0.6);
-  stroke(23, '#120f19');
-  stroke(20, '#252229', 0.8);
-  stroke(16, '#37343a', 1.7);
-  stroke(10, '#ffffff09', 2.6);
+  // Continuous gilded lips and a softly bevelled channel. Use a few long
+  // highlights instead of perpendicular seams that flicker behind moving balls.
+  const brass = ctx.createLinearGradient(0, 0, WORLD_W, WORLD_H);
+  ['#885026', '#ffe4a3', '#c5894a', '#ffedbf', '#ac622c', '#ffda7c', '#8e5237']
+    .forEach((color, i) => brass.addColorStop(i / 6, color));
+  for (let i = 6; i > 0; i--) stroke(30 + i * 1.5, '#0c0b101c', 2 + i * 0.4);
+  stroke(31, '#211620', 1.6);
+  stroke(30.5, '#49291b');
+  stroke(29, brass, -0.45);
+  stroke(26.5, '#83502f');
+  stroke(25, '#ffdd86', 0.4);
+  stroke(23.5, '#09111c');
+  stroke(21, '#131c2c', 0.8);
+  for (let i = 0; i < 9; i++) stroke(19 - i * 1.7, '#95becb08', 1.55);
+  stroke(1, '#9fc3cb20', 1);
 
-  // Recessed slabs, edge fittings, luminous direction markers and the final warning.
-  for (let s = 16; s < track.length - 16; s += 18) {
+  for (let s = 40; s < track.length - 30; s += s < track.length * 0.82 ? 64 : 30) {
     const p = sampleTrack(track, s);
     const hazard = s >= track.length * 0.82;
-    const accent = hazard ? '#ff6042' : track.accent;
+    const accent = hazard ? '#ff8557' : track.accent;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(Math.atan2(p.ty, p.tx));
-    ctx.fillStyle = '#16122299';
-    ctx.fillRect(-1, -10, 1, 20);
-    ctx.fillStyle = '#fff8d815';
-    ctx.fillRect(0, -10, 0.7, 20);
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = '#40251e';
-      ctx.fillRect(-1.6, side * 13.5 - 1.95, 3.2, 3.9);
-      ctx.fillStyle = '#d79849';
-      ctx.fillRect(-1, side * 13.5 - 1.7, 2, 3.4);
-      disc(-0.3, side * 13.5 - 0.4, 0.72, '#fff0af');
-    }
-    if (s % 54 === 16 || hazard) {
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.moveTo(6, -4.2);
-      ctx.lineTo(12, 0);
-      ctx.lineTo(6, 4.2);
-      ctx.lineTo(8.5, 0);
-      ctx.closePath();
-      ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = hazard ? 0.95 : 0.7;
+    ctx.beginPath();
+    ctx.moveTo(-3, -3.4);
+    ctx.quadraticCurveTo(1, -2, 4, 0);
+    ctx.quadraticCurveTo(1, 2, -3, 3.4);
+    ctx.quadraticCurveTo(0.6, 0, -3, -3.4);
+    ctx.fill();
+    if (!hazard) {
+      for (const side of [-1, 1]) {
+        disc(0, side * 13.4, 1.8, '#5f341b');
+        disc(0, side * 13.4, 1.2, '#ffde91');
+        disc(0, side * 13.4, 0.8, accent);
+      }
     }
     ctx.restore();
   }
@@ -240,6 +238,7 @@ export function bastionView(area, canvas, {
   let pointerAiming = false;
   let pointerCancelled = false;
 
+  let turretAngle = 0;
   let muzzleFlash = null; // {angle, start, duration}
   let recoilAnim = null;  // {start, duration}
   const shockwaves = [];  // {wx, wy, start, duration}
@@ -361,7 +360,7 @@ export function bastionView(area, canvas, {
     if (!canInteract() || state.lost) return false;
     if (state.projectiles.length > 0) return true;
     if (!state.hintFrozen) return true;
-    return fx || pointerAiming;
+    return fx || (!reduced.matches && turretAngle !== state.aimAngle);
   }
 
   function stopLoop() {
@@ -372,14 +371,17 @@ export function bastionView(area, canvas, {
     lastTickAt = 0;
   }
 
-  function loopFrame() {
+  function loopFrame(now) {
     frame = 0;
-    const now = performance.now();
     const dt = lastTickAt > 0 ? Math.min(0.05, Math.max(0, (now - lastTickAt) / 1000)) : 1 / 60;
     lastTickAt = now;
 
     if (state && canInteract() && !state.won && !state.lost) {
       onStep(dt, now);
+      const aim = state.aimAngle;
+      const delta = Math.atan2(Math.sin(aim - turretAngle), Math.cos(aim - turretAngle));
+      turretAngle = reduced.matches || Math.abs(delta) < 0.002
+        ? aim : turretAngle + delta * (1 - Math.exp(-dt * 29));
     }
     pruneEffects(now);
     draw(now);
@@ -394,6 +396,8 @@ export function bastionView(area, canvas, {
   function scheduleDraw() {
     if (!state || !viewW) return;
     ensureCaches();
+    // Pointer release, HUD sync and fire can all request a draw on the same tick.
+    if (frame && needsLoop()) return;
     const now = performance.now();
     pruneEffects(now);
     draw(now);
@@ -471,15 +475,16 @@ export function bastionView(area, canvas, {
   function drawCannonTurret(track, now) {
     const turLx = toLocalX(track.launcher.x);
     const turLy = toLocalY(track.launcher.y);
-    let recoilPx = 0;
+    let recoilPx = 0, reload = 1;
     if (recoilAnim && !reduced.matches) {
       const p = clamp((now - recoilAnim.start) / recoilAnim.duration, 0, 1);
-      recoilPx = Math.sin(p * Math.PI) * (6.5 * scale);
+      reload = 1 - (1 - p) ** 3;
+      recoilPx = 5 * scale * 6.75 * p * (1 - p) ** 2;
     }
 
     ctx.save();
     ctx.translate(turLx, turLy);
-    ctx.rotate(state.aimAngle);
+    ctx.rotate(reduced.matches ? state.aimAngle : turretAngle);
 
     const span = 66 * scale;
     if (art.sprites.ready) {
@@ -510,8 +515,8 @@ export function bastionView(area, canvas, {
 
     // Show loaded shell gleaming in chamber/muzzle collar & next shell in rear loader socket
     if (!state.won && !state.lost) {
-      blitShell(miniAtlas, state.nextColor, -15.5 * scale - recoilPx * 0.6, 0, 0.96);
-      blitShell(shellAtlas, state.powerArmed ? powerIndex(powerFor(state)) : state.currentColor, 5 * scale - recoilPx, 0, 0.98);
+      blitShell(miniAtlas, state.nextColor, -15.5 * scale - recoilPx * 0.6, 0, 0.96 * reload);
+      blitShell(shellAtlas, state.powerArmed ? powerIndex(powerFor(state)) : state.currentColor, (5 - 20 * (1 - reload)) * scale - recoilPx, 0, 0.55 + 0.43 * reload);
     }
 
     // Muzzle flash star at barrel tip on firing
@@ -520,7 +525,7 @@ export function bastionView(area, canvas, {
       const flashSpan = (28 + p * 12) * scale;
       const fr = spriteRect(SPRITE_INDEX.MUZZLE_FLASH);
       ctx.save();
-      ctx.globalAlpha = 1 - p * 0.85;
+      ctx.globalAlpha = (1 - p) ** 2;
       ctx.drawImage(
         art.sprites.img,
         fr.sx,
@@ -608,7 +613,7 @@ export function bastionView(area, canvas, {
         culled++;
         continue;
       }
-      const pos = sampleTrack(track, m.s);
+      const pos = shellPose(track, m);
       const lx = toLocalX(pos.x);
       const ly = toLocalY(pos.y);
       if (lx < -cullPad || lx > viewW + cullPad || ly < -cullPad || ly > viewH + cullPad) {
@@ -623,7 +628,8 @@ export function bastionView(area, canvas, {
         ctx.stroke();
       }
       visible++;
-      blitShell(shellAtlas, m.color, lx, ly);
+      const emerging = reduced.matches ? 0 : (m.emerging || 0) / EMERGE_TIME;
+      blitShell(shellAtlas, m.color, lx, ly, 1 - 0.8 * emerging ** 2);
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;
@@ -660,11 +666,19 @@ export function bastionView(area, canvas, {
       const ly = toLocalY(proj.y);
       if (lx < -cullPad || lx > viewW + cullPad || ly < -cullPad || ly > viewH + cullPad) continue;
       const index = proj.power ? powerIndex(proj.power) : proj.color;
-      if (proj.power && !reduced.matches) {
+      if (!reduced.matches) {
         ctx.save();
-        for (let j = 3; j > 0; j--) {
-          ctx.globalAlpha = 0.52 - j * 0.12;
-          blitShell(shellAtlas, index, lx - proj.vx * scale * j * 0.022, ly - proj.vy * scale * j * 0.022, 1 - j * 0.18);
+        ctx.translate(lx, ly);
+        ctx.rotate(Math.atan2(proj.vy, proj.vx));
+        ctx.scale(scale, scale);
+        ctx.fillStyle = proj.power ? '#fff3bc' : SHELL_PALETTE[index].hi;
+        for (let j = 3; j >= 1; j--) {
+          ctx.globalAlpha = 0.24;
+          ctx.beginPath();
+          ctx.moveTo(-j * 14, 0);
+          ctx.lineTo(0, 3 * j);
+          ctx.lineTo(0, -3 * j);
+          ctx.fill();
         }
         ctx.restore();
       }
@@ -680,12 +694,20 @@ export function bastionView(area, canvas, {
       for (let i = 0; i < shockwaves.length; i++) {
         const sw = shockwaves[i];
         const p = clamp((now - sw.start) / sw.duration, 0, 1);
-        const span = (26 + p * (sw.power === 'blast' ? 112 : 44)) * scale;
+        const ease = 1 - (1 - p) ** 2;
+        const span = (12 + ease * (sw.power === 'blast' ? 112 : 44)) * scale;
         const lx = toLocalX(sw.wx);
         const ly = toLocalY(sw.wy);
         if (lx < -span || lx > viewW + span || ly < -span || ly > viewH + span) continue;
         ctx.save();
-        ctx.globalAlpha = 1 - p;
+        if (p < 0.4) {
+          const fade = 1 - p / 0.4;
+          ctx.globalAlpha = fade;
+          for (const item of sw.targets) {
+            blitShell(shellAtlas, item.color, toLocalX(item.x), toLocalY(item.y), fade * (2 - fade));
+          }
+        }
+        ctx.globalAlpha = (1 - p) ** 2;
         if (sw.power === 'prism') {
           ctx.beginPath();
           for (const item of sw.targets) {
@@ -715,8 +737,8 @@ export function bastionView(area, canvas, {
       if (lx < -20 || lx > viewW + 20 || ly < -20 || ly > viewH + 20) continue;
       const pal = SHELL_PALETTE[clamp(b.color, 0, SHELL_PALETTE.length - 1)];
       ctx.save();
-      ctx.globalAlpha = 1 - p;
-      ctx.fillStyle = pal.fill;
+      ctx.globalAlpha = Math.sin(Math.PI * Math.sqrt(p));
+      ctx.fillStyle = p < 0.3 ? pal.hi : pal.fill;
       ctx.beginPath();
       ctx.arc(lx, ly, Math.max(1.5, b.r * scale * (1 - p * 0.55)), 0, Math.PI * 2);
       ctx.fill();
@@ -732,10 +754,11 @@ export function bastionView(area, canvas, {
       for (let i = 0; i < floaters.length; i++) {
         const f = floaters[i];
         const p = clamp((now - f.start) / f.duration, 0, 1);
-        const lx = toLocalX(f.wx - (turned ? p * 22 : 0));
-        const ly = toLocalY(f.wy - (turned ? 0 : p * 22));
+        const rise = (1 - (1 - p) ** 2) * 25;
+        const lx = toLocalX(f.wx - (turned ? rise : 0));
+        const ly = toLocalY(f.wy - (turned ? 0 : rise));
         if (lx < -40 || lx > viewW + 40 || ly < -20 || ly > viewH + 20) continue;
-        ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+        ctx.globalAlpha = Math.min(1, p / 0.12, (1 - p) / 0.35);
         ctx.lineWidth = 3.5;
         ctx.save();
         ctx.translate(lx, ly);
@@ -933,7 +956,7 @@ export function bastionView(area, canvas, {
     const cullPad = (shellAtlas?.halfCss ?? rCss) + 2;
 
     const shells = (state?.chain ?? []).map(m => {
-      const pos = sampleTrack(track, m.s);
+      const pos = shellPose(track, m);
       const lx = toLocalX(pos.x);
       const ly = toLocalY(pos.y);
       const visible = m.s >= -SHELL_RADIUS * 0.45 &&
@@ -1007,6 +1030,7 @@ export function bastionView(area, canvas, {
       pointerAiming = false;
       pointerCancelled = false;
       state = nextState;
+      turretAngle = state.aimAngle;
       hint = null;
       measure();
       scheduleDraw();
@@ -1025,9 +1049,9 @@ export function bastionView(area, canvas, {
     animateCannonFire(angle) {
       if (reduced.matches) return;
       const now = performance.now();
-      muzzleFlash = {angle, start: now, duration: 140};
-      recoilAnim = {start: now, duration: 180};
-      scheduleDraw();
+      turretAngle = angle;
+      muzzleFlash = {angle, start: now, duration: 165};
+      recoilAnim = {start: now, duration: 230};
     },
     spawnPopEffect(popEvent, comboText) {
       if (reduced.matches) return;
@@ -1038,7 +1062,7 @@ export function bastionView(area, canvas, {
         power: popEvent.power,
         targets: popEvent.items,
         start: now,
-        duration: 340
+        duration: 425
       });
       for (const item of popEvent.items) {
         for (let k = 0; k < 5; k++) {
@@ -1051,7 +1075,7 @@ export function bastionView(area, canvas, {
             vy: Math.sin(ang) * dist,
             color: item.color,
             start: now,
-            duration: 320,
+            duration: 410 + k * 22,
             r: 4.4
           });
         }

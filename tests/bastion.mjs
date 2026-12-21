@@ -19,6 +19,7 @@ import {
   hintFor,
   lastLevel,
   sampleTrack,
+  shellPose,
   score,
   shellCount,
   shootShell,
@@ -43,6 +44,11 @@ for (let t = 0; t < trackCount; t++) {
   const track = getTrack(t);
   assert.ok(bastionEnglish[track.name], `Missing English translation for arena ${track.name}`);
   assert.ok(track.length > 900, `Track ${track.id} should have generous length`);
+  // Cap curvature even on short bends that may fall between the clearance samples.
+  for (let i = 1; i < track.samples; i++) {
+    const turn = Math.hypot(track.lutTx[i] - track.lutTx[i-1], track.lutTy[i] - track.lutTy[i-1]);
+    assert.ok(turn <= track.stepS / 30, `Tight turn on route ${t} at sample ${i}`);
+  }
   const pts = [];
   for (let s = 0; s <= track.length; s += 8) {
     const p = sampleTrack(track, s);
@@ -128,6 +134,45 @@ swapSample.nextColor = 2;
 assert.equal(swapColors(swapSample), true);
 assert.equal(swapSample.currentColor, 2);
 assert.equal(swapSample.nextColor, 0);
+
+// At impact a new shell glides from the contact point while its neighbors
+// slide forward one slot. The same transition must resume after a save.
+for (const hz of [30, 60, 120]) {
+  let board = campaignBoard(1);
+  const track = getTrack(board.trackIndex);
+  board.introLeft = board.speed = 0;
+  board.chain.forEach(m => { m.color = 1; });
+  board.currentColor = 2;
+  const target = sampleTrack(track, board.chain[3].s);
+  const shot = shootShell(board, Math.atan2(target.y - track.launcher.y, target.x - track.launcher.x));
+  let last = board.chain.at(-1);
+  const start = last.s;
+  for (let i = 0; i < hz && board.projectiles.length; i++) stepGame(board, 1 / hz);
+  const incoming = board.chain.find(m => m.shot);
+  assert.ok(incoming);
+  const pose = shellPose(track, incoming);
+  assert.ok(Math.hypot(pose.x - shot.x, pose.y - shot.y) < 0.001);
+  assert.equal(last.s, start + SHELL_DIAM);
+  let previous = sampleTrack(track, start);
+  for (let i = 0; i < hz / 4; i++) {
+    const current = shellPose(track, last);
+    assert.ok(Math.hypot(current.x - previous.x, current.y - previous.y) < 215 / hz);
+    previous = current;
+    if (i === 2) {
+      board = campaignBoard(1, structuredClone(board));
+      last = board.chain.at(-1);
+      assert.deepEqual(shellPose(track, last), current);
+    }
+    stepGame(board, 1 / hz);
+  }
+  assert.deepEqual(shellPose(track, last), sampleTrack(track, last.s));
+}
+
+// The rear can close a small gap in a single frame before braking is evaluated.
+const closing = campaignBoard(1);
+closing.chain = [{s: 0, color: 1}, {s: SHELL_DIAM + 0.3, color: 1}];
+stepGame(closing, 1 / 30);
+assert.equal(closing.chain[1].s, closing.chain[0].s + SHELL_DIAM);
 
 // Direct 3-shell detonation + magnetic gap pullback cascade combo (combo === 2) -> bastion defended!
 const cascade = freeBoard(24, 99);

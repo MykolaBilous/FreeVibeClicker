@@ -35,7 +35,7 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail='', campaignTitle='Зимовий ярмарок'}) {
+export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail=''}) {
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
@@ -88,7 +88,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
     </div>
     <div class="sheet-body">
       <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
-        <div class="campaign-info"><span>${campaignTitle}</span><small id="campaign-note"></small></div>
+        <div class="campaign-info"><span>Зимовий ярмарок</span><small id="campaign-note"></small></div>
         <button id="choose-level" type="button" aria-haspopup="dialog" aria-controls="level-map">
           ${menuIcon('M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15')}
           <strong>Обрати рівень</strong>
@@ -111,7 +111,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, sizeLabel,
 <dialog id="level-map" class="winter" aria-labelledby="map-title">
   <div class="map-header">
     <button type="button" data-close class="close-button" aria-label="Закрити"></button>
-    <h2 id="map-title">${campaignTitle}</h2>
+    <h2 id="map-title">Зимовий ярмарок</h2>
     <button type="button" id="locate-level" aria-label="Поточний рівень"></button>
   </div>
   <div class="map-scroll"><div class="level-trail"></div></div>

@@ -8,7 +8,6 @@ import {bastionEnglish} from './locales.js';
 import {bastionView} from './view.js';
 import {
   ARENA_THEMES,
-  arenaIndexForLevel,
   bastionRange,
   chargeGoal,
   powerFor,
@@ -40,14 +39,7 @@ const arenaOptionsMarkup = [
 ].join('');
 
 const powerNames = {blast: 'Вибух', prism: 'Призма'};
-const scenes = Array.from({length: 10}, (_, i) => ({
-  art: 'games/bastion/scenes/' + ARENA_THEMES[arenaIndexForLevel(i * 10 + 1)].id + '-tall',
-  x: [196, 132, 104, 140, 212, 276, 294, 240, 174, 162],
-  mirrored: i % 2 === 1
-}));
-
 const markup = {
-  campaignTitle: 'Шлях бастіонів',
   title: 'Кольоровий бастіон',
   sizeLabel: 'Снарядів у колоні',
   resumeLabel: 'Продовжити збережений бій',
@@ -107,8 +99,6 @@ export function createSession(context) {
 
   const shell = bindGameShell(context, {
     markup,
-    scenes,
-    autoCollapseTasks: true,
     t,
     stars,
     completedLevels: () => campaign.completed,

@@ -592,8 +592,6 @@ dialog::backdrop { background: #21192f66; }
 [data-game="color-bastion"] { background:radial-gradient(ellipse at 50% 42%,#f4efe3,#d7ccb6); }
 [data-game="color-bastion"] .game-cover { object-fit:cover; }
 .board:has(#bastion-board) {
-  --brass: #ffd891;
-  --panel: linear-gradient(155deg,#293541f5,#101723f5);
   background: #15262a;
 }
 .board:has(#bastion-board)::before { content: none; }
@@ -610,44 +608,21 @@ dialog::backdrop { background: #21192f66; }
               linear-gradient(#03102255,transparent 20% 79%,#03102277);
 }
 #bastion-board { position: absolute; touch-action: none; }
-#bastion-theme { font-size: .78rem; color: var(--brass); font-weight: 700; }
+#bastion-theme { font-size: .78rem; color: var(--green); font-weight: 700; grid-column: 1/-1; }
 #bastion-theme:empty { display: none; }
 #bastion-arena {
   width: min(12.5em,65%); min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
   padding: 8px 10px; background: #f8f7f3; font: inherit; color: inherit;
 }
-#bastion-area ~ :is(.game-topbar, .game-footer) :is(.icon-button, .level-readout, .level-tasks, .game-status:not(:empty), .game-footer button) {
-  background: var(--panel); color: #fffaed;
-  border: 1px solid #ddb270; border-radius: 12px;
-  box-shadow: inset 0 0 0 2px #11151c, inset 0 2px 6px #ffe5ad55, 0 3px 0 #271d1b, 0 5px 12px #09091666;
-  text-shadow: 0 1px 2px #000;
-}
-#bastion-area ~ .game-topbar .level-readout {
-  grid-template-columns: auto auto; column-gap: 5px; padding: 8px 11px;
-}
-#bastion-theme { grid-column: 1/-1; }
-#bastion-area ~ .game-topbar #hint, #bastion-area ~ .game-footer #bastion-swap {
-  background: linear-gradient(#ffde89,#e7a139 65%,#cf7e2c);
-  color: #39200d; text-shadow: 0 1px #fff6; border-color: #ffe7a0;
-  box-shadow: inset 0 0 0 2px #a15e27, inset 0 4px #fff6, 0 3px #623612, 0 5px 12px #09091655;
-}
-#bastion-area ~ .game-topbar :focus-visible, #bastion-area ~ .game-footer :focus-visible { outline-color: #fff2b5; }
-#bastion-area ~ .game-topbar .level-tasks-toggle {
-  color: var(--brass); background: #ffd6880a; border-color: #ffdfad33; font-size: .82rem;
-}
-#bastion-area ~ .game-topbar .task-mark { color: var(--brass); background: #f2ab4124; }
-#bastion-area ~ .game-topbar .task-count { color: var(--brass); font-size: .74rem; }
-#bastion-area ~ .game-topbar progress::-webkit-progress-bar { background: #080f1a; }
-#bastion-area ~ .game-topbar progress::-webkit-progress-value { background: #74eacc; }
-#bastion-area ~ .game-footer button { font-weight: 750; }
+#bastion-area ~ .game-topbar .level-readout { grid-template-columns: auto auto; column-gap: 5px; }
 #bastion-area ~ .game-footer #bastion-power {
-  --gem: #ff8941;
+  --gem: #e66a24;
   opacity: 1; font-variant-numeric: tabular-nums;
-  background: linear-gradient(90deg,var(--gem) var(--charge),#0b1320 var(--charge)) center bottom 6px / calc(100% - 24px) 3px no-repeat,
-              var(--panel);
+  background: linear-gradient(90deg,var(--gem) var(--charge),#e9dff6 var(--charge)) center bottom 6px / calc(100% - 24px) 3px no-repeat,
+              var(--paper);
   padding-bottom: 10px;
 }
-#bastion-area ~ .game-footer #bastion-power[data-power=prism] { --gem: #cd93ff; }
+#bastion-area ~ .game-footer #bastion-power[data-power=prism] { --gem: #9351da; }
 #bastion-power i {
   width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffdf94;
   background: radial-gradient(circle at 35% 32%,#fff,var(--gem) 35%,#341236);
@@ -659,15 +634,11 @@ dialog::backdrop { background: #21192f66; }
 }
 #bastion-power[data-power=prism] i::after { clip-path: polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%); }
 #bastion-area ~ .game-footer #bastion-power:enabled {
-  border-color: var(--gem); box-shadow: inset 0 0 12px var(--gem), 0 0 12px var(--gem);
+  border-color: var(--gem); box-shadow: inset 0 0 0 1px var(--gem);
 }
 #bastion-area ~ .game-footer #bastion-power[aria-pressed=true] {
-  background: var(--gem); color: #170d1c; text-shadow: none;
+  background: var(--green); color: var(--paper);
 }
-#game:has(#bastion-board) ~ #level-map .map-scroll { background: #1b2532; }
-#game:has(#bastion-board) ~ #level-map .map-scene { background-size: cover; background-position: center; }
-#game:has(#bastion-board) ~ #level-map .trail-edge { stroke: #211727; }
-#game:has(#bastion-board) ~ #level-map .trail-line { stroke: #e7ad5d; }
 @media (min-aspect-ratio: 7/5) {
   #bastion-area {
     padding: env(safe-area-inset-top) max(182px,env(safe-area-inset-right))

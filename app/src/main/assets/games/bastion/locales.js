@@ -30,7 +30,6 @@ export const bastionEnglish = {
   'Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.': 'Tap the bulb to freeze the convoy until your next shot and aim the cannon at the best target.',
   'Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.': 'Keep the convoy away from the citadel core. Clear a campaign wave within the shot par to earn three stars.',
   'Торкнися цілі · збери 3 одного кольору': 'Tap a target · match 3 of a color',
-  'Шлях бастіонів': 'Bastion Trail',
   'Драконяча кузня': 'Dragon Forge',
   'Зоряний храм': 'Star Temple',
   'Вибух': 'Blast',
