@@ -131,6 +131,7 @@ public final class MainActivity extends Activity {
                     case "/games/grove/session.js":
                     case "/games/orbit/art.js":
                     case "/games/orbit/catalog.js":
+                    case "/games/orbit/formations.js":
                     case "/games/orbit/guide.js":
                     case "/games/orbit/model.js":
                     case "/games/orbit/session.js":

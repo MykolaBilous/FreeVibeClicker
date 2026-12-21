@@ -4,6 +4,6 @@ export const {resources,label} = captions();
 export const orbit = {
   id:'orbit',cover:'games/orbit/cover.webp',alt:'',resources,
   title:label('Зоряна орбіта','Star Orbit'),
-  description:label('Лови капсули, змінюй корабель і розбивай кристали орбітальним ударом.','Catch capsules, transform your ship and shatter crystals with orbital strikes.'),
+  description:label('Розбивай кристали, лови капсули й керуй п’ятьма кораблями різних розмірів.','Shatter crystals, catch capsules and switch between five ship sizes.'),
   load:()=>import('./session.js')
 };

@@ -77,27 +77,17 @@ reef.pick(tide,17);
 assert.equal(tide.cards[16],above);
 assert.equal(tide.cards[0],null);
 
-const volley=orbit.create(3,0);
+const volley=orbit.create(8,0);
 const block=(x,y,kind)=>({x,y,kind,hp:kind==='armor' ? 2 : 1});
-volley.blocks=[block(0,0,'plasma'),block(43,0,'armor'),block(86,0,'bomb'),block(129,0,'laser'),block(258,0,'plain')];
+volley.blocks=[block(0,0,'bomb'),block(29,0,'bomb'),block(29,15,'armor'),block(58,0,'plain'),block(87,0,'plain')];
 orbit.strike(volley,volley.blocks[0]);
-assert.equal(volley.power,'plasma');
-assert.equal(orbit.strike(volley,volley.blocks[0]),true);
-assert.equal(volley.charges,3);
+assert.equal(volley.blocks.length,2);
+assert.equal(volley.blocks[0].hp,1,'A chain only damages armor once');
+assert.equal(volley.points,150+150+100);
 orbit.strike(volley,volley.blocks[0]);
-assert.equal(volley.blocks.length,0);
-assert.equal(volley.points,150+250*2+150*3+150*4+100*5);
+assert.equal(volley.points,650);
 orbit.bounce(volley);
-assert.equal(volley.combo,0);
-for(const kind of ['fire','arc']){
-  const shot=orbit.create(2,1);
-  shot.blocks=[block(0,0,kind),block(43,0,'plain'),block(86,0,'armor'),block(258,0,'plain')];
-  orbit.strike(shot,shot.blocks[0]);
-  orbit.strike(shot,shot.blocks[0]);
-  assert.equal(shot.blocks[0].hp,1);
-  assert.equal(shot.blocks.length,kind==='fire' ? 2 : 1);
-  assert.equal(shot.charges,2);
-}
+assert.equal(volley.blocks.length,1);
 for(let seed=0;seed<50;seed++){
   const maze=grove.create(5+seed%8,seed);
   const star=maze.stars[0];
@@ -120,15 +110,15 @@ for(let seed=0;seed<50;seed++){
   assert.ok(switches>=2);
   assert.equal(maze.pos,maze.exit);
 }
-const ball=orbit.create(3,0);
-ball.power='arc';ball.charges=3;ball.combo=4;
+const ball=orbit.create(8,0);
+orbit.collect(ball,'fire');orbit.collect(ball,'wide');
 for(let lives=2;lives>=0;lives--) {
   orbit.launch(ball);
   Object.assign(ball,{x:20,y:350,dx:0,dy:1});
   assert.equal(orbit.advance(ball,.4),'arrowBump');
   assert.equal(ball.lives,lives);
-  assert.equal(ball.power,null);
-  assert.equal(ball.combo,0);
+  assert.deepEqual(ball.timers,{});
+  assert.equal(ball.shipLevel,0);
 }
 orbit.launch(ball);
 assert.equal(ball.dy,0);

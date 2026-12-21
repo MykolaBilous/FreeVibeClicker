@@ -1,5 +1,6 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {pieces,fleet,fx,icons,symbols,colors} from './art.js';
+import {brickWidth,brickHeight} from './formations.js';
 import {controls} from './guide.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
@@ -9,11 +10,7 @@ const launch=label('Прицілься й відпусти','Aim and release');
 const drag=label('Відбивай кулю й лови капсули','Return the ball and catch capsules');
 const resume=label('Торкнися, щоб продовжити','Tap to continue');
 const hold=label('Магніт · прицілься й відпусти','Magnet · aim and release');
-const powers={
-  plasma:label('Плазма · наскрізний удар','Plasma · piercing hits'),
-  fire:label('Вогонь · удар по площі','Fire · area damage'),
-  arc:label('Розряд · ще дві цілі','Arc · two more targets')
-};
+const fire=label('Вогняна куля · наскрізний удар','Fireball · piercing hits');
 
 function dot(ctx,x,y,r,color){
   ctx.fillStyle=color;
@@ -52,19 +49,20 @@ function view({canvas,canInteract,change}){
     ctx.strokeRect(1,ceiling-1,width-2,height-ceiling);
     ctx.textAlign='center';
     ctx.textBaseline='middle';
-    ctx.font='bold 15px sans-serif';
+    ctx.font='bold 10px sans-serif';
     for(const b of s.blocks){
-      pieces.draw(ctx,blocks,b.color,b.x,b.y,40,18);
+      const x=b.x+brickWidth/2,y=b.y+brickHeight/2;
+      pieces.draw(ctx,blocks,b.color,b.x,b.y,brickWidth,brickHeight);
       if(b.kind==='armor' && b.hp===1){
-        ctx.strokeStyle='#2c3774';ctx.lineWidth=2;
-        ctx.beginPath();ctx.moveTo(b.x+15,b.y);ctx.lineTo(b.x+22,b.y+7);
-        ctx.lineTo(b.x+17,b.y+10);ctx.lineTo(b.x+23,b.y+18);ctx.stroke();
+        ctx.strokeStyle='#2c3774';ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.moveTo(x-3,b.y);ctx.lineTo(x+1,y-1);
+        ctx.lineTo(x-2,y+1);ctx.lineTo(x+2,b.y+brickHeight);ctx.stroke();
       }else if(symbols[b.kind]){
-        dot(ctx,b.x+20,b.y+9,9,colors[b.kind]);
-        dot(ctx,b.x+20,b.y+9,8,'#192e70');
-        ctx.fillStyle='white';ctx.fillText(symbols[b.kind],b.x+20,b.y+10);
-      }else if(b.kind!=='plain') icon(ctx,b.kind,b.x+20,b.y+9,17);
-      if(b.drop) icon(ctx,'star',b.x+33,b.y+5,9);
+        dot(ctx,x,y,6.5,colors[b.kind]);
+        dot(ctx,x,y,5.6,'#192e70');
+        ctx.fillStyle='white';ctx.fillText(symbols[b.kind],x,y+.6);
+      }
+      if(b.drop) icon(ctx,'star',b.x+brickWidth-5,b.y+4,7);
     }
     backdrop=s.blocks;
   }
@@ -77,11 +75,11 @@ function view({canvas,canInteract,change}){
     ctx.globalAlpha=1;
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 14px sans-serif';
     ctx.fillStyle='white';ctx.fillText(String(s.points).padStart(6,'0'),56,14);
-    ctx.fillStyle='#ffe682';ctx.fillText('×'+model.multiplier(s),114,14);
-    for(let i=0;i<5;i++){
-      if(i<s.orbit) icon(ctx,'star',145+i*11,13,13);
-      else dot(ctx,145+i*11,13,3,'#648ad9');
-    }
+    const ship=model.shipIndex(s);
+    const span=22+ship*7;
+    fleet.draw(ctx,ships,ship,161-span/2,7,span,12);
+    ctx.fillStyle='#ffe682';
+    ctx.fillText(s.shipLevel>0 ? '+'+s.shipLevel : String(s.shipLevel),192,14);
     let x=348;
     for(const kind in s.timers){
       icon(ctx,kind,x,11,17);
@@ -89,29 +87,14 @@ function view({canvas,canInteract,change}){
       ctx.fillStyle='#fff';ctx.fillRect(x-8,21,16*s.timers[kind]/model.durations[kind],2);
       x-=20;
     }
-    if(s.power){
-      if(s.power==='plasma'){
-        ctx.fillStyle=colors.plasma;ctx.fillText('↑',x-5,11);
-      }else icon(ctx,s.power,x,11,17);
-      for(let i=0;i<s.charges;i++) dot(ctx,x-6+i*4,22,1.6,colors[s.power]);
-    }
   }
   function drawEffect(ctx,event){
     const {block,type,age}=event;
     ctx.globalAlpha=1-age;
-    if(type==='arc' || type==='orbit'){
-      const x=type==='arc' ? event.from.x+20 : event.x;
-      const y=type==='arc' ? event.from.y+9 : floor;
-      ctx.lineWidth=3;ctx.strokeStyle=type==='arc'?colors.arc:'#ffe429';
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo((x+event.to.x)/2+17,(y+event.to.y)/2);
-      ctx.lineTo(event.to.x+20,event.to.y+9);ctx.stroke();
-    }else if(type==='catch' || type==='save'){
+    if(type==='catch' || type==='save'){
       icon(ctx,event.kind ?? 'flash',event.x,event.y-age*44,26+age*10);
     }else{
-      const x=block.x+20,y=block.y+9;
-      if(block.kind==='laser'){
-        ctx.fillStyle='#fff580';ctx.fillRect(0,y-2,width,4);
-      }
+      const x=block.x+brickWidth/2,y=block.y+brickHeight/2;
       const blast=block.kind==='bomb';
       icon(ctx,blast ? 'blast' : 'flash',x,y,18+age*(blast ? 90 : 36));
       if(event.points){
@@ -142,7 +125,7 @@ function view({canvas,canInteract,change}){
     ctx.globalAlpha=1;
     for(const drop of s.drops) icon(ctx,drop.kind,drop.x,drop.y,24);
     const ship=model.shipIndex(s);
-    const h=[23,28,34][ship];
+    const h=[19,23,28,31,34][ship];
     fleet.draw(ctx,ships,ship,s.paddle-s.half,floor,s.half*2,h);
     ctx.fillStyle=s.timers.magnet ? '#fa99ff' : '#a9faff';
     ctx.beginPath();
@@ -158,7 +141,7 @@ function view({canvas,canInteract,change}){
       for(let i=1;i<=9;i++) dot(ctx,s.x+s.dx*i*10,s.y-rise*i*10,1.8,'#fff');
     }
     if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#8cffff');
-    const tint=colors[s.power] ?? '#60efff';
+    const tint=s.timers.fire ? colors.fire : '#60efff';
     const r=ballRadius(s);
     if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,(i+1)*r/8,tint+'99'));
     function ball(b){
@@ -240,7 +223,7 @@ function view({canvas,canInteract,change}){
   canvas.onpointercancel=()=>{dragging=null;};
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
-    status:()=>guide ? resume : s.hold ? hold : s.dy ? powers[s.power] ?? drag : launch,
+    status:()=>guide ? resume : s.hold ? hold : s.dy ? (s.timers.fire ? fire : drag) : launch,
     hint(){
       const copy=JSON.parse(JSON.stringify(s));
       model.launch(copy);
