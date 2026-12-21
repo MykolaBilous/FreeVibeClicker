@@ -1,150 +1,198 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
-import {actionIcons} from '../../shared/game-icons.js';
-import {guideDiagram} from '../../shared/control-guide.js';
-import {stamp} from '../../shared/scene.js';
-import {brick,ship,pieces} from './art.js';
+import {pieces,fleet,fx,icons,symbols,colors} from './art.js';
+import {controls} from './guide.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
 
-const {width,height,floor,radius}=model;
-const launch=label('Потягни, щоб прицілитись. Відпусти для запуску','Drag to aim. Release to launch');
-const drag=label('Веди пальцем, щоб відбити м’яч','Drag to return the ball');
+const {width,height,floor,ceiling,ballRadius}=model;
+const launch=label('Прицілься й відпусти','Aim and release');
+const drag=label('Відбивай кулю й лови капсули','Return the ball and catch capsules');
 const resume=label('Торкнися, щоб продовжити','Tap to continue');
+const hold=label('Магніт · прицілься й відпусти','Magnet · aim and release');
 const powers={
-  plasma:label('Плазма · пробиває наскрізь','Plasma · pierces blocks'),
+  plasma:label('Плазма · наскрізний удар','Plasma · piercing hits'),
   fire:label('Вогонь · удар по площі','Fire · area damage'),
   arc:label('Розряд · ще дві цілі','Arc · two more targets')
 };
-const symbols={armor:'◆',bomb:'✹',laser:'↔',plasma:'↑',fire:'✦',arc:'ϟ'};
-const colors={plasma:'#4ff3ff',fire:'#ff9d42',arc:'#db9aff'};
-function symbol(kind){
-  return guideDiagram(stamp(brick(3),80,38,130)+`<circle cx="80" cy="38" r="23" fill="#101b33"/><text x="80" y="51" fill="#fff" font-size="39" text-anchor="middle">${symbols[kind]}</text>`);
+
+function dot(ctx,x,y,r,color){
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fill();
 }
-const controls=[
-  {label:'Правила',example:[guideDiagram(stamp(ship,79,60,98)+'<path stroke="#75529a" stroke-width="3" fill="none" d="M8 60h20M8 60l7-7m-7 7 7 7M152 60h-20m20 0-7-7m7 7-7 7M34 8l32 41 22-26"/><circle cx="66" cy="45" r="6" fill="#ea6157"/>'+stamp(brick(4),98,14,46)),drag],
-    rows:[[actionIcons.tap,label('Запуск','Launch'),label('Перед запуском веди пальцем по горизонталі, щоб змінити кут. Відпусти й рухай корабель. Краї відбивають м’яч під більшим кутом. Три пропуски завершують гру.','Drag sideways to aim, release to launch, then move the ship. The edges give a wider bounce. Three misses end the game.')],
-      [actionIcons.stars,label('Серія','Combo'),label('Розбий усі блоки. Кожен наступний блок до відбиття кораблем збільшує множник до ×5. Пропуск теж скидає серію.','Clear all blocks. Each block before the next paddle bounce raises the multiplier up to ×5. A miss also resets it.')]]},
-  {label:label('Заряди','Powers'),rows:[
-    [symbol('plasma'),label('Плазма','Plasma'),label('Влуч у ↑. Наступні 4 удари пробивають навіть броню без відскоку. Новий заряд замінює попередній.','Hit ↑. The next 4 hits pierce even armor without bouncing. A new power replaces the old one.')],
-    [symbol('fire'),label('Вогонь','Fire'),label('Влуч у ✦. Наступні 3 удари пошкоджують усі сусідні блоки.','Hit ✦. The next 3 hits damage every neighboring block.')],
-    [symbol('arc'),label('Розряд','Arc'),label('Влуч у ϟ. Наступні 3 удари зачіпають ще дві найближчі цілі. Пропуск забирає заряд.','Hit ϟ. The next 3 hits also strike the two nearest targets. A miss clears your power.')]
-  ]},
-  {label:label('Блоки','Blocks'),rows:[
-    [symbol('armor'),label('Броня','Armor'),label('Два удари або один пробій плазмою. Дає 250 очок.','Two hits or one plasma strike. Worth 250 points.')],
-    [symbol('bomb'),label('Бомба','Bomb'),label('Вибух пошкоджує сусідів і підриває інші бомби. Заряд м’яча дає лише пряме влучання у блок заряду.','Blasts damage neighbors and trigger other bombs. Only direct hits on power blocks charge the ball.')],
-    [symbol('laser'),label('Лазер','Laser'),label('Пошкоджує весь ряд. Звичайний блок дає 100 очок, лазер, бомба й заряди — по 150.','Damages the whole row. Plain blocks give 100 points. Lasers, bombs and power blocks give 150 each.')]
-  ]},
-  {label:'Поради',rows:[
-    [actionIcons.hint,'Підказка',label('Лампочка зупиняє час і показує шлях м’яча до наступного удару. Торкнися поля, щоб продовжити.','The bulb freezes time and shows the path to the next hit. Tap the field to resume.')],
-    [actionIcons.stars,'Три зірки',label('Збережи всі три життя. Кожен пропущений м’яч коштує однієї зірки.','Keep all three lives. Each missed ball costs one star.')]
-  ]}
-];
 
-function view({canvas,canInteract,change}) {
-  let s,board,frame,previous,dragging,guide;
-  const trail=[], effects=[];
-  const badges=new Map();
-  for(const [kind,sign] of Object.entries(symbols)){
-    const badge=document.createElement('canvas');
-    badge.width=badge.height=64;
-    const ctx=badge.getContext('2d');
-    dot(ctx,32,32,31,colors[kind] ?? '#ffe4a4');
-    dot(ctx,32,32,27,'#10162c');
-    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='bold 48px sans-serif';ctx.fillText(sign,32,33);
-    badges.set(kind,badge);
-  }
+function view({canvas,canInteract,change}){
+  let s,board,frame,previous,dragging,guide,backdrop;
+  const trail=[],effects=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const sprites=bitmap(pieces.url,draw);
-  const sky=bitmap('games/orbit/sky.webp',draw);
+  const layer=document.createElement('canvas');
+  const blocks=bitmap(pieces.url,invalidate);
+  const sky=bitmap('games/orbit/sky.webp',invalidate);
+  const ships=bitmap(fleet.url,draw);
+  const sprites=bitmap(fx.url,invalidate);
 
-  function dot(ctx,x,y,r,color) {
-    ctx.fillStyle=color;
-    ctx.beginPath();
-    ctx.arc(x,y,r,0,Math.PI*2);
-    ctx.fill();
+  function icon(ctx,kind,x,y,size){
+    fx.draw(ctx,sprites,icons[kind],x-size/2,y-size/2,size,size);
   }
-  function draw() {
-    if(!board) return;
-    const {ctx}=board;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0,0,width,height);
-    ctx.clip();
-    ctx.fillStyle="#111a36";
+  function invalidate(){
+    backdrop=null;
+    draw();
+  }
+  // The model replaces its block array on every strike, including armor hits.
+  function paintField(){
+    const ctx=layer.getContext('2d');
+    ctx.setTransform(layer.width/width,0,0,layer.height/height,0,0);
+    ctx.fillStyle='#2464cb';
     ctx.fillRect(0,0,width,height);
     if(sky.naturalWidth) ctx.drawImage(sky,0,0,width,height);
-    for(const b of s.blocks) {
-      pieces.draw(ctx,sprites,b.color,b.x,b.y,40,18);
+    ctx.fillStyle='#162b9340';
+    ctx.fillRect(0,0,width,height);
+    ctx.strokeStyle='#b7f6ffb0';ctx.lineWidth=2;
+    ctx.strokeRect(1,ceiling-1,width-2,height-ceiling);
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.font='bold 15px sans-serif';
+    for(const b of s.blocks){
+      pieces.draw(ctx,blocks,b.color,b.x,b.y,40,18);
       if(b.kind==='armor' && b.hp===1){
-        ctx.strokeStyle='#fff';ctx.lineWidth=1.7;
+        ctx.strokeStyle='#2c3774';ctx.lineWidth=2;
         ctx.beginPath();ctx.moveTo(b.x+15,b.y);ctx.lineTo(b.x+22,b.y+7);
         ctx.lineTo(b.x+17,b.y+10);ctx.lineTo(b.x+23,b.y+18);ctx.stroke();
-      }else if(badges.has(b.kind)){
-        ctx.drawImage(badges.get(b.kind),b.x+11,b.y,18,18);
-      }
+      }else if(symbols[b.kind]){
+        dot(ctx,b.x+20,b.y+9,9,colors[b.kind]);
+        dot(ctx,b.x+20,b.y+9,8,'#192e70');
+        ctx.fillStyle='white';ctx.fillText(symbols[b.kind],b.x+20,b.y+10);
+      }else if(b.kind!=='plain') icon(ctx,b.kind,b.x+20,b.y+9,17);
+      if(b.drop) icon(ctx,'star',b.x+33,b.y+5,9);
     }
-    ctx.fillStyle='#070e22da';ctx.fillRect(0,0,width,25);
-    for(let i=0;i<3;i++) dot(ctx,13+i*13,12,4,i<s.lives?'#ff8596':'#555471');
-    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 15px sans-serif';
-    ctx.fillStyle='#fff6df';ctx.fillText(String(s.points).padStart(6,'0'),58,13);
-    ctx.fillStyle='#ffca67';ctx.fillText('×'+model.multiplier(s),128,13);
-    if(colors[s.power]){
-      ctx.drawImage(badges.get(s.power),237,3,19,19);
-      for(let i=0;i<s.charges;i++){
-        ctx.fillStyle=colors[s.power];ctx.fillRect(262+i*22,8,18,9);
-      }
-    }
-    for(const event of effects){
-      const {block,type,age}=event;
-      ctx.globalAlpha=1-age;
-      if(type==='arc'){
-        ctx.lineWidth=2.5;ctx.strokeStyle=colors.arc;
-        ctx.beginPath();ctx.moveTo(event.from.x+20,event.from.y+9);
-        ctx.lineTo((event.from.x+event.to.x)/2+24,(event.from.y+event.to.y)/2+3);
-        ctx.lineTo(event.to.x+20,event.to.y+9);ctx.stroke();
-      }else{
-        const x=block.x+20,y=block.y+9;
-        if(block.kind==='laser'){
-          ctx.fillStyle='#ff697e';ctx.fillRect(0,y-2,width,4);
-        }
-        ctx.strokeStyle=colors[block.kind] ?? '#ffd371';ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(x,y,4+age*(block.kind==='bomb' ? 52 : 15),0,2*Math.PI);ctx.stroke();
-        ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px sans-serif';
-        ctx.fillText(event.points ? '+'+event.points : '◆',x,y+age*21);
-      }
+    backdrop=s.blocks;
+  }
+  function hud(ctx){
+    ctx.fillStyle='#163785ed';ctx.fillRect(0,0,width,ceiling);
+    for(let i=0;i<3;i++){
+      ctx.globalAlpha=i<s.lives ? 1 : .25;
+      icon(ctx,'heart',11+i*16,13,15);
     }
     ctx.globalAlpha=1;
-    pieces.draw(ctx,sprites,5,s.paddle-s.half,floor-2,s.half*2,23);
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 14px sans-serif';
+    ctx.fillStyle='white';ctx.fillText(String(s.points).padStart(6,'0'),56,14);
+    ctx.fillStyle='#ffe682';ctx.fillText('×'+model.multiplier(s),114,14);
+    for(let i=0;i<5;i++){
+      if(i<s.orbit) icon(ctx,'star',145+i*11,13,13);
+      else dot(ctx,145+i*11,13,3,'#648ad9');
+    }
+    let x=348;
+    for(const kind in s.timers){
+      icon(ctx,kind,x,11,17);
+      ctx.fillStyle='#7d9ce9';ctx.fillRect(x-8,21,16,2);
+      ctx.fillStyle='#fff';ctx.fillRect(x-8,21,16*s.timers[kind]/model.durations[kind],2);
+      x-=20;
+    }
+    if(s.power){
+      if(s.power==='plasma'){
+        ctx.fillStyle=colors.plasma;ctx.fillText('↑',x-5,11);
+      }else icon(ctx,s.power,x,11,17);
+      for(let i=0;i<s.charges;i++) dot(ctx,x-6+i*4,22,1.6,colors[s.power]);
+    }
+  }
+  function drawEffect(ctx,event){
+    const {block,type,age}=event;
+    ctx.globalAlpha=1-age;
+    if(type==='arc' || type==='orbit'){
+      const x=type==='arc' ? event.from.x+20 : event.x;
+      const y=type==='arc' ? event.from.y+9 : floor;
+      ctx.lineWidth=3;ctx.strokeStyle=type==='arc'?colors.arc:'#ffe429';
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo((x+event.to.x)/2+17,(y+event.to.y)/2);
+      ctx.lineTo(event.to.x+20,event.to.y+9);ctx.stroke();
+    }else if(type==='catch' || type==='save'){
+      icon(ctx,event.kind ?? 'flash',event.x,event.y-age*44,26+age*10);
+    }else{
+      const x=block.x+20,y=block.y+9;
+      if(block.kind==='laser'){
+        ctx.fillStyle='#fff580';ctx.fillRect(0,y-2,width,4);
+      }
+      const blast=block.kind==='bomb';
+      icon(ctx,blast ? 'blast' : 'flash',x,y,18+age*(blast ? 90 : 36));
+      if(event.points){
+        ctx.fillStyle='#16286c';ctx.textAlign='center';ctx.font='bold 12px sans-serif';
+        ctx.fillText('+'+event.points,x,y+age*23+1);
+        ctx.fillStyle='white';ctx.fillText('+'+event.points,x,y+age*23);
+      }
+    }
+  }
+  function draw(){
+    if(!board) return;
+    const {ctx}=board;
+    if(backdrop!==s.blocks) paintField();
+    ctx.save();
+    ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
+    ctx.drawImage(layer,0,0,width,height);
+    hud(ctx);
+    ctx.beginPath();ctx.rect(0,ceiling,width,height-ceiling);ctx.clip();
+    if(s.shield){
+      ctx.fillStyle='#37fbff';ctx.fillRect(0,floor+34,width,4);
+      ctx.fillStyle='white';ctx.fillRect(0,floor+34,width,1);
+    }
+    for(const shot of s.shots){
+      ctx.fillStyle='#ff931d';ctx.fillRect(shot.x-2,shot.y,4,16);
+      ctx.fillStyle='#fffbd7';ctx.fillRect(shot.x-1,shot.y,2,13);
+    }
+    for(const event of effects) drawEffect(ctx,event);
+    ctx.globalAlpha=1;
+    for(const drop of s.drops) icon(ctx,drop.kind,drop.x,drop.y,24);
+    const ship=model.shipIndex(s);
+    const h=[23,28,34][ship];
+    fleet.draw(ctx,ships,ship,s.paddle-s.half,floor,s.half*2,h);
+    ctx.fillStyle=s.timers.magnet ? '#fa99ff' : '#a9faff';
+    ctx.beginPath();
+    ctx.moveTo(s.paddle-s.half,floor+h*.46);
+    ctx.lineTo(s.paddle-s.half+4,floor-1);
+    ctx.lineTo(s.paddle+s.half-4,floor-1);
+    ctx.lineTo(s.paddle+s.half,floor+h*.46);
+    ctx.globalAlpha=.28;ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.6;ctx.stroke();
+    if(s.hold) ctx.fillRect(s.paddle-s.half,floor+30,s.half*s.hold,2);
     if(!s.dy && !guide){
       const rise=Math.sqrt(1-s.dx*s.dx);
-      for(let step=1;step<=9;step++) dot(ctx,s.x+s.dx*step*10,s.y-rise*step*10,1.8,'#e9fcffaf');
+      for(let i=1;i<=9;i++) dot(ctx,s.x+s.dx*i*10,s.y-rise*i*10,1.8,'#fff');
     }
-    if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#7cfbff');
-    const tint=colors[s.power] ?? '#78fcff';
-    if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,i*.7+1,tint+'77'));
-    dot(ctx,s.x,s.y,12,tint+'70');
-    dot(ctx,s.x,s.y,9,tint);
-    dot(ctx,s.x,s.y,radius,'#fffddc');
+    if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#8cffff');
+    const tint=colors[s.power] ?? '#60efff';
+    const r=ballRadius(s);
+    if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,(i+1)*r/8,tint+'99'));
+    function ball(b){
+      dot(ctx,b.x,b.y,r+2,'#123068');
+      dot(ctx,b.x,b.y,r+1,tint);
+      icon(ctx,'ball',b.x,b.y,r*2);
+    }
+    for(const b of s.extras) ball(b);
+    ball(s);
     ctx.restore();
   }
-  function resize(){board=fit(canvas,width,height);draw();}
-  function tick(now) {
+  function resize(){
+    board=fit(canvas,width,height);
+    const unit=Math.min(canvas.width/width,canvas.height/height);
+    layer.width=Math.max(1,Math.round(width*unit));
+    layer.height=Math.max(1,Math.round(height*unit));
+    invalidate();
+  }
+  function tick(now){
     frame=null;
     if(!canInteract() || guide) return;
-    if(!reduced.matches) {
+    if(!reduced.matches && s.dy){
       trail.push([s.x,s.y]);
       if(trail.length>7) trail.shift();
     }
     const dt=Math.min((now-previous)/1000,.05);
+    previous=now;
     for(let i=effects.length-1;i>=0;i--){
       effects[i].age+=dt/.42;
       if(effects[i].age>=1) effects.splice(i,1);
     }
     const effect=model.advance(s,dt,reduced.matches ? undefined : effects);
     for(const event of effects) event.age ??= 0;
-    previous=now;
-    if(effect) change(effect);
+    if(effect!==undefined) change(effect);
     else {draw();frame=requestAnimationFrame(tick);}
   }
   function stop(){
@@ -154,22 +202,19 @@ function view({canvas,canInteract,change}) {
     dragging=null;
   }
   function sync(){
+    if(!s.dy && !s.hold) effects.length=0;
     draw();
-    if(!canInteract() || !s.dy || guide){
-      if(!s.dy) effects.length=0;
-      return stop();
-    }
+    if(!canInteract() || (!s.dy && !s.hold) || guide) return stop();
     if(frame==null){previous=performance.now();frame=requestAnimationFrame(tick);}
   }
   canvas.onpointerdown=e=>{
     if(!canInteract() || !e.isPrimary) return;
-    // Touch pointers already have implicit capture in WebView.
     if(e.pointerType==='mouse' && e.buttons) canvas.setPointerCapture(e.pointerId);
     dragging={id:e.pointerId,rect:canvas.getBoundingClientRect()};
     if(guide){
       guide=null;
-      if(!s.dy){model.launch(s);change('place');}
-      else sync();
+      if(!s.dy) model.launch(s);
+      change('place');
       return;
     }
     if(s.dy) model.steer(s,board.point(e,dragging.rect)[0]);
@@ -180,7 +225,7 @@ function view({canvas,canInteract,change}) {
     if(s.dy) model.steer(s,x);
     else{
       const dx=model.clamp((x-s.paddle)/150,-.85,.85);
-      s.dx=Math.abs(dx)<.08 ? Math.sign(s.dx)*.08 : dx;
+      s.dx=Math.abs(dx)<.08 ? (Math.sign(s.dx)||1)*.08 : dx;
       draw();
     }
   };
@@ -195,15 +240,16 @@ function view({canvas,canInteract,change}) {
   canvas.onpointercancel=()=>{dragging=null;};
   return {
     start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
-    status:()=>guide ? resume : s.dy ? powers[s.power] ?? drag : launch,
+    status:()=>guide ? resume : s.hold ? hold : s.dy ? powers[s.power] ?? drag : launch,
     hint(){
-      const copy={...s,blocks:s.blocks.map(b=>({...b}))};
+      const copy=JSON.parse(JSON.stringify(s));
       model.launch(copy);
       guide=[];
       for(let i=0;i<120;i++){
-        const effect=model.advance(copy,10/copy.speed);
+        const dx=copy.dx,dy=copy.dy;
+        model.advance(copy,10/copy.speed);
         guide.push([copy.x,copy.y]);
-        if(effect || copy.y>=floor-radius) break;
+        if(!copy.blocks.length || copy.dx!==dx || copy.dy!==dy || copy.y>=floor-ballRadius(copy)) break;
       }
     },
     dispose:stop

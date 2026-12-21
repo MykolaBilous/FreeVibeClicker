@@ -91,6 +91,8 @@ public final class MainActivity extends Activity {
                     case "/games/grove/ground.webp":
                     case "/games/grove/pieces.webp":
                     case "/games/orbit/cover.webp":
+                    case "/games/orbit/fleet.webp":
+                    case "/games/orbit/fx.webp":
                     case "/games/orbit/pieces.webp":
                     case "/games/orbit/sky.webp":
                     case "/games/reef/backs.webp":
@@ -129,6 +131,7 @@ public final class MainActivity extends Activity {
                     case "/games/grove/session.js":
                     case "/games/orbit/art.js":
                     case "/games/orbit/catalog.js":
+                    case "/games/orbit/guide.js":
                     case "/games/orbit/model.js":
                     case "/games/orbit/session.js":
                     case "/games/sudoku/art.js":
