@@ -1001,23 +1001,7 @@ export function bastionView(area, canvas, {
     lastCulledCount = culled;
 
     drawGuardian(track);
-    if (blocked) {
-      const x = toLocalX(blocked.x), y = toLocalY(blocked.y);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (const side of [-1,1]) {
-        ctx.moveTo(x-5*scale,y+side*5*scale);
-        ctx.lineTo(x+5*scale,y-side*5*scale);
-      }
-      ctx.lineWidth = 5*scale;
-      ctx.strokeStyle = '#4d101f';
-      ctx.stroke();
-      ctx.lineWidth = 2.6*scale;
-      ctx.strokeStyle = '#ff9b83';
-      ctx.stroke();
-      ctx.restore();
-    }
+
     // 5. Hint target golden artillery reticle
     if (hint && !state.won && !state.lost) {
       const hx = toLocalX(hint.targetX);
@@ -1072,6 +1056,23 @@ export function bastionView(area, canvas, {
 
     // 7. Rotating brass cannon turret + recoil + loaded/next shells + muzzle blast
     drawCannonTurret(track, now);
+    if (blocked) {
+      const x = toLocalX(blocked.x), y = toLocalY(blocked.y);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const side of [-1,1]) {
+        ctx.moveTo(x-5*scale,y+side*5*scale);
+        ctx.lineTo(x+5*scale,y-side*5*scale);
+      }
+      ctx.lineWidth = 5*scale;
+      ctx.strokeStyle = '#4d101f';
+      ctx.stroke();
+      ctx.lineWidth = 2.6*scale;
+      ctx.strokeStyle = '#ff9b83';
+      ctx.stroke();
+      ctx.restore();
+    }
 
 
     // 8. Shockwave rings, detonation particles & floating combo callouts
