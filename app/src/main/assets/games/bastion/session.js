@@ -2,7 +2,8 @@ import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
 import {campaignLength} from '../../shared/campaign.js';
-import {chapters} from './adventure.js';
+import {icons} from './art.js';
+import {chapters, hazard} from './adventure.js';
 import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {bastionEnglish} from './locales.js';
@@ -44,6 +45,36 @@ const arenaOptionsMarkup = [
 
 const powerNames = {blast: 'Вибух', prism: 'Призма', lightning: 'Блискавка',
   laser: 'Лазер', void: 'Чорна діра', rainbow: 'Веселка', reverse: 'Відкат'};
+const guide = [
+  ['shield','Рухомий щит','Зупиняє постріл. Дочекайся, поки він проїде повз ціль.'],
+  ['magnet','Магніт','Притягує снаряд. Орієнтуйся на вигин прицілу.'],
+  ['gear','Шестерня','Рухається рейкою й блокує постріли.'],
+  ['roots','Колючки','Перекривають постріли, доки не сховаються під землю.'],
+  ['warp','Телепорт','Кулі входять у фіолетовий портал і виходять із блакитного.'],
+  ['fast','Прискорення','На цій ділянці колона рухається швидше.'],
+  ['slow','Сповільнення','На цій ділянці колона рухається повільніше.'],
+  ['armor','Броня','Перший постріл розбиває броню.'],
+  ['ice','Крига','Зніми лід пострілом або вибухом поруч.'],
+  ['bomb','Бомба','Підриває сусідні кулі.'],
+  ['clock','Годинник','Зупиняє колону на 4 секунди.'],
+  ['treasure','Скарб','Дає повний заряд і два додаткові залпи на три зірки.'],
+  ['shift','Хамелеон','Змінює колір кожні 5 секунд.'],
+  ['curse','Прокляття','Прискорює колону до знищення кулі.'],
+  ['lightning','Блискавка','Перестрибує між шістьма цілями.'],
+  ['laser','Лазер','Пробиває кілька рядів по прямій.'],
+  ['void','Чорна діра','Поглинає кулі навколо місця влучання.'],
+  ['rainbow','Веселка','Прибирає групу кольору цілі.'],
+  ['reverse','Відкат','Відкидає колону назад.'],
+  ['blast','Вибух','Підриває ціль і до чотирьох сусідніх куль.'],
+  ['prism','Призма','Прибирає з обох доріжок усі кулі кольору цілі.'],
+];
+function spritePosition(i,cols) {
+  return (i%cols)*100/(cols-1) + '% ' + Math.floor(i/cols)*100/(cols-1) + '%';
+}
+const glossary = guide.map(([key,name,description],i) => {
+  const [sheet,cols,index] = i<4 ? ['machines',2,i] : key==='warp' ? ['magic',3,0] : ['medals',4,icons.indexOf(key)];
+  return `<dt class="bastion-entry"><i aria-hidden="true" style="background-image:url(games/bastion/${sheet}.webp);background-size:${cols*100}%;background-position:${spritePosition(index,cols)}"></i><span>${name}</span></dt><dd>${description}</dd>`;
+}).join('');
 const markup = {
   title: 'Кольоровий бастіон',
   sizeLabel: 'Снарядів у колоні',
@@ -64,16 +95,10 @@ const markup = {
     <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
     <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
     <dt>Мости й тунелі</dt><dd>Під перекриттям кулі захищені від прямого влучання. На подвійній трасі стеж за обома порталами.</dd>
-    <dt>Знаки на кулях</dt>
-    <dd>◆ Броня й ❄ лід витримують прямий постріл. Вибух поруч також знімає лід. ✹ Бомба підриває сусідів, ◷ годинник зупиняє рух.</dd>
-    <dd>★ Скарб дає повний заряд і два додаткові залпи на три зірки. ↻ Хамелеон змінює колір, × прокляття прискорює колону.</dd>
-    <dt>Арсенал кампанії</dt>
-    <dd>Блискавка вражає до шести цілей, лазер пробиває ряди, чорна діра поглинає кулі навколо. Веселка прибирає групу кольору цілі, відкат відкидає колону.</dd>
+    ${glossary}
     <dt>Битви з босами</dt>
     <dd>Щодесятого рівня знищуй колону, щоб послабити боса біля воріт. Він атакує частіше з кожною з трьох фаз. Перший прорив стримує автоматичний відкат.</dd>
     <dt>Особливі снаряди</dt><dd>Заряд накопичується за знешкоджені кулі. Коли підкріплень немає й лишилося до шести куль кампанії, звичайні постріли теж дають заряд. Торкнися заряду, щоб обрати або скасувати особливий снаряд.</dd>
-    <dt>Вибух</dt><dd>Знищує ціль і до двох сусідніх куль з кожного боку. У Драконячій кузні заряджається за 3 кулі.</dd>
-    <dt>Призма</dt><dd>Прибирає з обох доріжок усі кулі кольору цілі.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.</dd>
   </dl>
   <p class="control-note">Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.</p>`
@@ -336,8 +361,12 @@ export function createSession(context) {
     if (q?.reverse) return 'Колона відступає';
     if (q?.towers) return 'Торкнися другої гармати, щоб змінити позицію';
     if (q?.bounce) return 'Прицілься в золотий борт для рикошету';
-    if (q?.magnet) return 'Магніт викривляє постріли';
-    if (q?.shield) return 'Стріляй повз рухомий щит';
+    const prop = hazard(q);
+    if (prop === 'shield') return 'Щит блокує постріл · зачекай, поки проїде';
+    if (prop === 'magnet') return 'Магніт викривляє постріли';
+    if (prop === 'roots') return 'Колючки блокують постріл, доки не сховаються';
+    if (prop === 'gear') return 'Зачекай, поки шестерня звільнить шлях';
+    if (getTrack(state.trackIndex).warp) return 'Телепорт · вхід фіолетовий, вихід блакитний';
     if (state.shots === 0) {
       return 'Торкнися цілі · збери 3 одного кольору';
     }
@@ -376,6 +405,7 @@ export function createSession(context) {
     const goal = chargeGoal(state);
     powerBtn.disabled = !interactive || state.charge < goal;
     powerBtn.dataset.power = power;
+    powerBtn.style.setProperty("--medal",spritePosition(icons.indexOf(power),4));
     powerBtn.setAttribute('aria-pressed', String(state.powerArmed));
     powerBtn.style.setProperty('--charge', (state.charge / goal * 100) + '%');
     powerLabel.textContent = t(powerNames[power]) + ' ' + state.charge + '/' + goal;

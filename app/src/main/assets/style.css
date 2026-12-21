@@ -624,15 +624,12 @@ dialog::backdrop { background: #21192f66; }
 }
 #bastion-area ~ .game-footer #bastion-power[data-power=prism] { --gem: #9351da; }
 #bastion-power i {
-  width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffdf94;
-  background: radial-gradient(circle at 35% 32%,#fff,var(--gem) 35%,#341236);
+  width: 25px; height: 25px; border-radius: 50%;
+  background: url("games/bastion/medals.webp") var(--medal,0% 100%) / 400% no-repeat;
   box-shadow: 0 1px 3px #080d18;
 }
-#bastion-power i::after {
-  content: ''; display: block; width: 100%; height: 100%; background: white;
-  clip-path: polygon(50% 0,62% 32%,89% 11%,68% 38%,100% 50%,68% 62%,89% 89%,62% 68%,50% 100%,38% 68%,11% 89%,32% 62%,0 50%,32% 38%,11% 11%,38% 32%);
-}
-#bastion-power[data-power=prism] i::after { clip-path: polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%); }
+.bastion-entry { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.bastion-entry i { flex: 0 0 30px; height: 30px; background-repeat: no-repeat; }
 #bastion-area ~ .game-footer #bastion-power:enabled {
   border-color: var(--gem); box-shadow: inset 0 0 0 1px var(--gem);
 }

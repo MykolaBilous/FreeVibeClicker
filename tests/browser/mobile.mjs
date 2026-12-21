@@ -1823,7 +1823,10 @@ test('Bastion switches towers by touch and reaches the final guardian', async t 
     await page.reload();
     await page.tap('[data-game=color-bastion] button');
     await page.tap('#start-mode');
-    await page.waitForFunction(() => document.querySelector('#bastion-board').inspect()?.guardianReady);
+    await page.waitForFunction(() => {
+      const info = document.querySelector('#bastion-board').inspect();
+      return info?.guardianReady && info.propsReady;
+    });
     const info = await bastionInspect(page);
     assert.equal(info.chapter,Math.floor((level-1)/10));
     if (level === 23) {

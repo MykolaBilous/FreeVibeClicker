@@ -83,12 +83,59 @@ export function hazard(q) {
   return '';
 }
 
-export function obstacle(q) {
+// Find a clear arc once, in world coordinates. Rendering, prediction and collision
+// all use this same mounting point, even when the phone is turned.
+const mounts = new WeakMap();
+export function mount(track) {
+  if (mounts.has(track)) return mounts.get(track);
+  const {x,y} = track.launcher;
+  const lanes = track.secondary ? [track,track.secondary] : [track];
+  const step = Math.PI/48;
+  let best, score = -Infinity;
+  for (const radius of [54,62,75,92]) {
+    const space = [];
+    for (let i=0;i<96;i++) {
+      const px = x + radius*Math.cos(i*step), py = y + radius*Math.sin(i*step);
+      let gap = Math.min(px,380-px,py,320-py);
+      if (track.secondary || track.fork) gap = Math.min(gap, Math.hypot(Math.max(0,Math.abs(px-x)-21),py-y)-32);
+      if (track.bridge) gap = Math.min(gap,Math.hypot(px-(380-x),py-(320-y))-32);
+      for (const lane of lanes) {
+        let squared = Infinity;
+        for (let j=0;j<=lane.samples;j+=4) {
+          squared = Math.min(squared,(lane.lutX[j]-px)**2+(lane.lutY[j]-py)**2);
+        }
+        gap = Math.min(gap,Math.sqrt(squared)-15);
+      }
+      // The split runs up to 24 units below the stored centreline.
+      if (track.fork) gap = Math.min(gap,py-90);
+      space.push(gap);
+    }
+    for (let i=0;i<96;i++) {
+      let clearance = space[i];
+      for (let half=0;half<=25;half++) {
+        clearance = Math.min(clearance, space[(i+half)%96],space[(i+96-half)%96]);
+        const value = Math.min(clearance,18)*4 + half + radius*0.035;
+        if (value > score) {
+          best = {x,y,radius,center:i*step,span:half*step};
+          score = value;
+        }
+      }
+    }
+  }
+  mounts.set(track,best);
+  return best;
+}
+
+export function obstacle(q,track) {
   const type = hazard(q);
   if (!type) return null;
-  const a = q.time * (type === 'gear' ? 1.15 : 0.65);
-  const r = type === 'roots' ? 18 * (q.boss ? Math.sin(Math.min(1,q.cast/2.5)*Math.PI) : Math.max(0, Math.sin(a * 2))) : 15;
-  return {type, x: 190 + Math.cos(a) * 93, y: 160 + Math.sin(a) * 73, r};
+  const rail = mount(track);
+  const moving = type === 'shield' || type === 'gear';
+  const offset = moving ? Math.sin(q.time*(type === 'gear' ? 0.94 : 0.69))*rail.span : 0;
+  const angle = rail.center + offset;
+  const growth = q.boss ? Math.sin(Math.min(1,q.cast/2.5)*Math.PI) : Math.max(0,Math.sin(q.time*1.3));
+  return {type, x:rail.x+rail.radius*Math.cos(angle), y:rail.y+rail.radius*Math.sin(angle),
+    r:type === 'roots' ? 18*growth : 16, offset};
 }
 
 // Both the reticle and live shots use the same force field and wall geometry.

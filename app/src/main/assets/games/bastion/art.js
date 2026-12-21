@@ -32,6 +32,15 @@ export function spriteRect(index) {
 
 let sprites;
 let guardians;
+let machines, medals, magic, terrain;
+export const icons = ['armor','ice','bomb','clock','treasure','shift','curse','lightning',
+  'laser','void','rainbow','reverse','blast','prism','fast','slow'];
+export function tile(ctx, sheet, cols, index, x, y, size) {
+  if (!sheet.ready || index < 0) return;
+  const span = sheet.img.naturalWidth / cols;
+  ctx.drawImage(sheet.img, index%cols*span, Math.floor(index/cols)*span, span, span,
+    x-size/2, y-size/2, size, size);
+}
 const scenes = new Map();
 const listeners = new Set();
 
@@ -49,10 +58,15 @@ function loadImage(src) {
 export function loadBastionArt(onLoad) {
   sprites ??= loadImage('sprites');
   guardians ??= loadImage('guardians');
+  machines ??= loadImage('machines');
+  medals ??= loadImage('medals');
+  magic ??= loadImage('magic');
+  terrain ??= loadImage('terrain');
   listeners.add(onLoad);
   return {
     sprites,
     guardians,
+    machines, medals, magic, terrain,
     scene(id, portrait) {
       if (['temple','machine','roots','sky'].includes(id)) portrait = false;
       const key = id + (portrait ? '-tall' : '');

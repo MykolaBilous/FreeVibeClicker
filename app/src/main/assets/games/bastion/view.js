@@ -1,11 +1,5 @@
-import {chapters, obstacle, tower, zone} from './adventure.js';
+import {chapters, mount, obstacle, tower, zone} from './adventure.js';
 
-const badges = {
-  armor:['◆','#ffe0a4'], ice:['❄','#81eaff'], bomb:['✹','#ff9156'], clock:['◷','#9affbd'],
-  treasure:['★','#ffe14b'], shift:['↻','#ffabff'], curse:['×','#ff628d'],
-  laser:['➤','#ff8790'], reverse:['↶','#88ffdf'], lightning:['ϟ','#fff576'],
-  void:['◎','#dba3ff'], rainbow:['✦','#9df5ff']
-};
 
 import {
   EMERGE_TIME,
@@ -28,6 +22,7 @@ import {
   SPRITE_INDEX,
   SPRITE_TILE,
   loadBastionArt,
+  tile, icons,
   spriteRect
 } from './art.js';
 
@@ -42,34 +37,10 @@ export const SHELL_PALETTE = [
   {fill: '#14b8a6', dark: '#0d7a6f', rim: '#374c54', hi: '#a7f9ee', rune: 'hex'}
 ];
 
-const powerIndex = power => power === 'blast' ? 6 : 7;
-const tileCount = SHELL_PALETTE.length + 2;
+const powerIndex = name => SHELL_PALETTE.length + icons.indexOf(name)-7;
+const tileCount = SHELL_PALETTE.length + 7;
 
-function drawPower(ctx, r, prism) {
-  const gem = ctx.createRadialGradient(-r * 0.4, -r * 0.4, 0, 0, 0, r);
-  gem.addColorStop(0, prism ? '#baffff' : '#ffef75');
-  gem.addColorStop(0.5, prism ? '#aa50eb' : '#ff6425');
-  gem.addColorStop(1, prism ? '#3c1983' : '#820d21');
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = gem;
-  ctx.fill();
-  ctx.lineWidth = r * 0.16;
-  ctx.strokeStyle = prism ? '#77fcff' : '#ffe572';
-  ctx.stroke();
-  ctx.beginPath();
-  const points = prism ? 4 : 8;
-  for (let i = 0; i < points * 2; i++) {
-    const a = Math.PI * i / points;
-    const d = r * (i % 2 ? 0.32 : 0.82);
-    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-}
-
-function buildShellAtlas(radiusCss, dpr, spritesSheet, turned) {
+function buildShellAtlas(radiusCss, dpr, spritesSheet, turned, medals) {
   const pad = Math.ceil(radiusCss * 0.34) + 3;
   const tileCss = Math.ceil((radiusCss + pad) * 2);
   const tilePx = Math.max(8, Math.round(tileCss * dpr));
@@ -99,7 +70,7 @@ function buildShellAtlas(radiusCss, dpr, spritesSheet, turned) {
     ctx.fill();
 
     if (i >= SHELL_PALETTE.length) {
-      drawPower(ctx, radiusCss, i === powerIndex('prism'));
+      tile(ctx,medals,4,i-SHELL_PALETTE.length+7,0,0,radiusCss*2.1);
     } else if (spritesSheet?.ready) {
       const rect = spriteRect(i);
       ctx.drawImage(
@@ -276,6 +247,11 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art, quest) {
           arch(track, s + offset, Math.abs(offset) === half ? 7 : 4);
         }
         const p = sampleTrack(track, s);
+        if (art.magic.ready) {
+          tile(ctx,art.magic,3,2,p.x,p.y,27);
+          ctx.restore();
+          continue;
+        }
         disc(p.x, p.y, 10, '#152333');
         disc(p.x, p.y, 8, brass);
         disc(p.x, p.y, 6, '#152333');
@@ -288,6 +264,32 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art, quest) {
   paintLane(track);
   if (track.secondary) paintLane(track.secondary);
 
+  if (quest && (quest.shield || (quest.field === 'gear' && !quest.magnet))) {
+    const {x,y,radius,center,span} = mount(track);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(center);
+    ctx.lineCap = 'round';
+    for (const [width,finish] of [[10,'#150f1b99'],[8,'#412522'],[6,'#ffcf7f'],[4,'#513425'],[2,'#2b2630']]) {
+      ctx.beginPath();
+      ctx.arc(0,0,radius,-span,span);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = finish;
+      ctx.stroke();
+    }
+    const stops = Math.max(2,Math.round(radius*span/6));
+    for (let i=0;i<=stops;i++) {
+      const a = span*(2*i/stops-1);
+      const px = radius*Math.cos(a), py = radius*Math.sin(a);
+      if (i===0 || i===stops) {
+        disc(px,py,6,'#38221e');
+        disc(px,py,4.6,'#ffca78');
+        disc(px,py,3,'#864325');
+      }
+      disc(px,py,1.2,'#fff2bb');
+    }
+    ctx.restore();
+  }
   if (quest?.moving) return canvas;
   function base({x,y}) {
     disc(x, y + 3, 34, '#160e1a60');
@@ -359,7 +361,7 @@ export function bastionView(area, canvas, {
   function ensureCaches() {
     if (!state || viewW <= 0 || viewH <= 0) return;
     const track = getTrack(state.trackIndex);
-    const artState = Number(art.sprites.ready);
+    const artState = Number(art.sprites.ready)+2*Number(art.magic.ready);
 
     const tKey = `${state.level}:${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}:${artState}`;
     if (tKey !== cachedTrackKey) {
@@ -368,11 +370,11 @@ export function bastionView(area, canvas, {
     }
 
     const rCss = SHELL_RADIUS * scale;
-    const sKey = `${turned}:${rCss.toFixed(3)}@${dpr}:${Number(art.sprites.ready)}`;
+    const sKey = `${turned}:${rCss.toFixed(3)}@${dpr}:${Number(art.sprites.ready)}:${art.medals.ready}`;
     if (sKey !== cachedShellKey && rCss > 2) {
       cachedShellKey = sKey;
-      shellAtlas = buildShellAtlas(rCss, dpr, art.sprites, turned);
-      miniAtlas = buildShellAtlas(rCss * 0.58, dpr, art.sprites, turned);
+      shellAtlas = buildShellAtlas(rCss, dpr, art.sprites, turned, art.medals);
+      miniAtlas = buildShellAtlas(rCss * 0.58, dpr, art.sprites, turned, art.medals);
     }
   }
 
@@ -574,6 +576,18 @@ export function bastionView(area, canvas, {
     }
   }
 
+  const materials = new Map();
+  function material(index) {
+    if (!art.terrain.ready) return '#6ba6ce';
+    if (!materials.has(index)) {
+      const layer = document.createElement('canvas');
+      layer.width = layer.height = 98;
+      tile(layer.getContext('2d'),art.terrain,2,index,49,49,98);
+      materials.set(index,ctx.createPattern(layer,'repeat'));
+    }
+    return materials.get(index);
+  }
+
   function drawAdventure(track) {
     const q = state.quest;
     if (!q && !track.warp) return;
@@ -602,17 +616,46 @@ export function bastionView(area, canvas, {
       ctx.strokeRect(7,7,366,306);
       ctx.setLineDash([]);
     }
-    if (track.warp) {
-      for (const s of [track.warp.at - 0.01, track.warp.at, ...(q?.cast && q.portal ? [q.portal] : [])]) {
-        const p = sampleTrack(track,s);
-        circle(p.x,p.y,18,'#241445','#ffdf94');
-        for (let j = 0; j < 3; j++) {
-          ctx.strokeStyle = ['#de9fff','#81f6ff','#fff'][j];
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(p.x,p.y,14-j*4,time*3+j,time*3+j+4.6);
-          ctx.stroke();
-        }
+    if (track.warp && art.magic.ready) {
+      const entry = sampleTrack(track, track.warp.at-0.01);
+      const exit = sampleTrack(track, track.warp.at);
+      const gradient = ctx.createLinearGradient(entry.x,entry.y,exit.x,exit.y);
+      gradient.addColorStop(0,'#c36bff');
+      gradient.addColorStop(1,'#4df8ff');
+      const cx = (entry.x+exit.x)/2, cy = (entry.y+exit.y)/2+27;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(entry.x,entry.y);
+      ctx.quadraticCurveTo(cx,cy,exit.x,exit.y);
+      ctx.strokeStyle = gradient;
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([2,7]);
+      ctx.lineDashOffset = -time*22;
+      ctx.stroke();
+      ctx.restore();
+      for (let i=0;i<3;i++) {
+        const t = (i/3+time*0.47)%1, u = 1-t;
+        const x = u*u*entry.x+2*u*t*cx+t*t*exit.x;
+        const y = u*u*entry.y+2*u*t*cy+t*t*exit.y;
+        tile(ctx,art.magic,3,5,x,y,13);
+      }
+      const gates = [entry,exit];
+      if (q?.cast && q.portal) gates.push(sampleTrack(track,q.portal));
+      for (const [i,p] of gates.entries()) {
+        ctx.save();
+        ctx.translate(p.x,p.y);
+        const size = 47+Math.sin(time*3+i)*1.4;
+        tile(ctx,art.magic,3,i%2,0,0,size);
+        ctx.beginPath();
+        ctx.arc(0,0,size*0.302,0,Math.PI*2);
+        ctx.clip();
+        ctx.rotate(time*(i===0 ? 1.8 : -1.8));
+        tile(ctx,art.magic,3,i%2,0,0,size);
+        ctx.restore();
       }
     }
     if (q?.moving) {
@@ -637,21 +680,27 @@ export function bastionView(area, canvas, {
     }
     const z = zone(q);
     if (z) {
-      const color = {lava:'#ff5c15',flood:'#35c3fa',frost:'#d3fcff'}[z.type] || (z.factor > 1 ? '#ffe273' : '#80f9cc');
+      const surface = {lava:0,flood:1,frost:2}[z.type] ?? (z.factor > 1 ? 3 : 2);
+      const color = ['#ff5c15','#35c3fa','#d3fcff','#ffe273'][surface];
       for (const lane of track.secondary ? [track,track.secondary] : [track]) {
-        ctx.strokeStyle = color;
-        ctx.globalAlpha = 0.5;
-        ctx.lineWidth = 16;
+        ctx.strokeStyle = material(surface);
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 20;
         ctx.beginPath();
+        let pen = false;
         for (let s=lane.length*z.start;s<lane.length*z.end;s+=3) {
-          if (lane.warp && Math.abs(s-lane.warp.at)<3) continue;
+          if (lane.covers.some(c => Math.abs(s-c.s)<c.half+2)) { pen = false; continue; }
           const p = sampleTrack(lane,s);
-          ctx.lineTo(p.x,p.y);
+          if (pen) ctx.lineTo(p.x,p.y);
+          else ctx.moveTo(p.x,p.y);
+          pen = true;
         }
         ctx.stroke();
         ctx.globalAlpha = 1;
         for (let i=0;i<12;i++) {
-          const p = sampleTrack(lane,lane.length*(z.start+((i+time*2)%12)/12*(z.end-z.start)));
+          const s = lane.length*(z.start+((i+time*2)%12)/12*(z.end-z.start));
+          if (lane.covers.some(c => Math.abs(s-c.s)<c.half)) continue;
+          const p = sampleTrack(lane,s);
           const wave = Math.sin(i+time*4);
           if (z.type === 'lava') {
             const height = (time*1.4+i*0.41)%1;
@@ -663,8 +712,14 @@ export function bastionView(area, canvas, {
             ctx.beginPath();
             ctx.arc(p.x,p.y,5+wave*2,time+i,time+i+2.3);
             ctx.stroke();
-          } else circle(p.x,p.y,1.3+wave,color,'#ffffff70');
+          } else tile(ctx,art.magic,3,5,p.x,p.y,8+wave*4);
         }
+        const start = sampleTrack(lane,lane.length*z.start);
+        ctx.save();
+        ctx.translate(start.x,start.y);
+        if (turned) ctx.rotate(-Math.PI/2);
+        tile(ctx,art.medals,4,z.factor > 1 ? 14 : 15,0,0,20);
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -674,56 +729,39 @@ export function bastionView(area, canvas, {
     const q = state.quest;
     if (!q) return;
     const time = reduced.matches ? 0 : q.time;
-    const block = obstacle(q);
+    const block = obstacle(q,track);
     ctx.save();
     ctx.scale(scale,scale);
-    if (block && block.r > 2) {
+    if (block && art.machines.ready) {
+      const {type,x,y,r,offset} = block;
       ctx.save();
-      ctx.translate(block.x,block.y);
-      if (block.type === 'roots') {
-        ctx.lineCap = 'round';
-        for (let i=0;i<6;i++) {
-          ctx.rotate(Math.PI/3);
-          const r = block.r;
-          ctx.beginPath();
-          ctx.moveTo(0,0);
-          ctx.bezierCurveTo(r, -r, r*0.8, r*0.55, r*1.55, r*0.22);
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = '#49273d';
-          ctx.stroke();
-          ctx.lineWidth = 1.6;
-          ctx.strokeStyle = '#a2d759';
-          ctx.stroke();
-        }
-      }
-      if (block.type === 'magnet') {
-        ctx.strokeStyle = '#eac6ff';
-        ctx.lineWidth = 1.3;
-        for (let i=0;i<3;i++) {
-          const pulse = (time+i/3)%1;
-          ctx.globalAlpha = 1-pulse;
-          ctx.beginPath();
-          ctx.arc(0,0,16+28*pulse,0,Math.PI*2);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-      ctx.rotate(time);
-      ctx.fillStyle = block.type === 'magnet' ? '#93287b' : block.type === 'roots' ? '#38682b' : '#485464';
-      ctx.strokeStyle = '#ffde93';
-      ctx.lineWidth = 1.5;
+      ctx.translate(x,y);
+      if (turned) ctx.rotate(-Math.PI/2);
+      ctx.fillStyle = '#0b0d1c70';
       ctx.beginPath();
-      for (let i=0;i<32;i++) {
-        const r = block.r * (i%4<2 ? 1.16 : 0.88);
-        ctx.lineTo(r*Math.cos(i*Math.PI/16),r*Math.sin(i*Math.PI/16));
-      }
-      ctx.closePath();
+      ctx.ellipse(0,4,18,16,0,0,Math.PI*2);
       ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff9cd';
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText(({gear:'⚙',shield:'◆',magnet:'±',roots:'✤'})[block.type],0,6);
+      if (type === 'roots') {
+        tile(ctx,art.magic,3,2,0,0,35);
+        if (r > 0) tile(ctx,art.machines,2,3,0,0,r*2.5);
+      } else if (type === 'magnet') {
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.16*Math.sin(time*5);
+        ctx.rotate(time*0.65);
+        tile(ctx,art.magic,3,6,0,0,66);
+        ctx.restore();
+        tile(ctx,art.machines,2,1,0,0,39);
+        for (const sign of [-1,1]) {
+          const t = (time*0.84)%1;
+          ctx.globalAlpha = Math.sin(t*Math.PI);
+          tile(ctx,art.magic,3,6,sign*(40-31*t),-11+14*Math.sin(t*Math.PI),16);
+        }
+      } else if (type === 'gear') {
+        ctx.rotate(-offset*mount(track).radius/16);
+        tile(ctx,art.machines,2,2,0,0,40);
+      } else {
+        tile(ctx,art.machines,2,0,0,0,42);
+      }
       ctx.restore();
     }
     if (q.boss && art.guardians.ready) {
@@ -767,25 +805,14 @@ export function bastionView(area, canvas, {
     ctx.restore();
   }
 
-  function badge(mark, x, y) {
-    const [symbol, color] = badges[mark];
+  function badge(mark,x,y,size) {
     ctx.save();
     ctx.translate(x,y);
     if (turned) ctx.rotate(-Math.PI/2);
-    ctx.scale(scale,scale);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = '#141928';
-    ctx.beginPath();
-    ctx.arc(6,-6,6.7,0,Math.PI*2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillText(symbol,6,-2.5);
+    tile(ctx,art.medals,4,icons.indexOf(mark),0,0,size);
     ctx.restore();
   }
+
   function drawCannonTurret(track, now) {
     const turLx = toLocalX(tower(state, track).x);
     const turLy = toLocalY(tower(state, track).y);
@@ -871,13 +898,14 @@ export function bastionView(area, canvas, {
     drawAdventure(track);
     // 2. Cannon trajectory sighting line & predicted impact marker
     const showAimRay = (pointerAiming && !pointerCancelled) || Boolean(hint);
-    let hitPreview;
+    let hitPreview, blocked;
     if (showAimRay && canInteract() && !state.won && !state.lost) {
       const rayAngle = hint && !pointerAiming ? hint.angle : state.aimAngle;
       const lx = tower(state, track).x;
       const ly = tower(state, track).y;
       const trail = [];
       const hit = simulateShot(state, rayAngle, trail);
+      blocked = trail.blocked;
       if (state.powerArmed && hit) {
         hitPreview = new Set(powerTargets(state.chain, hit.hitIdx, powerFor(state), track, hit.direction).map(m => m.id));
       }
@@ -962,14 +990,34 @@ export function bastionView(area, canvas, {
       }
       visible++;
       const emerging = reduced.matches ? 0 : (m.emerging || 0) / EMERGE_TIME;
-      blitShell(shellAtlas, m.color, lx, ly, 1 - 0.8 * emerging ** 2);
-      if (m.mark) badge(m.mark, lx, ly);
+      const warpScale = track.warp && !reduced.matches ?
+        0.28+0.72*Math.min(1,Math.abs(distanceOf(m)-track.warp.at)/17) : 1;
+      const size = (1 - 0.8 * emerging ** 2)*warpScale;
+      blitShell(shellAtlas,m.color,lx,ly,size);
+      if (m.mark) badge(m.mark,lx+pos.ty*8*scale*size,ly-pos.tx*8*scale*size,16*scale*size);
       if (light < 1) ctx.restore();
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;
 
     drawGuardian(track);
+    if (blocked) {
+      const x = toLocalX(blocked.x), y = toLocalY(blocked.y);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const side of [-1,1]) {
+        ctx.moveTo(x-5*scale,y+side*5*scale);
+        ctx.lineTo(x+5*scale,y-side*5*scale);
+      }
+      ctx.lineWidth = 5*scale;
+      ctx.strokeStyle = '#4d101f';
+      ctx.stroke();
+      ctx.lineWidth = 2.6*scale;
+      ctx.strokeStyle = '#ff9b83';
+      ctx.stroke();
+      ctx.restore();
+    }
     // 5. Hint target golden artillery reticle
     if (hint && !state.won && !state.lost) {
       const hx = toLocalX(hint.targetX);
@@ -1019,15 +1067,12 @@ export function bastionView(area, canvas, {
         ctx.restore();
       }
       blitShell(shellAtlas, index, lx, ly);
-      if (badges[proj.power]) badge(proj.power,lx,ly);
+
     }
 
     // 7. Rotating brass cannon turret + recoil + loaded/next shells + muzzle blast
     drawCannonTurret(track, now);
-    if (state.powerArmed && badges[powerFor(state)]) {
-      const origin = tower(state,track);
-      badge(powerFor(state),toLocalX(origin.x),toLocalY(origin.y));
-    }
+
 
     // 8. Shockwave rings, detonation particles & floating combo callouts
     if (shockwaves.length > 0 && art.sprites.ready) {
@@ -1060,7 +1105,7 @@ export function bastionView(area, canvas, {
         ctx.globalAlpha = (1 - p) ** 2;
         if (sw.power === 'lightning' || sw.power === 'laser') {
           ctx.save();
-          ctx.strokeStyle = badges[sw.power][1];
+          ctx.strokeStyle = sw.power === 'lightning' ? '#ffdb45' : '#ff3b51';
           ctx.lineWidth = (1-p)*6*scale;
           ctx.globalAlpha = 1-p;
           ctx.lineJoin = 'round';
@@ -1125,7 +1170,7 @@ export function bastionView(area, canvas, {
       ctx.restore();
     }
 
-    feedback.draw(ctx, now, scale);
+    feedback.draw(ctx, now, scale, art.magic);
     if (floaters.length > 0) {
       ctx.save();
       ctx.textAlign = 'center';
@@ -1373,6 +1418,7 @@ export function bastionView(area, canvas, {
       layout: layoutMode,
       chapter: state?.quest?.chapter,
       guardianReady: art.guardians.ready,
+      propsReady: art.magic.ready && art.machines.ready && art.medals.ready && art.terrain.ready,
       alternate: state?.quest?.towers ? screenPoint(toLocalX(380-tower(state,track).x),toLocalY(320-tower(state,track).y)) : null,
       phase: state?.quest?.phase,
       arenaId: track.id,

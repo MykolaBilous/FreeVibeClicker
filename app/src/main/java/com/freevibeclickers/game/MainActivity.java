@@ -69,6 +69,10 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/scenes/volcano-tall.webp":
                     case "/games/bastion/scenes/astral.webp":
                     case "/games/bastion/scenes/astral-tall.webp":
+                    case "/games/bastion/terrain.webp":
+                    case "/games/bastion/machines.webp":
+                    case "/games/bastion/medals.webp":
+                    case "/games/bastion/magic.webp":
                     case "/games/bastion/guardians.webp":
                     case "/games/bastion/scenes/temple.webp":
                     case "/games/bastion/scenes/machine.webp":

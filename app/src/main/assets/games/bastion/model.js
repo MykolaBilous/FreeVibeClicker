@@ -1127,7 +1127,7 @@ export function stepGame(state, dtSeconds, effect) {
 
   // 2. Step fired cannon shells with sub-stepping for tunnel-free collision accuracy.
   if (state.projectiles.length > 0 && !state.won && !state.lost) {
-    const barrier = obstacle(state.quest);
+    const barrier = obstacle(state.quest,track);
     const hitRadius = SHELL_RADIUS * 1.88;
     const hitRadiusSq = hitRadius * hitRadius;
 
@@ -1240,14 +1240,17 @@ export function simulateShot(state, angle, trail) {
   const origin = tower(state, track);
   const p = {x: origin.x + cos * LAUNCH_OFFSET, y: origin.y + sin * LAUNCH_OFFSET,
     vx: cos * PROJECTILE_SPEED, vy: sin * PROJECTILE_SPEED};
-  const barrier = obstacle(state.quest);
+  const barrier = obstacle(state.quest,track);
   const stepDist = SHELL_RADIUS * 0.45;
   const hitRadiusSq = (SHELL_RADIUS * 1.88) ** 2;
 
   const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 && exposure(track, m) >= 0.5 ? shellPose(track, m) : null));
 
   for (let iter = 0; iter < 190; iter++) {
-    if (!fly(p, stepDist / PROJECTILE_SPEED, state.quest, barrier)) return null;
+    if (!fly(p, stepDist / PROJECTILE_SPEED, state.quest, barrier)) {
+      if (trail) trail.blocked = {x:p.x,y:p.y};
+      return null;
+    }
     const {x,y} = p;
     if (trail) trail.push({x,y});
     if (x < -20 || x > WORLD_W + 20 || y < -20 || y > WORLD_H + 20) return null;

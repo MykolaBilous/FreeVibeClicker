@@ -1,4 +1,5 @@
 import {distanceOf, getTrack, headProgress, sampleTrack, shellPose} from './model.js';
+import {tile} from './art.js';
 import {obstacle, tower, zone} from './adventure.js';
 
 // Tint, animation, start/end pitch (Hz), length (ms), texture, optional delayed notes.
@@ -75,7 +76,10 @@ export function synthesize(name, rate) {
 
 const rainbow = ['#ff6293','#ffbd57','#f9ff87','#7cffa3','#5fedff','#9f98ff','#ed91ff'];
 
-function paint(ctx, fx, p) {
+const impactArt = {bomb:3,blast:3,lava:3,ice:4,frost:4,armor:5,bounce:5,shield:5,
+  gear:5,treasure:5,ready:5,victory:5,lightning:6,magnet:6,void:7,curse:7,rift:7,flood:8};
+
+function paint(ctx, fx, p, magic) {
   const [color, shape] = cues[fx.name];
   const ease = 1-(1-p)**3;
   const radius = 11 + 19*ease;
@@ -86,6 +90,21 @@ function paint(ctx, fx, p) {
   ctx.lineWidth = 2.1;
   ctx.lineCap = 'round';
   ctx.strokeStyle = ctx.fillStyle = color;
+  const image = impactArt[fx.name];
+  if (fx.name === 'warp' && magic?.ready) {
+    tile(ctx,magic,3,6,0,0,36*ease);
+    ctx.restore();
+    return;
+  }
+  if (image !== undefined && magic?.ready) {
+    const pulse = Math.min(1,p*5);
+    const size = image === 3 || image === 7 ? 94 : 68;
+    ctx.globalAlpha = Math.min(1,(1-p)*1.6);
+    ctx.rotate((image === 7 ? 3 : 0.32)*ease);
+    tile(ctx,magic,3,image,0,0,size*(0.28+0.43*pulse+0.29*ease));
+    ctx.restore();
+    return;
+  }
   const arc = (r, a=0, b=tau) => {
     ctx.beginPath();
     ctx.arc(0,0,r,a,b);
@@ -186,7 +205,7 @@ export function createFeedback(audio, reduced) {
         if (old.s < s) {
           if (lane.warp && old.s < lane.warp.at && s >= lane.warp.at) {
             trigger('warp',sampleTrack(lane,lane.warp.at),true);
-            flash('void',sampleTrack(lane,lane.warp.at-0.01));
+            flash('warp',sampleTrack(lane,lane.warp.at-0.01));
           }
           if (lane.fork) {
             const {start,span} = lane.fork;
@@ -224,7 +243,7 @@ export function createFeedback(audio, reduced) {
       }
     }
     lastZone = zoneName;
-    const root = q.field === 'roots' && obstacle(q);
+    const root = q.field === 'roots' && obstacle(q,track);
     const growing = root?.type === 'roots' && root.r > 5;
     if (growing && !lastRoot) trigger('roots',root,true);
     lastRoot = growing;
@@ -287,13 +306,13 @@ export function createFeedback(audio, reduced) {
       }
     },
     get active() { return active.length > 0; },
-    draw(ctx, time, scale) {
+    draw(ctx, time, scale, magic) {
       if (!active.length || reduced.matches) return;
       ctx.save();
       ctx.scale(scale,scale);
       for (const fx of active) {
         const p = Math.max(0,(time-fx.start)/fx.duration);
-        if (p < 1) paint(ctx,fx,p);
+        if (p < 1) paint(ctx,fx,p,magic);
       }
       ctx.restore();
     }
