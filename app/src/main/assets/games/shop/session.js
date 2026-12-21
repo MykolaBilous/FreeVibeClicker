@@ -109,8 +109,8 @@ export function createSession(context) {
     winTitle:'Усі полиці вільні!',
     preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
     free:free && {size:free.size,detail:detail(free),finished:freeFinished,hasMoves:free.moves>0},
-    openCampaign,openFree,hasMoves:()=>state.moves>0,
-    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.generator>=4 ? state.generator : undefined),
+    openCampaign,openFree,readFreeOptions:options,hasMoves:()=>state.moves>0,
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,rulesFor(state),state.generator>=4 ? state.generator : undefined),
     hint(){
       const hint = hintFor(state);
       if (!hint) return;
@@ -127,14 +127,14 @@ export function createSession(context) {
   picker.querySelector('[value="'+initial.mode+'"]').checked=true;
   get('shop-locks').checked=initial.locks;
   get('shop-single').checked=initial.single;
-  const options=()=>{
+  function options(){
     const mode=picker.querySelector(':checked').value;
     return {
       mode,
       locks:get('shop-locks').checked,
       single:mode!=='fall' && get('shop-single').checked
     };
-  };
+  }
   function showExtras(){
     const falling=picker.querySelector(':checked').value==='fall';
     get('shop-single-wrap').hidden=falling;
@@ -236,12 +236,12 @@ export function createSession(context) {
     start(campaign.boards[n]);
   }
 
-  function openFree(size,fresh,specifiedSeed,generator) {
+  function openFree(size,fresh,specifiedSeed,rules,generator) {
     campaign.preferredMode = 'free';
     level = null;
     if (fresh || !canContinue(campaign.free)) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
-      campaign.free = freeBoard(size,seed,state ? rulesFor(state) : options(),generator);
+      campaign.free = freeBoard(size,seed,rules ?? rulesFor(state),generator);
     }
     start(campaign.free);
   }

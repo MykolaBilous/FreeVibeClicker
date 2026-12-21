@@ -10,6 +10,8 @@ export const english={
   "Кампанія": "Campaign",
   "Зимовий ярмарок": "Winter Fair",
   "Обрати рівень": "Choose level",
+  "Повторити рівень": "Replay level",
+  "Генерація рівня": "Level generator",
   "Зрозуміло": "Got it",
   "Рівень {level} закрито": "Level {level} is locked",
   "Спершу пройди рівень {current}, і шлях далі відкриється!": "Finish level {current} first to open the next stop!",

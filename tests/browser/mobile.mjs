@@ -334,7 +334,16 @@ for (const { locale, width, height } of [
     await assertTasks(required, 'active', 'done');
     await find('#overlay').waitFor();
     assert.equal(await find('#victory-stars').isVisible(), false);
-    await back();
+    assert.equal(await find('#replay-level').innerText(), locale === 'uk-UA' ? 'Повторити рівень' : 'Replay level');
+    await tap('#replay-level');
+    await closed('#overlay');
+    await assertTasks(0, 'active', 'locked');
+    const replay = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).free, key);
+    assert.equal(replay.seed, 0);
+    assert.equal(replay.size, 9);
+    assert.deepEqual(replay.removed, []);
+    await tap('#pause');
+    await tap('#leave');
 
     await tap('[data-game=arrow-cube] button');
     await tap('#campaign-tab');
@@ -390,6 +399,11 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   await page.tap('#resume');
   assert.equal(await page.innerText('#level-count'), '2 / 100');
   assert.equal(await page.locator('.victory-confetti, #victory-stars i').count(), 0);
+  await page.tap('#pause');
+  await page.tap('#menu-choose-level');
+  await page.tap('.level-trail [value="1"]');
+  assert.equal(await page.innerText('#level-count'), '1 / 100');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
 });
 
 test('Every game has an illustrated, navigable mobile controls guide', async t => {
@@ -1074,6 +1088,13 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   assert.notDeepEqual(changed,initial);
   await tap('#pause');
   assert.equal(await page.innerText('#seed-note'),'Seed: 0 · shelves: 8 · Layers');
+  await tap('#menu-choose-level');
+  assert.equal(await page.innerText('#launch-title'),'Level generator');
+  assert.equal(await page.isVisible('#resume-free'),false);
+  await tap('#start-mode');
+  await tap('#replace-board [data-close]');
+  await tap('#launch [data-close]');
+  assert.deepEqual(await items(),changed);
   await tap('#new-free');
   await tap('#replace-board [data-close]');
   await tap('#leave');
@@ -1086,6 +1107,13 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#restart');
   await tap('#confirm-replace');
   assert.deepEqual(await items(),initial);
+  await tap('#pause');
+  await tap('#menu-choose-level');
+  await tap('#shop-modes [value="belt"] + span');
+  await page.fill('#seed-input','42');
+  await tap('#start-mode');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(await page.getAttribute('#shelves','data-mode'),'belt');
   await tap('#pause');
   await tap('#leave');
   await tap(menu);
@@ -1547,6 +1575,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   assert.equal(await page.innerText('#level-count'), '1 / 100');
   assert.equal(await page.innerText('#mistakes-count'), '0 / 0');
 
+  const initialCount = await page.innerText('#cells-count');
   for (let step = 0; step < 20; step++) {
     if (!(await page.isHidden('#resume'))) break;
     await page.tap('#hint');
@@ -1557,7 +1586,12 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   }
   await page.waitForSelector('#victory-stars:visible');
   assert.equal(await page.locator('#victory-stars .earned').count(), 3);
-  await page.tap('#resume');
+  await page.tap('#replay-level');
+  assert.equal(await page.innerText('#level-count'), '1 / 100');
+  assert.equal(await page.innerText('#cells-count'), initialCount);
+  await page.tap('#pause');
+  await page.tap('#menu-choose-level');
+  await page.tap('.level-trail [value="2"]');
   assert.equal(await page.innerText('#level-count'), '2 / 100');
   assert.deepEqual(errors, []);
 });

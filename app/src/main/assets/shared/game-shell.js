@@ -25,7 +25,16 @@ export function bindGameShell(context, options) {
   const refreshLanguage = localize(root);
   const get = id => root.querySelector('#'+id);
   const tasks = bindLevelTasks(root);
-  const victory = bindVictory(get('overlay'),get('victory-stars'),t);
+  const overlay=get('overlay');
+  const victory = bindVictory(overlay,get('victory-stars'),t);
+  // Chrome can dispatch the winning board tap's click to a newly visible button.
+  let pressedAction;
+  overlay.onpointerdown=event=>{pressedAction=event.target.closest('button');};
+  overlay.onpointercancel=()=>{pressedAction=null;};
+  overlay.addEventListener('click',event=>{
+    if (event.detail && event.target.closest('button')!==pressedAction) event.stopPropagation();
+    pressedAction=null;
+  },true);
   let mode, level, size, won, loss, finishing, lossPlayed = false;
   const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
 
@@ -75,6 +84,8 @@ export function bindGameShell(context, options) {
       get('resume').textContent=t('Почати заново');
     }
     get('loss-exit').hidden=!loss;
+    get('replay-level').hidden=!won;
+    get('replay-level').disabled=pause.paused;
     get('resume').disabled = pause.paused || !(won || loss);
     get('resume').hidden = !(won || loss);
     get('pause').disabled = finishing || won || !!loss;
@@ -93,11 +104,11 @@ export function bindGameShell(context, options) {
     level=n;
     openCampaign(n);
   }
-  function freeBoard(n,fresh,seed) {
+  function freeBoard(n,fresh,seed,settings) {
     if(!range.allows(n)) return;
     mode='free';
     size=n;
-    openFree(n,fresh,seed);
+    openFree(n,fresh,seed,settings);
   }
 
   let selectedSize=range.allows(free?.size) ? free.size : sizes[0];
@@ -149,11 +160,12 @@ export function bindGameShell(context, options) {
     showDialog(replaceBoard);
   }
   let selectedMode;
-  const selectMode = bindTabs(launch.querySelector('[role=tablist]'), value => {
+  const modeTabs=launch.querySelector('[role=tablist]');
+  const selectMode = bindTabs(modeTabs, value => {
     selectedMode=value;
     const isFree=value==='free';
     get('seed-input').disabled=!isFree;
-    get('resume-free').hidden=!isFree || !free || free.finished;
+    get('resume-free').hidden=!!mode || !isFree || !free || free.finished;
     get('resume-free').disabled=!range.allows(free?.size);
     if (free) get('resume-free-label').textContent=[t(markup.resumeLabel),sizeText(free.size),free.detail].filter(Boolean).join(' · ');
     get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:Math.min(completedLevels(),lastLevel),total:campaignLength});
@@ -194,9 +206,10 @@ export function bindGameShell(context, options) {
       else reveal(length);
     }, 30);
   }
-  get('choose-level').onclick=()=>showLevelMap(levelMap,{
+  const openMap=()=>showLevelMap(levelMap,{
     scenes, best:stars.best, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
   });
+  get('choose-level').onclick=openMap;
   function open(){
     get('seed-input').value='';
     selectMode(preferredMode);
@@ -206,7 +219,7 @@ export function bindGameShell(context, options) {
   launch.onclose=()=>{if(!mode)exit();};
   launchForm.onsubmit=event=>{
     event.preventDefault();
-    if (selectedMode==='free' && free?.hasMoves && !free.finished) {
+    if (selectedMode==='free' && (mode==='free' ? hasMoves() : free?.hasMoves && !free.finished)) {
       confirmReplacement(true,startMode);
     } else {
       startMode();
@@ -214,8 +227,9 @@ export function bindGameShell(context, options) {
   };
   function startMode(target=currentLevel()) {
     launch.close();
+    if (menu.open) closeMenu();
     if (selectedMode==='free') {
-      freeBoard(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber);
+      freeBoard(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber,options.readFreeOptions?.());
     } else campaignBoard(target);
     get('pause').focus();
   }
@@ -238,6 +252,17 @@ export function bindGameShell(context, options) {
     pause.set('menu',true);
   };
   menu.onclose=()=>pause.set('menu',menu.open);
+  get('menu-choose-level').onclick=()=>{
+    if (mode==='campaign') return openMap();
+    selectMode('free');
+    selectSize(size);
+    seedInput.value='';
+    showSeedError(false);
+    modeTabs.hidden=true;
+    get('launch-title').textContent=t('Генерація рівня');
+    showDialog(launch);
+    get('free-size').focus();
+  };
   get('controls-help').onclick=get('menu-controls').onclick=()=>{
     if (!menu.open && !canInteract()) return;
     selectGuideTab?.('0');
@@ -248,6 +273,11 @@ export function bindGameShell(context, options) {
   get('leave').onclick=()=>{closeMenu();exit();};
   get('game-settings').onclick=openSettings;
   get('loss-exit').onclick=exit;
+  get('replay-level').onclick=()=>{
+    if (!won || pause.paused) return;
+    restart();
+    get('pause').focus();
+  };
   get('resume').onclick=()=>{
     if(loss && !pause.paused) return restart();
     if (!won || pause.paused) return;
