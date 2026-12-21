@@ -1,17 +1,18 @@
-import {canvasSession,fit,sprite} from '../../shared/canvas-session.js';
+import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {star,fox,den} from './art.js';
+import {fox,den,plate,pieces} from './art.js';
 import * as model from './model.js';
 import {grove,label} from './catalog.js';
 
-const swipe=label('Проведи пальцем у напрямку кроку','Swipe in the direction of a step');
 const collect=label('Збери зірки й дістанься нірки','Collect the stars and reach the den');
-const home=label('Час повертатися до нірки!','Head back to the den!');
+const phases=[label('☀ Відкриті сонячні брами','☀ Sun gates are open'),label('☾ Відкриті місячні брами','☾ Moon gates are open')];
+const locked=label('Брама закрита. Наступи на плиту ☀☾','Gate shut. Step onto a ☀☾ plate');
 const controls=[
-  {label:'Правила',example:[guideDiagram(stamp(fox,32,38,52)+'<path stroke="#396755" fill="none" stroke-width="5" d="M63 38h36l-10-10m10 10L89 48"/>'+stamp(star,132,38,48)),swipe],
-    rows:[[actionIcons.tap,label('Крок','Step'),label('Також можна торкнутися сусідньої клітинки або натиснути стрілку на клавіатурі. Зелені огорожі перекривають шлях.','You can also tap a neighboring cell or press an arrow key. Green hedges block the path.')],
+  {label:'Правила',example:[guideDiagram(stamp(fox,32,38,52)+'<path stroke="#396755" fill="none" stroke-width="5" d="M63 38h36l-10-10m10 10L89 48"/>'+stamp(plate,132,38,48)),label('Наступи на плиту, щоб змінити відкриті брами','Step on a plate to switch the open gates')],
+    rows:[[actionIcons.tap,label('Крок','Step'),label('Проведи пальцем у напрямку кроку, торкнися сусідньої клітинки або натисни стрілку на клавіатурі.','Swipe in the direction of a step, tap a neighboring cell or press an arrow key.')],
+      [guideDiagram(stamp(plate,80,38,70)),label('Сонце й Місяць','Sun and moon'),label('Кожен вхід на плиту перемикає фазу. Суцільна перекладина закриває прохід, розрив між стовпчиками відкриває його.','Each entry onto a plate switches the phase. A solid bar shuts the passage. A gap between the posts opens it.')],
       [guideDiagram(stamp(den,80,38,74)),label('Нірка','Den'),collect]]},
   {label:'Поради',rows:[
     [actionIcons.hint,'Підказка',label('Блакитна стежка покаже наступні кроки найкоротшого маршруту через решту зірок.','The blue trail shows the next steps on the shortest route via all remaining stars.')],
@@ -20,28 +21,28 @@ const controls=[
 ];
 
 function view({canvas,canInteract,change}) {
-  let s,board,gesture,hint=[];
+  let s,board,gesture,bumped,hint=[];
   const tiles=document.createElement('canvas');
-  const sprites=[fox,star,den].map(art=>sprite(art,draw));
+  const sprites=bitmap(pieces.url,draw);
+  const ground=bitmap('games/grove/ground.webp',()=>{if(s) resize();});
   function resize() {
     const n=s.size;
     board=fit(canvas,n,n);
     tiles.width=tiles.height=Math.min(canvas.width,canvas.height);
     const ctx=tiles.getContext('2d');
     ctx.scale(tiles.width/n,tiles.height/n);
-    ctx.fillStyle='#fff0bc';
+    ctx.fillStyle='#e9cc8d';
     ctx.fillRect(0,0,n,n);
+    if(ground.naturalWidth) ctx.drawImage(ground,0,0,n,n);
     ctx.lineCap='round';
     ctx.beginPath();
     s.paths.forEach((paths,i)=>{
       const x=i%n,y=Math.floor(i/n);
-      ctx.fillStyle=(x+y)%2 ? '#ffdfa6' : '#ffebb9';
-      ctx.fillRect(x,y,1,1);
       if(x===0 || !paths.includes(i-1)){ctx.moveTo(x,y);ctx.lineTo(x,y+1);}
       if(!paths.includes(i-n)){ctx.moveTo(x,y);ctx.lineTo(x+1,y);}
     });
     ctx.rect(0,0,n,n);
-    for(const [width,color] of [[.19,'#185740'],[.13,'#479949'],[.05,'#98ce4c']]){
+    for(const [width,color] of [[.20,'#333c29'],[.14,'#60633c'],[.05,'#a9aa69']]){
       ctx.lineWidth=width;
       ctx.strokeStyle=color;
       ctx.stroke();
@@ -53,7 +54,7 @@ function view({canvas,canInteract,change}) {
     const n=s.size,{ctx}=board;
     ctx.drawImage(tiles,0,0,n,n);
     function tile(index,i) {
-      if(sprites[index].naturalWidth) ctx.drawImage(sprites[index],i%n+.06,Math.floor(i/n)+.06,.88,.88);
+      pieces.draw(ctx,sprites,index,i%n+.04,Math.floor(i/n)+.04,.92,.92);
     }
     function trail(cells,color) {
       ctx.beginPath();
@@ -63,13 +64,40 @@ function view({canvas,canInteract,change}) {
       ctx.lineJoin=ctx.lineCap='round';
       ctx.stroke();
     }
-    trail(s.trail,'#da9a59');
+    trail(s.trail,'#9b592e88');
+    for(const i of s.plates) tile(3,i);
+    for(const {a,b,phase} of s.gates){
+      const x=((a%n)+(b%n)+1)/2, y=(Math.floor(a/n)+Math.floor(b/n)+1)/2;
+      const vertical=Math.abs(a-b)===1;
+      const open=phase===s.phase;
+      ctx.save();
+      ctx.translate(x,y);
+      if(!vertical) ctx.rotate(Math.PI/2);
+      ctx.lineCap='round';
+      for(const [thickness,color] of [[.17,'#312d32'],[.09,phase ? '#b4e0ff' : '#ffd560']]){
+        ctx.lineWidth=thickness;
+        ctx.strokeStyle=color;
+        ctx.beginPath();
+        ctx.moveTo(0,-.42);ctx.lineTo(0,open ? -.27 : .42);
+        if(open){ctx.moveTo(0,.27);ctx.lineTo(0,.42);}
+        ctx.stroke();
+      }
+      ctx.translate(0,open ? -.34 : 0);
+      if(!vertical) ctx.rotate(-Math.PI/2);
+      ctx.fillStyle=phase ? '#243362' : '#644019';
+      ctx.beginPath();ctx.arc(0,0,.17,0,2*Math.PI);ctx.fill();
+      ctx.fillStyle='#fff3c6';ctx.font='bold .28px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(phase ? '☾' : '☀',0,.012);
+      ctx.restore();
+    }
     tile(2,s.exit);
     for(const i of s.stars) tile(1,i);
     trail([s.pos,...hint],'#1385d8');
     tile(0,s.pos);
   }
   function move(next) {
+    bumped=model.blocked(s,s.pos,next);
+    if(bumped){change('arrowBump');return;}
     const effect=model.step(s,next);
     if(effect){hint=[];change(effect);}
   }
@@ -94,10 +122,10 @@ function view({canvas,canInteract,change}) {
   }
   window.addEventListener('keydown',key);
   return {
-    start(record){s=record;hint=[];gesture=null;resize();},resize,
+    start(record){s=record;bumped=false;hint=[];gesture=null;resize();},resize,
     sync(){if(!canInteract()) gesture=null; draw();},
-    status:()=>s.stars.length ? collect : home,
-    hint(){hint=model.route(s).slice(0,4);},
+    status:()=>bumped ? locked : phases[s.phase],
+    hint(){bumped=false;hint=model.route(s).slice(0,4);},
     dispose(){window.removeEventListener('keydown',key);}
   };
 }

@@ -79,6 +79,15 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/scenes/roots.webp":
                     case "/games/bastion/scenes/sky.webp":
                     case "/games/bastion/sprites.webp":
+                    case "/games/grove/cover.webp":
+                    case "/games/grove/ground.webp":
+                    case "/games/grove/pieces.webp":
+                    case "/games/orbit/cover.webp":
+                    case "/games/orbit/pieces.webp":
+                    case "/games/orbit/sky.webp":
+                    case "/games/reef/backs.webp":
+                    case "/games/reef/cover.webp":
+                    case "/games/reef/specimens.webp":
                     case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":

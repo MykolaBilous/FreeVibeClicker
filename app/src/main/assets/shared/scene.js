@@ -1,11 +1,20 @@
-export const scene = (id,top,bottom,art) => `<svg class="scene" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs><linearGradient id="${id}-sky" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
-  <rect width="480" height="300" fill="url(#${id}-sky)"/>${art}</svg>`;
+// The same atlas supplies Canvas pieces and inline control diagrams.
+export function atlas(game,name,cols,rows){
+  const url='games/'+game+'/'+name+'.webp';
+  return {url,
+    icon(i,height=100){
+      return `<svg x="0" y="${(100-height)/2}" width="100" height="${height}" viewBox="${i%cols} ${Math.floor(i/cols)} 1 1" preserveAspectRatio="none" overflow="hidden"><image href="${url}" width="${cols}" height="${rows}" preserveAspectRatio="none"/></svg>`;
+    },
+    draw(ctx,image,i,x,y,w,h){
+      if(!image.naturalWidth) return;
+      const sw=image.naturalWidth/cols, sh=image.naturalHeight/rows;
+      ctx.drawImage(image,(i%cols)*sw,Math.floor(i/cols)*sh,sw,sh,x,y,w,h);
+    }
+  };
+}
+
 export const stamp = (svg,x,y,size,angle=0) =>
   `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${size/100}) translate(-50 -50)">${svg}</g>`;
-export const sparks = Array.from({length:38},(_,i)=>
-  `<path fill="#fff" opacity="${0.35+i%5/8}" transform="translate(${i*137%480} ${i*i*17%300}) scale(${0.4+i%4/4})" d="M0-6 1-1 5 0 1 1 0 6-1 1-5 0-1-1Z"/>`).join('');
-
 // Keep each caption and its translation together while using the shell's
 // source-text localization for both catalog cards and controls.
 export function captions() {

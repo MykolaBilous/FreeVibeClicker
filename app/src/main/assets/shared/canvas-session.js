@@ -19,7 +19,7 @@ export function canvasSession(context, game) {
     const [value,total] = model.progress(s);
     return value===total;
   };
-  const playable = s => s?.generator===1 && model.range.allows(s.size) && !won(s) && s.lives!==0;
+  const playable = s => s?.generator===(model.generator ?? 1) && model.range.allows(s.size) && !won(s) && s.lives!==0;
   const free = campaign.free;
   let level, state, earned;
   const shell = bindGameShell(context,{
@@ -127,12 +127,9 @@ export function fit(canvas,w,h) {
   }};
 }
 
-export function sprite(content,draw) {
+export function bitmap(url,draw){
   const image=new Image();
-  const url=URL.createObjectURL(new Blob([
-    `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 100 100">${content}</svg>`],{type:"image/svg+xml"}));
-  image.onload=()=>{URL.revokeObjectURL(url);draw();};
-  image.onerror=()=>URL.revokeObjectURL(url);
+  image.onload=draw;
   image.src=url;
   return image;
 }

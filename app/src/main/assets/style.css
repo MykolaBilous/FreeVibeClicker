@@ -676,10 +676,10 @@ dialog::backdrop { background: #21192f66; }
   touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
 .play-area canvas { width:100%; height:100%; display:block; touch-action:none; }
-.board:has(.play-area)::before, .game-card:has(.scene)::before { content:none; }
-.board:has(#reef-board) { background:radial-gradient(ellipse at top,#56d6cc,#10699c 55%,#112d61); }
-.board:has(#grove-board) { background:radial-gradient(ellipse at 48% 25%,#f6ffbf,#a1d49a 55%,#3c9072); }
-.board:has(#orbit-board) { background:radial-gradient(ellipse at 35% 85%,#623581,#28285e 54%,#0a102d); }
+.board:has(.play-area)::before, .game-card:is([data-game=reef],[data-game=grove],[data-game=orbit])::before { content:none; }
+.board:has(#reef-board) { background:linear-gradient(#002e37c4,#002e37c4),url("games/reef/cover.webp") center / cover; }
+.board:has(#grove-board) { background:linear-gradient(#0b332bb8,#0b332bb8),url("games/grove/cover.webp") center / cover; }
+.board:has(#orbit-board) { background:radial-gradient(ellipse at center,#222d50,#0f1329 75%); }
 @media (min-width:560px) {
   .play-area { bottom:calc(78px + env(safe-area-inset-bottom)); }
 }
@@ -688,4 +688,4 @@ dialog::backdrop { background: #21192f66; }
   .board:has(.play-area) .game-topbar { grid-template-columns:1fr 164px; }
   .board:has(.play-area) .game-footer { grid-template-areas:"help status actions"; grid-template-columns:115px 1fr 115px; }
 }
-.game-cover:has(.scene) { height:auto; aspect-ratio:1.55; }
+.game-card:is([data-game=reef],[data-game=grove],[data-game=orbit]) .game-cover { height:auto; aspect-ratio:1.55; object-fit:cover; }

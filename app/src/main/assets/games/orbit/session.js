@@ -1,8 +1,8 @@
-import {canvasSession,fit,sprite} from '../../shared/canvas-session.js';
+import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {brick,ship} from './art.js';
+import {brick,ship,pieces} from './art.js';
 import * as model from './model.js';
 import {orbit,label} from './catalog.js';
 
@@ -24,35 +24,8 @@ function view({canvas,canInteract,change}) {
   let s,board,frame,previous,dragging,guide;
   const trail=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const blocks=Array.from({length:5},(_,i)=>sprite(brick(i),draw));
-  const paddle=sprite(ship,draw);
-  const sky=document.createElement('canvas');
-  sky.width=width*2;
-  sky.height=height*2;
-  const bg=sky.getContext('2d');
-  bg.scale(2,2);
-  const gradient=bg.createLinearGradient(0,0,width,height);
-  gradient.addColorStop(0,'#080f31');
-  gradient.addColorStop(.6,'#282457');
-  gradient.addColorStop(1,'#471e65');
-  bg.fillStyle=gradient;
-  bg.fillRect(0,0,width,height);
-  bg.fillStyle='#8773ee36';
-  bg.beginPath();
-  bg.arc(305,286,65,0,Math.PI*2);
-  bg.fill();
-  bg.strokeStyle='#baaaff44';
-  bg.lineWidth=6;
-  bg.beginPath();
-  bg.ellipse(305,286,108,17,-.5,0,Math.PI*2);
-  bg.stroke();
-  for(let i=1;i<150;i++){
-    bg.fillStyle=i%4 ? '#fff6' : '#fff';
-    bg.fillRect(i*71%width,i*i*37%height,i%3+1,1.5);
-  }
-  bg.strokeStyle='#9dbeff';
-  bg.lineWidth=3;
-  bg.strokeRect(0,0,width,height);
+  const sprites=bitmap(pieces.url,draw);
+  const sky=bitmap('games/orbit/sky.webp',draw);
 
   function dot(ctx,x,y,r,color) {
     ctx.fillStyle=color;
@@ -67,12 +40,13 @@ function view({canvas,canInteract,change}) {
     ctx.beginPath();
     ctx.rect(0,0,width,height);
     ctx.clip();
-    ctx.drawImage(sky,0,0,width,height);
+    ctx.fillStyle="#111a36";
+    ctx.fillRect(0,0,width,height);
+    if(sky.naturalWidth) ctx.drawImage(sky,0,0,width,height);
     for(const b of s.blocks) {
-      const image=blocks[b.color];
-      if(image.naturalWidth) ctx.drawImage(image,b.x,b.y-11,40,40);
+      pieces.draw(ctx,sprites,b.color,b.x,b.y,40,18);
       if(b.hp===2){
-        ctx.fillStyle='#362955';
+        ctx.fillStyle='#fff6cc';
         ctx.beginPath();
         ctx.moveTo(b.x+20,b.y+3);
         ctx.lineTo(b.x+26,b.y+9);
@@ -82,7 +56,7 @@ function view({canvas,canInteract,change}) {
       }
     }
     for(let i=0;i<3;i++) dot(ctx,15+i*14,12,4,i<s.lives?'#ff8596':'#555471');
-    if(paddle.naturalWidth) ctx.drawImage(paddle,s.paddle-s.half,floor-s.half*.84,s.half*2,s.half*2);
+    pieces.draw(ctx,sprites,5,s.paddle-s.half,floor-2,s.half*2,23);
     if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#7cfbff');
     if(s.dy && !reduced.matches) trail.forEach(([x,y],i)=>dot(ctx,x,y,i*.7+1,'#78fcff50'));
     dot(ctx,s.x,s.y,12,'#6bfbff66');

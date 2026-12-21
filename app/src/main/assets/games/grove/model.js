@@ -2,7 +2,8 @@ import {seededRandom} from '../../random.js';
 import {sizeRange} from '../../shared/campaign.js';
 
 export const baseSeed = 9341;
-export const range = sizeRange([4,5,6,7,8,9,10,11,12,13,14],12);
+export const generator = 2;
+export const range = sizeRange([5,6,7,8,9,10,11,12,13,14],12);
 
 function neighbors(i,n) {
   const cells = [];
@@ -13,67 +14,108 @@ function neighbors(i,n) {
   return cells;
 }
 
-// Carve a spanning tree, then put stars at the ends of side paths.
 export function create(size,seed) {
-  const random = seededRandom(seed);
-  const exit = size*size-1;
-  const paths = Array.from({length:exit+1},()=>[]);
-  const stack = [0];
-  while (stack.length) {
-    const i = stack.at(-1);
-    const next = neighbors(i,size).filter(j=>!paths[j].length);
-    if (!next.length) {
-      stack.pop();
-      continue;
+  const random=seededRandom(seed);
+  const count=size*size, exit=count-1;
+  const paths=Array.from({length:count},()=>[]);
+  const gates=[], plates=[], stars=[];
+  const chambers=size<8 ? 3 : 4;
+  const horizontal=random(2);
+  const cell=(col,row)=>horizontal ? row+size*col : col+size*row;
+  const connect=(a,b)=>{paths[a].push(b);paths[b].push(a);};
+  let entrance=0;
+  for(let chamber=0;chamber<chambers;chamber++){
+    const left=Math.ceil(chamber*size/chambers);
+    const right=Math.ceil((chamber+1)*size/chambers);
+    const cells=new Set();
+    for(let col=left;col<right;col++){
+      for(let row=0;row<size;row++) cells.add(cell(col,row));
     }
-    const j = next[random(next.length)];
-    paths[i].push(j);
-    paths[j].push(i);
-    stack.push(j);
+    const visited=new Set([entrance]), stack=[entrance];
+    while(stack.length){
+      const a=stack.at(-1);
+      const choices=neighbors(a,size).filter(b=>cells.has(b) && !visited.has(b));
+      if(!choices.length){stack.pop();continue;}
+      const b=choices[random(choices.length)];
+      connect(a,b);
+      visited.add(b);
+      stack.push(b);
+    }
+    const gateRow=random(size);
+    const door=chamber===chambers-1 ? exit : cell(right-1,gateRow);
+    const spots=[...cells].filter(i=>i!==entrance && i!==door && i!==exit);
+    function pickSpot(){
+      const deadEnds=spots.filter(i=>paths[i].length===1);
+      const pool=deadEnds.length ? deadEnds : spots;
+      const i=pool[random(pool.length)];
+      spots.splice(spots.indexOf(i),1);
+      return i;
+    }
+    if(chamber<chambers-1) plates.push(pickSpot());
+    if(chamber!==0 || size>=7) stars.push(pickSpot());
+    // The plate switches both the onward gate and the available shortcuts.
+    const options=[...cells].flatMap(a=>neighbors(a,size)
+      .filter(b=>a<b && cells.has(b) && !paths[a].includes(b))
+      .map(b=>[a,b]));
+    if(options.length){
+      const [a,b]=options[random(options.length)];
+      connect(a,b);
+      gates.push({a,b,phase:chamber%2});
+    }
+    if(chamber<chambers-1){
+      entrance=cell(right,gateRow);
+      connect(door,entrance);
+      gates.push({a:door,b:entrance,phase:(chamber+1)%2});
+    }
   }
-  const ends = paths.flatMap((p,i)=>i && i!==exit && p.length===1 ? [i] : []);
-  const stars = [];
-  while (stars.length<Math.floor(size/3)) {
-    const i = ends.length ? ends.splice(random(ends.length),1)[0] : 1+random(exit-1);
-    if (!stars.includes(i)) stars.push(i);
-  }
-  const s = {size,seed,generator:1,paths,exit,stars,total:stars.length,pos:0,moves:0,trail:[0]};
-  s.optimal = route(s).length;
+  const s={size,seed,generator,paths,exit,stars,total:stars.length,pos:0,moves:0,trail:[0],
+    gates,plates,phase:0};
+  s.optimal=route(s).length;
   return s;
 }
 
-// Breadth-first search over (cell, uncollected stars). Revisits after a
-// pickup are distinct states, so the hint also handles necessary detours.
+export function blocked(s,from,to,phase=s.phase){
+  return s.gates.some(g=>g.phase!==phase &&
+    ((g.a===from && g.b===to) || (g.b===from && g.a===to)));
+}
+
+// Search cell, gate phase and remaining pickups together, including return trips.
 export function route(s) {
-  const count = s.paths.length;
-  const start = s.pos + ((1<<s.stars.length)-1)*count;
-  const parent = new Int32Array(count<<s.stars.length).fill(-1);
-  parent[start] = start;
-  const queue = [start];
-  for (const key of queue) {
-    if (key===s.exit) break;
-    for (const j of s.paths[key%count]) {
-      const star = s.stars.indexOf(j);
-      const mask = Math.floor(key/count);
-      const next = j + (star<0 ? mask : mask & ~(1<<star))*count;
-      if (parent[next]!==-1) continue;
-      parent[next] = key;
+  const count=s.paths.length;
+  const encode=(cell,phase,mask)=>cell+count*(phase+2*mask);
+  const start=encode(s.pos,s.phase,(1<<s.stars.length)-1);
+  const parent=new Int32Array((2*count)<<s.stars.length).fill(-1);
+  parent[start]=start;
+  const queue=[start];
+  for(const key of queue){
+    const cell=key%count, state=Math.floor(key/count), phase=state%2, mask=state>>1;
+    if(cell===s.exit && mask===0){
+      const result=[];
+      for(let k=key;k!==start;k=parent[k]) result.push(k%count);
+      return result.reverse();
+    }
+    for(const j of s.paths[cell]){
+      if(blocked(s,cell,j,phase)) continue;
+      const star=s.stars.indexOf(j);
+      const next=encode(j,phase^Number(s.plates.includes(j)),star<0 ? mask : mask & ~(1<<star));
+      if(parent[next]!==-1) continue;
+      parent[next]=key;
       queue.push(next);
     }
   }
-  const result = [];
-  for (let k=s.exit;k!==start;k=parent[k]) result.push(k%count);
-  return result.reverse();
+  return [];
 }
 
 export function step(s,next) {
-  if (!s.paths[s.pos].includes(next)) return;
+  if(!s.paths[s.pos].includes(next) || blocked(s,s.pos,next)) return;
   s.moves++;
-  s.pos = next;
-  if (s.trail.at(-2)===next) s.trail.pop();
+  s.pos=next;
+  if(s.trail.at(-2)===next) s.trail.pop();
   else s.trail.push(next);
-  if (!s.stars.includes(next)) return 'place';
-  s.stars.splice(s.stars.indexOf(next),1);
+  if(s.plates.includes(next)) s.phase^=1;
+  const index=s.stars.indexOf(next);
+  if(index<0) return 'place';
+  s.stars.splice(index,1);
   return 'match';
 }
 

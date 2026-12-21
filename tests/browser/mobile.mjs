@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
+import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
 import { chromium } from 'playwright-core';
 import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
@@ -1987,6 +1988,11 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
     assert.equal((await read()).seed,0);
     const {x,y,width,height}=await canvas.boundingBox();
     if(id==='reef') {
+      await page.mouse.move(x+width/3,y+height/2);
+      await page.mouse.down();
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('top card to bottom'));
+      await page.mouse.up();
+      assert.equal((await read()).moves,0);
       await page.touchscreen.tap(x+width/3,y+height/2);
     } else if(id==='grove') {
       const {paths,size}=await read();
@@ -2026,13 +2032,29 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await page.tap('[data-game=reef] button');
   await page.tap('#start-mode');
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')));
-  const {cards}= (await read()).boards[1];
+  const {cards,piles}= (await read()).boards[1];
   const {x,y,width,height}=await page.locator('#reef-board').boundingBox();
-  const unit=Math.min(width/2,height/3);
+  let unit=0,cols,rows;
+  for(let n=2;n<=piles.length;n++){
+    const h=Math.ceil(piles.length/n), scale=Math.min(width/n,height/h);
+    if(scale>unit){unit=scale;cols=n;rows=h;}
+  }
   async function clear(){
-    for(const face of new Set(cards)) {
-      for(const [i,value] of cards.entries()) {
-        if(value===face) await page.touchscreen.tap(x+width/2+unit*(i%2-.5),y+height/2+unit*(Math.floor(i/2)-1));
+    const found=new Set();
+    while(found.size<cards.length/2){
+      const state=(await read()).boards[1];
+      const pair=reefModel.hint(state);
+      assert.equal(pair.length,2);
+      const [k,mate]=pair.map(i=>piles.findIndex(p=>p.includes(i)));
+      for(const slot of [k,mate]){
+        const row=Math.floor(slot/cols);
+        const offset=row===rows-1 ? (cols*rows-piles.length)/2 : 0;
+        await page.touchscreen.tap(x+width/2+unit*(slot%cols+offset+.5-cols/2),y+height/2+unit*(row+.5-rows/2));
+      }
+      found.add(cards[pair[0]]);
+      if(found.size<cards.length/2){
+        assert.equal((await read()).boards[1].found.length,found.size);
+        await page.waitForTimeout(540); // allow the matched specimens to turn over
       }
     }
     await page.waitForSelector('#replay-level');

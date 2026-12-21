@@ -1,10 +1,9 @@
 import {captions} from '../../shared/scene.js';
-import {coverSvg} from './art.js';
 
 export const {resources,label} = captions();
 export const grove = {
-  id:'grove',coverSvg,resources,
+  id:'grove',cover:'games/grove/cover.webp',alt:'',resources,
   title:label('Лісовий лабіринт','Woodland Maze'),
-  description:label('Збери зірки й проведи лисеня через лабіринт до нірки.','Collect the stars and guide the fox through the maze to its den.'),
+  description:label('Перемикай брами Сонця й Місяця та збирай зорі дорогою до нірки.','Switch the sun and moon gates and collect stars on the way to the den.'),
   load:()=>import('./session.js')
 };
