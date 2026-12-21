@@ -1,4 +1,4 @@
-import {campaignLength,currentStage,lastOpenLevel as lastLevel,levelOpen} from './campaign.js';
+import {campaignLength,lastOpenLevel} from './campaign.js';
 import {gameMarkup,winterScenes} from './game-markup.js';
 import {showDialog} from './dialogs.js';
 import {bindLevelTasks} from './level-tasks.js';
@@ -15,9 +15,10 @@ export function bindGameShell(context, options) {
     throw new RangeError('Map must cover the entire campaign');
   }
   const sizes=range.open;
+  const lastLevel=options.campaignLimit ?? lastOpenLevel;
   const lockedLevels=`${lastLevel+1}–${campaignLength}`;
-  const currentLevel=()=>currentStage(completedLevels());
-  const available=level=>levelOpen(level) && level<=currentLevel();
+  const currentLevel=()=>Math.min(lastLevel,completedLevels()+1);
+  const available=level=>Number.isInteger(level) && level>=1 && level<=currentLevel();
   const locked=range.locked;
   const sizeLock=locked.length ? sizeText(locked[0])+' – '+sizeText(locked.at(-1)) : '';
   root.innerHTML = gameMarkup({...markup,sizeLock});

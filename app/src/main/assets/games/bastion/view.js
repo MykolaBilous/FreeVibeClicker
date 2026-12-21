@@ -1,3 +1,12 @@
+import {chapters, obstacle, tower, zone} from './adventure.js';
+
+const badges = {
+  armor:['◆','#ffe0a4'], ice:['❄','#81eaff'], bomb:['✹','#ff9156'], clock:['◷','#9affbd'],
+  treasure:['★','#ffe14b'], shift:['↻','#ffabff'], curse:['×','#ff628d'],
+  laser:['➤','#ff8790'], reverse:['↶','#88ffdf'], lightning:['ϟ','#fff576'],
+  void:['◎','#dba3ff'], rainbow:['✦','#9df5ff']
+};
+
 import {
   EMERGE_TIME,
   LAUNCH_OFFSET,
@@ -126,7 +135,7 @@ function buildShellAtlas(radiusCss, dpr, spritesSheet, turned) {
 }
 
 // Build the metal channel, inlays and tower once, in world coordinates.
-function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
+function buildTrackCache(track, viewW, viewH, scale, dpr, art, quest) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
@@ -137,13 +146,13 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   ctx.lineJoin = 'round';
 
   let path;
-  function section(lane, start, end) {
+  function section(lane, start, end, branch = 1) {
     path = new Path2D();
     for (let s = start; s < end; s += 2) {
-      const p = sampleTrack(lane, s);
+      const p = sampleTrack(lane, s, branch);
       path.lineTo(p.x, p.y);
     }
-    const last = sampleTrack(lane, end);
+    const last = sampleTrack(lane, end, branch);
     path.lineTo(last.x, last.y);
   }
 
@@ -200,7 +209,17 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   }
 
   function paintLane(track) {
-    section(track, 0, track.length);
+    if (track.warp) {
+      section(track, 0, track.warp.at - 0.01);
+      channel();
+      section(track, track.warp.at, track.length);
+    } else {
+      if (track.fork) {
+        section(track, track.fork.start, track.fork.start + track.fork.span, -1);
+        channel();
+      }
+      section(track, 0, track.length);
+    }
     channel();
     for (let s = 40; s < track.length - 30; s += s < track.length * 0.82 ? 64 : 30) {
       const p = sampleTrack(track, s);
@@ -269,22 +288,26 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   paintLane(track);
   if (track.secondary) paintLane(track.secondary);
 
-  const {x, y} = track.launcher;
-  disc(x, y + 3, 34, '#160e1a60');
-  disc(x, y, 33, '#42251d');
-  disc(x, y, 32, '#fcce71');
-  disc(x, y, 31, '#46302a');
-  if (art.sprites.ready) {
-    const br = spriteRect(SPRITE_INDEX.TOWER_BASE);
-    ctx.drawImage(art.sprites.img, br.sx, br.sy, br.sw, br.sh, x - 35, y - 35, 70, 70);
+  if (quest?.moving) return canvas;
+  function base({x,y}) {
+    disc(x, y + 3, 34, '#160e1a60');
+    disc(x, y, 33, '#42251d');
+    disc(x, y, 32, '#fcce71');
+    disc(x, y, 31, '#46302a');
+    if (art.sprites.ready) {
+      const br = spriteRect(SPRITE_INDEX.TOWER_BASE);
+      ctx.drawImage(art.sprites.img, br.sx, br.sy, br.sw, br.sh, x - 35, y - 35, 70, 70);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 4 * i;
+      const cx = x + Math.cos(a) * 27, cy = y + Math.sin(a) * 27;
+      disc(cx, cy, 2.4, '#41291c');
+      disc(cx, cy, 1.6, track.accent);
+      disc(cx - 0.4, cy - 0.6, 0.65, '#fff');
+    }
   }
-  for (let i = 0; i < 8; i++) {
-    const a = Math.PI / 4 * i;
-    const cx = x + Math.cos(a) * 27, cy = y + Math.sin(a) * 27;
-    disc(cx, cy, 2.4, '#41291c');
-    disc(cx, cy, 1.6, track.accent);
-    disc(cx - 0.4, cy - 0.6, 0.65, '#fff');
-  }
+  base(track.launcher);
+  if (quest?.towers) base({x:380-track.launcher.x,y:320-track.launcher.y});
   return canvas;
 }
 
@@ -337,10 +360,10 @@ export function bastionView(area, canvas, {
     const track = getTrack(state.trackIndex);
     const artState = Number(art.sprites.ready);
 
-    const tKey = `${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}:${artState}`;
+    const tKey = `${state.level}:${track.index}:${viewW}x${viewH}:${scale.toFixed(4)}@${dpr}:${artState}`;
     if (tKey !== cachedTrackKey) {
       cachedTrackKey = tKey;
-      trackCache = buildTrackCache(track, viewW, viewH, scale, dpr, art);
+      trackCache = buildTrackCache(track, viewW, viewH, scale, dpr, art, state.quest);
     }
 
     const rCss = SHELL_RADIUS * scale;
@@ -383,7 +406,7 @@ export function bastionView(area, canvas, {
     const h = Math.max(40, height - top - bottom);
     layoutMode = width > height ? 'landscape' : 'portrait';
     const track = getTrack(state.trackIndex);
-    scene = art.scene(track.id, layoutMode === 'portrait');
+    scene = art.scene(state.quest && state.level >= 10 ? chapters[state.quest.chapter][0] : track.id, layoutMode === 'portrait');
     area.style.backgroundImage = 'url("' + scene.img.src + '")';
     turned = h > w;
     centerX = left + w / 2;
@@ -549,9 +572,221 @@ export function bastionView(area, canvas, {
     }
   }
 
+  function drawAdventure(track) {
+    const q = state.quest;
+    if (!q && !track.warp) return;
+    const time = reduced.matches ? 0 : q?.time || 0;
+    ctx.save();
+    ctx.scale(scale, scale);
+    const circle = (x,y,r,fill,edge) => {
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    };
+    if (q?.bounce) {
+      ctx.strokeStyle = '#483026';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(5,5,370,310);
+      ctx.strokeStyle = '#ffdf86';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(5,5,370,310);
+      ctx.strokeStyle = '#96fbff';
+      ctx.setLineDash([9,14]);
+      ctx.lineDashOffset = -time * 14;
+      ctx.strokeRect(7,7,366,306);
+      ctx.setLineDash([]);
+    }
+    if (track.warp) {
+      for (const s of [track.warp.at - 0.01, track.warp.at, ...(q?.cast && q.portal ? [q.portal] : [])]) {
+        const p = sampleTrack(track,s);
+        circle(p.x,p.y,18,'#241445','#ffdf94');
+        for (let j = 0; j < 3; j++) {
+          ctx.strokeStyle = ['#de9fff','#81f6ff','#fff'][j];
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(p.x,p.y,14-j*4,time*3+j,time*3+j+4.6);
+          ctx.stroke();
+        }
+      }
+    }
+    if (q?.moving) {
+      ctx.fillStyle = '#352020';
+      ctx.fillRect(161,148,58,24);
+      ctx.fillStyle = '#e4ae58';
+      for (let i=164;i<219;i+=6) ctx.fillRect(i,150,3,20);
+      if (art.sprites.ready) {
+        const p = tower(state,track), br = spriteRect(SPRITE_INDEX.TOWER_BASE);
+        ctx.drawImage(art.sprites.img,br.sx,br.sy,br.sw,br.sh,p.x-31,p.y-31,62,62);
+      }
+    }
+    if (q?.towers) {
+      const active = tower(state,track);
+      const x = 380-active.x, y = 320-active.y;
+      circle(x,y,28,'#172632','#f0ba66');
+      if (art.sprites.ready) {
+        const br = spriteRect(SPRITE_INDEX.CANNON);
+        ctx.drawImage(art.sprites.img,br.sx,br.sy,br.sw,br.sh,x-21,y-25,50,50);
+      }
+      circle(x,y,30,'#5bfaff22','#94fbff');
+    }
+    const z = zone(q);
+    if (z) {
+      const color = {lava:'#ff5c15',flood:'#35c3fa',frost:'#d3fcff'}[z.type] || (z.factor > 1 ? '#ffe273' : '#80f9cc');
+      for (const lane of track.secondary ? [track,track.secondary] : [track]) {
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        for (let s=lane.length*z.start;s<lane.length*z.end;s+=3) {
+          if (lane.warp && Math.abs(s-lane.warp.at)<3) continue;
+          const p = sampleTrack(lane,s);
+          ctx.lineTo(p.x,p.y);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        for (let i=0;i<12;i++) {
+          const p = sampleTrack(lane,lane.length*(z.start+((i+time*2)%12)/12*(z.end-z.start)));
+          const wave = Math.sin(i+time*4);
+          if (z.type === 'lava') {
+            const height = (time*1.4+i*0.41)%1;
+            const rise = 22 * Math.sin(height*Math.PI);
+            circle(p.x+p.ty*rise,p.y-p.tx*rise,3*(1-height),'#ffdb60','#ff5308');
+          } else if (z.type === 'flood') {
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#b3f5ff';
+            ctx.beginPath();
+            ctx.arc(p.x,p.y,5+wave*2,time+i,time+i+2.3);
+            ctx.stroke();
+          } else circle(p.x,p.y,1.3+wave,color,'#ffffff70');
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGuardian(track) {
+    const q = state.quest;
+    if (!q) return;
+    const time = reduced.matches ? 0 : q.time;
+    const block = obstacle(q);
+    ctx.save();
+    ctx.scale(scale,scale);
+    if (block && block.r > 2) {
+      ctx.save();
+      ctx.translate(block.x,block.y);
+      if (block.type === 'roots') {
+        ctx.lineCap = 'round';
+        for (let i=0;i<6;i++) {
+          ctx.rotate(Math.PI/3);
+          const r = block.r;
+          ctx.beginPath();
+          ctx.moveTo(0,0);
+          ctx.bezierCurveTo(r, -r, r*0.8, r*0.55, r*1.55, r*0.22);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#49273d';
+          ctx.stroke();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = '#a2d759';
+          ctx.stroke();
+        }
+      }
+      if (block.type === 'magnet') {
+        ctx.strokeStyle = '#eac6ff';
+        ctx.lineWidth = 1.3;
+        for (let i=0;i<3;i++) {
+          const pulse = (time+i/3)%1;
+          ctx.globalAlpha = 1-pulse;
+          ctx.beginPath();
+          ctx.arc(0,0,16+28*pulse,0,Math.PI*2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.rotate(time);
+      ctx.fillStyle = block.type === 'magnet' ? '#93287b' : block.type === 'roots' ? '#38682b' : '#485464';
+      ctx.strokeStyle = '#ffde93';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i=0;i<32;i++) {
+        const r = block.r * (i%4<2 ? 1.16 : 0.88);
+        ctx.lineTo(r*Math.cos(i*Math.PI/16),r*Math.sin(i*Math.PI/16));
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff9cd';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(({gear:'⚙',shield:'◆',magnet:'±',roots:'✤'})[block.type],0,6);
+      ctx.restore();
+    }
+    if (q.boss && art.guardians.ready) {
+      const p = sampleTrack(track,track.length);
+      ctx.translate(p.x,p.y);
+      if (turned) ctx.rotate(-Math.PI/2);
+      const a = time * (1.4+q.chapter*0.17);
+      const r = 18 + Math.sin(a) + (q.cast ? 2 : 0);
+      ctx.rotate(0.07*Math.sin(a*2));
+      if (!reduced.matches && q.cast) {
+        const beat = Math.sin(Math.PI * q.cast / (2+q.phase*0.45));
+        const mode = q.chapter % 5;
+        if (mode === 0) ctx.translate(0, -4 * Math.abs(Math.sin(a*4)));
+        if (mode === 1) ctx.rotate(beat * 0.55);
+        if (mode === 2) ctx.translate(beat * Math.sin(a*6)*4,0);
+        if (mode === 3) ctx.rotate(-beat * 0.7);
+        if (mode === 4) ctx.scale(1+beat*0.16,1+beat*0.16);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0,0,r,0,Math.PI*2);
+      ctx.clip();
+      ctx.drawImage(art.guardians.img,q.chapter%5*160,Math.floor(q.chapter/5)*160,160,160,-r,-r,2*r,2*r);
+      ctx.restore();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = q.cast ? '#ff5821' : '#ffe278';
+      ctx.beginPath();
+      ctx.arc(0,0,r+1,-Math.PI/2,Math.PI*(1.5-2*state.cleared/state.total));
+      ctx.stroke();
+      if (q.cast) {
+        ctx.fillStyle = track.accent;
+        for(let i=0;i<q.phase*4;i++) {
+          const angle = a+i*2*Math.PI/(q.phase*4);
+          const radius = r+4+Math.sin(time*6+i)*3;
+          ctx.beginPath();
+          ctx.arc(radius*Math.cos(angle),radius*Math.sin(angle),2,0,Math.PI*2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function badge(mark, x, y) {
+    const [symbol, color] = badges[mark];
+    ctx.save();
+    ctx.translate(x,y);
+    if (turned) ctx.rotate(-Math.PI/2);
+    ctx.scale(scale,scale);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = '#141928';
+    ctx.beginPath();
+    ctx.arc(6,-6,6.7,0,Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(symbol,6,-2.5);
+    ctx.restore();
+  }
   function drawCannonTurret(track, now) {
-    const turLx = toLocalX(track.launcher.x);
-    const turLy = toLocalY(track.launcher.y);
+    const turLx = toLocalX(tower(state, track).x);
+    const turLy = toLocalY(tower(state, track).y);
     let recoilPx = 0, reload = 1;
     if (recoilAnim && !reduced.matches) {
       const p = clamp((now - recoilAnim.start) / recoilAnim.duration, 0, 1);
@@ -631,19 +866,19 @@ export function bastionView(area, canvas, {
 
     const track = getTrack(state.trackIndex);
 
+    drawAdventure(track);
     // 2. Cannon trajectory sighting line & predicted impact marker
     const showAimRay = (pointerAiming && !pointerCancelled) || Boolean(hint);
     let hitPreview;
     if (showAimRay && canInteract() && !state.won && !state.lost) {
       const rayAngle = hint && !pointerAiming ? hint.angle : state.aimAngle;
-      const lx = track.launcher.x;
-      const ly = track.launcher.y;
-      const hit = simulateShot(state, rayAngle);
+      const lx = tower(state, track).x;
+      const ly = tower(state, track).y;
+      const trail = [];
+      const hit = simulateShot(state, rayAngle, trail);
       if (state.powerArmed && hit) {
-        hitPreview = new Set(powerTargets(state.chain, hit.hitIdx, powerFor(state)).map(m => m.id));
+        hitPreview = new Set(powerTargets(state.chain, hit.hitIdx, powerFor(state), track, hit.direction).map(m => m.id));
       }
-      const endWx = hit ? hit.hitX : lx + Math.cos(rayAngle) * 340;
-      const endWy = hit ? hit.hitY : ly + Math.sin(rayAngle) * 340;
       const startWx = lx + Math.cos(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
       const startWy = ly + Math.sin(rayAngle) * (LAUNCH_OFFSET + SHELL_RADIUS * 0.55);
 
@@ -658,7 +893,7 @@ export function bastionView(area, canvas, {
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(toLocalX(startWx), toLocalY(startWy));
-      ctx.lineTo(toLocalX(endWx), toLocalY(endWy));
+      for (const p of trail) ctx.lineTo(toLocalX(p.x), toLocalY(p.y));
       ctx.stroke();
 
       ctx.strokeStyle = pal.fill;
@@ -726,11 +961,13 @@ export function bastionView(area, canvas, {
       visible++;
       const emerging = reduced.matches ? 0 : (m.emerging || 0) / EMERGE_TIME;
       blitShell(shellAtlas, m.color, lx, ly, 1 - 0.8 * emerging ** 2);
+      if (m.mark) badge(m.mark, lx, ly);
       if (light < 1) ctx.restore();
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;
 
+    drawGuardian(track);
     // 5. Hint target golden artillery reticle
     if (hint && !state.won && !state.lost) {
       const hx = toLocalX(hint.targetX);
@@ -780,10 +1017,15 @@ export function bastionView(area, canvas, {
         ctx.restore();
       }
       blitShell(shellAtlas, index, lx, ly);
+      if (badges[proj.power]) badge(proj.power,lx,ly);
     }
 
     // 7. Rotating brass cannon turret + recoil + loaded/next shells + muzzle blast
     drawCannonTurret(track, now);
+    if (state.powerArmed && badges[powerFor(state)]) {
+      const origin = tower(state,track);
+      badge(powerFor(state),toLocalX(origin.x),toLocalY(origin.y));
+    }
 
     // 8. Shockwave rings, detonation particles & floating combo callouts
     if (shockwaves.length > 0 && art.sprites.ready) {
@@ -805,6 +1047,22 @@ export function bastionView(area, canvas, {
           }
         }
         ctx.globalAlpha = (1 - p) ** 2;
+        if (['lightning','laser','void','rainbow','reverse'].includes(sw.power)) {
+          ctx.save();
+          ctx.strokeStyle = badges[sw.power][1];
+          ctx.lineWidth = (1-p)*6*scale;
+          ctx.globalAlpha = 1-p;
+          ctx.beginPath();
+          ctx.moveTo(lx,ly);
+          for (const item of sw.targets) {
+            const x = toLocalX(item.x), y = toLocalY(item.y);
+            if (sw.power === 'void') ctx.moveTo(lx,ly);
+            if (sw.power === 'lightning') ctx.lineTo(x+6*scale,y-9*scale);
+            ctx.lineTo(x,y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
         if (sw.power === 'prism') {
           ctx.beginPath();
           for (const item of sw.targets) {
@@ -884,12 +1142,12 @@ export function bastionView(area, canvas, {
   function hitTestLocal(lx, ly) {
     if (!state || lx < 0 || ly < 0 || lx > viewW || ly > viewH) return null;
     const track = getTrack(state.trackIndex);
-    const tx = toLocalX(track.launcher.x);
-    const ty = toLocalY(track.launcher.y);
+    const tx = toLocalX(tower(state, track).x);
+    const ty = toLocalY(tower(state, track).y);
     if (Math.hypot(lx - tx, ly - ty) <= turretHitRadiusCss()) {
       return {type: 'launcher'};
     }
-    const angle = Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x);
+    const angle = Math.atan2(toWorldY(ly) - tower(state, track).y, toWorldX(lx) - tower(state, track).x);
     return {type: 'aim', angle};
   }
 
@@ -898,8 +1156,14 @@ export function bastionView(area, canvas, {
     areaRect = area.getBoundingClientRect();
     const {lx, ly} = localPoint(event.clientX, event.clientY);
     const track = getTrack(state.trackIndex);
-    const tx = toLocalX(track.launcher.x);
-    const ty = toLocalY(track.launcher.y);
+    const tx = toLocalX(tower(state, track).x);
+    const ty = toLocalY(tower(state, track).y);
+    if (state.quest?.towers && Math.hypot(lx-toLocalX(380-tower(state,track).x), ly-toLocalY(320-tower(state,track).y)) < 30*scale) {
+      state.quest.tower ^= 1;
+      onAimChange(state.aimAngle, true);
+      scheduleDraw();
+      return;
+    }
     const startedOnTurret = Math.hypot(lx - tx, ly - ty) <= turretHitRadiusCss();
 
     activePointer = {
@@ -912,7 +1176,7 @@ export function bastionView(area, canvas, {
 
     if (!startedOnTurret) {
       pointerAiming = true;
-      onAimChange(Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x));
+      onAimChange(Math.atan2(toWorldY(ly) - tower(state, track).y, toWorldX(lx) - tower(state, track).x));
     }
     canvas.setPointerCapture?.(event.pointerId);
     scheduleDraw();
@@ -925,10 +1189,10 @@ export function bastionView(area, canvas, {
     if (activePointer === null) {
       if (event.pointerType === 'mouse' && areaRect.width > 0) {
         const {lx, ly} = localPoint(event.clientX, event.clientY);
-        const tx = toLocalX(track.launcher.x);
-        const ty = toLocalY(track.launcher.y);
+        const tx = toLocalX(tower(state, track).x);
+        const ty = toLocalY(tower(state, track).y);
         if (Math.hypot(lx - tx, ly - ty) > turretHitRadiusCss() * 0.6) {
-          onAimChange(Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x));
+          onAimChange(Math.atan2(toWorldY(ly) - tower(state, track).y, toWorldX(lx) - tower(state, track).x));
           if (!frame) scheduleDraw();
         }
       }
@@ -937,8 +1201,8 @@ export function bastionView(area, canvas, {
 
     if (event.pointerId !== activePointer.id) return;
     const {lx, ly} = localPoint(event.clientX, event.clientY);
-    const tx = toLocalX(track.launcher.x);
-    const ty = toLocalY(track.launcher.y);
+    const tx = toLocalX(tower(state, track).x);
+    const ty = toLocalY(tower(state, track).y);
     const distFromTurret = Math.hypot(lx - tx, ly - ty);
     const dragDist = Math.hypot(event.clientX - activePointer.startX, event.clientY - activePointer.startY);
 
@@ -949,7 +1213,7 @@ export function bastionView(area, canvas, {
     if (pointerAiming) {
       pointerCancelled = distFromTurret <= turretHitRadiusCss() * 0.72;
       if (!pointerCancelled) {
-        onAimChange(Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x));
+        onAimChange(Math.atan2(toWorldY(ly) - tower(state, track).y, toWorldX(lx) - tower(state, track).x));
       }
       if (!frame) scheduleDraw();
     }
@@ -973,8 +1237,8 @@ export function bastionView(area, canvas, {
 
     const {lx, ly} = localPoint(event.clientX, event.clientY);
     const track = getTrack(state.trackIndex);
-    const tx = toLocalX(track.launcher.x);
-    const ty = toLocalY(track.launcher.y);
+    const tx = toLocalX(tower(state, track).x);
+    const ty = toLocalY(tower(state, track).y);
     const distFromTurret = Math.hypot(lx - tx, ly - ty);
     const dragDist = Math.hypot(event.clientX - ptr.startX, event.clientY - ptr.startY);
 
@@ -985,8 +1249,9 @@ export function bastionView(area, canvas, {
     }
 
     if (wasAiming && !wasCancelled) {
-      const angle = Math.atan2(toWorldY(ly) - track.launcher.y, toWorldX(lx) - track.launcher.x);
-      onShoot(angle);
+      const angle = Math.atan2(toWorldY(ly) - tower(state, track).y, toWorldX(lx) - tower(state, track).x);
+      const suggested = hint && Math.hypot(lx-toLocalX(hint.targetX),ly-toLocalY(hint.targetY)) <= 16*scale;
+      onShoot(suggested ? hint.angle : angle);
     }
     scheduleDraw();
   }
@@ -1063,7 +1328,7 @@ export function bastionView(area, canvas, {
       const pos = shellPose(track, m);
       const lx = toLocalX(pos.x);
       const ly = toLocalY(pos.y);
-      const visible = m.s >= -SHELL_RADIUS * 0.45 &&
+      const visible = exposure(track,m) >= 0.5 && m.s >= -SHELL_RADIUS * 0.45 &&
         lx >= -cullPad && lx <= viewW + cullPad &&
         ly >= -cullPad && ly <= viewH + cullPad;
       return {
@@ -1071,6 +1336,7 @@ export function bastionView(area, canvas, {
         color: m.color,
         s: m.s,
         visible,
+        mark: m.mark,
         suggested: hint?.shellId === m.id,
         ...screenPoint(lx, ly),
         radius: rCss
@@ -1079,6 +1345,10 @@ export function bastionView(area, canvas, {
 
     return {
       layout: layoutMode,
+      chapter: state?.quest?.chapter,
+      guardianReady: art.guardians.ready,
+      alternate: state?.quest?.towers ? screenPoint(toLocalX(380-tower(state,track).x),toLocalY(320-tower(state,track).y)) : null,
+      phase: state?.quest?.phase,
       arenaId: track.id,
       arenaName: track.name,
       spritesLoaded: art.sprites.ready,
@@ -1091,7 +1361,7 @@ export function bastionView(area, canvas, {
         scale
       },
       launcher: {
-        ...screenPoint(toLocalX(track.launcher.x), toLocalY(track.launcher.y)),
+        ...screenPoint(toLocalX(tower(state, track).x), toLocalY(tower(state, track).y)),
         radius: turretHitRadiusCss(),
         aimAngle: state?.aimAngle ?? 0,
         power: state?.powerArmed ? powerFor(state) : null,

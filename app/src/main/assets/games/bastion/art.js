@@ -31,6 +31,7 @@ export function spriteRect(index) {
 }
 
 let sprites;
+let guardians;
 const scenes = new Map();
 const listeners = new Set();
 
@@ -47,10 +48,13 @@ function loadImage(src) {
 
 export function loadBastionArt(onLoad) {
   sprites ??= loadImage('sprites');
+  guardians ??= loadImage('guardians');
   listeners.add(onLoad);
   return {
     sprites,
+    guardians,
     scene(id, portrait) {
+      if (['temple','machine','roots','sky'].includes(id)) portrait = false;
       const key = id + (portrait ? '-tall' : '');
       if (!scenes.has(key)) {
         // Keep both orientations of the current arena without retaining 16 decoded panoramas.

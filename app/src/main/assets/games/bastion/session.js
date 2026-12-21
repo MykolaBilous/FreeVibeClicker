@@ -1,7 +1,8 @@
 import {translator} from '../../shared/locale.js';
 import {campaignStars} from '../../shared/campaign-stars.js';
 import {bindGameShell} from '../../shared/game-shell.js';
-import {currentStage} from '../../shared/campaign.js';
+import {campaignLength} from '../../shared/campaign.js';
+import {chapters} from './adventure.js';
 import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {bastionEnglish} from './locales.js';
@@ -40,7 +41,8 @@ const arenaOptionsMarkup = [
   ...[...ARENA_THEMES, ...challenges].map(arena => `<option value="${arena.id}">${arena.name}</option>`)
 ].join('');
 
-const powerNames = {blast: 'Вибух', prism: 'Призма'};
+const powerNames = {blast: 'Вибух', prism: 'Призма', lightning: 'Блискавка',
+  laser: 'Лазер', void: 'Чорна діра', rainbow: 'Веселка', reverse: 'Відкат'};
 const markup = {
   title: 'Кольоровий бастіон',
   sizeLabel: 'Снарядів у колоні',
@@ -61,9 +63,16 @@ const markup = {
     <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
     <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
     <dt>Мости й тунелі</dt><dd>Під перекриттям кулі захищені від прямого влучання. На подвійній трасі стеж за обома порталами.</dd>
-    <dt>Особливі снаряди</dt><dd>Знешкодь 5 куль колони, щоб зарядити особливий снаряд. Натисни на заряд, а потім стріляй. Повторне натискання скасує вибір.</dd>
+    <dt>Знаки на кулях</dt>
+    <dd>◆ Броня й ❄ лід витримують прямий постріл. Вибух поруч також знімає лід. ✹ Бомба підриває сусідів, ◷ годинник зупиняє рух.</dd>
+    <dd>★ Скарб дає повний заряд і два додаткові залпи на три зірки. ↻ Хамелеон змінює колір, × прокляття прискорює колону.</dd>
+    <dt>Арсенал кампанії</dt>
+    <dd>Блискавка вражає до шести цілей, лазер пробиває ряди, чорна діра поглинає кулі навколо. Веселка прибирає групу кольору цілі, відкат відкидає колону.</dd>
+    <dt>Битви з босами</dt>
+    <dd>Щодесятого рівня знищуй колону, щоб послабити боса біля воріт. Він атакує частіше з кожною з трьох фаз. Перший прорив стримує автоматичний відкат.</dd>
+    <dt>Особливі снаряди</dt><dd>Заряд накопичується за знешкоджені кулі. Коли підкріплень немає й лишилося до шести куль кампанії, звичайні постріли теж дають заряд. Торкнися заряду, щоб обрати або скасувати особливий снаряд.</dd>
     <dt>Вибух</dt><dd>Знищує ціль і до двох сусідніх куль з кожного боку. У Драконячій кузні заряджається за 3 кулі.</dd>
-    <dt>Призма</dt><dd>Прибирає з траси всі кулі кольору цілі. У Зоряному храмі заряджається за 3 кулі. На звичайних рубежах Вибух і Призма чергуються.</dd>
+    <dt>Призма</dt><dd>Прибирає з обох доріжок усі кулі кольору цілі.</dd>
     <dt>Підказка</dt><dd>Торкнися лампочки, щоб призупинити рух колони й навести гармату на найвигіднішу ціль.</dd>
   </dl>
   <p class="control-note">Не підпусти колону до ядра цитаделі. Вкладися в ліміт залпів на рівні кампанії, щоб здобути три зірки.</p>`
@@ -74,7 +83,7 @@ export function createSession(context) {
   const campaign = storage.read() ?? {completed: 0, boards: {}};
   campaign.boards ??= {};
   const stars = campaignStars(campaign, score);
-  const current = () => currentStage(campaign.completed);
+  const current = () => Math.min(campaignLength, campaign.completed + 1);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   let level = null;
@@ -105,6 +114,7 @@ export function createSession(context) {
     t,
     stars,
     completedLevels: () => campaign.completed,
+    campaignLimit: campaignLength,
     range: bastionRange,
     sizeText: String,
     freeReadout: size => t('{tier} · {size}', {tier: t(tierForSize(size)), size}),
@@ -215,9 +225,12 @@ export function createSession(context) {
       const prevWon = state.won;
       const prevLost = state.lost;
       const prevDanger = isDanger(state);
+      const q = state.quest;
+      const oldPhase = q?.phase, casting = !!q?.cast, stopped = !!q?.stop, reversing = !!q?.reverse;
       const events = stepGame(state, dt);
 
-      let needsHudSync = events.length > 0 ||
+      let needsHudSync = events.length > 0 || oldPhase !== q?.phase ||
+        casting !== !!q?.cast || stopped !== !!q?.stop || reversing !== !!q?.reverse ||
         state.cleared !== prevCleared ||
         state.won !== prevWon ||
         state.lost !== prevLost ||
@@ -265,9 +278,15 @@ export function createSession(context) {
     },
     onShoot: handleShoot,
     onSwap: handleSwap,
-    onAimChange(angle) {
+    onAimChange(angle, switched = false) {
       if (!state) return;
       state.aimAngle = angle;
+      if (switched) {
+        clearHint();
+        audio?.shift?.();
+        update();
+        save();
+      }
     }
   });
 
@@ -300,9 +319,18 @@ export function createSession(context) {
       return 'Тривога: колона біля брами цитаделі!';
     }
     if (state.powerArmed) {
+      if (!['blast','prism'].includes(powerFor(state))) return powerNames[powerFor(state)];
       return powerFor(state) === 'blast' ? 'Вибух · до 5 сусідніх куль' : 'Призма · усі кулі кольору цілі';
     }
     if (state.charge >= chargeGoal(state)) return 'Снаряд готовий! Натисни на заряд.';
+    const q = state.quest;
+    if (q?.cast) return 'Бос атакує!';
+    if (q?.stop) return 'Колона зупинилась';
+    if (q?.reverse) return 'Колона відступає';
+    if (q?.towers) return 'Торкнися другої гармати, щоб змінити позицію';
+    if (q?.bounce) return 'Прицілься в золотий борт для рикошету';
+    if (q?.magnet) return 'Магніт викривляє постріли';
+    if (q?.shield) return 'Стріляй повз рухомий щит';
     if (state.shots === 0) {
       return 'Торкнися цілі · збери 3 одного кольору';
     }
@@ -314,7 +342,10 @@ export function createSession(context) {
     const won = state.won && !victoryTimer;
     const loss = state.lost ? 'Колона прорвала бастіон' : false;
 
-    themeReadout.textContent = arenaTitle(state);
+    const q = state.quest;
+    themeReadout.textContent = q && level >= 10
+      ? (q.boss ? t(chapters[q.chapter][2]) + ' · ' + ['I','II','III'][q.phase-1] : t(chapters[q.chapter][1]))
+      : arenaTitle(state);
 
     shell.render({
       won,

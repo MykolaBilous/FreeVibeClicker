@@ -69,6 +69,11 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/scenes/volcano-tall.webp":
                     case "/games/bastion/scenes/astral.webp":
                     case "/games/bastion/scenes/astral-tall.webp":
+                    case "/games/bastion/guardians.webp":
+                    case "/games/bastion/scenes/temple.webp":
+                    case "/games/bastion/scenes/machine.webp":
+                    case "/games/bastion/scenes/roots.webp":
+                    case "/games/bastion/scenes/sky.webp":
                     case "/games/bastion/sprites.webp":
                     case "/snow.webp":
                     case "/market.webp":
@@ -98,6 +103,7 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/session.js":
                     case "/games/bastion/art.js":
                     case "/games/bastion/locales.js":
+                    case "/games/bastion/adventure.js":
                     case "/games/bastion/model.js":
                     case "/games/bastion/view.js":
                     case "/games/bastion/session.js":

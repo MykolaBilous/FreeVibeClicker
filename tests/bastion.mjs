@@ -1,3 +1,4 @@
+import {arsenal, chapters, fly, marks, obstacle, tower} from '../app/src/main/assets/games/bastion/adventure.js';
 import assert from 'node:assert/strict';
 import {bastionEnglish} from '../app/src/main/assets/games/bastion/locales.js';
 import {
@@ -42,11 +43,11 @@ for (const locked of bastionRange.locked) {
 
 // Verify all routes have English translations, fit world bounds, clear the tower cannon, and cross only at bridges.
 assert.equal(ARENA_THEMES.length, 8);
-assert.equal(trackCount, 80);
+assert.equal(trackCount, 96);
 for (let t = 0; t < trackCount; t++) {
   const track = getTrack(t);
   assert.ok(bastionEnglish[track.name], `Missing English translation for arena ${track.name}`);
-  assert.ok(track.length + (track.secondary?.length || 0) > 900, `Track ${track.id} should have generous length`);
+  assert.ok(track.length + (track.secondary?.length || 0) > (track.warp ? 820 : 900), `Track ${track.id} should have generous length`);
   // Cap curvature even on short bends that may fall between the clearance samples.
   for (let i = 1; i < track.samples; i++) {
     const turn = Math.hypot(track.lutTx[i] - track.lutTx[i-1], track.lutTy[i] - track.lutTy[i-1]);
@@ -303,5 +304,52 @@ assert.equal(score({shots: 28, par: 15}), 1);
 for (const size of bastionSizes) {
   assert.ok(bastionEnglish[tierForSize(size)]);
 }
+
+// Regression budget for short rails, including the split, moving base and rift.
+const seen = new Set(), fired = new Set();
+for (let level = 1; level <= 100; level++) {
+  const b = campaignBoard(level);
+  const t = getTrack(b.trackIndex);
+  assert.equal(b.quest.chapter, Math.floor((level-1)/10));
+  assert.equal(b.quest.boss, level % 10 === 0);
+  assert.ok((t.length - (t.secondary ? 135 : 278)) / b.speed >= 47.99);
+  if (b.quest.boss) assert.ok(bastionEnglish[chapters[b.quest.chapter][2]]);
+  // One shot every 1.75 seconds, including misses, without freezing the field.
+  for (let frame = 0; frame < 8000 && !b.won && !b.lost; frame++) {
+    if (frame % 35 === 0) {
+      for (const m of b.chain) if (m.mark) seen.add(m.mark);
+      if (b.chain.length && (b.chain.length > 6 || !b.queue.length || b.chain.at(-1).s > 500)) {
+        if (b.charge === chargeGoal(b) && !b.powerArmed) togglePower(b);
+        const hint = hintFor(b);
+        if (hint) {
+          if (hint.needSwap) swapColors(b);
+          const shot = shootShell(b,hint.angle);
+          if (shot?.power) fired.add(shot.power);
+        }
+      }
+    }
+    stepGame(b,0.05);
+  }
+  assert.ok(b.won, 'Slow campaign simulation failed on level ' + level);
+}
+assert.deepEqual(seen, new Set(marks));
+assert.deepEqual(fired, new Set(arsenal));
+
+const twin = campaignBoard(23);
+const base = tower(twin,getTrack(twin.trackIndex));
+twin.quest.tower = 1;
+const switched = campaignBoard(23,JSON.parse(JSON.stringify(twin)));
+assert.notDeepEqual(tower(switched,getTrack(switched.trackIndex)),base);
+const bouncing = {x:372,y:100,vx:490,vy:0};
+fly(bouncing,0.01,campaignBoard(15).quest);
+assert.ok(bouncing.vx < 0);
+const magnet = campaignBoard(14).quest;
+const shot = {x:240,y:140,vx:490,vy:0};
+fly(shot,0.01,magnet,obstacle(magnet));
+assert.ok(shot.vy > 0);
+const warp = getTrack(campaignBoard(19).trackIndex);
+const before = sampleTrack(warp,warp.warp.at-0.01);
+const after = sampleTrack(warp,warp.warp.at);
+assert.ok(Math.hypot(before.x-after.x,before.y-after.y) > 100);
 
 console.log('Color Bastion thematic arenas, cannon physics, raycast hints and cascades passed.');

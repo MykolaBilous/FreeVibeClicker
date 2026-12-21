@@ -1747,6 +1747,32 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   assert.deepEqual(errors, []);
 });
 
+test('Bastion switches towers by touch and reaches the final guardian', async t => {
+  const page = await browser.newPage({locale:'en-US', isMobile:true, hasTouch:true, viewport:{width:390,height:844}});
+  t.after(() => page.close());
+  await page.goto(origin + '/index.html');
+  for (const level of [23,100]) {
+    await page.evaluate(n => localStorage.setItem('free-vibe-clickers:game:color-bastion:v1',
+      JSON.stringify({completed:n-1,boards:{}})), level);
+    await page.reload();
+    await page.tap('[data-game=color-bastion] button');
+    await page.tap('#start-mode');
+    await page.waitForFunction(() => document.querySelector('#bastion-board').inspect()?.guardianReady);
+    const info = await bastionInspect(page);
+    assert.equal(info.chapter,Math.floor((level-1)/10));
+    if (level === 23) {
+      await page.touchscreen.tap(info.alternate.x,info.alternate.y);
+      const next = await bastionInspect(page);
+      assert.ok(Math.hypot(next.launcher.x-info.alternate.x,next.launcher.y-info.alternate.y)<1);
+      assert.equal(next.projectiles.length,0);
+      await page.tap('#pause');
+      await page.tap('#leave');
+    } else {
+      assert.match(await page.innerText('#bastion-theme'), /Rift Mage/);
+    }
+  }
+});
+
 test('Bastion scenes fill both orientations and special shots survive rotation and fire by touch', async t => {
   const page = await browser.newPage({
     locale: 'en-US', isMobile: true, hasTouch: true, reducedMotion: 'reduce',
