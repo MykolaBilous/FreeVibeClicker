@@ -2,9 +2,12 @@ import {
   EMERGE_TIME,
   LAUNCH_OFFSET,
   SHELL_RADIUS,
+  distanceOf,
   WORLD_H,
   WORLD_W,
   getTrack,
+  exposure,
+  headProgress,
   powerFor,
   powerTargets,
   sampleTrack,
@@ -133,8 +136,16 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const path = new Path2D();
-  for (let i = 0; i <= track.samples; i += 2) path.lineTo(track.lutX[i], track.lutY[i]);
+  let path;
+  function section(lane, start, end) {
+    path = new Path2D();
+    for (let s = start; s < end; s += 2) {
+      const p = sampleTrack(lane, s);
+      path.lineTo(p.x, p.y);
+    }
+    const last = sampleTrack(lane, end);
+    path.lineTo(last.x, last.y);
+  }
 
   function stroke(width, color, dy = 0) {
     ctx.save();
@@ -156,41 +167,107 @@ function buildTrackCache(track, viewW, viewH, scale, dpr, art) {
   const brass = ctx.createLinearGradient(0, 0, WORLD_W, WORLD_H);
   ['#885026', '#ffe4a3', '#c5894a', '#ffedbf', '#ac622c', '#ffda7c', '#8e5237']
     .forEach((color, i) => brass.addColorStop(i / 6, color));
-  for (let i = 6; i > 0; i--) stroke(30 + i * 1.5, '#0c0b101c', 2 + i * 0.4);
-  stroke(31, '#211620', 1.6);
-  stroke(30.5, '#49291b');
-  stroke(29, brass, -0.45);
-  stroke(26.5, '#83502f');
-  stroke(25, '#ffdd86', 0.4);
-  stroke(23.5, '#09111c');
-  stroke(21, '#131c2c', 0.8);
-  for (let i = 0; i < 9; i++) stroke(19 - i * 1.7, '#95becb08', 1.55);
-  stroke(1, '#9fc3cb20', 1);
+  function channel() {
+    for (let i = 6; i > 0; i--) stroke(30 + i * 1.5, '#0c0b101c', 2 + i * 0.4);
+    stroke(31, '#211620', 1.6);
+    stroke(30.5, '#49291b');
+    stroke(29, brass, -0.45);
+    stroke(26.5, '#83502f');
+    stroke(25, '#ffdd86', 0.4);
+    stroke(23.5, '#09111c');
+    stroke(21, '#131c2c', 0.8);
+    for (let i = 0; i < 9; i++) stroke(19 - i * 1.7, '#95becb08', 1.55);
+    stroke(1, '#9fc3cb20', 1);
+  }
 
-  for (let s = 40; s < track.length - 30; s += s < track.length * 0.82 ? 64 : 30) {
-    const p = sampleTrack(track, s);
-    const hazard = s >= track.length * 0.82;
-    const accent = hazard ? '#ff8557' : track.accent;
+  function arch(lane, s, width) {
+    const p = sampleTrack(lane, s);
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(Math.atan2(p.ty, p.tx));
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = hazard ? 0.95 : 0.7;
-    ctx.beginPath();
-    ctx.moveTo(-3, -3.4);
-    ctx.quadraticCurveTo(1, -2, 4, 0);
-    ctx.quadraticCurveTo(1, 2, -3, 3.4);
-    ctx.quadraticCurveTo(0.6, 0, -3, -3.4);
-    ctx.fill();
-    if (!hazard) {
-      for (const side of [-1, 1]) {
-        disc(0, side * 13.4, 1.8, '#5f341b');
-        disc(0, side * 13.4, 1.2, '#ffde91');
-        disc(0, side * 13.4, 0.8, accent);
-      }
+    ctx.fillStyle = '#281c21';
+    ctx.fillRect(-width/2, -19, width, 38);
+    ctx.fillStyle = brass;
+    ctx.fillRect(1-width/2, -18, width-2, 36);
+    ctx.fillStyle = '#71452c';
+    ctx.fillRect(-1, -15, 2, 30);
+    for (const y of [-16,16]) {
+      disc(0, y, 3.2, '#41262a');
+      disc(0, y, 2.5, '#ffda83');
+      disc(0, y, 1.6, lane.accent);
     }
     ctx.restore();
   }
+
+  function paintLane(track) {
+    section(track, 0, track.length);
+    channel();
+    for (let s = 40; s < track.length - 30; s += s < track.length * 0.82 ? 64 : 30) {
+      const p = sampleTrack(track, s);
+      const hazard = s >= track.length * 0.82;
+      const accent = hazard ? '#ff8557' : track.accent;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.ty, p.tx));
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = hazard ? 0.95 : 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-3, -3.4);
+      ctx.quadraticCurveTo(1, -2, 4, 0);
+      ctx.quadraticCurveTo(1, 2, -3, 3.4);
+      ctx.quadraticCurveTo(0.6, 0, -3, -3.4);
+      ctx.fill();
+      if (!hazard) {
+        for (const side of [-1, 1]) {
+          disc(0, side * 13.4, 1.8, '#5f341b');
+          disc(0, side * 13.4, 1.2, '#ffde91');
+          disc(0, side * 13.4, 0.8, accent);
+        }
+      }
+      ctx.restore();
+    }
+    for (const {s, half, over} of track.covers) {
+      ctx.save();
+      ctx.lineCap = 'butt';
+      section(track, s - half, s + half);
+      stroke(38, '#090916a0', 4);
+      if (over) {
+        arch(track, s - half, 6);
+        arch(track, s + half, 6);
+        section(track, over - 36, over + 36);
+        stroke(37, '#37212b');
+        stroke(34, brass);
+        channel();
+        for (const offset of [-30,-18,-6,6,18,30]) {
+          const p = sampleTrack(track, over + offset);
+          for (const side of [-16,16]) {
+            disc(p.x + side*p.ty, p.y - side*p.tx, 2, '#6e391b');
+            disc(p.x + side*p.ty, p.y - side*p.tx, 1.3, '#ffecae');
+          }
+        }
+      } else {
+        // Ribbed vault with bronze bands and a gemstone keystone.
+        stroke(37, '#251b24');
+        stroke(34, brass);
+        stroke(31, '#101829');
+        stroke(27, '#344557');
+        stroke(18, '#49667a', -2);
+        stroke(7, '#73909b', -4);
+        for (const offset of [-half, -half/2, half/2, half]) {
+          arch(track, s + offset, Math.abs(offset) === half ? 7 : 4);
+        }
+        const p = sampleTrack(track, s);
+        disc(p.x, p.y, 10, '#152333');
+        disc(p.x, p.y, 8, brass);
+        disc(p.x, p.y, 6, '#152333');
+        disc(p.x, p.y, 4, track.accent);
+        disc(p.x-1, p.y-1, 1.5, '#fff');
+      }
+      ctx.restore();
+    }
+  }
+  paintLane(track);
+  if (track.secondary) paintLane(track.secondary);
 
   const {x, y} = track.launcher;
   disc(x, y + 3, 34, '#160e1a60');
@@ -429,7 +506,7 @@ export function bastionView(area, canvas, {
     );
   }
 
-  function drawGateCaps(track, now) {
+  function drawGateCaps(track, now, lane = 0) {
     const start = sampleTrack(track, -SHELL_RADIUS * 0.45);
     const end = sampleTrack(track, track.length);
     const sx = toLocalX(start.x), sy = toLocalY(start.y);
@@ -458,7 +535,7 @@ export function bastionView(area, canvas, {
     }
 
     // Pulsing breach alarm ring when convoy enters final 26% of trench
-    const headS = state.chain.length > 0 ? state.chain[state.chain.length - 1].s : 0;
+    const headS = headProgress(track, state.chain, lane) * track.length;
     if (headS > track.length * 0.74 && !reduced.matches) {
       const danger = clamp((headS - track.length * 0.74) / (track.length * 0.26), 0, 1);
       const pulse = 1 + Math.sin(now * 0.009) * 0.14 * danger;
@@ -602,6 +679,7 @@ export function bastionView(area, canvas, {
 
     // Keep the very first and last hittable shells visible above the gate sprites.
     drawGateCaps(track, now);
+    if (track.secondary) drawGateCaps(track.secondary, now, 1);
 
     // Rolling convoy shells along the rail trench (with frustum culling)
     const cullPad = shellAtlas.halfCss + 2;
@@ -609,7 +687,8 @@ export function bastionView(area, canvas, {
     let culled = 0;
     for (let i = 0; i < state.chain.length; i++) {
       const m = state.chain[i];
-      if (m.s < -SHELL_RADIUS * 0.45) {
+      const light = exposure(track, m);
+      if (!light || m.s < -SHELL_RADIUS * 0.45) {
         culled++;
         continue;
       }
@@ -619,6 +698,23 @@ export function bastionView(area, canvas, {
       if (lx < -cullPad || lx > viewW + cullPad || ly < -cullPad || ly > viewH + cullPad) {
         culled++;
         continue;
+      }
+      if (light < 1) {
+        const lane = m.lane ? track.secondary : track;
+        const distance = distanceOf(m);
+        const cover = lane.covers.find(c => Math.abs(c.s - distance) < c.half + SHELL_RADIUS);
+        const side = distance < cover.s ? -1 : 1;
+        const edge = sampleTrack(lane, cover.s + side * cover.half);
+        ctx.save();
+        ctx.translate(toLocalX(edge.x), toLocalY(edge.y));
+        const angle = Math.atan2(edge.ty, edge.tx);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.rect(0, -40 * scale, side * 80 * scale, 80 * scale);
+        ctx.clip();
+        ctx.rotate(-angle);
+        ctx.translate(-toLocalX(edge.x), -toLocalY(edge.y));
+        ctx.globalAlpha = 0.4 + light * 0.6;
       }
       if (hitPreview?.has(m.id)) {
         ctx.beginPath();
@@ -630,6 +726,7 @@ export function bastionView(area, canvas, {
       visible++;
       const emerging = reduced.matches ? 0 : (m.emerging || 0) / EMERGE_TIME;
       blitShell(shellAtlas, m.color, lx, ly, 1 - 0.8 * emerging ** 2);
+      if (light < 1) ctx.restore();
     }
     lastVisibleCount = visible;
     lastCulledCount = culled;

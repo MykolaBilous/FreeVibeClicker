@@ -241,7 +241,42 @@ const alternateRoutes = [
   }
 ];
 const arenaCount = ARENA_THEMES.length;
-export const trackCount = arenaCount * 4;
+export const challenges = [
+  {id: 'mines', name: 'Лісові копальні', arena: 0},
+  {id: 'bridge', name: 'Вісімка над прірвою', arena: 1},
+  {id: 'twins', name: 'Дві гавані', arena: 2},
+  {id: 'vaults', name: 'Підземні канали', arena: 3},
+  {id: 'summit', name: 'Крижаний віадук', arena: 4},
+  {id: 'guards', name: 'Подвійна варта', arena: 5}
+];
+export const trackCount = arenaCount * (4 + challenges.length);
+
+// Keep the first four tours addressable for saved battles.
+const tourPlan = [
+  [0,4,0], [0,5,0], [0,6,7], [1,7,5], [0,8,6], [1,9,8],
+  [2,5,9], [1,6,4], [3,8,1], [0,9,2], [2,4,3], [0,7,6]
+];
+
+function challengeRoute(variant, theme, arena) {
+  if (variant === 4 || variant === 7) {
+    const source = variant === 4 ? theme : alternateRoutes[arena];
+    return {...source, tunnels: variant === 4 ? [0.24, 0.66] : [0.15, 0.45, 0.78]};
+  }
+  if (variant === 5 || variant === 8) {
+    const points = [[29,193],[26,272],[104,312],[190,160],[276,8],[366,55],
+      [350,160],[366,265],[276,312],[190,160],[104,8],[26,48],[29,127]];
+    return variant === 5
+      ? {points, launcher: {x: 278, y: 160}, bridge: true}
+      : {points: [[244,296],[301,300],[328,231],[190,160],[52,89],[90,15],[190,27],
+          [290,15],[328,89],[190,160],[52,231],[79,300],[136,296]],
+        launcher: {x: 190, y: 86}, bridge: true, tunnels: [0.5]};
+  }
+  const hook = [[144,110],[20,113],[17,29],[113,23],[268,23],[362,29],[361,130],[250,118]];
+  const guard = [[128,202],[128,299],[42,302],[27,174],[17,36],[138,9],[168,88],[75,128]];
+  const points = variant === 6 ? hook : guard;
+  return {points, secondary: points.map(([x,y]) => [380-x,320-y]),
+    launcher: {x: 190, y: 160}, tunnels: variant === 9 ? [0.43] : []};
+}
 
 // Each three-stage chapter ends with a forge or temple challenge.
 export function arenaIndexForLevel(level) {
@@ -251,11 +286,16 @@ export function arenaIndexForLevel(level) {
 
 export function routeForLevel(level) {
   const arena = arenaIndexForLevel(level);
+  const chapter = Math.floor((level - 1) / 3);
+  const planned = tourPlan[chapter % tourPlan.length][(level - 1) % 3];
+  if (planned >= 4 || chapter < tourPlan.length) return arena + planned * arenaCount;
   const tour = arena < 6 ? Math.floor((level - 1) / 18) * 2 + (level - 1) % 3 : Math.floor((level - 1) / 6);
   return arena + (tour % 4) * arenaCount;
 }
 
 export function arenaById(arenaId) {
+  const challenge = challenges.findIndex(a => a.id === arenaId);
+  if (challenge >= 0) return (4 + challenge) * arenaCount + challenges[challenge].arena;
   return ARENA_THEMES.findIndex(a => a.id === arenaId);
 }
 
@@ -275,8 +315,16 @@ export function getTrack(trackIndex) {
 
   const theme = ARENA_THEMES[idx % arenaCount];
   const variant = Math.floor(idx / arenaCount);
-  const tpl = variant % 2 ? alternateRoutes[idx % arenaCount] : theme;
-  const pts = variant >= 2 ? tpl.points.slice().reverse() : tpl.points;
+  const tpl = variant >= 4 ? challengeRoute(variant, theme, idx % arenaCount)
+    : variant % 2 ? alternateRoutes[idx % arenaCount] : theme;
+  const points = variant === 2 || variant === 3 ? tpl.points.slice().reverse() : tpl.points;
+  const track = compileLane(idx, theme, tpl, points);
+  if (tpl.secondary) track.secondary = compileLane(idx, theme, tpl, tpl.secondary);
+  compiledTracks.set(idx, track);
+  return track;
+}
+
+function compileLane(idx, theme, tpl, pts) {
   const n = pts.length;
   const ext = [
     [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]],
@@ -287,7 +335,7 @@ export function getTrack(trackIndex) {
   const rawX = [];
   const rawY = [];
   const rawS = [0];
-  const stepsPerSeg = 48;
+  const stepsPerSeg = tpl.secondary || tpl.bridge ? 128 : 48;
   let totalLen = 0;
 
   for (let seg = 0; seg < n - 1; seg++) {
@@ -347,7 +395,16 @@ export function getTrack(trackIndex) {
     lutTx,
     lutTy
   };
-  compiledTracks.set(idx, compiled);
+  compiled.covers = (tpl.tunnels ?? []).map(f => ({s: f * totalLen, half: 29}));
+  if (tpl.bridge) {
+    // Both diagonals of the symmetric spline pass through the arena centre.
+    const middle = samples >> 1;
+    let under = 0;
+    for (let i = 1; i < middle; i++) {
+      if (Math.hypot(lutX[i] - 190, lutY[i] - 160) < Math.hypot(lutX[under] - 190, lutY[under] - 160)) under = i;
+    }
+    compiled.covers.push({s: under * stepS, half: 20, over: totalLen - under * stepS});
+  }
   return compiled;
 }
 
@@ -389,7 +446,35 @@ function slideWeight(m) {
   return m.slide ? 1 - smoothstep(m.slide.age / DOCK_TIME) : 0;
 }
 
+function laneFor(track, m) {
+  return m.lane ? track.secondary : track;
+}
+
+export function distanceOf(m) {
+  return m.s + (m.slide?.offset ?? 0) * slideWeight(m);
+}
+
+export function headProgress(track, chain, lane = 0) {
+  let progress = 0;
+  for (const m of chain) {
+    if ((m.lane || 0) === lane) progress = Math.max(progress, distanceOf(m) / track.length);
+  }
+  return progress;
+}
+
+export function exposure(track, m) {
+  const covers = laneFor(track, m).covers;
+  if (!covers.length) return 1;
+  const s = distanceOf(m);
+  for (const cover of covers) {
+    const edge = Math.abs(s - cover.s) - cover.half;
+    if (edge < SHELL_RADIUS) return smoothstep(Math.max(0, (edge + SHELL_RADIUS) / SHELL_DIAM));
+  }
+  return 1;
+}
+
 export function shellPose(track, m) {
+  track = laneFor(track, m);
   if (!m.slide) return sampleTrack(track, m.s);
   const k = slideWeight(m);
   const pos = sampleTrack(track, m.s + m.slide.offset * k);
@@ -449,20 +534,19 @@ function buildBoard({size, seed, trackIndex, arenaChoice = 'auto', colors, speed
   const cleanSeed = seed >>> 0;
   const rand = seededRandom(cleanSeed ^ 0x2c1b3c6d);
   const wave = buildWaveColors(size, colors, rand, clumpChance);
-  const initialCount = Math.min(8, size);
-  const chain = [];
-  let nextId = 1;
-  for (let i = 0; i < initialCount; i++) {
-    const color = wave[initialCount - 1 - i];
-    chain.push({
-      id: nextId++,
-      color,
-      s: i * SHELL_DIAM,
-      shot: false
-    });
-  }
-  const queue = wave.slice(initialCount);
   const track = getTrack(trackIndex);
+  const chain = [];
+  const queue = [];
+  let nextId = 1;
+  const lanes = track.secondary ? 2 : 1;
+  if (track.secondary) speed *= 0.55;
+  // Each lane consumes a contiguous half of the seeded wave, even after a combo.
+  for (let lane = 0; lane < lanes; lane++) {
+    const colors = wave.slice(lane * size / lanes, (lane + 1) * size / lanes);
+    const initial = colors.splice(0, 8 / lanes).reverse();
+    initial.forEach((color, i) => chain.push({id: nextId++, lane, color, s: i * SHELL_DIAM, shot: false}));
+    queue.push(...colors);
+  }
   const defaultAim = Math.atan2(WORLD_H * 0.5 - track.launcher.y, WORLD_W * 0.5 - track.launcher.x);
 
   const state = {
@@ -479,6 +563,7 @@ function buildBoard({size, seed, trackIndex, arenaChoice = 'auto', colors, speed
     nextId,
     chain,
     queue,
+    primaryLeft: queue.length / lanes,
     projectiles: [],
     cleared: 0,
     shots: 0,
@@ -659,14 +744,18 @@ export function shootShell(state, angle) {
   return projectile;
 }
 
+function differentLanes(a, b) {
+  return Boolean(a.lane) !== Boolean(b.lane);
+}
+
 function findSameColorRun(chain, index) {
   const color = chain[index].color;
   let start = index;
   let end = index;
-  while (start > 0 && chain[start - 1].color === color && chain[start].s - chain[start - 1].s <= SHELL_DIAM + 1.5) {
+  while (start > 0 && !differentLanes(chain[start - 1], chain[index]) && chain[start - 1].color === color && chain[start].s - chain[start - 1].s <= SHELL_DIAM + 1.5) {
     start--;
   }
-  while (end < chain.length - 1 && chain[end + 1].color === color && chain[end + 1].s - chain[end].s <= SHELL_DIAM + 1.5) {
+  while (end < chain.length - 1 && !differentLanes(chain[end + 1], chain[index]) && chain[end + 1].color === color && chain[end + 1].s - chain[end].s <= SHELL_DIAM + 1.5) {
     end++;
   }
   return {start, end, count: end - start + 1, color};
@@ -685,7 +774,7 @@ export function powerTargets(chain, hitIdx, power) {
   const target = chain[hitIdx];
   return chain.filter(m => power === 'prism'
     ? m.color === target.color
-    : Math.abs(m.s - target.s) <= 2 * SHELL_DIAM + 1);
+    : !differentLanes(m, target) && Math.abs(m.s - target.s) <= 2 * SHELL_DIAM + 1);
 }
 
 function finishPop(state, track, removed, isChainReaction, power = null, center = null) {
@@ -737,7 +826,7 @@ function insertShellAt(state, track, hitIdx, along, projectile) {
     insertS = chain[hitIdx].s + SHELL_DIAM;
   } else {
     insertIdx = hitIdx;
-    const hasTouchingBehind = hitIdx > 0 && chain[hitIdx].s - chain[hitIdx - 1].s <= SHELL_DIAM + 1.2;
+    const hasTouchingBehind = hitIdx > 0 && !differentLanes(chain[hitIdx], chain[hitIdx - 1]) && chain[hitIdx].s - chain[hitIdx - 1].s <= SHELL_DIAM + 1.2;
     if (hasTouchingBehind) {
       insertS = chain[hitIdx].s;
     } else {
@@ -745,9 +834,10 @@ function insertShellAt(state, track, hitIdx, along, projectile) {
     }
   }
 
-  const slot = sampleTrack(track, insertS);
+  const slot = sampleTrack(laneFor(track, chain[hitIdx]), insertS);
   const inserted = {
     id: state.nextId++,
+    lane: chain[hitIdx].lane,
     color: projectile.color,
     s: insertS,
     slide: {age: 0, offset: 0, dx: projectile.x - slot.x, dy: projectile.y - slot.y},
@@ -759,7 +849,7 @@ function insertShellAt(state, track, hitIdx, along, projectile) {
   for (let i = insertIdx + 1; i < chain.length; i++) {
     const minS = chain[i - 1].s + SHELL_DIAM;
     const m = chain[i];
-    if (m.s >= minS) break;
+    if (differentLanes(m, inserted) || m.s >= minS) break;
     shifted.push({m, s: m.s, slide: m.slide});
     const k = slideWeight(m);
     m.slide = {
@@ -779,28 +869,28 @@ function insertShellAt(state, track, hitIdx, along, projectile) {
   return pop;
 }
 
-function spawnFromQueue(state) {
-  while (state.queue.length > 0) {
-    if (state.chain.length === 0) {
-      state.chain.push({
-        id: state.nextId++,
-        color: state.queue.shift(),
-        s: 0, emerging: EMERGE_TIME,
-        shot: false
+function spawnFromQueue(state, track) {
+  const chain = state.chain;
+  for (let lane = 0; lane <= (track.secondary ? 1 : 0) && state.queue.length; lane++) {
+    let at = lane ? chain.findIndex(m => m.lane) : 0;
+    if (at < 0) at = chain.length;
+    const first = chain[at];
+    let s = first && (first.lane || 0) === lane ? first.s - SHELL_DIAM : 0;
+    while (s >= 0 && state.queue.length) {
+      if (track.secondary && (lane ? state.primaryLeft === state.queue.length : !state.primaryLeft)) break;
+      const [color] = state.queue.splice(lane ? state.primaryLeft : 0, 1);
+      if (!lane && state.primaryLeft) state.primaryLeft--;
+      chain.splice(at, 0, {
+        id: state.nextId++, lane, color, s, emerging: EMERGE_TIME, shot: false
       });
-      continue;
-    }
-    if (state.chain[0].s >= SHELL_DIAM) {
-      state.chain.unshift({
-        id: state.nextId++,
-        color: state.queue.shift(),
-        s: state.chain[0].s - SHELL_DIAM, emerging: EMERGE_TIME,
-        shot: false
-      });
-    } else {
-      break;
+      s -= SHELL_DIAM;
     }
   }
+}
+
+export function dangerProgress(track, chain) {
+  const primary = headProgress(track, chain);
+  return track.secondary ? Math.max(primary, headProgress(track.secondary, chain, 1)) : primary;
 }
 
 export function stepGame(state, dtSeconds) {
@@ -813,7 +903,7 @@ export function stepGame(state, dtSeconds) {
 
   // 1. Advance convoy segments along the rail trench (unless frozen by an active hint).
   if (!state.hintFrozen) {
-    spawnFromQueue(state);
+    spawnFromQueue(state, track);
 
     const chain = state.chain;
     if (chain.length > 0) {
@@ -825,7 +915,7 @@ export function stepGame(state, dtSeconds) {
       const segments = [];
       let segStart = 0;
       for (let i = 0; i < chain.length - 1; i++) {
-        if (chain[i + 1].s - chain[i].s > SHELL_DIAM + CONTACT_EPS) {
+        if (differentLanes(chain[i], chain[i + 1]) || chain[i + 1].s - chain[i].s > SHELL_DIAM + CONTACT_EPS) {
           segments.push({start: segStart, end: i});
           segStart = i + 1;
         }
@@ -835,7 +925,7 @@ export function stepGame(state, dtSeconds) {
       let rearVel = state.speed;
       if (state.introLeft > 0) {
         state.introLeft = Math.max(0, state.introLeft - dt);
-        const boost = smoothstep(state.introLeft / 1.35) * 145;
+        const boost = smoothstep(state.introLeft / 1.35) * (track.secondary ? 78 : 145);
         rearVel = state.speed + boost;
       }
       if (state.recoilLeft > 0) {
@@ -844,7 +934,7 @@ export function stepGame(state, dtSeconds) {
         rearVel -= envelope * (rearVel + Math.min(205, 70 + state.chainCombo * 42));
         state.recoilLeft = Math.max(0, state.recoilLeft - dt);
       } else {
-        const headS = chain[chain.length - 1].s;
+        const headS = dangerProgress(track, chain) * track.length;
         if (headS > track.length * 0.8) {
           const dangerT = Math.min(1, (headS - track.length * 0.8) / (track.length * 0.2));
           rearVel *= 1 - 0.45 * dangerT;
@@ -852,19 +942,17 @@ export function stepGame(state, dtSeconds) {
       }
 
       const delta0 = rearVel * dt;
-      const actualDelta0 = chain[0].s + delta0 < 0 ? -chain[0].s : delta0;
-      for (let i = segments[0].start; i <= segments[0].end; i++) {
-        chain[i].s += actualDelta0;
-      }
-
       const pullingGaps = new Set();
-      for (let segIdx = 1; segIdx < segments.length; segIdx++) {
+      for (let segIdx = 0; segIdx < segments.length; segIdx++) {
         const prevSeg = segments[segIdx - 1];
         const curSeg = segments[segIdx];
-        const leftColor = chain[prevSeg.end].color;
-        const rightColor = chain[curSeg.start].color;
         const lead = chain[curSeg.start];
-        if (leftColor === rightColor) {
+        if (!prevSeg || differentLanes(lead, chain[prevSeg.end])) {
+          const delta = Math.max(-lead.s, delta0);
+          for (let i = curSeg.start; i <= curSeg.end; i++) chain[i].s += delta;
+          continue;
+        }
+        if (chain[prevSeg.end].color === lead.color) {
           pullingGaps.add(prevSeg.end);
           // Accelerate into a gap and brake over the remaining stopping distance.
           // The rear may already have closed the gap during this step.
@@ -881,8 +969,9 @@ export function stepGame(state, dtSeconds) {
         }
       }
 
-      let closedMatchPivot = -1;
+      const closedMatches = [];
       for (let i = 0; i < chain.length - 1; i++) {
+        if (differentLanes(chain[i], chain[i + 1])) continue;
         const minNext = chain[i].s + SHELL_DIAM;
         if (chain[i + 1].s <= minNext + CONTACT_EPS) {
           const wasGap = segments.some(s => s.end === i);
@@ -890,16 +979,16 @@ export function stepGame(state, dtSeconds) {
           if (chain[i + 1].s < minNext || wasGap) {
             chain[i + 1].s = minNext;
           }
-          if (wasGap && pullingGaps.has(i) && closedMatchPivot === -1) {
-            closedMatchPivot = i;
+          if (wasGap && pullingGaps.has(i)) {
+            closedMatches.push(chain[i]);
           }
         }
       }
 
-      spawnFromQueue(state);
+      spawnFromQueue(state, track);
 
-      if (closedMatchPivot !== -1) {
-        const popEv = popRunIfMatched(state, track, closedMatchPivot, true);
+      for (const pivot of closedMatches) {
+        const popEv = popRunIfMatched(state, track, chain.indexOf(pivot), true);
         if (popEv) {
           events.push(popEv);
         } else {
@@ -938,7 +1027,7 @@ export function stepGame(state, dtSeconds) {
 
         for (let i = 0; i < state.chain.length; i++) {
           const m = state.chain[i];
-          if (m.s < -SHELL_RADIUS * 0.4) continue;
+          if (m.s < -SHELL_RADIUS * 0.4 || exposure(track, m) < 0.5) continue;
           const pos = shellPose(track, m);
           const dx = proj.x - pos.x;
           const dy = proj.y - pos.y;
@@ -988,9 +1077,7 @@ export function stepGame(state, dtSeconds) {
     state.projectiles.length = 0;
   }
   if (!state.won && !state.lost && state.chain.length > 0) {
-    const head = state.chain[state.chain.length - 1];
-    const headPosition = head.s + (head.slide?.offset ?? 0) * slideWeight(head);
-    if (headPosition >= track.length) {
+    if (dangerProgress(track, state.chain) >= 1) {
       state.lost = true;
       state.projectiles.length = 0;
       events.push({type: 'loss'});
@@ -1009,7 +1096,7 @@ export function simulateShot(state, angle) {
   const stepDist = SHELL_RADIUS * 0.45;
   const hitRadiusSq = (SHELL_RADIUS * 1.88) ** 2;
 
-  const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 ? shellPose(track, m) : null));
+  const shellSamples = state.chain.map(m => (m.s >= -SHELL_RADIUS * 0.4 && exposure(track, m) >= 0.5 ? shellPose(track, m) : null));
 
   for (let iter = 0; iter < 120; iter++) {
     x += cos * stepDist;
@@ -1047,6 +1134,9 @@ export function simulateShot(state, angle) {
 }
 
 function evaluateInsertion(chain, hitIdx, along, color, trackLen) {
+  const target = chain[hitIdx];
+  chain = chain.filter(m => !differentLanes(m, target));
+  hitIdx = chain.indexOf(target);
   const sim = chain.map(m => ({color: m.color, s: m.s}));
   let insertIdx;
   let insertS;
@@ -1101,7 +1191,7 @@ export function hintFor(state) {
 
   for (let i = 0; i < state.chain.length; i++) {
     const m = state.chain[i];
-    if (m.s < 0 || m.s >= track.length) continue;
+    if (m.s < 0 || m.s >= laneFor(track, m).length || exposure(track, m) < 0.5) continue;
     const pos = shellPose(track, m);
 
     for (const off of offsets) {
@@ -1114,7 +1204,7 @@ export function hintFor(state) {
       for (const choice of colorChoices) {
         const rawScore = state.powerArmed
           ? 1000 + powerTargets(state.chain, hit.hitIdx, powerFor(state)).length * 120
-          : evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, track.length);
+          : evaluateInsertion(state.chain, hit.hitIdx, hit.along, choice.color, laneFor(track, state.chain[hit.hitIdx]).length);
         const adjusted = rawScore - (choice.needSwap ? 35 : 0);
         if (!best || adjusted > best.score) {
           const hitPos = shellPose(track, state.chain[hit.hitIdx]);

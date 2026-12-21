@@ -8,6 +8,8 @@ import {bastionEnglish} from './locales.js';
 import {bastionView} from './view.js';
 import {
   ARENA_THEMES,
+  challenges,
+  dangerProgress,
   bastionRange,
   chargeGoal,
   powerFor,
@@ -35,7 +37,7 @@ const hintMessages = {
 
 const arenaOptionsMarkup = [
   `<option value="auto">За сідом</option>`,
-  ...ARENA_THEMES.map(arena => `<option value="${arena.id}">${arena.name}</option>`)
+  ...[...ARENA_THEMES, ...challenges].map(arena => `<option value="${arena.id}">${arena.name}</option>`)
 ].join('');
 
 const powerNames = {blast: 'Вибух', prism: 'Призма'};
@@ -58,6 +60,7 @@ const markup = {
     <dt>Наведення і залп</dt><dd>Торкнися цілі в колоні або веди пальцем для прицілювання гармати й відпусти, щоб зробити залп.</dd>
     <dt>Перезарядка кольору</dt><dd>Торкнися башти з гарматою, кнопки «Змінити снаряд» або натисни Пробіл на ПК.</dd>
     <dt>Каскадні вибухи</dt><dd>Три й більше однакових снарядів поспіль детонують. Якщо краї розриву одного кольору, передній загін стягується назад у каскадне комбо з відкатом колони.</dd>
+    <dt>Мости й тунелі</dt><dd>Під перекриттям кулі захищені від прямого влучання. На подвійній трасі стеж за обома порталами.</dd>
     <dt>Особливі снаряди</dt><dd>Знешкодь 5 куль колони, щоб зарядити особливий снаряд. Натисни на заряд, а потім стріляй. Повторне натискання скасує вибір.</dd>
     <dt>Вибух</dt><dd>Знищує ціль і до двох сусідніх куль з кожного боку. У Драконячій кузні заряджається за 3 кулі.</dd>
     <dt>Призма</dt><dd>Прибирає з траси всі кулі кольору цілі. У Зоряному храмі заряджається за 3 кулі. На звичайних рубежах Вибух і Призма чергуються.</dd>
@@ -146,7 +149,7 @@ export function createSession(context) {
   const arenaSelect = get('bastion-arena');
   const themeReadout = get('bastion-theme');
 
-  if (campaign.freeArena && ARENA_THEMES.some(a => a.id === campaign.freeArena)) {
+  if (campaign.freeArena && [...ARENA_THEMES, ...challenges].some(a => a.id === campaign.freeArena)) {
     arenaSelect.value = campaign.freeArena;
   }
   arenaSelect.onchange = () => {
@@ -281,7 +284,7 @@ export function createSession(context) {
   function isDanger(s) {
     if (!s || !s.chain.length) return false;
     const track = getTrack(s.trackIndex);
-    return s.chain[s.chain.length - 1].s >= track.length * 0.82;
+    return dangerProgress(track, s.chain) >= 0.82;
   }
 
   function statusMessage(won, lost) {

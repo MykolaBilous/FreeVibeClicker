@@ -16,6 +16,9 @@ import {
   togglePower,
   freeBoard,
   getTrack,
+  exposure,
+  powerTargets,
+  simulateShot,
   hintFor,
   lastLevel,
   sampleTrack,
@@ -37,13 +40,13 @@ for (const locked of bastionRange.locked) {
   assert.throws(() => freeBoard(locked, 5), RangeError);
 }
 
-// Verify all routes have English translations, fit world bounds, clear the tower cannon, and never self-overlap.
+// Verify all routes have English translations, fit world bounds, clear the tower cannon, and cross only at bridges.
 assert.equal(ARENA_THEMES.length, 8);
-assert.equal(trackCount, 32);
+assert.equal(trackCount, 80);
 for (let t = 0; t < trackCount; t++) {
   const track = getTrack(t);
   assert.ok(bastionEnglish[track.name], `Missing English translation for arena ${track.name}`);
-  assert.ok(track.length > 900, `Track ${track.id} should have generous length`);
+  assert.ok(track.length + (track.secondary?.length || 0) > 900, `Track ${track.id} should have generous length`);
   // Cap curvature even on short bends that may fall between the clearance samples.
   for (let i = 1; i < track.samples; i++) {
     const turn = Math.hypot(track.lutTx[i] - track.lutTx[i-1], track.lutTy[i] - track.lutTy[i-1]);
@@ -68,7 +71,8 @@ for (let t = 0; t < trackCount; t++) {
       if (pts[j].s - pts[i].s < 115) continue;
       const laneDist = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
       assert.ok(
-        laneDist >= SHELL_DIAM * 1.5,
+        laneDist >= SHELL_DIAM * 1.5 || track.covers.some(c =>
+          c.over && Math.abs(pts[i].s - c.s) < 55 && Math.abs(pts[j].s - c.over) < 55),
         `Track ${track.id} lanes too close (${laneDist.toFixed(1)}) between s=${pts[i].s} and s=${pts[j].s}`
       );
     }
@@ -95,19 +99,55 @@ for (let level = 1; level <= lastLevel; level++) {
   assert.equal(board.total, expectedTotal);
   assert.equal(board.chain.length + board.queue.length, expectedTotal);
 
-  const fullWave = [
-    ...board.chain.slice().reverse().map(m => m.color),
-    ...board.queue
-  ];
-  for (let i = 2; i < fullWave.length; i++) {
-    assert.ok(
-      !(fullWave[i] === fullWave[i - 1] && fullWave[i] === fullWave[i - 2]),
-      `Level ${level} convoy should not start with 3+ identical shells at ${i}`
-    );
+  for (const lane of getTrack(board.trackIndex).secondary ? [0, 1] : [0]) {
+    const fullWave = [
+      ...board.chain.filter(m => m.lane === lane).reverse().map(m => m.color),
+      ...(lane ? board.queue.slice(board.primaryLeft) : board.queue.slice(0, board.primaryLeft))
+    ];
+    for (let i = 2; i < fullWave.length; i++) {
+      assert.ok(
+        !(fullWave[i] === fullWave[i - 1] && fullWave[i] === fullWave[i - 2]),
+        `Level ${level} convoy should not start with 3+ identical shells at ${i}`
+      );
+    }
   }
 
   const hint = hintFor(board);
   assert.ok(hint, `Expected valid raycast hint on campaign level ${level}`);
+}
+
+for (const level of [2, 5, 11, 14, 17]) {
+  const board = campaignBoard(level);
+  const track = getTrack(board.trackIndex);
+  for (const cover of track.covers) {
+    board.chain = [{id: 1, s: cover.s, color: 0}];
+    assert.equal(exposure(track, board.chain[0]), 0);
+    assert.equal(hintFor(board), null);
+    const p = sampleTrack(track, cover.s);
+    const angle = Math.atan2(p.y - track.launcher.y, p.x - track.launcher.x);
+    assert.equal(simulateShot(board, angle), null);
+    if (cover.over) {
+      const top = sampleTrack(track, cover.over);
+      assert.ok(Math.hypot(top.x - p.x, top.y - p.y) < 2);
+      board.chain.push({id: 2, s: cover.over, color: 1});
+      assert.equal(simulateShot(board, angle).hitIdx, 1);
+      assert.equal(hintFor(board).shellId, 2);
+    }
+  }
+}
+
+for (const lane of [0, 1]) {
+  const board = campaignBoard(8);
+  const track = getTrack(board.trackIndex);
+  assert.ok(track.secondary);
+  for (let i = 0; i < 40; i++) stepGame(board, 0.05);
+  const saved = campaignBoard(8, JSON.parse(JSON.stringify(board)));
+  assert.equal(saved.primaryLeft, board.primaryLeft);
+  assert.equal(saved.chain.filter(m => m.lane).length, board.chain.filter(m => m.lane).length);
+  assert.ok(powerTargets(saved.chain, 0, 'blast').every(m => !m.lane));
+  saved.chain.filter(m => m.lane === lane).at(-1).s = track.length + 1;
+  stepGame(saved, 0.01);
+  assert.equal(saved.lost, true);
 }
 
 // Seeded free-play reproducibility & explicit thematic arena selection
