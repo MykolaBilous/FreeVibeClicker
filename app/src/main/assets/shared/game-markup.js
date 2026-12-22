@@ -150,7 +150,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
 </dialog>
 <dialog id="tools" aria-labelledby="tools-title">
   <div class="sheet">
-    <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div>${favorite('menu-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
+    <div class="sheet-heading"><div><h2 id="tools-title" tabindex="-1" autofocus>Меню гри</h2><small id="seed-note"></small></div>${favorite('menu-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
       <button id="menu-choose-level" aria-haspopup="dialog">${mapIcon}Обрати рівень</button>
       <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}<span>Почати рівень заново</span></button>
