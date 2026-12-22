@@ -33,8 +33,9 @@ for(const {open} of [bastion.bastionRange,orbit.range,shop.shopSizes,reef.range]
 
 for(const series of [0,17,938592,0xffffffff]){
   const encounters=new Set(),modes=new Set(),patterns=new Set();
-  const opening=paws.create(0,series).platforms.slice(2,6);
-  assert.deepEqual(new Set(opening.map(p=>p.kind)),new Set(['move','lift','crack','spring']));
+  const opening=paws.create(0,series).platforms.slice(2,5);
+  assert.deepEqual(new Set(opening.map(p=>p.kind)),new Set(['move','lift','crack']));
+  assert.deepEqual(opening.map(p=>p.boost).filter(Boolean),['spring','trampoline']);
   for(let streak=0;streak<16;streak++){
     const seed=(series+streak*1237)>>>0;
     const round={series,seed,streak};

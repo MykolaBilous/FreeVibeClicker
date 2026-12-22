@@ -1,12 +1,13 @@
 import {seededRandom} from '../../random.js';
 import {makeSprites} from './art.js';
-import {width,step,tick,bottom,target} from './model.js';
+import {width,step,tick,bottom,target,pads,spinTime,waveFront,waveSlope,waveTime} from './model.js';
+import {sectorIndex,sectors} from './sectors.js';
 
 const unit=t=>Math.max(0,Math.min(1,t));
 const ease=t=>1-(1-unit(t))**3;
 
-// Paint the distant sky once, keeping the ringed planet behind the playfield.
-function makeSky(seed,sprites,palette) {
+// Composite a static sky once per sector, behind the moving star dust.
+function makeSky(seed,sprites,{light,dawn,id},landmark) {
   const sky=document.createElement('canvas');
   sky.width=720;
   sky.height=1440;
@@ -14,8 +15,8 @@ function makeSky(seed,sprites,palette) {
   const random=seededRandom(seed);
   c.scale(2,2);
   const glow=c.createRadialGradient(255,450,2,255,450,250);
-  glow.addColorStop(0,'#ae80ff70');
-  glow.addColorStop(1,'#8e6ac200');
+  glow.addColorStop(0,light+'52');
+  glow.addColorStop(1,dawn+'00');
   c.fillStyle=glow;
   c.fillRect(0,0,360,720);
   for(let i=0;i<110;i++){
@@ -25,26 +26,21 @@ function makeSky(seed,sprites,palette) {
   }
   c.save();
   c.globalAlpha=.52;
-  c.translate(random(2) ? 298 : 62,407);
+  c.translate(random(2) ? 288 : 72,425);
   c.rotate(-.36);
-  const sphere=c.createLinearGradient(-42,-41,25,40);
-  sphere.addColorStop(0,'#fff8d8');
-  sphere.addColorStop(.45,palette[0]);
-  sphere.addColorStop(1,palette[1]);
-  c.fillStyle=sphere;
-  c.beginPath();
-  c.arc(0,0,45,0,Math.PI*2);
-  c.fill();
-  c.lineWidth=4;
-  c.strokeStyle='#ffdebe';
-  c.beginPath();
-  c.ellipse(0,0,74,10,0,-.9,Math.PI+.9);
-  c.stroke();
+  if(id==='sun') c.drawImage(sprites.halo,-170,-170,340,340);
+  if(id==='rock'){
+    for(let i=0;i<24;i++){
+      const size=8+random(21);
+      c.drawImage(landmark,random(520)-260,random(44)-22,size,size);
+    }
+  }
+  c.drawImage(landmark,-67,-67,134,134);
   c.restore();
   c.globalAlpha=.3;
   const clouds=c.createLinearGradient(0,625,0,720);
-  clouds.addColorStop(0,'#fdc8ff');
-  clouds.addColorStop(1,'#fdc8ff00');
+  clouds.addColorStop(0,light);
+  clouds.addColorStop(1,light+'00');
   c.fillStyle=clouds;
   c.fill(new Path2D('M0 635Q36 624 69 663Q115 655 146 705Q221 680 255 664Q309 596 360 618V720H0'));
   c.fill(new Path2D('M0 667Q37 651 69 697L95 720H0M221 720Q250 673 316 685Q332 649 360 650V720'));
@@ -55,13 +51,15 @@ export function createView({get,canInteract,update,effect,pulse}){
   const canvas=get('starpaws-board');
   const c=canvas.getContext('2d');
   const sprites=makeSprites();
-  const skies=[
-    ['#ffa498','#a452ac','#39347f','#9254b8'],
-    ['#81faea','#6269ca','#133b68','#1f8ca8'],
-    ['#ffca74','#f26d6a','#442563','#b74b79'],
-    ['#b6afff','#4975e9','#172960','#5554be'],
-    ['#96ff92','#1c907b','#15345e','#497495']
-  ];
+  const board=canvas.closest('.board');
+  let sector,platforms;
+  function scenery(next){
+    sector=next;
+    board.style.setProperty('--paws-night',sector.night);
+    board.style.setProperty('--paws-dawn',sector.dawn);
+    platforms=sprites.sector(sector);
+    sky=makeSky(s.seed,sprites,sector,platforms.landmark);
+  }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dust=Array.from({length:27},(_,i)=>({x:(i*83)%width,y:(i*197)%720,r:i%3+2}));
   let s,sky,h,frame,last,accumulator=0,facing=1,midpoint,pointer,ending=0;
@@ -143,8 +141,53 @@ export function createView({get,canInteract,update,effect,pulse}){
       c.fillRect(x-p.w/2-4,y-5,p.w+8,26);
       c.drawImage(sprites.spark,x-11,y-24,22,22);
     }
-    c.drawImage(sprites[p.kind],x-p.w/2,y,p.w,20);
+    c.drawImage(platforms[p.kind],x-p.w/2,y,p.w,25);
+    if(p.boost){
+      const pad=pads[p.boost];
+      const t=unit((s.time-(p.pressed ?? -1))/.32);
+      const stretch=reduced.matches ? 0 : -.72*Math.sin(2*Math.PI*t)*(1-t);
+      const size=pad.height*(1+stretch);
+      c.drawImage(sprites[p.boost],x-pad.width/2,y-size,pad.width,size);
+    }
     if(p.item) c.drawImage(sprites[p.item],x-11,y-40,22,24);
+  }
+  function wall(w,x,y){
+    const flash=1-unit((s.time-(w.pressed ?? -1))/.34);
+    const half=9+(reduced.matches ? 0 : 4*flash);
+    c.drawImage(sprites.wall,x-half,y-w.h/2,half*2,w.h);
+    if(flash) c.drawImage(sprites.halo,x-42*flash,y-42*flash,84*flash,84*flash);
+  }
+  function wave(x,y,age){
+    const distance=waveFront(age);
+    if(!distance || y<0 || y-distance>h+8) return;
+    const half=6+distance*waveSlope;
+    c.save();
+    c.translate(x,y);
+    c.globalAlpha=unit((waveTime-age)/.19);
+    c.fillStyle='#5efbff48';
+    c.strokeStyle='#8dfff6';
+    c.lineWidth=2;
+    c.beginPath();
+    c.moveTo(-half,-distance);
+    c.lineTo(-6,0);
+    c.lineTo(6,0);
+    c.lineTo(half,-distance);
+    c.stroke();
+    c.fill();
+    for(let i=0;i<3;i++){
+      const r=waveFront(age-i*.065);
+      if(r<=0) break;
+      const dx=6+r*waveSlope;
+      c.beginPath();
+      c.moveTo(-dx,-r+dx*.12);
+      c.quadraticCurveTo(0,-r-dx*.12,dx,-r+dx*.12);
+      c.lineWidth=6-i*2;
+      c.strokeStyle=i ? '#9affffb5' : '#fff6b6';
+      c.stroke();
+    }
+    c.drawImage(sprites.halo,-37,-distance-37,74,74);
+    c.drawImage(sprites.spark,-16,-distance-21,32,42);
+    c.restore();
   }
   function cat(x,y){
     if(s.flight){
@@ -156,12 +199,15 @@ export function createView({get,canInteract,update,effect,pulse}){
       c.fill();
     }
     if(s.shield || s.flight) ring(x,y-18,27,'#84f7ff');
-    if(s.pulse>2) ring(x,y-17,125*(2.4-s.pulse)/.4,'#ffe87b');
+    const aiming=!!s.shot;
+    const recoil=aiming && !reduced.matches ? Math.sin(Math.PI*unit(s.shot.age/.2))*4 : 0;
+    const turn=s.spin ? 1-s.spin/spinTime : 0;
     c.save();
-    c.translate(x,y);
-    c.rotate(reduced.matches ? 0 : s.vx*.00048);
+    c.translate(x,y-20+recoil);
+    if(!reduced.matches && !aiming) c.rotate(s.vx*.00048+turn*Math.PI*2);
     c.scale(facing,1);
-    c.drawImage(sprites.cat,-21,-40,42,41);
+    c.drawImage(aiming ? sprites.aim : sprites.cat,-22,-22,44,43);
+    if(aiming && s.shot.age<.17) c.drawImage(sprites.spark,-9,-31,18,20);
     c.restore();
     for(let i=0;i<s.charge;i++) c.drawImage(sprites.crystal,x-10+i*11,y-53,10,11);
   }
@@ -235,6 +281,8 @@ export function createView({get,canInteract,update,effect,pulse}){
   }
   function draw(){
     if(!s || !h) return;
+    const next=sectors[sectorIndex(s)];
+    if(next!==sector) scenery(next);
     const win=s.won ? ending : 0;
     const floor=bottom(s)+ease(win/.75)*105,focus=s.slow || s.flight ? target(s) : null;
     c.clearRect(-width,-h,3*width,3*h);
@@ -253,7 +301,14 @@ export function createView({get,canInteract,update,effect,pulse}){
     c.globalAlpha=1-.78*ease(win/.62);
     for(const p of s.platforms){
       const y=h-(p.y-floor);
-      if(p.broken || y< -24 || y>h+48) continue;
+      if(p.wall){
+        const w=p.wall,cy=h-(w.y-floor);
+        if(cy>=-w.h/2 && cy<=h+w.h/2){
+          wall(w,w.x,cy);
+          if(w.x<13 || w.x>width-13) wall(w,w.x+(w.x<13 ? width : -width),cy);
+        }
+      }
+      if(p.broken || y< -25 || y>h+48) continue;
       ledge(p,p.x,y,p===focus);
       if(p.x<p.w/2) ledge(p,p.x+width,y,p===focus);
       if(p.x>width-p.w/2) ledge(p,p.x-width,y,p===focus);
@@ -273,7 +328,13 @@ export function createView({get,canInteract,update,effect,pulse}){
     if(win) celebrate(win);
     else {
       const y=h-(s.y-floor);
-      const margin=s.pulse>2 ? 128 : 30;
+      const margin=31;
+      if(s.shot && !s.lost){
+        const {x,y,age}=s.shot;
+        const edge=waveFront(age)*waveSlope+10;
+        wave(x,h-(y-floor),age);
+        if(x<edge || x>width-edge) wave(x+(x<edge ? width : -width),h-(y-floor),age);
+      }
       if(s.lost){
         c.translate(s.x,y+220*ending*ending-(s.lost==='drone' ? 98*ending : 0));
         c.rotate(facing*ending*2.8);
@@ -312,11 +373,7 @@ export function createView({get,canInteract,update,effect,pulse}){
     start(state){
       stop();
       s=state;
-      const palette=skies[(s.level ? Math.floor((s.level-1)/10) : s.seed)%skies.length];
-      const board=canvas.closest('.board');
-      board.style.setProperty('--paws-night',palette[2]);
-      board.style.setProperty('--paws-dawn',palette[3]);
-      sky=makeSky(s.seed,sprites,palette);
+      sector=undefined;
       facing=1;
       ending=0;
       particles.length=accumulator=0;

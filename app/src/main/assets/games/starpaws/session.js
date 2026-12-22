@@ -4,9 +4,10 @@ import {campaignStars} from '../../shared/campaign-stars.js';
 import {translator} from '../../shared/locale.js';
 import {freshSeed} from '../../random.js';
 import {starpaws,label} from './catalog.js';
-import {markup,currentAltitude} from './markup.js';
+import {markup,currentAltitude,scenes} from './markup.js';
+import {sectorIndex,sectors} from './sectors.js';
 import {createView} from './view.js';
-import {campaignBoard,create,elements,generator,height,hint,range,score,usePulse} from './model.js';
+import {campaignBoard,create,elements,generator,height,hint,range,restore,score,usePulse} from './model.js';
 
 const meters=label('{value} м','{value} m');
 const endless=label('Стрибай якомога вище. Острови з’являються без кінця, а відстань між ними зростає.','Climb as high as you can. The islands never end and the gaps grow wider.');
@@ -19,12 +20,13 @@ const playable=s=>s?.generator===generator && !s.won && !s.lost && s.platforms?.
 export function createSession(context){
   const {storage,settings,audio,haptics}=context;
   const data=storage.read() ?? {completed:0,boards:{}};
+  for(const s of [...Object.values(data.boards),data.free,data.recordRun?.board]) restore(s);
   const stars=campaignStars(data,score);
   const free=data.free;
   let state,earned,lastSave,lastHeight,pulseReady;
   const save=()=>storage.write(data);
   const shell=bindGameShell(context,{
-    saveData:data,markup,t,stars,winTitle,range,sizeText:format,
+    saveData:data,markup,t,scenes,stars,winTitle,range,sizeText:format,
     campaignLimit:campaignLength,completedLevels:()=>data.completed,
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     endless:{description:endless,format,height:s=>playable(s) ? height(s) : 0},
@@ -32,7 +34,7 @@ export function createSession(context){
     winDuration:1800,
     endFrame:progress=>view.endFrame(progress),
     seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',
-    readFreeOptions:()=>boxes.filter(box=>box.checked).map(box=>box.value),
+    readFreeOptions:()=>({enabled:boxes.filter(box=>box.checked).map(box=>box.value),sector:Number(selector.value)}),
     openCampaign,openFree,
     openRecord(run){
       if(!playable(run.board)) run.board=create(0,run.seed);
@@ -40,7 +42,7 @@ export function createSession(context){
     },
     restart(){
       if(state.level) openCampaign(state.level,true);
-      else openFree(state.size,true,state.seed,state.enabled);
+      else openFree(state.size,true,state.seed,state);
     },
     hasMoves:()=>!!state.moves,
     hint(){
@@ -48,6 +50,8 @@ export function createSession(context){
     }
   });
   const {get,canInteract}=shell;
+  const selector=get('paws-sector');
+  selector.value=free?.sector ?? -1;
   const boxes=[...get('paws-elements').querySelectorAll('input')];
   for(const box of boxes) box.checked=(free?.enabled ?? elements).includes(box.value);
   const view=createView({get,canInteract,update,effect,pulse});
@@ -55,9 +59,10 @@ export function createSession(context){
     if(reset || !playable(data.boards[n])) data.boards[n]=campaignBoard(n);
     start(data.boards[n]);
   }
-  function openFree(size,fresh,seed,enabled){
+  function openFree(size,fresh,seed,options){
     if(fresh || !playable(data.free)){
-      data.free=create(size,seed ?? freshSeed(data.free?.seed),enabled ?? state?.enabled);
+      const {enabled,sector}=options ?? data.free ?? {};
+      data.free=create(size,seed ?? freshSeed(data.free?.seed),enabled,0,sector);
     }
     start(data.free);
   }
@@ -77,7 +82,7 @@ export function createSession(context){
       return;
     }
     if(settings.vibration) haptics.pulse(16);
-    if(name==='spring' || name==='flight') audio?.timeBonus?.();
+    if(name==='spring' || name==='trampoline' || name==='flight') audio?.timeBonus?.();
     else if(name==='break') audio?.shift?.();
     else audio?.match?.(state.charge+1);
   }
@@ -93,6 +98,8 @@ export function createSession(context){
   }
   function syncHeight(){
     lastHeight=height(state);
+    const zone=get('paws-zone'),name=t(sectors[sectorIndex(state)].name);
+    if(zone.textContent!==name) zone.textContent=name;
     if(state.size) shell.progress('height',lastHeight,state.size);
     else {
       shell.updateRecord(lastHeight);

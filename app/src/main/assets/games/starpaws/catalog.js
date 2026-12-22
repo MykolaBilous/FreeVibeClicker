@@ -23,7 +23,8 @@ const coverSvg=`<svg viewBox="0 0 320 200" aria-hidden="true">
   <path d="M0 145Q10 129 40 153Q75 141 94 175Q154 173 185 195Q230 153 254 165Q265 119 320 125V200H0" fill="#ffc3d9"/>
   <path d="M0 167Q53 151 89 200H0M217 200Q259 154 285 171Q296 147 320 145V200" fill="#ab7ed3"/>
   <g transform="translate(26 170) scale(1.09)">${vector('plain')}</g>
-  <g transform="translate(251 110) scale(.9)">${vector('spring')}</g>
+  <g transform="translate(243 110) scale(.86)">${vector('plain')}</g>
+  <g transform="translate(269 83) scale(.34 .28)">${vector('spring')}</g>
   <path d="M71 161Q98 104 134 100L125 127L148 138Q110 135 71 161" fill="#76ffdf"/>
   ${stamp(vector('cat'),162,93,147,12)}
   ${stamp(vector('crystal'),247,49,44,14)}

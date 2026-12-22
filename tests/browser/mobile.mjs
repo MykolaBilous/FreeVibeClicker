@@ -2378,6 +2378,43 @@ test('Record win pauses the final card for exit confirmation before the five-sec
   assert.equal((await read()).recordRun.streak,3);
 });
 
+test('Starpaws trampoline, upward pulse and Ukrainian guide survive screen rotation',async t=>{
+  const page=await finalePage(t,'uk-UA',{width:320,height:568});
+  const key='free-vibe-clickers:game:starpaws:v1';
+  const free=paws.create(200,66,['trampoline'],0,6);
+  const pad=free.platforms.find(p=>p.boost==='trampoline');
+  free.x=pad.x;
+  free.y=free.peak=pad.y+paws.pads.trampoline.height+.1;
+  free.vy=-120;
+  free.moves=4;
+  await page.evaluate(({key,free})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{},free})),{key,free});
+  await page.tap('#play-starpaws');
+  await page.tap('#free-tab');
+  assert.equal(await page.inputValue('#paws-sector'),'6');
+  await page.tap('#resume-free');
+  await page.clock.runFor(160);
+  assert.equal(await page.innerText('#paws-zone'),'Туманний риф');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(120);
+  assert.ok(await page.isDisabled('#paws-pulse'));
+  await page.tap('#controls-help');
+  for(const [width,height] of [[320,568],[640,360]]){
+    await page.setViewportSize({width,height});
+    for(const [tab,text] of [['Стрибки','Кіт стрибає сам'],['Острови','Стінки'],['Політ','у межах конуса']]){
+      await page.getByRole('tab',{name:tab,exact:true}).tap();
+      const body=page.locator('#controls-dialog .sheet-body');
+      assert.ok((await body.innerText()).includes(text));
+      assert.ok(await body.evaluate(el=>el.clientWidth>=el.scrollWidth && el.clientHeight>100));
+    }
+  }
+  const saved=await page.evaluate(key=>{
+    window.dispatchEvent(new Event('pagehide'));
+    return JSON.parse(localStorage.getItem(key)).free;
+  },key);
+  assert.ok(saved.spin>0 && saved.spin<paws.spinTime);
+  assert.ok(saved.shot.age>0 && saved.shot.y>pad.y);
+});
+
 test('Starpaws has 100 levels, configurable elements, live controls and an independent height record',async t=>{
   const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -2390,6 +2427,9 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   await page.evaluate(({key,final})=>localStorage.setItem(key,JSON.stringify({completed:99,boards:{100:final}})),{key,final});
   await page.tap('#play-starpaws');
   await page.tap('#choose-level');
+  assert.equal(await page.innerText('#map-title'),'Star Voyage');
+  assert.equal(await page.locator('.paws-map .map-scene').count(),10);
+  assert.match(await page.innerText('.level-trail'),/Star Core/);
   await page.tap('.level-trail [value="100"]');
   await page.waitForSelector('#victory-stars');
   assert.equal(await page.innerText('#overlay-title'),'Campaign complete!');
@@ -2399,6 +2439,8 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   await page.tap('#play-starpaws');
   await page.tap('#free-tab');
   assert.doesNotMatch(await page.innerText('#free-options'),/[а-яіїєґ]/i);
+  assert.equal(await page.locator('#paws-sector option').count(),11);
+  await page.selectOption('#paws-sector',{label:'Asteroid Belt'});
   await page.tap('#free-size');
   await page.tap('#size-grid [value="200"]');
   for(const key of paws.elements.filter(k=>k!=='spring')) await page.tap('#paws-elements [value='+key+']');
@@ -2413,6 +2455,7 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   const original=(await read()).free;
   assert.ok(original.x>180);
   assert.deepEqual(original.enabled,['spring']);
+  assert.equal(original.sector,1);
   assert.equal(original.size,200);
   assert.equal(original.seed,0);
   await page.setViewportSize({width:640,height:360});
@@ -2462,6 +2505,7 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   await page.tap('#free-tab');
   await page.tap('#resume-free');
   assert.equal(await page.innerText('#level-count'),'200 m');
+  assert.equal(await page.innerText('#paws-zone'),'Asteroid Belt');
   await page.tap('#controls-help');
   for(const [width,height] of [[640,360],[320,568]]){
     await page.setViewportSize({width,height});
