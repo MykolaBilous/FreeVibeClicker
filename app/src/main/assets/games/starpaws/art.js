@@ -49,8 +49,8 @@ function astronaut(aim=false){
   ];
 }
 
-// The map and the distant sky use the same landmarks, in a 100-unit square.
-export function landmark({id,light,dawn,night}){
+// Each sector's landmark is painted into the distant sky once.
+function landmark({id,light,dawn,night}){
   const pearl='#fff8dc';
   switch(id){
     case 'rock':return [
@@ -173,7 +173,7 @@ function ledge(top,side,mark='',id) {
     ...(mark ? [['none',mark,2.7]] : [['#fff8','M11 5H32L29 8H8ZM36 5H42L39 8H33Z']])
   ];
 }
-export function platforms(id){
+function platforms(id){
   return {
     plain:ledge('#74ffe5','#239db2','',id),
     move:ledge('#7cdcfe','#516ac9','M33 7H67M38 4L33 7L38 10M62 4L67 7L62 10',id),
@@ -230,8 +230,7 @@ export const shapes={
 };
 
 export function vector(key) {
-  const paths=typeof key==='string' ? shapes[key] : key;
-  return paths.map(([fill,d,n])=>
+  return shapes[key].map(([fill,d,n])=>
     `<path fill="${fill}" d="${d}"${n ? ` stroke="${ink}" stroke-linejoin="round" stroke-linecap="round" stroke-width="${n}"` : ''}/>`).join('');
 }
 

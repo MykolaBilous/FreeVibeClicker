@@ -4,7 +4,7 @@ import {campaignStars} from '../../shared/campaign-stars.js';
 import {translator} from '../../shared/locale.js';
 import {freshSeed} from '../../random.js';
 import {starpaws,label} from './catalog.js';
-import {markup,currentAltitude,scenes} from './markup.js';
+import {markup,currentAltitude} from './markup.js';
 import {sectorIndex,sectors} from './sectors.js';
 import {createView} from './view.js';
 import {campaignBoard,create,elements,generator,height,hint,range,restore,score,usePulse} from './model.js';
@@ -26,7 +26,7 @@ export function createSession(context){
   let state,earned,lastSave,lastHeight,pulseReady;
   const save=()=>storage.write(data);
   const shell=bindGameShell(context,{
-    saveData:data,markup,t,scenes,stars,winTitle,range,sizeText:format,
+    saveData:data,markup,t,stars,winTitle,range,sizeText:format,
     campaignLimit:campaignLength,completedLevels:()=>data.completed,
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     endless:{description:endless,format,height:s=>playable(s) ? height(s) : 0},

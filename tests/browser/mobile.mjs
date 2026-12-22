@@ -2426,12 +2426,15 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   final.y=final.peak=final.size*10-1;
   await page.evaluate(({key,final})=>localStorage.setItem(key,JSON.stringify({completed:99,boards:{100:final}})),{key,final});
   await page.tap('#play-starpaws');
+  assert.equal(await page.innerText('.campaign-info span'),'Winter Fair');
   await page.tap('#choose-level');
-  assert.equal(await page.innerText('#map-title'),'Star Voyage');
-  assert.equal(await page.locator('.paws-map .map-scene').count(),10);
-  assert.match(await page.innerText('.level-trail'),/Star Core/);
+  assert.equal(await page.innerText('#map-title'),'Winter Fair');
+  assert.equal(await page.locator('#level-map.winter .map-scene').count(),10);
+  assert.match(await page.locator('.map-scene').nth(2).evaluate(el=>el.style.backgroundImage),/bridge\.webp/);
+  assert.equal(await page.locator('.level-trail button').count(),100);
   await page.tap('.level-trail [value="100"]');
   await page.waitForSelector('#victory-stars');
+  assert.equal(await page.innerText('#paws-zone'),'Star Core');
   assert.equal(await page.innerText('#overlay-title'),'Campaign complete!');
   assert.ok(await page.isHidden('#victory-lock'));
   assert.equal((await read()).stars[100],3);

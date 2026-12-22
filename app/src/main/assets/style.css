@@ -274,10 +274,6 @@ dialog::backdrop { background: #21192f66; }
 #locate-level { border-radius: 24px; background: #ffdf78; color: #6a3406; border-color: #df963b; }
 .map-scroll { overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; flex: 1; }
 .winter .map-scroll { background: #c1d6fb url(snow.webp) center top / 480px 480px repeat local; }
-.paws-map .map-scroll { background:#171637; }
-.paws-map .map-scene svg { display:block; width:100%; }
-.paws-map .level-trail .trail-line { stroke:#6154aa; }
-.paws-map .level-trail .trail-done { stroke:#24b9ae; }
 .level-trail { position: relative; width: min(100%, 500px); margin: auto; isolation: isolate; }
 .map-scene {
   position: absolute; width: 100%; aspect-ratio: 1/2; background-size: 100% 100%;

@@ -37,7 +37,8 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail='', newFree='Нова головоломка', campaignTitle='Зимовий ярмарок', mapClass='winter'}) {
+export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail='', newFree='Нова головоломка'}) {
+  const campaignTitle='Зимовий ярмарок';
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
@@ -125,7 +126,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     <div class="sheet-footer"><button type="submit" id="start-mode" class="primary">Почати</button></div>
   </form>
 </dialog>
-<dialog id="level-map" class="${mapClass}" aria-labelledby="map-title">
+<dialog id="level-map" class="winter" aria-labelledby="map-title">
   <div class="map-header">
     <button type="button" data-close class="close-button" aria-label="Закрити"></button>
     <h2 id="map-title">${campaignTitle}</h2>

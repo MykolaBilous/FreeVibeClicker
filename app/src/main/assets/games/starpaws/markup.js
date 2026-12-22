@@ -3,7 +3,7 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {progressTask} from '../../shared/game-markup.js';
 import {stamp} from '../../shared/scene.js';
 import {starpaws,label} from './catalog.js';
-import {vector,landmark,platforms as terrain} from './art.js';
+import {vector} from './art.js';
 import {sectors} from './sectors.js';
 
 const pulse=menuIcon('M2 7Q12 0 22 7M5 11Q12 6 19 11M8 15L12 12L16 15M12 12V21');
@@ -11,26 +11,7 @@ const badge=key=>`<svg width="34" height="34" viewBox="0 0 100 100" aria-hidden=
   <g transform="${{wall:'translate(34 0) scale(.32 1)',spring:'translate(10 19) scale(.8 .65)',trampoline:'translate(0 28) scale(1 .46)'}[key] ?? (['plain','move','lift','crack'].includes(key) ? 'translate(0 36)' : '')}">${vector(key)}</g>
 </svg>`;
 
-export const scenes=sectors.map((sector,i)=>{
-  const {id,light,night,dawn,name,en}=sector;
-  label(name,en);
-  return {
-    x:[214,288,294,218,127,90,126,210,283,273],
-    paint(scene,t){
-      scene.style.backgroundImage=`radial-gradient(circle at 74% 42%,${dawn},transparent 49%),linear-gradient(${night},${dawn}99,${night})`;
-      const sky=Array.from({length:55},(_,j)=>stamp(vector('spark'),j*139%400,j*213%800,3+j%9)).join('');
-      scene.innerHTML=`<svg viewBox="0 0 400 800">
-        <g opacity=".54">${sky}</g>
-        <circle cx="295" cy="356" r="91" fill="${light}" opacity=".16"/>
-        ${stamp(vector(landmark(sector)),295,356,180,-18)}
-        <g transform="translate(48 678) scale(1.13)">${vector(terrain(id).plain)}</g>
-        ${stamp(vector(i===0 ? 'cat' : i===9 ? 'crown' : i%2 ? 'crystal' : 'shield'),104,642,69,12)}
-        <text x="93" y="738" fill="white" text-anchor="middle" font-size="17" font-weight="bold">${t(name)}</text>
-        <text x="93" y="764" fill="${light}" text-anchor="middle" font-size="18" font-weight="bold">${i*10+1}–${i*10+10}</text>
-      </svg>`;
-    }
-  };
-});
+for(const {name,en} of sectors) label(name,en);
 
 const platforms=[
   ['move',label('Ковзні','Gliders'),label('Блакитні острови рухаються вбік. Цілься туди, де острів буде під час приземлення.','Blue islands slide sideways. Aim for where the island will be when you land.')],
@@ -51,7 +32,6 @@ export const altitude=label('Висота, м','Height, m');
 export const currentAltitude=label('Висота {height} м','Height {height} m');
 export const markup={
   title:starpaws.title,
-  campaignTitle:label('Зоряна мандрівка','Star Voyage'),mapClass:'paws-map',
   levelDetail:'<small id="paws-zone"></small>',
   newFree:label('Новий маршрут','New route'),
   surface:`<div id="starpaws-area" class="play-area"><canvas id="starpaws-board" aria-label="${starpaws.title}"></canvas></div>`,
