@@ -564,7 +564,9 @@ dialog::backdrop { background: #21192f66; }
 .studio-scene {
   display: flex; align-items: flex-end; justify-content: space-between; margin-top: var(--gap);
   height: clamp(128px, 34vw, 236px); border-radius: 22px; padding: var(--gap);
-  background: #b9dbf7 url(studio.webp) center 45% / cover;
+  background:
+    radial-gradient(ellipse 60% 110% at 50% 30%, #130e260a 12%, #130e261c 50%, #130e2661),
+    #b9dbf7 url(studio.webp) center 45% / cover;
   box-shadow: inset 0 0 0 1px #20112f18, 0 3px 0 #56345f20;
 }
 #story { --shine: #bf81ff; --face: #8337da; --base: #6222bd; --edge: #421379; }
