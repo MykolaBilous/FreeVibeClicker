@@ -11,7 +11,6 @@ const stock=label('Колода','Stock');
 const active=label('Основа','Base');
 const pearl=label('Перлина','Pearl');
 const drawCard=label('Візьми карту з колоди','Draw from the stock');
-const noMoves=label('Ходів немає · скасуй хід','No moves · undo a move');
 const usePearl=label('Торкнися перлини','Tap the pearl');
 const earned=label('Перлина готова!','Pearl ready!');
 const wild=label('Обери будь-яку відкриту карту','Tap any exposed card');
@@ -39,7 +38,7 @@ const controls=[
   {label:'Поради',rows:[
     [icon(specimens.icon(9)),pearl,
       label('Зніми 5 карт без добору. Торкнися перлини, а потім будь-якої відкритої карти. Добір обнуляє серію, але готова перлина зберігається.','Play 5 cards without drawing. Tap the pearl, then any exposed card. Drawing resets the streak but keeps a full pearl.')],
-    [actionIcons.undo,undoLabel,label('Поверни карту, добір або витрачену перлину. Якщо ходів не залишилося, спробуй іншу послідовність.','Take back a play, draw or spent pearl. If you run out of moves, try a different order.')],
+    [actionIcons.undo,undoLabel,label('До кінця гри можна скасувати хід. Якщо карти залишились, але немає ходу, добору чи готової перлини, це поразка.','Undo a move while the game is in progress. You lose if cards remain and you have no legal play, draw or charged pearl.')],
     [actionIcons.hint,'Підказка',label('Лампочка підсвітить наступний хід.','Tap the bulb to highlight a move.')],
     [actionIcons.stars,'Три зірки',label('Вкладися в ліміт доборів і підказок біля зірки. Скасування ходу безкоштовне.','Keep draws and hints within the limit by the star. Undo is free.')]
   ]}
@@ -52,12 +51,11 @@ function view({canvas,canInteract,change,get}){
   const faces=bitmap(specimens.url,draw);
   const back=bitmap(backUrl,draw);
   const sprite=makeCards(faces,back);
-  const stuck=()=>!model.hasMatch(s) && !s.stock.length && s.charge<model.pearl;
 
   function status(){
+    if(model.lost(s) || model.progress(s)[0]===s.size) return '';
     if(message) return t(message);
     if(armed) return t(wild);
-    if(stuck()) return t(noMoves);
     if(mark==='draw') return t(drawCard);
     if(!model.hasMatch(s)) return t(s.charge===model.pearl ? usePearl : drawCard);
     return '';
@@ -184,7 +182,6 @@ function view({canvas,canInteract,change,get}){
   }
   function sync(){
     undo.disabled=!canInteract() || !s.moves;
-    undo.classList.toggle('needed',stuck());
     clearTimeout(timer);
     if(!canInteract() || reduce.matches) stopMotion();
     if(canInteract() && message) timer=setTimeout(()=>{message=null;change();},1250);
@@ -244,7 +241,7 @@ function view({canvas,canInteract,change,get}){
   return {
     start(record){s=record;reset();resize();},resize,sync,status,
     hint(){
-      if(mark!=null || stuck()) return false;
+      if(mark!=null) return false;
       reset();
       mark=model.hint(s);
       if(Number.isInteger(mark)) armed=!model.adjacent(s.top,s.piles[mark].at(-1));
@@ -259,5 +256,6 @@ export const createSession=context=>canvasSession(context,{
   actions:`<button id="reef-undo" type="button">${actionIcons.undo}${undoLabel}</button>`,
   sizeLabel:label('Карт на полі','Cards on the board'),goal:label('Зняти карти','Clear cards'),
   rating:label('Добори й підказки','Draws + hints'),icon:'M5 3h14v18H5zM9 12l3-4 3 4-3 4z',
-  win:label('Пасьянс зійшовся!','Reef cleared!')
+  win:label('Пасьянс зійшовся!','Reef cleared!'),
+  loss:label('Поразка! Ходів немає','You lost! No moves left')
 });

@@ -2153,6 +2153,54 @@ for(const locale of ['uk-UA','en-US']){
   });
 }
 
+test('Reef ends a stranded one-card deal on the last draw or play',async t=>{
+  const draw='draw';
+  for(const free of [false,true]){
+    const context=await browser.newContext({locale:free?'en-US':'uk-UA',
+      viewport:free?{width:568,height:320}:{width:320,height:568},isMobile:true,hasTouch:true});
+    t.after(()=>context.close());
+    const page=await context.newPage();
+    page.setDefaultTimeout(5000);
+    const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')));
+    const board=async()=>free ? (await read()).free : (await read()).boards[1];
+    await page.goto(origin+'/index.html');
+    await page.tap('[data-game=reef] button');
+    if(free){
+      await page.tap('#free-tab');
+      await page.fill('#seed-input','0');
+    }
+    await page.tap('#start-mode');
+    const initial=await board();
+    // Actual deals: campaign level 1 strands a 10 on a 2 after drawing.
+    // Free seed 0 strands a 1 on a 3 after playing with an empty stock.
+    const route=free ? [1,0,draw,1,0,2,0,2,'pearl',1,2,draw,draw,draw,draw,3,3]
+      : [1,1,draw,1,0,2,2,3,'pearl',0,draw,0,2,draw,draw,3,draw];
+    for(const action of route){
+      assert.ok(await page.isHidden('#overlay'));
+      await tapReef(page,await board(),action);
+    }
+    await page.waitForSelector('#loss-exit');
+    assert.equal(await page.innerText('#overlay-title'),free?'You lost! No moves left':'Поразка! Ходів немає');
+    assert.equal(await page.textContent('#goal-count'),'11 / 12');
+    assert.ok(await page.isDisabled('#reef-undo'));
+    assert.ok(await page.isDisabled('#hint'));
+    const saved=await read();
+    assert.equal(saved.completed,0);
+    assert.deepEqual(saved.stars,{});
+    if(free){
+      assert.ok(reefModel.lost(saved.free));
+      await page.tap('#loss-exit');
+      await page.tap('[data-game=reef] button');
+      assert.ok(await page.isHidden('#resume-free'));
+    }else{
+      assert.equal(saved.boards[1],undefined);
+      await page.tap('#resume');
+      assert.ok(await page.isHidden('#overlay'));
+      assert.deepEqual(await board(),initial);
+    }
+  }
+});
+
 test('Reef campaign awards stars, replays the same cards and advances',async t=>{
   const context=await browser.newContext({viewport:{width:360,height:640},isMobile:true,hasTouch:true});
   t.after(()=>context.close());

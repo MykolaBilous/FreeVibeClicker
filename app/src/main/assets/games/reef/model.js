@@ -107,14 +107,18 @@ export function hasMatch(s){
   return s.piles.some(pile=>adjacent(s.top,pile.at(-1)));
 }
 
+export function lost(s){
+  return !s.stock.length && s.charge<pearl && progress(s)[0]<s.size && !hasMatch(s);
+}
+
 export function hint(s){
-  if(progress(s)[0]===s.size) return null;
+  if(progress(s)[0]===s.size || lost(s)) return null;
   const {route}=deal(s.size,s.seed);
   if(s.history.every((move,i)=>move.action===route[i])) return route[s.moves];
 
   // Off the dealt route, prefer a long run. Bound the search even for
   // positions with many equivalent choices on a small phone.
-  let budget=1500, best=-Infinity, suggestion='undo';
+  let budget=1500, best=-Infinity, suggestion=null;
   function visit(first,steps){
     const removed=progress(s)[0];
     const value=removed*10-s.draws;
@@ -135,5 +139,5 @@ export function hint(s){
     }
   }
   visit(null,8);
-  return suggestion ?? (s.stock.length ? 'draw' : 'undo');
+  return suggestion ?? 'draw';
 }

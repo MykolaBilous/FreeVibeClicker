@@ -17,11 +17,13 @@ for (const game of [reef,grove,orbit]) {
       assert.ok(reef.hasMatch(s));
       for(let i=0;i<size+reef.limit(s);i++){
         assert.ok(reef.canResume(s));
+        assert.equal(reef.lost(s),false);
         const action=reef.hint(s);
         assert.equal(reef.play(s,action),action==='draw' ? 'place' : 'match');
         if(i===4) assert.equal(s.charge,reef.pearl);
       }
       assert.ok(s.piles.every(pile=>!pile.length));
+      assert.equal(reef.lost(s),false);
       assert.equal(reef.hint(s),null);
       assert.equal(reef.play(s,'draw'),undefined);
     } else if(game===grove) {
@@ -106,6 +108,21 @@ assert.equal(reef.canResume({...cards,piles:null}),false);
 assert.equal(reef.canResume({...cards,charge:5}),false);
 while(cards.moves) reef.undo(cards);
 assert.deepEqual(cards,{...original,hints:1});
+
+// One card remains. Only the final draw, a matching rank or a full pearl
+// can keep this deal alive. Clearing the last card must still win.
+const last={...original,piles:[[],[10],[],[]],moves:15,draws:4,top:3,stock:[2],charge:4,history:[]};
+assert.equal(reef.lost(last),false);
+assert.equal(reef.play(last,'draw'),'place');
+assert.equal(reef.lost(last),true);
+assert.equal(reef.hint(last),null);
+for(const [top,charge,wild] of [[1,0,false],[9,0,false],[2,reef.pearl,true]]){
+  const playable={...structuredClone(last),top,charge};
+  assert.equal(reef.lost(playable),false);
+  assert.equal(reef.play(playable,1,wild),'match');
+  assert.deepEqual(reef.progress(playable),[12,12]);
+  assert.equal(reef.lost(playable),false);
+}
 
 const volley=orbit.create(8,0);
 const block=(x,y,kind,hp=1)=>({x,y,kind,hp});

@@ -24,8 +24,10 @@ export function canvasSession(context, game) {
     const [value,total] = model.progress(s);
     return value===total;
   };
+  const lost = model.lost ?? (s=>s.lives===0);
+  const finished = s => won(s) || lost(s);
   const playable = s => s?.generator===(model.generator ?? 1) && model.range.allows(s.size) &&
-    (!model.canResume || model.canResume(s)) && !won(s) && s.lives!==0;
+    (!model.canResume || model.canResume(s)) && !finished(s);
   const free = campaign.free;
   let level, state, earned;
   const shell = bindGameShell(context,{
@@ -60,7 +62,7 @@ export function canvasSession(context, game) {
 
   function render() {
     if (!state) return;
-    shell.render({won:won(state),earned,loss:state.lives===0 && game.loss,
+    shell.render({won:won(state),earned,loss:lost(state) && game.loss,
       seed:state.seed,status:view.status()});
     shell.progress('goal',...model.progress(state));
     shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
@@ -70,7 +72,7 @@ export function canvasSession(context, game) {
       records[key]=Math.max(records[key] ?? 0,state.points);
       const result=shell.get('game-result');
       result.textContent=t(game.result,{points:state.points,best:records[key]});
-      result.hidden=!won(state) && state.lives!==0;
+      result.hidden=!finished(state);
     }
     view.sync();
   }
@@ -86,7 +88,7 @@ export function canvasSession(context, game) {
   // and checkpoint bursts together. Pause, pagehide and results save immediately.
   let lastFeedback=-Infinity;
   function update(effect) {
-    if(won(state) || state.lives===0) return change(effect);
+    if(finished(state)) return change(effect);
     const now=performance.now();
     if(effect && now-lastFeedback>=80){
       feedback(effect);
@@ -101,7 +103,7 @@ export function canvasSession(context, game) {
 
   function change(effect) {
     feedback(effect);
-    if (level && (won(state) || state.lives===0)) {
+    if (level && finished(state)) {
       if (won(state)) {
         earned = stars.finish(level,state);
         campaign.completed = Math.max(level,campaign.completed);

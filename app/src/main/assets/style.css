@@ -684,7 +684,7 @@ dialog::backdrop { background: #21192f66; }
 #reef-area ~ .game-topbar .task-count { color:#abfff0; font-size:.73rem; }
 #reef-area ~ .game-topbar progress::-webkit-progress-bar { background:#206070; }
 #reef-area ~ .game-topbar progress::-webkit-progress-value { background:#8ef1dd; }
-#reef-area ~ .game-topbar #hint, #reef-area ~ .game-footer .needed {
+#reef-area ~ .game-topbar #hint {
   background:linear-gradient(#fff0bc,#edbc67); border-color:#ffdf92; color:#472700;
 }
 #reef-area ~ .game-footer button:disabled { opacity:.75; color:#acc4c2; }
