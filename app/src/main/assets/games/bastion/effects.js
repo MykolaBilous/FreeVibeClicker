@@ -3,6 +3,7 @@ import {tile} from './art.js';
 import {obstacle, tower, zone} from './adventure.js';
 
 // Tint, animation, start/end pitch (Hz), length (ms), texture, optional delayed notes.
+// Null pitches keep the animation and its cooldown without playing a sound.
 export const cues = {
   lightning: ['#fff490','spark',1350,160,205,0.58,[1,1.6,0.8]],
   laser: ['#ff6779','spark',1680,155,230,0.07],
@@ -31,12 +32,12 @@ export const cues = {
   warp: ['#ab8bff','swirl',270,865,260,0.11],
   fork: ['#ffdb78','split',410,590,185,0.1,[1,1.5]],
   merge: ['#94ffde','join',590,410,190,0.09,[1.5,1]],
-  tunnel: ['#c9ecff','sink',330,124,185,0.41],
-  bridge: ['#ffdb9b','glint',282,173,148,0.26,[1,1.4]],
+  tunnel: ['#c9ecff','sink',null,null,185],
+  bridge: ['#ffdb9b','glint',null,null,148],
   fast: ['#ffdf69','rush',290,685,235,0.2],
   slow: ['#87eaff','rewind',650,220,258,0.18],
   switch: ['#a5fffa','dial',355,540,182,0.15,[1,1.25]],
-  rail: ['#ffc774','spark',235,160,115,0.26],
+  rail: ['#ffc774','spark',null,null,115],
   twins: ['#69ecff','swirl',285,392,280,0.12,[1,1.5]],
   warning: ['#ff8248','crown',415,294,325,0.05,[1,0.8]],
   ready: ['#ffe2a1','glint',660,730,226,0,[1,1.5]],
@@ -54,6 +55,7 @@ export function synthesize(name, rate) {
   const [,,from,to,ms,noise,chord = [1]] = cues[name];
   const length = Math.round(rate*ms/1000);
   const pcm = new Float32Array(length);
+  if (from === null) return pcm;
   let seed = Math.round(from*to);
   for (let k=0;k<chord.length;k++) {
     const start = Math.floor(length*k*0.65/chord.length);
@@ -177,14 +179,15 @@ export function createFeedback(audio, reduced) {
     const cue = cues[name];
     if (!cue || !point || now-(recent.get(name) ?? -Infinity) < (quiet ? 2100 : 95)) return;
     recent.set(name,now);
-    // Leave room for the match chord. Quiet rail sounds yield to impacts.
+    flash(name,point);
+    if (cue[2] === null) return;
+    // Leave room for the match chord. Quiet sounds yield to impacts.
     if (now-lastSound > 120) voices = 0;
     if (voices < (quiet ? 1 : 3)) {
       audio?.generated?.('bastion/'+name, hz => synthesize(name,hz), quiet ? 0.26 : 0.64, rate);
       voices++;
       lastSound = now;
     }
-    flash(name,point);
   }
 
   function flash(name, point) {
