@@ -26,7 +26,7 @@ const controls=[
 ];
 
 function view({canvas,canInteract,change}) {
-  let s,board,gesture,bumped,hint=[];
+  let s,board,gesture,bumped,from,ending=0,hint=[];
   const tiles=document.createElement('canvas');
   const sprites=bitmap(pieces.url,draw);
   const ground=bitmap('games/grove/ground.webp',()=>{if(s) resize();});
@@ -128,13 +128,30 @@ function view({canvas,canInteract,change}) {
       badge(i,phase);
     }
     trail([s.pos,...hint],'#1385d8');
-    tile(0,s.pos);
+    if(from==null) tile(0,s.pos);
+    else {
+      // Hop through the door, then let the collected stars rise over the den.
+      const hop=Math.min(1,ending*2.5),shrink=Math.min(1,Math.max(0,(ending-.32)*4));
+      const x=n-.5+(from%n-n+1)*(1-hop);
+      const y=n-.5+(Math.floor(from/n)-n+1)*(1-hop)-.38*Math.sin(hop*Math.PI);
+      const side=.84*(1-shrink);
+      if(side>0) pieces.draw(ctx,sprites,0,x-side/2,y-side/2,side,side);
+      for(let i=0;i<s.total;i++){
+        const p=Math.min(1,Math.max(0,(ending-.38-i*.055)*2.8));
+        if(!p) continue;
+        const angle=(i+.5)*Math.PI/(s.total*2);
+        const r=(1-(1-p)**3)*1.65,w=.54*(p+.37*Math.sin(p*Math.PI));
+        pieces.draw(ctx,sprites,1,n-.5-Math.cos(angle)*r-w/2,n-.5-Math.sin(angle)*r-w/2,w,w);
+      }
+    }
     if(s.stars.includes(s.pos)) badge(s.pos,s.starPhase[s.pos]);
   }
   function move(next) {
     bumped=model.blocked(s,s.pos,next);
     if(bumped){change('arrowBump');return;}
+    const old=s.pos;
     const effect=model.step(s,next);
+    if(s.pos===s.exit && !s.stars.length && !s.phase && !matchMedia('(prefers-reduced-motion: reduce)').matches) from=old;
     if(effect){hint=[];change(effect);}
   }
   canvas.onpointerdown=e=>{
@@ -158,7 +175,8 @@ function view({canvas,canInteract,change}) {
   }
   window.addEventListener('keydown',key);
   return {
-    start(record){s=record;bumped=false;hint=[];gesture=null;resize();},resize,
+    start(record){s=record;from=null;ending=0;bumped=false;hint=[];gesture=null;resize();},resize,
+    endFrame(progress){ending=progress;draw();},
     sync(){if(!canInteract()) gesture=null; draw();},
     status(){
       if(bumped) return locked;

@@ -426,7 +426,8 @@ export function sudokuView(area, canvas, {
       const p = elapsed / w.duration;
       const alpha = Math.sin(p * Math.PI) * 0.44;
       const r = (w.cell / 9) | 0, c = w.cell % 9;
-      ctx.fillStyle = `rgba(112, 214, 146, ${alpha.toFixed(3)})`;
+      ctx.fillStyle = w.gold ? '#ffbc29' : '#70d692';
+      ctx.globalAlpha = alpha;
       ctx.fillRect(boardX + c * cellSize, boardY + r * cellSize, cellSize, cellSize);
     }
 
@@ -748,7 +749,7 @@ export function sudokuView(area, canvas, {
       if (!viewW) measure();
       scheduleDraw();
     },
-    animatePlacement(cell, correct, completedUnits = []) {
+    animatePlacement(cell, correct, completedUnits = [], finished = false) {
       if (reduced.matches) return;
       const now = performance.now();
       pops.set(cell, {start: now, duration: correct ? 240 : 280, correct});
@@ -759,6 +760,13 @@ export function sudokuView(area, canvas, {
           seen.add(idx);
           waves.push({cell: idx, start: now, delay: step * 24, duration: 340});
         });
+      }
+      if (finished) {
+        // The last digit sends a second, golden ripple across the whole grid.
+        for (let i = 0; i < 81; i++) {
+          const d = Math.hypot(rowOf(i) - rowOf(cell), colOf(i) - colOf(cell));
+          waves.push({cell: i, start: now, delay: 180 + d * 45, duration: 400, gold: true});
+        }
       }
       scheduleDraw();
     },

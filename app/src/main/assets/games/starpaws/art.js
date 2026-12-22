@@ -44,6 +44,14 @@ export const shapes={
   move:ledge('#7cdcfe','#516ac9','M33 7H67M38 4L33 7L38 10M62 4L67 7L62 10'),
   lift:ledge('#dba6ff','#935cc5','M37 10L43 4L49 10M53 10L59 4L65 10'),
   spring:ledge('#ffdb55','#f27852','M36 10L42 4L48 10L54 4L60 10L66 4'),
+  podium:ledge('#ffe876','#ec7652','M25 7H39M61 7H75M48 7L50 5L52 7L50 9Z'),
+  crown:[
+    ['#ffaf32','M16 79L5 21L31 43L50 8L69 43L95 21L84 79Z',5],
+    ['#ffe557','M10 29L32 51L50 13L68 51L89 29L82 61H18Z'],
+    [milk,'M17 66H83V72H17Z'],
+    [coral,'M50 39L59 51L50 63L41 51Z',3],
+    ['#fff3a9',circle(7,20,5)+circle(50,8,6)+circle(93,20,5),3]
+  ],
   crack:ledge('#ff9491','#b54f76','M52 1L45 7H54L48 14L52 21'),
   crystal:[
     ['#ffc13b','M50 2L90 41L50 98L10 41Z',5],
@@ -72,7 +80,7 @@ export function makeSprites(){
   const sprites={};
   for(const [key,paths] of Object.entries(shapes)){
     const canvas=document.createElement('canvas');
-    const h=['cat','crystal','drone','shield','spark'].includes(key) ? 100 : 28;
+    const h=['cat','crystal','drone','shield','spark','crown'].includes(key) ? 100 : 28;
     canvas.width=200;
     canvas.height=h*2;
     const c=canvas.getContext('2d');
@@ -91,6 +99,24 @@ export function makeSprites(){
       }
     }
     sprites[key]=canvas;
+  }
+  const halo=sprites.halo=document.createElement('canvas');
+  halo.width=halo.height=384;
+  const c=halo.getContext('2d');
+  c.translate(192,192);
+  const glow=c.createRadialGradient(0,0,0,0,0,192);
+  glow.addColorStop(0,'#fffbd5');
+  glow.addColorStop(.38,'#ffbf545c');
+  glow.addColorStop(1,'#ff9c3900');
+  c.fillStyle=glow;
+  c.fillRect(-192,-192,384,384);
+  for(let i=0;i<14;i++){
+    c.beginPath();
+    c.moveTo(0,0);
+    c.lineTo(-19,192);
+    c.lineTo(19,192);
+    c.fill();
+    c.rotate(Math.PI/7);
   }
   return sprites;
 }

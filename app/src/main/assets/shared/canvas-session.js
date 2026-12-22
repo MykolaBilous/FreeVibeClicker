@@ -41,6 +41,7 @@ export function canvasSession(context, game) {
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`
     },
     completedLevels:()=>campaign.completed,
+    endFrame:progress=>view.endFrame?.(progress),
     saveData:campaign,
     resumeMoving:game.live ? render : undefined,
     openRecord(run){

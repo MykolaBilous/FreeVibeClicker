@@ -161,7 +161,6 @@ export function createSession(context) {
   let lastComboBanner = 0;
   let comboBannerUntil = 0;
   let earned = 0;
-  let victoryTimer = null;
   let lastFireAt = 0;
   let lastAutoSaveAt = 0;
 
@@ -282,13 +281,6 @@ export function createSession(context) {
       delete campaign.boards[level];
       campaign.level = current();
     }
-    if (!reduced.matches) {
-      clearTimeout(victoryTimer);
-      victoryTimer = setTimeout(() => {
-        victoryTimer = null;
-        update();
-      }, 380);
-    }
   }
 
   const view = bastionView(get('bastion-area'), get('bastion-board'), {
@@ -336,6 +328,7 @@ export function createSession(context) {
 
       if (!prevWon && state.won) {
         finishVictoryIfWon();
+        view.celebrate(now);
         needsHudSync = true;
       }
 
@@ -419,7 +412,7 @@ export function createSession(context) {
 
   function syncHud() {
     if (!state) return;
-    const won = state.won && !victoryTimer;
+    const won = state.won;
     const loss = state.lost ? 'Колона прорвала бастіон' : false;
 
     const q = state.quest;
@@ -430,7 +423,6 @@ export function createSession(context) {
     shell.render({
       won,
       loss,
-      finishing: Boolean(victoryTimer),
       earned,
       audio,
       status: statusMessage(won, Boolean(loss)),
@@ -482,8 +474,6 @@ export function createSession(context) {
   }
 
   function start(record) {
-    clearTimeout(victoryTimer);
-    victoryTimer = null;
     state = record;
     activeHint = null;
     hintSwapped = false;
@@ -517,7 +507,6 @@ export function createSession(context) {
     },
     dispose() {
       window.removeEventListener('pagehide', save);
-      clearTimeout(victoryTimer);
       view.dispose();
       shell.dispose();
     }

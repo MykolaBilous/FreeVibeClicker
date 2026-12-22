@@ -896,14 +896,14 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       }
     }
 
-    // 14 twinkling 4-point stars
-    for(let i=0;i<14;i++) {
+    const count=burst.final ? 24 : 14;
+    for(let i=0;i<count;i++) {
       const delay=240+(i%3)*25;
       const st=t-delay;
       if(st<0 || st>=480) continue;
       const sp=st/480;
-      const angle=2*Math.PI*i/14;
-      const distance=i%2 ? 54 : 90;
+      const angle=2*Math.PI*i/count;
+      const distance=(i%2 ? 54 : 90)*(burst.final ? 1.35 : 1);
       const gx=distance*Math.cos(angle), gy=distance*.76*Math.sin(angle);
       let px,py,sc,rot=0,alpha;
       if(sp<.34) {
@@ -1359,12 +1359,13 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       reveals.set(index,{start:performance.now(),delay:matched ? 342 : 0,duration:300});
       scheduleDraw();
     },
-    celebrate(index,itemId,combo){
+    celebrate(index,itemId,combo,final){
       const now=performance.now();
-      const rate=1+Math.min(10,combo-1)*.08;
+      // Let the last triple play in full even at the fastest combo speed.
+      const rate=final ? .8 : 1+Math.min(10,combo-1)*.08;
       const pos=getShelfPosition(index,now);
       flashes.set(index,{start:now,duration:520/rate,type:'match'});
-      bursts.push({shelf:index,item:itemId,start:now,rate,duration:790,fallback:pos});
+      bursts.push({shelf:index,item:itemId,start:now,rate,duration:790,fallback:pos,final});
       scheduleDraw();
     },
     dispose(){

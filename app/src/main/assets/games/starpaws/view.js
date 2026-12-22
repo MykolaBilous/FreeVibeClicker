@@ -2,6 +2,9 @@ import {seededRandom} from '../../random.js';
 import {makeSprites} from './art.js';
 import {width,step,tick,bottom,target} from './model.js';
 
+const unit=t=>Math.max(0,Math.min(1,t));
+const ease=t=>1-(1-unit(t))**3;
+
 // Paint the distant sky once, keeping the ringed planet behind the playfield.
 function makeSky(seed,sprites,palette) {
   const sky=document.createElement('canvas');
@@ -61,7 +64,7 @@ export function createView({get,canInteract,update,effect,pulse}){
   ];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const dust=Array.from({length:27},(_,i)=>({x:(i*83)%width,y:(i*197)%720,r:i%3+2}));
-  let s,sky,h,frame,last,accumulator=0,facing=1,midpoint,pointer;
+  let s,sky,h,frame,last,accumulator=0,facing=1,midpoint,pointer,ending=0;
   const particles=[],held=new Map();
   function release(){
     held.clear();
@@ -162,9 +165,78 @@ export function createView({get,canInteract,update,effect,pulse}){
     c.restore();
     for(let i=0;i<s.charge;i++) c.drawImage(sprites.crystal,x-10+i*11,y-53,10,11);
   }
+  function finishLine(y,p){
+    if(!s.size || y<0 || y>h || p>=.34) return;
+    // The ribbon splits where the cat actually crossed, including at the wrap seam.
+    const split=ease(p/.34);
+    c.save();
+    c.globalAlpha=1-split;
+    c.fillStyle='#ffdd78';
+    for(let x=0;x<width;x+=16){
+      const side=x<s.x ? -1 : 1;
+      c.fillRect(x+side*split*98,y+split*32*Math.sin(x/width*Math.PI),11,3);
+    }
+    c.drawImage(sprites.spark,164,y-16,32,32);
+    c.restore();
+  }
+
+  function sparks(x,y,p){
+    if(p<=0 || p>=1) return;
+    c.save();
+    c.globalAlpha=1-p*p;
+    for(let i=0;i<24;i++){
+      const a=i*2.4, dist=(60+i%5*24)*ease(p);
+      const size=(8+i%3*4)*(1-p*.55);
+      const dx=x+Math.cos(a)*dist,dy=y+Math.sin(a)*dist-p*72+p*p*131;
+      if(dx< -size || dy< -size || dx>width || dy>h) continue;
+      c.drawImage(sprites.spark,dx-size/2,dy-size/2,size,size);
+    }
+    c.restore();
+  }
+
+  // The last jump is visual only. Never advance collisions, altitude or timers
+  // after the winning tick. All positions are recomputed on rotation.
+  function celebrate(p){
+    const flight=unit(p/.56),land=unit((p-.56)/.44);
+    const center=width/2,start=h-(s.y-bottom(s)),goal=h*.61;
+    const turn=flight*flight*(3-2*flight);
+    const x=s.x+(center-s.x)*turn;
+    const bounce=Math.sin(Math.PI*unit(land*2));
+    const y=start+(goal-start)*flight-4*112*flight*(1-flight)-bounce*16;
+    const squash=Math.sin(Math.PI*unit(land*6))*.16;
+    const scale=1+.84*ease(flight);
+    const podium=ease((p-.25)/.3);
+    c.save();
+    c.globalAlpha=podium;
+    c.translate(center,goal-42);
+    c.rotate(p*1.2);
+    c.drawImage(sprites.halo,-178,-178,356,356);
+    c.restore();
+    if(podium) c.drawImage(sprites.podium,center-75*podium,goal+26*(1-podium),150*podium,34);
+    sparks(s.x,start,p/.5);
+    sparks(center,goal-20,land);
+    // Keep both halves visible until a jump at a wrapped edge clears the seam.
+    for(let cx=x-width;cx<=x+width;cx+=width){
+      if(cx< -50 || cx>width+50) continue;
+      c.save();
+      c.translate(cx,y);
+      c.scale(scale*(1+squash),scale*(1-squash));
+      c.translate(0,-20);
+      c.rotate(facing*Math.PI*2*turn);
+      c.scale(facing,1);
+      c.drawImage(sprites.cat,-21,-20,42,41);
+      if(land){
+        const crown=ease(land/.52);
+        c.globalAlpha=crown;
+        c.drawImage(sprites.crown,-8,-34-26*(1-crown),21,20);
+      }
+      c.restore();
+    }
+  }
   function draw(){
     if(!s || !h) return;
-    const floor=bottom(s),focus=s.slow || s.flight ? target(s) : null;
+    const win=s.won ? ending : 0;
+    const floor=bottom(s)+ease(win/.75)*105,focus=s.slow || s.flight ? target(s) : null;
     c.clearRect(-width,-h,3*width,3*h);
     c.save();
     c.beginPath();
@@ -177,12 +249,8 @@ export function createView({get,canInteract,update,effect,pulse}){
         if(y<=h) c.drawImage(sprites.spark,d.x,y,d.r,d.r);
       }
     }
-    const finish=h-(s.size*10-floor);
-    if(s.size && finish>=0 && finish<=h){
-      c.fillStyle='#ffdd78';
-      for(let x=0;x<width;x+=16) c.fillRect(x,finish,11,3);
-      c.drawImage(sprites.spark,164,finish-16,32,32);
-    }
+    finishLine(h-(s.size*10-floor),win);
+    c.globalAlpha=1-.78*ease(win/.62);
     for(const p of s.platforms){
       const y=h-(p.y-floor);
       if(p.broken || y< -24 || y>h+48) continue;
@@ -196,16 +264,26 @@ export function createView({get,canInteract,update,effect,pulse}){
       }
     }
     for(let i=particles.length-1;i>=0;i--){
-      const p=particles[i],age=s.time-p.born;
+      const p=particles[i],age=s.time-p.born+ending;
       if(age>.35){particles.splice(i,1);continue;}
       const r=10*(1-age/.35);
       c.drawImage(sprites.spark,p.x+age*p.vx,h-(p.y-floor+age*p.vy)+age*age*210,r,r);
     }
-    const y=h-(s.y-floor);
-    const margin=s.pulse>2 ? 128 : 30;
-    cat(s.x,y);
-    if(s.x<margin) cat(s.x+width,y);
-    if(s.x>width-margin) cat(s.x-width,y);
+    c.globalAlpha=1;
+    if(win) celebrate(win);
+    else {
+      const y=h-(s.y-floor);
+      const margin=s.pulse>2 ? 128 : 30;
+      if(s.lost){
+        c.translate(s.x,y+220*ending*ending-(s.lost==='drone' ? 98*ending : 0));
+        c.rotate(facing*ending*2.8);
+        c.translate(-s.x,-y);
+        c.globalAlpha=1-ending**2;
+      }
+      cat(s.x,y);
+      if(s.x<margin) cat(s.x+width,y);
+      if(s.x>width-margin) cat(s.x-width,y);
+    }
     c.restore();
   }
 
@@ -240,8 +318,14 @@ export function createView({get,canInteract,update,effect,pulse}){
       board.style.setProperty('--paws-dawn',palette[3]);
       sky=makeSky(s.seed,sprites,palette);
       facing=1;
+      ending=0;
       particles.length=accumulator=0;
       resize();
+    },
+    endFrame(progress){
+      if(s.won && ending<.56 && progress>=.56) effect('flight');
+      ending=progress;
+      draw();
     },
     sync(){
       if(!canInteract()) stop();

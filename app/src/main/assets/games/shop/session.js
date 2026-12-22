@@ -185,7 +185,7 @@ export function createSession(context) {
     bonusAnimation.onfinish=()=>{bonus.hidden=true;};
   }
   const streak=get('shop-streak');
-  let meter,victoryTimer,combo=0;
+  let meter,combo=0;
   function clearStreak() {
     if(meter) { meter.onfinish=null; meter.cancel(); }
     combo=0;
@@ -215,13 +215,13 @@ export function createSession(context) {
     if (!state) return;
     const total = state.total ?? state.slots.length/3-1;
     const cleared = total-remaining(state);
-    const won = cleared===total && !victoryTimer;
+    const won = cleared===total;
     const prompt=state.stacks ? 'Збери трійку, щоб прибрати полицю' : state.belts ? 'Рухомі полиці повертаються по колу' : 'Збери три однакові товари на полиці';
     const expired=level && clock.remaining()===0;
     const loss=cleared<total && (expired ? 'Час вичерпано' : !hasLegalMove(state) && 'Ходів більше немає');
     const status = loss ? loss : destination!=null ? 'Перемісти товар на підсвічене місце.'
       : selected==null ? prompt : state.belts ? t('Вибрано товар «{item}»',{item:t(names[state.slots[selected]])}) : 'Вибери будь-яке вільне місце';
-    shell.render({won,loss,finishing:!!victoryTimer,earned,audio,status,seed:state.seed,freeDetail:level ? null : detail(state)});
+    shell.render({won,loss,earned,audio,status,seed:state.seed,freeDetail:level ? null : detail(state)});
     if(loss && combo) clearStreak();
     if(level) {
       displayTime(clock.remaining());
@@ -301,18 +301,11 @@ export function createSession(context) {
       delete campaign.boards[level];
       campaign.level = current();
     }
-    if(finished && animate) {
-      victoryTimer=setTimeout(()=>{
-        victoryTimer=null;
-        clearStreak();
-        update();
-      },570);
-    }
     update();
     if (animate) {
       if(action.lock!=null && !state.locks[action.lock].left) view.unlock(state.locks[action.lock].shelf);
       const target=Math.floor(i/3);
-      if (action.matched) view.celebrate(target,action.item,combo);
+      if (action.matched) view.celebrate(target,action.item,combo,finished);
       else view.settle(i);
       for (const shelf of action.revealed) view.revealRow(shelf,action.matched && shelf===target);
     }
@@ -359,7 +352,6 @@ export function createSession(context) {
       window.removeEventListener('pagehide',save);
       clock.pause();
       bonusAnimation?.cancel();
-      clearTimeout(victoryTimer);
       clearStreak();
       view.dispose();
       shell.dispose();

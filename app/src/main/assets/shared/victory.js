@@ -3,6 +3,47 @@ import {starLabel, starRow} from './campaign-stars.js';
 const firstStar = 180, interval = 255;
 const colors = ['#ffb21b', '#fc5383', '#7855ea', '#009e99', '#318bf5', '#ff7846'];
 
+// The result is already final. Only the presentation runs on this clock.
+// Start alongside the last move, even if the view still has a completion callback.
+export function bindFinale(board, {winDuration=1100, endFrame}, reveal) {
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let frame, last, duration, elapsed=0;
+  function stop(){
+    cancelAnimationFrame(frame);
+    frame=last=undefined;
+  }
+  function tick(now){
+    frame=undefined;
+    elapsed=Math.min(duration,elapsed+Math.max(0,now-(last ?? now)));
+    last=now;
+    endFrame?.(elapsed/duration);
+    if(elapsed<duration) frame=requestAnimationFrame(tick);
+    else reveal();
+  }
+  return {
+    ready(lost,paused){
+      if(duration===undefined){
+        duration=reduced.matches ? 0 : lost ? 520 : winDuration;
+        board.dataset.ending=lost ? 'loss' : 'win';
+        board.style.setProperty('--ending-time',duration+'ms');
+      }
+      if(elapsed>=duration) return true;
+      board.classList.toggle('ending-paused',paused);
+      if(paused) stop();
+      else if(frame===undefined) frame=requestAnimationFrame(tick);
+      return false;
+    },
+    reset(){
+      stop();
+      elapsed=0;
+      duration=undefined;
+      delete board.dataset.ending;
+      board.style.removeProperty('--ending-time');
+      board.classList.remove('ending-paused');
+    }
+  };
+}
+
 function confetti(overlay) {
   const layer = document.createElement('div');
   layer.className = 'victory-confetti';

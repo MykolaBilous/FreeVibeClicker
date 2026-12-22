@@ -29,6 +29,8 @@ export function createSession(context){
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     endless:{description:endless,format,height:s=>playable(s) ? height(s) : 0},
     resumeMoving:render,
+    winDuration:1800,
+    endFrame:progress=>view.endFrame(progress),
     seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',
     readFreeOptions:()=>boxes.filter(box=>box.checked).map(box=>box.value),
     openCampaign,openFree,
@@ -101,6 +103,7 @@ export function createSession(context){
     if(lastHeight!==height(state)) syncHeight();
     if(pulseReady!==(state.pulse===0)) syncPulse();
     if(state.won || state.lost){
+      if(state.won) effect('finish');
       if(state.level){
         delete data.boards[state.level];
         if(state.won){

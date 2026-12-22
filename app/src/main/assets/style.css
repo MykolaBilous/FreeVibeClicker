@@ -349,9 +349,32 @@ dialog::backdrop { background: #21192f66; }
   background: linear-gradient(160deg, #fffcd0 10%, #ffdf5e 38%, #ffb311 65%, #ff891b);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .board[data-ending]::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 48%, transparent 44%, #ffdf7055 77%, #fff4abcc);
+    animation: finish-glow var(--ending-time) ease-out both;
+  }
+  .board[data-ending=loss]::after {
+    background: radial-gradient(ellipse at center, transparent 35%, #1b133e91);
+    animation-name: finish-dim;
+  }
+  .board.ending-paused::after { animation-play-state: paused; }
+  .board[data-ending] :is(.game-topbar,.game-footer) { opacity: .46; transition: opacity .4s ease-in; }
+  .board[data-ending] #overlay { z-index: 2; animation: reveal-result .4s ease-out both; }
+  .board[data-ending=loss] #overlay strong { animation: victory-title .36s ease-out both; }
   .is-victory > strong { animation: victory-title .42s ease-out both; }
   .is-victory .campaign-stars .earned { animation: victory-star .54s ease-out backwards; }
 }
+@keyframes finish-glow {
+  0%, 18% { opacity: 0; transform: scale(1.26); }
+  68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+@keyframes finish-dim {
+  from { opacity: 0; transform: scale(1.24); }
+  to { opacity: .9; transform: scale(1); }
+}
+@keyframes reveal-result { from { opacity: 0; } to { opacity: 1; } }
 @keyframes victory-title {
   from { opacity: 0; transform: translateY(12px) scale(.95); }
   to { opacity: 1; transform: none; }

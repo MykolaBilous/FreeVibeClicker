@@ -32,7 +32,7 @@ function dot(ctx,x,y,r,color){
 }
 
 function view({canvas,get,canInteract,change,update}){
-  let s,board,frame,previous,dragging,guide,height,floor;
+  let s,board,frame,previous,dragging,guide,height,floor,ending=0;
   const keys=new Set();
   const desktop=matchMedia('(hover:hover) and (pointer:fine)');
   const button=get('orbit-fire');
@@ -130,7 +130,9 @@ function view({canvas,get,canInteract,change,update}){
     }
   }
   function drawEffect(ctx,event){
-    const {block,type,age}=event;
+    const {block,type}=event;
+    const age=event.age+ending*2;
+    if(age>=1) return;
     ctx.globalAlpha=1-age;
     if(type==='catch' || type==='save'){
       icon(ctx,event.kind ?? 'flash',event.x,event.y-age*44,26+age*10);
@@ -153,6 +155,8 @@ function view({canvas,get,canInteract,change,update}){
     ctx.drawImage(layer,0,0,width,height);
     hud(ctx);
     ctx.beginPath();ctx.rect(0,ceiling,width,height-ceiling);ctx.clip();
+    const fade=Math.max(0,1-ending*3);
+    ctx.globalAlpha=fade;
     if(s.shield){
       ctx.fillStyle='#37fbff';ctx.fillRect(0,floor+34,width,4);
       ctx.fillStyle='white';ctx.fillRect(0,floor+34,width,1);
@@ -162,10 +166,32 @@ function view({canvas,get,canInteract,change,update}){
       ctx.fillStyle='#fffbd7';ctx.fillRect(shot.x-1,shot.y,2,13);
     }
     for(const event of effects) drawEffect(ctx,event);
-    ctx.globalAlpha=1;
+    ctx.globalAlpha=fade;
     for(const drop of s.drops) icon(ctx,drop.kind,drop.x,drop.y,24);
     const ship=model.shipIndex(s);
     const h=[19,23,28,31,34][ship];
+    ctx.save();
+    ctx.globalAlpha=1;
+    if(ending && s.lives){
+      // Wait for the final impact, ignite the engines and climb out of the arena.
+      const thrust=Math.max(0,(ending-.2)/.8);
+      ctx.translate(0,-(height+80)*thrust*thrust);
+      for(const x of [s.paddle-s.half*.5,s.paddle+s.half*.5]){
+        const length=thrust*(145+16*Math.sin(thrust*50));
+        for(const [w,color] of [[8,'#55eaffb3'],[4,'#fffbc5']]){
+          ctx.fillStyle=color;
+          ctx.beginPath();
+          ctx.moveTo(x-w,floor+h*.6);
+          ctx.lineTo(x,floor+h*.6+length*w/8);
+          ctx.lineTo(x+w,floor+h*.6);
+          ctx.fill();
+        }
+      }
+    }else if(!s.lives){
+      ctx.translate(s.paddle,floor+66*ending*ending);
+      ctx.rotate(.42*ending);
+      ctx.translate(-s.paddle,-floor);
+    }
     fleet.draw(ctx,ships,ship,s.paddle-s.half,floor,s.half*2,h);
     ctx.fillStyle=s.timers.magnet ? '#fa99ff' : '#a9faff';
     ctx.beginPath();
@@ -175,6 +201,8 @@ function view({canvas,get,canInteract,change,update}){
     ctx.lineTo(s.paddle+s.half,floor+h*.46);
     ctx.globalAlpha=.28;ctx.fill();ctx.globalAlpha=1;
     ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.6;ctx.stroke();
+    ctx.restore();
+    if(!s.lives || !fade){ctx.restore();return;}
     if(guide) for(const [x,y] of guide) dot(ctx,x,y,2,'#8cffff');
     const tint=s.timers.fire ? '#ffb221' : '#60efff';
     const r=ballRadius(s);
@@ -263,7 +291,7 @@ function view({canvas,get,canInteract,change,update}){
   }
   function sync(){
     if(!s.dy) trail.length=0;
-    if(!s.dy && !s.hold) effects.length=0;
+    if(!s.dy && !s.hold && s.blocks.length) effects.length=0;
     draw();
     if(!canInteract() || guide) return stop();
     schedule();
@@ -359,7 +387,8 @@ function view({canvas,get,canInteract,change,update}){
     }
   }
   return {
-    start(record){stop();effects.length=0;s=record;guide=null;resize();},resize,sync,
+    start(record){stop();ending=0;effects.length=0;s=record;guide=null;resize();},resize,sync,
+    endFrame(progress){ending=progress;draw();},
     status(){
       if(guide) return resume;
       if(s.hold || s.extras.some(b=>b.hold)) return desktop.matches ? keyboardHold : hold;

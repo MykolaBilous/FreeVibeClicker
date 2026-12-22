@@ -1504,6 +1504,19 @@ export function bastionView(area, canvas, {
       muzzleFlash = {angle, start: now, duration: 165};
       recoilAnim = {start: now, duration: 230};
     },
+    celebrate(now) {
+      if (reduced.matches) return;
+      // Answer the last explosion with two rings of the tower's shell colours.
+      const {x, y} = tower(state, getTrack(state.trackIndex));
+      for (let i = 0; i < 36; i++) {
+        const angle = i * Math.PI / 18;
+        const distance = i % 2 ? 65 : 106;
+        bursts.push({
+          wx: x, wy: y, vx: Math.cos(angle) * distance, vy: Math.sin(angle) * distance,
+          color: i % SHELL_PALETTE.length, start: now + (i % 2 ? 390 : 210), duration: 680, r: 5
+        });
+      }
+    },
     spawnPopEffect(popEvent, comboText) {
       if (reduced.matches) return;
       const now = performance.now();

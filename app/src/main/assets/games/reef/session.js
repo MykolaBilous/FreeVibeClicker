@@ -45,7 +45,7 @@ const controls=[
 ];
 
 function view({canvas,canInteract,change,get}){
-  let s,board,slots,width,height,armed,mark,message,timer,frame,motion;
+  let s,board,slots,width,height,armed,mark,message,timer,frame,motion,ending;
   const undo=get('reef-undo');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const faces=bitmap(specimens.url,draw);
@@ -66,8 +66,24 @@ function view({canvas,canInteract,change,get}){
     if(!width || !height) return;
     board=fit(canvas,width,height);
     slots=layout(s,width,height);
-    stopMotion();
+    if(ending==null) stopMotion();
+    else if(motion?.from) motion.from=motion.flip ? slots.stock : slots.stack(s.history.at(-1).action,0);
     draw();
+  }
+
+  function bubbles(ctx,top,t){
+    for(let i=0;i<28;i++){
+      const p=t-i%7*.048;
+      if(p<=0) continue;
+      const x=width/2+Math.sin(i*2.4)*width*.45*(1-(1-p)**3)+7*Math.sin(10*p+i);
+      const y=top.y+top.h*.3-p*height*(.55+i%4*.18);
+      const r=3+i%5;
+      if(y< -r) continue;
+      ctx.globalAlpha=Math.min(1,p*8,(1-t)*5);
+      dot(ctx,x,y,r,i%3 ? '#a3fff69c' : '#ffdb72ce');
+      dot(ctx,x-r*.28,y-r*.34,r*.33,'#fff');
+    }
+    ctx.globalAlpha=1;
   }
 
   function draw(){
@@ -76,8 +92,8 @@ function view({canvas,canInteract,change,get}){
     const {stock:deck,top,pearl:bonus,labelY,statusY}=slots;
     const ready=s.charge===model.pearl;
     const blocked=!model.hasMatch(s);
-    const now=performance.now();
-    const p=motion ? Math.min(1,(now-motion.start)/210) : 1;
+    const p=motion ? Math.min(1,ending==null ? (performance.now()-motion.start)/210 : ending*3) : 1;
+    const cleared=ending!=null && !model.lost(s);
     const shake=i=>motion?.bump===i ? Math.sin(4*Math.PI*p)*(1-p)*6 : 0;
     ctx.clearRect(0,0,width,height);
 
@@ -112,7 +128,7 @@ function view({canvas,canInteract,change,get}){
       }
       card('stock',deck);
       caption(ctx,s.stock.length,deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35);
-      if(mark==='draw' || blocked && !ready) outline(deck,'#77ffe1');
+      if(!cleared && (mark==='draw' || blocked && !ready)) outline(deck,'#77ffe1');
     }else{
       box(ctx,deck.x,deck.y,deck.w,deck.h,8,'#002c39a6','#ecdbac85');
       caption(ctx,'0',deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35,'#c2c9be');
@@ -131,7 +147,7 @@ function view({canvas,canInteract,change,get}){
       dot(ctx,x,y,bonus.w*.08,'#efc878');
       dot(ctx,x,y,bonus.w*.065,i<s.charge ? '#b0fff4' : '#073343');
     }
-    if(armed || ready && blocked && mark===null) outline(bonus,'#75ffe0');
+    if(!cleared && (armed || ready && blocked && mark===null)) outline(bonus,'#75ffe0');
     if(motion?.reward){
       ctx.globalAlpha=1-p;
       for(let i=0;i<10;i++){
@@ -158,7 +174,16 @@ function view({canvas,canInteract,change,get}){
       box(ctx,(width-band)/2,statusY-14,band,28,14,'#002636e8','#dbae69');
       caption(ctx,title,width/2,statusY,size*Math.min(1,(band-16)/textWidth));
     }
-    outline(top,'#a1ffec');
+    const ripple=cleared ? Math.max(0,(ending-.29)/.71) : 0;
+    if(ripple) bubbles(ctx,top,ripple);
+    ctx.save();
+    if(ripple){
+      const lift=Math.sin(Math.PI*Math.min(1,ripple*2.5));
+      ctx.translate(width/2,top.y+top.h);
+      ctx.scale(1+.08*lift,1+.08*lift);
+      ctx.translate(-width/2,-top.y-top.h);
+    }
+    outline(top,ripple ? '#ffdc67' : '#a1ffec');
     card(motion?.from ? motion.previous : s.top,top);
     if(motion?.from){
       const {from}=motion;
@@ -170,6 +195,7 @@ function view({canvas,canInteract,change,get}){
         x:lerp(from.x,top.x)+w*(1-flip)/2,y:lerp(from.y,top.y)-Math.sin(p*Math.PI)*14,w:w*flip,h
       });
     }
+    ctx.restore();
   }
   function stopMotion(){
     cancelAnimationFrame(frame);
@@ -183,7 +209,11 @@ function view({canvas,canInteract,change,get}){
   function sync(){
     undo.disabled=!canInteract() || !s.moves;
     clearTimeout(timer);
-    if(!canInteract() || reduce.matches) stopMotion();
+    if(!reduce.matches && (model.lost(s) || model.progress(s)[0]===s.size)){
+      // Hand the final card to the shared, pausable clock.
+      cancelAnimationFrame(frame);
+      ending??=0;
+    } else if(!canInteract() || reduce.matches) stopMotion();
     if(canInteract() && message) timer=setTimeout(()=>{message=null;change();},1250);
     draw();
   }
@@ -239,7 +269,12 @@ function view({canvas,canInteract,change,get}){
     change(effect ?? 'arrowBump');
   };
   return {
-    start(record){s=record;reset();resize();},resize,sync,status,
+    start(record){s=record;ending=null;reset();resize();},resize,sync,status,
+    endFrame(progress){
+      ending=progress;
+      if(progress>=1/3) motion=null;
+      draw();
+    },
     hint(){
       if(mark!=null) return false;
       reset();

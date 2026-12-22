@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
+import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
@@ -1697,6 +1698,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   await page.tap('#leave');
 
   // Campaign level 1 -> solve via hints with 0 mistakes -> 3 stars -> advance to level 2
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.tap('[data-game=sudoku] button');
   await page.tap('#campaign-tab');
   await page.tap('#start-mode');
@@ -1705,7 +1707,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   const initialCount = await page.innerText('#cells-count');
   for (let step = 0; step < 20; step++) {
-    if (!(await page.isHidden('#resume'))) break;
+    if (await page.isDisabled('#hint')) break;
     await page.tap('#hint');
     const s = await sudokuInspect(page);
     const k = s.keys.find(entry => entry.suggested);
@@ -1931,6 +1933,7 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
     }));
   });
   await page.reload();
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.tap('[data-game=color-bastion] button');
   await page.tap('#start-mode');
   assert.equal(await page.innerText('#bastion-theme'), 'Mountain Pass');
@@ -2281,6 +2284,98 @@ test('Record streak rolls to the next deal automatically and preserves both save
   assert.equal((await read()).recordBest,2);
 });
 
+async function finalePage(t,locale='uk-UA',viewport={width:360,height:640}){
+  const page=await browser.newPage({locale,viewport,isMobile:true,hasTouch:true,reducedMotion:'no-preference'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.clock.install({time:new Date('2025-01-01T00:00:00Z')});
+  await page.goto(origin+'/index.html');
+  await page.clock.pauseAt(new Date('2025-01-01T00:01:00Z'));
+  return page;
+}
+
+test('Starpaws saves on crossing, finishes its jump in visible time and resets on advance',async t=>{
+  const page=await finalePage(t,'uk-UA',{width:320,height:568});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const key='free-vibe-clickers:game:starpaws:v1';
+  const frame=()=>page.locator('#starpaws-board').evaluate(el=>el.toDataURL());
+  const hide=hidden=>page.evaluate(hidden=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  const first=paws.campaignBoard(1);
+  first.x=12;
+  first.peak=first.y=first.size*10-1;
+  const second=paws.campaignBoard(2);
+  second.y=paws.bottom(second)-25;
+  second.vy=-100;
+  await page.evaluate(({key,first,second})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:first,2:second}})),{key,first,second});
+  await page.tap('#play-starpaws');
+  await page.tap('#start-mode');
+  await page.clock.runFor(200);
+  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  assert.equal(saved.completed,1);
+  assert.equal(saved.stars[1],3);
+  assert.equal(saved.boards[1],undefined);
+  assert.ok(await page.isDisabled('#hint'));
+  assert.ok(await page.isHidden('#overlay'));
+  const takeoff=await frame();
+  await page.clock.runFor(520);
+  assert.ok(await frame()!==takeoff);
+  await hide(true);
+  const paused=await frame();
+  await page.clock.runFor(3000);
+  assert.ok(await frame()===paused);
+  await hide(false);
+  await page.setViewportSize({width:667,height:320});
+  await page.clock.runFor(800);
+  assert.ok(await page.isHidden('#overlay'));
+  await page.clock.runFor(500);
+  assert.equal(await page.locator('#victory-stars .earned').count(),3);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:profile:v1')).wins.starpaws),1);
+  await page.tap('#resume');
+  await page.clock.runFor(150);
+  assert.ok(await page.isHidden('#overlay'));
+  assert.equal(await page.locator('.victory-confetti').count(),0);
+  await page.clock.runFor(500);
+  assert.ok(await page.isVisible('#loss-exit'));
+  assert.equal(await page.innerText('#overlay-title'),'Кіт упав');
+  assert.deepEqual(errors,[]);
+});
+
+test('Record win pauses the final card for exit confirmation before the five-second countdown',async t=>{
+  const page=await finalePage(t,'en-US');
+  const key='free-vibe-clickers:game:reef:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const board=reefModel.create(12,23);
+  while(reefModel.progress(board)[0]<board.size-1) assert.ok(reefModel.play(board,reefModel.hint(board)));
+  const run={seed:board.seed,size:board.size,streak:2,series:12,board};
+  await page.evaluate(({key,run})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{},recordRun:run})),{key,run});
+  await page.tap('#play-reef');
+  await page.tap('#record-tab');
+  await page.tap('#start-mode');
+  await tapReef(page,board,reefModel.hint(board));
+  await page.clock.runFor(240);
+  assert.equal((await read()).recordRun.streak,3);
+  assert.ok(await page.isHidden('#overlay'));
+  assert.ok(await page.isDisabled('#reef-undo'));
+  await page.evaluate(()=>window.handleGameBack());
+  await page.clock.runFor(7000);
+  assert.ok(await page.isVisible('#record-exit'));
+  assert.equal((await read()).recordRun.board,undefined);
+  await page.tap('#record-exit [data-close]');
+  await page.waitForSelector('#record-exit',{state:'hidden'});
+  await page.clock.runFor(400);
+  assert.ok(await page.isHidden('#record-countdown'));
+  await page.clock.runFor(600);
+  assert.equal(await page.innerText('#record-countdown'),'Next round in 5s');
+  await page.clock.runFor(5300);
+  assert.equal(await page.innerText('#level-label'),'Round 4');
+  assert.ok(await page.isHidden('#overlay'));
+  assert.equal((await read()).recordRun.streak,3);
+});
+
 test('Starpaws has 100 levels, configurable elements, live controls and an independent height record',async t=>{
   const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -2375,6 +2470,28 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
       assert.ok(await body.evaluate(el=>el.clientWidth>=el.scrollWidth && el.clientHeight>100));
     }
   }
+});
+
+test('Leaving during the final hop in Grove preserves the win and cancels the old result', async t=>{
+  const page=await finalePage(t);
+  const key='free-vibe-clickers:game:grove:v1';
+  const maze=groveModel.create(6,45);
+  for(const cell of groveModel.route(maze).slice(0,-1)) groveModel.step(maze,cell);
+  await page.evaluate(({key,maze})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:maze}})),{key,maze});
+  await page.tap('#play-grove');
+  await page.tap('#start-mode');
+  await page.keyboard.press(maze.pos+1===maze.exit ? 'ArrowRight' : 'ArrowDown');
+  await page.clock.runFor(300);
+  assert.ok(await page.isHidden('#overlay'));
+  assert.ok(await page.isDisabled('#hint'));
+  await page.evaluate(()=>window.handleGameBack());
+  await page.tap('#play-grove');
+  await page.tap('#start-mode');
+  await page.clock.runFor(2000);
+  assert.equal(await page.innerText('#level-count'),'2 / 100');
+  assert.ok(await page.isHidden('#overlay'));
+  assert.ok(await page.isEnabled('#hint'));
+  assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).stars[1],key),3);
 });
 
 test('Reef, Grove and Orbit save independent seeded boards through pause and rotation', async t => {

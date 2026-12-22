@@ -16,6 +16,7 @@ function orientation(yaw,pitch) {
 
 export function createCube(canvas, onPiece, canInteract = () => false) {
   const context = canvas.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let pieces = [], faceHits = [];
   let cellOwners = new Map();
   let gridSize = 7, zoom, panX, panY, axes;
@@ -100,6 +101,21 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       context.fillStyle = color;
       context.fill();
     }
+    // A single band of sunlight travels across all visible faces as the goal leaves.
+    let glint;
+    if (motion?.complete && !reduced.matches) {
+      const t = (motion.elapsed - 170) / (motion.duration + motion.hold - 170);
+      if (t > 0) {
+        const span = Math.min(width,height) * .6;
+        const x = t * (width + height + 2*span) - span;
+        glint = context.createLinearGradient(x-span,0,x,span);
+        glint.addColorStop(0,'#ffbb2900');
+        glint.addColorStop(.36,'#ffbe4199');
+        glint.addColorStop(.5,'#fffbd4');
+        glint.addColorStop(.64,'#ffbe4199');
+        glint.addColorStop(1,'#ffbb2900');
+      }
+    }
     faceHits = [];
     faces.forEach((face,index) => {
       if (rotate(face.normal)[2] <= .001) return;
@@ -108,6 +124,10 @@ export function createCube(canvas, onPiece, canInteract = () => false) {
       path(corners,true);
       context.fillStyle = colors[index];
       context.fill();
+      if (glint) {
+        context.fillStyle = glint;
+        context.fill();
+      }
       context.strokeStyle = '#b5b1aa';
       context.lineWidth = 1;
       context.stroke();

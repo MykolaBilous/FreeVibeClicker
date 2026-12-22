@@ -83,7 +83,6 @@ export function createSession(context) {
   campaign.boards ??= {};
   const stars = campaignStars(campaign, score);
   const current = () => currentStage(campaign.completed);
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   function save() {
     if (level && state && !canContinue(state)) {
@@ -102,7 +101,6 @@ export function createSession(context) {
   let activeHint = null;
   let noteMode = false;
   let earned = 0;
-  let victoryTimer = null;
 
   const detail = record => t(tierForSize(record.size));
 
@@ -227,7 +225,6 @@ export function createSession(context) {
     }
 
     const finished = result.correct && remainingCells(state) === 0;
-    const animate = !reduced.matches;
 
     if (finished && level) {
       earned = stars.finish(level, {mistakes: state.mistakes});
@@ -236,16 +233,8 @@ export function createSession(context) {
       campaign.level = current();
     }
 
-    if (finished && animate) {
-      clearTimeout(victoryTimer);
-      victoryTimer = setTimeout(() => {
-        victoryTimer = null;
-        update();
-      }, 420);
-    }
-
     update();
-    view.animatePlacement(cell, result.correct, result.completedUnits);
+    view.animatePlacement(cell, result.correct, result.completedUnits, finished);
     save();
   }
 
@@ -303,12 +292,11 @@ export function createSession(context) {
     if (!state) return;
     const filled = filledCorrect(state);
     const total = state.total;
-    const won = filled === total && !victoryTimer;
+    const won = filled === total;
 
     shell.render({
       won,
       loss: false,
-      finishing: Boolean(victoryTimer),
       earned,
       audio,
       status: statusMessage(won),
@@ -350,8 +338,6 @@ export function createSession(context) {
   }
 
   function start(record) {
-    clearTimeout(victoryTimer);
-    victoryTimer = null;
     state = record;
     selected = null;
     highlightDigit = null;
@@ -380,7 +366,6 @@ export function createSession(context) {
     },
     dispose() {
       window.removeEventListener('pagehide', save);
-      clearTimeout(victoryTimer);
       view.dispose();
       shell.dispose();
     }

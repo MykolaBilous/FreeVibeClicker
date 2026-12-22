@@ -4,7 +4,7 @@ import {showDialog} from './dialogs.js';
 import {bindLevelTasks} from './level-tasks.js';
 import {bindTabs} from './preferences.js';
 import {showLevelMap} from './level-map.js';
-import {bindVictory} from './victory.js';
+import {bindFinale,bindVictory} from './victory.js';
 import {nextRound,validRun,recordClock} from './record-run.js';
 
 // All games use the same launch, pause and board lifecycle. Only game rules
@@ -43,6 +43,8 @@ export function bindGameShell(context, options) {
   const tasks = bindLevelTasks(root);
   const overlay=get('overlay');
   const victory = bindVictory(overlay,get('victory-stars'),t);
+  let latestState;
+  const finale=bindFinale(overlay.parentElement,options,()=>render(latestState));
   // Chrome can dispatch the winning board tap's click to a newly visible button.
   let pressedAction;
   overlay.onpointerdown=event=>{pressedAction=event.target.closest('button');};
@@ -83,6 +85,7 @@ export function bindGameShell(context, options) {
     get('game').hidden=false;
     lossPlayed = false;
     audio?.stopJingles?.();
+    finale.reset();
     victory.reset();
     tasks.reset(mode!=='campaign' || level>3);
   }
@@ -96,15 +99,18 @@ export function bindGameShell(context, options) {
   }
 
   function render(state) {
+    latestState=state;
     const {earned,status,seed} = state;
     const stateAudio = state.audio ?? audio;
     won = state.won;
     loss = state.loss;
     finishing = !!state.finishing;
+    const ended=won || loss || finishing;
+    const ready=ended && finale.ready(!!loss,pause.paused) && !finishing;
     const record=mode==='record';
     if(record){
       if(loss) delete saveData.recordRun;
-      clock.sync(won,won || loss || finishing);
+      clock.sync(ready && won,ended);
     }
     // A solved board may still be playing its final animation when the user leaves.
     if (!winRecorded && !loss && (won || finishing)) {
@@ -129,9 +135,9 @@ export function bindGameShell(context, options) {
       get('level-count').textContent=mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     }
     announce(status);
-    get('overlay').hidden = !won && !loss && (!pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls'));
-    if (won && !pause.paused) victory.show(earned,settings.sound ? stateAudio : undefined);
-    if (loss && !pause.paused && !lossPlayed) {
+    overlay.hidden = ended ? !ready : !pause.paused || pause.has('menu') || pause.has('settings') || pause.has('controls');
+    if (ready && won && !pause.paused) victory.show(earned,settings.sound ? stateAudio : undefined);
+    if (ready && loss && !pause.paused && !lossPlayed) {
       lossPlayed = true;
       if (settings.sound) stateAudio?.loss?.();
     } else if (!loss) {
@@ -158,8 +164,7 @@ export function bindGameShell(context, options) {
     }
     get('loss-exit').hidden=!loss && !(won && record);
     get('replay-level').hidden=!won || record;
-    get('replay-level').disabled=pause.paused;
-    get('resume').disabled = pause.paused || !(won || loss);
+    get('replay-level').disabled=get('resume').disabled=pause.paused || !ready;
     get('resume').hidden = !(won || loss);
     get('pause').disabled = finishing || won || !!loss;
     const showControls = settings.controls==='screen' ||
@@ -401,6 +406,7 @@ export function bindGameShell(context, options) {
   }
   function dispose() {
     clock.dispose();
+    finale.reset();
     lossPlayed = false;
     audio?.stopJingles?.();
     victory.reset();
