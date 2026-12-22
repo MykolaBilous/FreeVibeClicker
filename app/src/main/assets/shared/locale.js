@@ -24,6 +24,8 @@ export const english={
   "Вигравай випадкові раунди поспіль. Наступний почнеться автоматично. Поразка або вихід завершують серію.": "Win random rounds in a row. The next round starts automatically. Losing or leaving ends your streak.",
   "Раунд {round}": "Round {round}",
   "Серія {score} · Рекорд {best}": "Streak {score} · Best {best}",
+  "Серія {score} · Новий рекорд!": "Streak {score} · New best!",
+  "Новий рекорд!": "New best!",
   "Рекорд {best}": "Best {best}",
   "Наступний раунд": "Next round",
   "Нова спроба": "New run",

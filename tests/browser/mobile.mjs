@@ -2201,7 +2201,7 @@ test('Record streak rolls to the next deal automatically and preserves both save
     assert.ok(reefModel.play(state,move));
   }
   await page.waitForSelector('#record-result');
-  assert.equal(await page.innerText('#record-result'),'Streak 1 · Best 1');
+  assert.equal(await page.innerText('#record-result'),'Streak 1 · New best!');
   assert.ok(await page.isHidden('#replay-level'));
   await page.waitForFunction(()=>document.getElementById('level-label').textContent==='Round 2');
   await page.tap('#pause');
@@ -2255,8 +2255,20 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   assert.deepEqual((await read()).free,original);
   await page.tap('#play-starpaws');
   await page.tap('#record-tab');
+  await page.evaluate(()=>{
+    let seed=555;
+    crypto.getRandomValues=words=>{words[0]=seed++;return words;};
+  });
   await page.tap('#start-mode');
-  await page.waitForFunction(()=>parseInt(document.getElementById('height-count').textContent)>0);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForSelector('#loss-exit');
+  await page.keyboard.up('ArrowRight');
+  assert.equal(await page.innerText('#record-result'),'New best!');
+  const firstBest=(await read()).recordBest;
+  assert.equal(await page.innerText('#game-result'),'Height '+firstBest+' m');
+  await page.tap('#resume');
+  await page.waitForSelector('#overlay',{state:'hidden'});
+  assert.equal(await page.innerText('#level-count'),'Best '+firstBest+' m');
   await page.tap('#pause');
   await page.tap('#leave');
   const saved=await read();

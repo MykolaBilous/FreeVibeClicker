@@ -55,12 +55,13 @@ export function bindGameShell(context, options) {
   const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
   // Only the best score persists. Random rounds never occupy a campaign or builder slot.
   const endless = options.endless;
-  let streak=0, roundSeed, nextRoundTimer;
+  let streak=0, previousBest, roundSeed, nextRoundTimer;
   const best = () => saveData.recordBest ?? 0;
   const bestText = () => endless ? endless.format(best()) : t('Перемог поспіль — {count}', {count:best()});
   function recordRound(reset=false) {
     clearTimeout(nextRoundTimer);
     mode='record';
+    previousBest=best();
     if(reset) streak=0;
     roundSeed=freshSeed(roundSeed);
     const random=seededRandom(roundSeed);
@@ -141,7 +142,10 @@ export function bindGameShell(context, options) {
     }
     get('record-result').hidden=!record || !(won || loss);
     if(record) {
-      get('record-result').textContent=endless ? bestText() : t('Серія {score} · Рекорд {best}',{score:streak,best:best()});
+      const improved=best()>previousBest;
+      get('record-result').textContent=endless
+        ? improved ? t('Новий рекорд!') : t('Рекорд {best}',{best:bestText()})
+        : t(improved ? 'Серія {score} · Новий рекорд!' : 'Серія {score} · Рекорд {best}',{score:streak,best:best()});
       get('resume').textContent=t(loss ? 'Нова спроба' : 'Наступний раунд');
       clearTimeout(nextRoundTimer);
       if (won && !pause.paused && !endless) nextRoundTimer=setTimeout(()=>recordRound(),2000);

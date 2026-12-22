@@ -215,6 +215,7 @@ dialog::backdrop { background: #21192f66; }
 .record-banner strong { display:block; font-size:1.12rem; margin-top:3px; }
 #record-description { font-size:.94rem; color:var(--muted); line-height:1.45; margin:12px 0 0; }
 #record-result { color:#493668; font-weight:700; }
+#overlay:has(#record-result:not([hidden])) #game-result { font-size:1.25rem; font-weight:700; }
 @media (max-height:400px) {
   .record-banner { padding:6px 10px; }
   #record-description { margin-top:5px; font-size:.85rem; }

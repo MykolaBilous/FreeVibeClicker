@@ -66,8 +66,8 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
-      <span id="record-result" hidden></span>
       ${showResult ? '<span id="game-result" hidden></span>' : ''}
+      <span id="record-result" hidden></span>
       <span id="victory-stars" role="img" hidden></span>
       ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
       <button id="resume" class="primary">Продовжити</button>
