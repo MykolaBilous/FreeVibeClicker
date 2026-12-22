@@ -2866,6 +2866,59 @@ test('Orbit reports the score and preserves the best result on replay',async t=>
   assert.equal(saved.boards[1].points,0);
 });
 
+test('Desktop Play opens all eight games when an older victory module is cached',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:1366,height:768}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  // An older cached victory.js only exports bindVictory. A new game shell
+  // importing bindFinale from that URL would silently fail on every card.
+  await page.route(origin+'/shared/victory.js',route=>route.fulfill({
+    contentType:'text/javascript',body:'export function bindVictory() {}'
+  }));
+  const scripts=[],errors=[];
+  page.on('request',request=>{
+    if(request.resourceType()==='script') scripts.push(new URL(request.url()));
+  });
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/index.html');
+  const cards=page.locator('#catalog .primary');
+  assert.equal(await cards.count(),8);
+  for(const button of await cards.all()){
+    await button.click();
+    await page.waitForSelector('#launch[open]');
+    await page.click('#start-mode');
+    await page.waitForSelector('#game canvas');
+    await page.click('#pause');
+    await page.click('#leave');
+    await page.waitForSelector('#menu');
+  }
+  const revision=scripts.find(url=>url.pathname==='/app.js').searchParams.get('v');
+  assert.ok(revision);
+  for(const url of scripts) assert.equal(url.searchParams.get('v'),revision,url.pathname);
+  assert.deepEqual(errors,[]);
+});
+
+test('A failed game download offers a working reload and keeps progress',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  await page.route(url=>url.pathname==='/games/starpaws/session.js',route=>route.abort(),{times:1});
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:starpaws:v1';
+  const progress={completed:5,boards:{},recordBest:174};
+  await page.evaluate(({key,progress})=>localStorage.setItem(key,JSON.stringify(progress)),{key,progress});
+  await page.tap('#play-starpaws');
+  await page.waitForSelector('#launch-error[open]');
+  assert.equal(await page.innerText('#reload-game'),'Reload page');
+  assert.ok(await page.isEnabled('#play-starpaws'));
+  await Promise.all([page.waitForEvent('load'),page.tap('#reload-game')]);
+  await page.tap('#play-starpaws');
+  await page.waitForSelector('#launch[open]');
+  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),progress);
+  await page.tap('#start-mode');
+  assert.equal(await page.innerText('#level-count'),'6 / 100');
+});
+
 test('WebView update isolates old modules and recovers incomplete Orbit and Reef saves',async t=>{
   const context=await browser.newContext({locale:'uk-UA',viewport:{width:384,height:824},
     deviceScaleFactor:2.8125,isMobile:true,hasTouch:true});

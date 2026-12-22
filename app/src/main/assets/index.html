@@ -5,10 +5,43 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f6f1">
 <title>Free Vibe Clickers</title>
+<link rel="icon" type="image/webp" href="cover.webp">
 <link rel="preload" href="freevibe-pop.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <style>.booting body{visibility:hidden}</style>
-<script type="module" src="app.js"></script>
+<script>
+// The local static server caches each JS file independently. Give every import
+// (including lazy games) the same revision before resolving the entry module.
+// Android already serves the entire graph under /apk-<version>/.
+if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
+  const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  const revision = local ? Date.now() : 2; // Bump with the stylesheet for static releases.
+  const imports = {};
+  function modules(folder, names) {
+    for (const name of names.split(' ')) {
+      const path = './' + folder + name + '.js';
+      imports[path] = path + '?v=' + revision;
+    }
+  }
+  modules('', 'app cube-session cube model random');
+  modules('shared/', 'audio campaign campaign-stars canvas-session catalog control-guide countdown dialogs');
+  modules('shared/', 'game-icons game-markup game-shell gestures level-map level-tasks locale pause');
+  modules('shared/', 'platform preferences profile record-run registry scene storage victory');
+  modules('games/arrow-cube/', 'locales markup stars');
+  modules('games/bastion/', 'adventure art effects locales model session view');
+  modules('games/grove/', 'art catalog model session');
+  modules('games/orbit/', 'art catalog formations guide model session');
+  modules('games/reef/', 'art catalog model session');
+  modules('games/shop/', 'art locales model session view');
+  modules('games/starpaws/', 'art catalog markup model session view');
+  modules('games/sudoku/', 'art locales model session view');
+  const map = document.createElement('script');
+  map.type = 'importmap';
+  map.textContent = JSON.stringify({imports});
+  document.head.append(map);
+}
+</script>
+<script type="module">import './app.js';</script>
 </head>
 <body>
 <main>
@@ -82,6 +115,16 @@
     </div>
   </section>
   <div id="session-root"></div>
+  <dialog id="launch-error" aria-labelledby="launch-error-title">
+    <div class="sheet">
+      <div class="sheet-heading">
+        <h2 id="launch-error-title">Не вдалося відкрити гру</h2>
+        <button class="close-button" data-close aria-label="Закрити"></button>
+      </div>
+      <p class="sheet-body">Онови сторінку й спробуй ще раз.</p>
+      <div class="sheet-footer"><button class="primary" id="reload-game">Оновити сторінку</button></div>
+    </div>
+  </dialog>
   <dialog id="profile" aria-labelledby="profile-title">
     <div class="sheet">
       <div class="sheet-heading"><h2 id="profile-title">Профіль</h2><button class="close-button" data-close aria-label="Закрити"></button></div>

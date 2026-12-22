@@ -50,6 +50,7 @@ bindPreferences(get('preferences'),settings,(name,live)=>{
   }
 });
 get('settings').onclick=()=>{showDialog(get('preferences'));pause.set('settings',true);};
+get('reload-game')?.addEventListener('click',()=>location.reload());
 get('preferences').onclose=()=>pause.set('settings',get('preferences').open);
 window.handleGameBack=()=>dismissDialog() || Boolean(active?.back?.());
 document.addEventListener('keydown',event=>{
@@ -84,6 +85,7 @@ async function launch(game, button) {
     console.error(error);
     home();
     root.replaceChildren();
+    if(get('launch-error')) showDialog(get('launch-error'));
   } finally {
     loading = false;
     button.disabled = false;
