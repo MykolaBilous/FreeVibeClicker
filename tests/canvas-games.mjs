@@ -13,14 +13,17 @@ for (const game of [reef,grove,orbit]) {
     assert.deepEqual(game.create(size,seed,level),s);
     assert.deepEqual(JSON.parse(JSON.stringify(s)),s);
     if(game===reef) {
-      for(let i=0;i<size;i++){
-        const pair=reef.hint(s);
-        assert.equal(pair.length,2);
-        assert.ok(reef.link(s,...pair).length<=4);
-        assert.equal(reef.pick(s,pair[0]),'place');
-        assert.equal(reef.pick(s,pair[1]),'match');
+      assert.equal(s.piles.flat().length,size);
+      assert.ok(reef.hasMatch(s));
+      for(let i=0;i<size+reef.limit(s);i++){
+        assert.ok(reef.canResume(s));
+        const action=reef.hint(s);
+        assert.equal(reef.play(s,action),action==='draw' ? 'place' : 'match');
+        if(i===4) assert.equal(s.charge,reef.pearl);
       }
-      assert.ok(s.cards.every(face=>face===null));
+      assert.ok(s.piles.every(pile=>!pile.length));
+      assert.equal(reef.hint(s),null);
+      assert.equal(reef.play(s,'draw'),undefined);
     } else if(game===grove) {
       assert.equal(s.paths[0].length,2);
       assert.ok(s.paths.flat().length/2>s.paths.length+s.gates.length);
@@ -60,23 +63,49 @@ for (const game of [reef,grove,orbit]) {
   }
 }
 
-const cards=reef.create(8,0);
-cards.cards=[1,2,1,3, 3,4,5,6, 7,5,6,4, 7,2,8,8];
-assert.deepEqual(reef.link(cards,0,2),[[0,0],[0,-1],[2,-1],[2,0]]);
-assert.equal(reef.link(cards,5,11),null);
-reef.pick(cards,5);
-assert.equal(reef.pick(cards,11),'arrowBump');
-assert.equal(cards.misses,1);
-assert.equal(reef.pick(cards,0),'place');
-assert.equal(reef.pick(cards,0),'place');
-assert.equal(cards.selected,null);
-const tide=reef.create(10,0);
-tide.cards[16]=tide.cards[17]=30;
-const above=tide.cards[12];
-reef.pick(tide,16);
-reef.pick(tide,17);
-assert.equal(tide.cards[16],above);
-assert.equal(tide.cards[0],null);
+for(const [a,b] of [[1,10],[1,2],[6,7],[9,10]]){
+  assert.ok(reef.adjacent(a,b) && reef.adjacent(b,a));
+  assert.ok(!reef.adjacent(a,a));
+}
+const cards=campaignBoard(reef,1);
+const original=structuredClone(cards);
+assert.equal(reef.play(cards,0,true),undefined);
+assert.equal(reef.undo(cards),undefined);
+assert.deepEqual(cards,original);
+for(let i=0;i<5;i++) reef.play(cards,reef.hint(cards));
+assert.equal(cards.charge,5);
+const charged=structuredClone(cards);
+assert.equal(reef.play(cards,'draw'),'place');
+assert.equal(cards.charge,5);
+assert.equal(reef.undo(cards),'undo');
+assert.deepEqual(cards,charged);
+assert.ok(!reef.hasMatch(cards));
+assert.equal(reef.play(cards,1),undefined);
+assert.equal(reef.play(cards,1,true),'match');
+assert.equal(cards.charge,0);
+assert.ok(reef.canResume(cards));
+const spent=structuredClone(cards);
+const suggestion=reef.hint(cards);
+assert.deepEqual(cards,spent);
+assert.ok(reef.play(spent,suggestion,true));
+assert.equal(reef.undo(cards),'undo');
+assert.deepEqual(cards,charged);
+while(cards.moves>1) reef.undo(cards);
+assert.equal(cards.charge,1);
+while(cards.stock.length) reef.play(cards,'draw');
+assert.equal(cards.charge,0);
+assert.equal(reef.play(cards,'draw'),undefined);
+assert.equal(reef.score(cards),1);
+reef.undo(cards);
+assert.equal(reef.score(cards),2);
+cards.hints++;
+assert.equal(reef.score(cards),1);
+assert.equal(reef.canResume({...cards,stock:[]}),false);
+assert.equal(reef.canResume({...cards,history:[null]}),false);
+assert.equal(reef.canResume({...cards,piles:null}),false);
+assert.equal(reef.canResume({...cards,charge:5}),false);
+while(cards.moves) reef.undo(cards);
+assert.deepEqual(cards,{...original,hints:1});
 
 const volley=orbit.create(8,0);
 const block=(x,y,kind,hp=1)=>({x,y,kind,hp});

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
+import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import { chromium } from 'playwright-core';
 import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
@@ -2015,6 +2016,13 @@ test('Bastion scenes fill both orientations and special shots survive rotation a
   }
 });
 
+async function tapReef(page,state,action){
+  const {x,y,width,height}=await page.locator('#reef-board').boundingBox();
+  const layout=reefLayout(state,width,height);
+  const card=action==='draw' ? layout.stock : action==='pearl' ? layout.pearl : layout.stack(action);
+  await page.touchscreen.tap(x+card.x+card.w/2,y+card.y+card.h/2);
+}
+
 test('Reef, Grove and Orbit save independent seeded boards through pause and rotation', async t => {
   const context=await browser.newContext({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   t.after(()=>context.close());
@@ -2037,9 +2045,9 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
     assert.equal((await read()).seed,0);
     const {x,y,width,height}=await canvas.boundingBox();
     if(id==='reef') {
-      const unit=Math.min(width,height)/4.64;
-      await page.touchscreen.tap(x+width/2-unit*.5,y+height/2-unit*.5);
-      assert.equal((await read()).selected,5);
+      const state=await read(), col=reefModel.hint(state);
+      await tapReef(page,state,col);
+      assert.equal((await read()).top,state.piles[col].at(-1));
     } else if(id==='grove') {
       const {paths,size}=await read();
       const step=paths[0][0], unit=Math.min(width,height)/size;
@@ -2081,6 +2089,63 @@ test('Reef, Grove and Orbit save independent seeded boards through pause and rot
   assert.deepEqual(errors,[]);
 });
 
+for(const locale of ['uk-UA','en-US']){
+  test('Reef Solitaire controls, hints and rotation in '+locale,async t=>{
+    const context=await browser.newContext({locale,viewport:{width:320,height:568},isMobile:true,
+      hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+    t.after(()=>context.close());
+    const page=await context.newPage();
+    page.setDefaultTimeout(5000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const uk=locale==='uk-UA';
+    await page.goto(origin+'/index.html');
+    assert.equal(await page.innerText('[data-game=reef] h2'),uk ? 'Пасьянс «Риф»' : 'Reef Solitaire');
+    await page.tap('[data-game=reef] button');
+    await page.tap('#free-tab');
+    await page.tap('#free-size');
+    await page.tap('#size-grid [value="30"]');
+    await page.fill('#seed-input','13');
+    await page.tap('#start-mode');
+    const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')).free);
+    const state=await read();
+    for(const viewport of [{width:320,height:568},{width:568,height:320}]){
+      await page.setViewportSize(viewport);
+      await page.tap('#controls-help');
+      const example=page.locator('.guide-example');
+      assert.equal(await example.locator('figcaption').innerText(),uk ? 'На 5 поклади 4 або 6.' : 'Play a 4 or a 6 on a 5.');
+      assert.ok(await example.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+      for(const tab of [1,0]){
+        await page.tap('#guide-tab-'+tab);
+        const panel=page.locator('#guide-panel-'+tab);
+        assert.ok(await panel.isVisible());
+        assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk);
+        assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+          [...el.querySelectorAll('li')].every(row=>row.querySelector('.guide-icon svg') &&
+            parseFloat(getComputedStyle(row.querySelector('p')).fontSize)>=14)));
+        await panel.locator('li').last().scrollIntoViewIfNeeded();
+      }
+      await page.tap('#controls-dialog .close-button');
+      await page.tap('#hint');
+      state.hints++;
+      assert.deepEqual(await read(),state);
+      const col=reefModel.hint(state);
+      await tapReef(page,state,col);
+      assert.equal(reefModel.play(state,col),'match');
+      assert.deepEqual(await read(),state);
+      await tapReef(page,state,'draw');
+      assert.equal(reefModel.play(state,'draw'),'place');
+      assert.deepEqual(await read(),state);
+      for(let i=0;i<2;i++){
+        await page.tap('#reef-undo');
+        reefModel.undo(state);
+        assert.deepEqual(await read(),state);
+      }
+    }
+    assert.deepEqual(errors,[]);
+  });
+}
+
 test('Reef campaign awards stars, replays the same cards and advances',async t=>{
   const context=await browser.newContext({viewport:{width:360,height:640},isMobile:true,hasTouch:true});
   t.after(()=>context.close());
@@ -2090,21 +2155,22 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await page.tap('[data-game=reef] button');
   await page.tap('#start-mode');
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:reef:v1')));
-  const {cards,cols,rows}= (await read()).boards[1];
-  const {x,y,width,height}=await page.locator('#reef-board').boundingBox();
-  const unit=Math.min(width/(cols+.64),height/(rows+.64));
+  const initial=(await read()).boards[1];
   async function clear(){
-    for(let n=1;n<=cards.length/2;n++){
+    for(let n=1;n<=initial.size+reefModel.limit(initial);n++){
       const state=(await read()).boards[1];
-      const pair=reefModel.hint(state);
-      assert.equal(pair.length,2);
-      for(const slot of pair){
-        const row=Math.floor(slot/cols);
-        await page.touchscreen.tap(x+width/2+unit*(slot%cols+.5-cols/2),y+height/2+unit*(row+.5-rows/2));
+      const action=reefModel.hint(state);
+      await tapReef(page,state,action);
+      assert.ok(reefModel.play(state,action));
+      if(reefModel.progress(state)[0]<initial.size){
+        assert.deepEqual((await read()).boards[1],state);
       }
-      if(n<cards.length/2){
-        assert.equal((await read()).boards[1].found,n);
-        await page.waitForTimeout(350);
+      if(n===5){
+        await tapReef(page,state,'pearl');
+        await tapReef(page,state,1);
+        assert.equal((await read()).boards[1].charge,0);
+        await page.tap('#reef-undo');
+        assert.deepEqual((await read()).boards[1],state);
       }
     }
     await page.waitForSelector('#replay-level');
@@ -2112,7 +2178,7 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   }
   await clear();
   await page.tap('#replay-level');
-  assert.deepEqual((await read()).boards[1].cards,cards);
+  assert.deepEqual((await read()).boards[1],initial);
   await clear();
   await page.tap('#resume');
   assert.ok((await read()).boards[2]);
@@ -2299,12 +2365,15 @@ test('WebView update isolates old modules and recovers incomplete Orbit and Reef
     const canvas=page.locator('#'+id+'-board');
     await canvas.waitFor();
     assert.equal((await read()).stars[1],3);
-    const {x,y,width,height}=await canvas.boundingBox();
-    const unit=Math.min(width,height)/4.64;
-    await page.touchscreen.tap(x+width/2-unit/2,y+height/2-unit/2);
-    const state=(await read()).boards[2];
-    if(id==='orbit') assert.ok(state.dy<0);
-    else assert.equal(state.selected,5);
+    if(id==='orbit'){
+      await canvas.tap();
+      assert.ok((await read()).boards[2].dy<0);
+    }else{
+      const state=(await read()).boards[2];
+      assert.equal(state.generator,reefModel.generator);
+      await tapReef(page,state,reefModel.hint(state));
+      assert.equal((await read()).boards[2].moves,1);
+    }
     await page.tap('#pause');
     await page.tap('#leave');
     await page.waitForSelector('#menu');

@@ -97,6 +97,7 @@ public final class MainActivity extends Activity {
                     case "/games/orbit/sky.webp":
                     case "/games/reef/backs.webp":
                     case "/games/reef/cover.webp":
+                    case "/games/reef/lagoon.webp":
                     case "/games/reef/specimens.webp":
                     case "/snow.webp":
                     case "/market.webp":

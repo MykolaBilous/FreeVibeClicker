@@ -1,175 +1,139 @@
 import {seededRandom} from '../../random.js';
 import {sizeRange} from '../../shared/campaign.js';
 
-export const baseSeed=34103;
-export const generator=3;
-const widths=new Map([[8,4],[10,4],[12,4],[15,5],[18,6],[21,6],[24,6],[28,7],[32,8]]);
-export const range=sizeRange([...widths.keys()],24);
-export function canResume(s){
-  return s.cols===widths.get(s.size) && s.rows*s.cols===2*s.size &&
-    Array.isArray(s.cards) && s.cards.length===2*s.size &&
-    Number.isInteger(s.found) && s.found===s.cards.filter(face=>face===null).length/2 &&
-    (s.selected===null || Number.isInteger(s.selected) && s.cards[s.selected]!=null);
-}
-range.stage=level=>level<=3 ? 8 : level<=6 ? 10 : level<=10 ? 12 :
-  level<=24 ? 15 : level<=44 ? 18 : level<=64 ? 21 : 24;
+export const generator=4;
+export const baseSeed=35436;
+export const pearl=5;
+const columns=new Map([[12,4],[16,4],[20,5],[24,6],[30,6],[36,6],[42,6]]);
+export const range=sizeRange([...columns.keys()],30);
+range.stage=level=>level<=4 ? 12 : level<=12 ? 16 : level<=28 ? 20 : level<=52 ? 24 : 30;
 
-function shuffle(items,random){
-  for(let i=items.length-1;i>0;i--){
-    const j=random(i+1);
-    [items[i],items[j]]=[items[j],items[i]];
-  }
-}
+export const lower=rank=>rank===1 ? 10 : rank-1;
+export const higher=rank=>rank===10 ? 1 : rank+1;
+export const adjacent=(a,b)=>lower(a)===b || higher(a)===b;
+export const depth=s=>s.size/s.piles.length;
+export const progress=s=>[s.moves-s.draws,s.size];
+export const limit=s=>Math.floor(s.size/5);
+export const cost=s=>s.draws+s.hints;
+export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=limit(s)+2 ? 2 : 1;
 
-// Coordinates include a one-cell lane outside the board. A path of at most
-// two bends has either a shared middle row or a shared middle column.
-export function link(s,a,b){
-  const {cards,cols,rows}=s;
-  if(a===b || cards[a]==null || cards[a]!==cards[b]) return null;
-  const start=[a%cols,Math.floor(a/cols)], end=[b%cols,Math.floor(b/cols)];
-  function clear([x,y],[u,v]){
-    const dx=Math.sign(u-x),dy=Math.sign(v-y);
-    while(x!==u || y!==v){
-      x+=dx;y+=dy;
-      if(x<0 || x>=cols || y<0 || y>=rows) continue;
-      const cell=y*cols+x;
-      if(cell!==b && cards[cell]!==null) return false;
-    }
-    return true;
-  }
-  let best=null, shortest=Infinity;
-  function check(first,second){
-    if(!clear(start,first) || !clear(first,second) || !clear(second,end)) return;
-    const points=[start,first,second,end];
-    let length=0;
-    for(let i=1;i<points.length;i++){
-      length+=Math.abs(points[i][0]-points[i-1][0])+Math.abs(points[i][1]-points[i-1][1]);
-    }
-    if(length<shortest){
-      shortest=length;
-      best=points.filter(([x,y],i)=>!i || x!==points[i-1][0] || y!==points[i-1][1]);
-    }
-  }
-  for(let x=-1;x<=cols;x++) check([x,start[1]],[x,end[1]]);
-  for(let y=-1;y<=rows;y++) check([start[0],y],[end[0],y]);
-  return best;
-}
-
-export function hint(s,first=s.selected){
-  for(let i=0;i<s.cards.length;i++){
-    if(s.cards[i]===null || (first!==null && i!==first)) continue;
-    for(let j=0;j<s.cards.length;j++) if(link(s,i,j)) return [i,j];
-  }
-  return first===null ? [] : hint(s,null);
-}
-
-function settle(s){
-  if(!s.gravity) return;
-  for(let x=0;x<s.cols;x++){
-    let dest=x+(s.rows-1)*s.cols;
-    for(let i=dest;i>=0;i-=s.cols){
-      if(s.cards[i]===null) continue;
-      const face=s.cards[i];
-      s.cards[i]=null;
-      s.cards[dest]=face;
-      dest-=s.cols;
-    }
-  }
-}
-
-function removePair(s,a,b){
-  s.cards[a]=s.cards[b]=null;
-  settle(s);
-}
-
-// Check a complete play-through before dealing. After a player creates a
-// dead end, keep the gaps and place a matching pair on two exposed edges.
-function canClear(s){
-  const copy={...s,cards:s.cards.slice()};
-  for(let n=0;n<s.size;n++){
-    const pair=hint(copy);
-    if(!pair.length) return false;
-    removePair(copy,...pair);
-  }
-  return true;
-}
-
-export function create(size,seed){
+// Deal backwards from the last card. Each predecessor can take the first
+// exposed card of the suffix. At a break the stock supplies that predecessor.
+function deal(size,seed){
   const random=seededRandom(seed);
-  const faces=Array.from({length:16},(_,i)=>i);
-  shuffle(faces,random);
-  const types=Math.min(16,Math.ceil(size*.70));
-  const cards=Array.from({length:size},(_,i)=>faces[i%types]).flatMap(face=>[face,face]);
-  const cols=widths.get(size);
-  const s={size,seed,generator,cards,cols,rows:2*size/cols,gravity:size>=10 && (size===10 || random(3)!==0),
-    selected:null,found:0,moves:0,misses:0,hints:0,shuffles:0};
-  let best=null, fewest=Infinity;
-  for(let attempt=0;attempt<64;attempt++){
-    shuffle(cards,random);
-    let neighbors=0;
-    for(let i=0;i<cards.length;i++){
-      if(i%cols && cards[i-1]===cards[i]) neighbors++;
-      if(cards[i+cols]===cards[i]) neighbors++;
+  const rank=()=>1+random(10);
+  const piles=Array.from({length:columns.get(size)},()=>[]);
+  const stock=[rank(),rank(),rank()];
+  const route=[];
+  const s={size,seed,generator,piles,stock,top:rank(),charge:0,history:[],moves:0,draws:0,hints:0};
+  const runs=Array(limit(s)+1).fill(2);
+  runs[0]=pearl;
+  for(let left=size-2*runs.length-(pearl-2);left>0;left--) runs[random(runs.length)]++;
+  const slots=Array.from({length:size},(_,i)=>i%piles.length);
+  let up=random(2);
+  while(runs.length){
+    const count=runs.pop();
+    for(let i=0;i<count;i++){
+      const [col]=slots.splice(random(slots.length),1);
+      piles[col].push(s.top);
+      route.push(col);
+      if(!random(4)) up=1-up;
+      s.top=up ? higher(s.top) : lower(s.top);
     }
-    if(neighbors>=fewest || !canClear(s)) continue;
-    // Prefer deals with a choice of openings and a reason to use the outer lane.
-    let choices=0;
-    for(let i=0;i<cards.length;i++){
-      for(let j=i+1;j<cards.length;j++) if(link(s,i,j)) choices++;
+    if(runs.length){
+      stock.push(s.top);
+      route.push('draw');
+      // Make the draw a natural break, with no adjacent card left to play.
+      const options=[];
+      for(let n=1;n<=10;n++){
+        if(!piles.some(pile=>adjacent(n,pile.at(-1)))) options.push(n);
+      }
+      s.top=options.length ? options[random(options.length)] : rank();
     }
-    if(choices<2 || choices===neighbors) continue;
-    if(neighbors<=1) return s;
-    best=cards.slice();
-    fewest=neighbors;
   }
-  if(best) return {...s,cards:best};
-  // Horizontal pairs clear from the bottom even with gravity. Odd-width
-  // boards have an even number of rows and use vertical pairs instead.
-  const deck=Array.from({length:size},(_,i)=>faces[i%types]);
-  shuffle(deck,random);
-  const step=cols%2 ? cols : 1;
-  for(let i=0;i<cards.length;i++){
-    if(Math.floor(i/step)%2===0) cards[i]=cards[i+step]=deck.pop();
-  }
-  return s;
+  return {s,route:route.reverse()};
 }
 
-function rescue(s){
-  const occupied=s.cards.flatMap((face,i)=>face===null ? [] : [i]);
-  const random=seededRandom(s.seed+ ++s.shuffles);
-  const values=occupied.map(i=>s.cards[i]);
-  shuffle(values,random);
-  // The first two occupied cells can always link via the upper lane or
-  // through the empty cells between them.
-  const mate=values.indexOf(values[0],1);
-  [values[1],values[mate]]=[values[mate],values[1]];
-  occupied.forEach((i,k)=>{s.cards[i]=values[k];});
-}
+export const create=(size,seed)=>deal(size,seed).s;
 
-export function pick(s,i){
-  if(!Number.isInteger(i) || s.cards[i]==null) return;
-  const a=s.selected;
+export function play(s,action,wild=false){
+  if(progress(s)[0]===s.size) return;
+  const {top,charge}=s;
+  if(action==='draw'){
+    if(!s.stock.length) return;
+    s.top=s.stock.pop();
+    s.draws++;
+    if(charge<pearl) s.charge=0;
+  }else{
+    const pile=Number.isInteger(action) && s.piles[action];
+    if(!pile?.length) return;
+    if(adjacent(top,pile.at(-1))) s.charge=Math.min(pearl,charge+1);
+    else if(wild && charge===pearl) s.charge=0;
+    else return;
+    s.top=pile.pop();
+  }
+  s.history.push({action,top,charge});
   s.moves++;
-  if(a===null || a===i){
-    s.selected=a===null ? i : null;
-    return 'place';
-  }
-  if(s.cards[a]!==s.cards[i]){
-    s.selected=i;
-    return 'place';
-  }
-  s.selected=null;
-  if(!link(s,a,i)){
-    s.misses++;
-    return 'arrowBump';
-  }
-  removePair(s,a,i);
-  s.found++;
-  if(s.found<s.size && !hint(s).length) rescue(s);
-  return 'match';
+  return action==='draw' ? 'place' : 'match';
 }
 
-export const progress=s=>[s.found,s.size];
-export const limit=s=>Math.floor(s.size/8);
-export const cost=s=>s.misses+s.hints;
-export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=Math.ceil(s.size/2) ? 2 : 1;
+export function undo(s){
+  if(!s.moves) return;
+  const {action,top,charge}=s.history.pop();
+  if(action==='draw'){
+    s.stock.push(s.top);
+    s.draws--;
+  }else s.piles[action].push(s.top);
+  s.top=top;
+  s.charge=charge;
+  s.moves--;
+  return 'undo';
+}
+
+export function canResume(s){
+  if(!Number.isInteger(s.seed) || s.seed<0 || s.seed>0xffffffff ||
+    !Number.isSafeInteger(s.hints) || s.hints<0 || !Array.isArray(s.history) ||
+    s.history.length!==s.moves || s.moves>s.size+limit(s)+3) return false;
+  // Replaying also verifies that undo cannot bring back impossible cards.
+  const copy=create(s.size,s.seed);
+  for(const move of s.history){
+    if(move?.top!==copy.top || move.charge!==copy.charge || !play(copy,move.action,true)) return false;
+  }
+  return s.top===copy.top && s.charge===copy.charge && s.draws===copy.draws &&
+    JSON.stringify(s.piles)===JSON.stringify(copy.piles) && JSON.stringify(s.stock)===JSON.stringify(copy.stock);
+}
+
+export function hasMatch(s){
+  return s.piles.some(pile=>adjacent(s.top,pile.at(-1)));
+}
+
+export function hint(s){
+  if(progress(s)[0]===s.size) return null;
+  const {route}=deal(s.size,s.seed);
+  if(s.history.every((move,i)=>move.action===route[i])) return route[s.moves];
+
+  // Off the dealt route, prefer a long run. Bound the search even for
+  // positions with many equivalent choices on a small phone.
+  let budget=1500, best=-Infinity, suggestion='undo';
+  function visit(first,steps){
+    const removed=progress(s)[0];
+    const value=removed*10-s.draws;
+    if(value>best){best=value;suggestion=first;}
+    if(removed===s.size || steps===0 || --budget<=0) return;
+    const actions=[],wild=[];
+    s.piles.forEach((pile,i)=>{
+      if(!pile.length) return;
+      if(adjacent(s.top,pile.at(-1))) actions.push(i);
+      else if(s.charge===pearl) wild.push(i);
+    });
+    if(s.stock.length) actions.push('draw');
+    for(const action of actions.concat(wild)){
+      play(s,action,true);
+      visit(first ?? action,steps-1);
+      undo(s);
+      if(budget<=0) break;
+    }
+  }
+  visit(null,8);
+  return suggestion ?? (s.stock.length ? 'draw' : 'undo');
+}

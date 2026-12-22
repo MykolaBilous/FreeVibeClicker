@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { _android as android } from 'playwright-core';
 import { hint } from '../../app/src/main/assets/games/reef/model.js';
+import { layout } from '../../app/src/main/assets/games/reef/art.js';
 
 // Run on the disposable upgrade emulator. Send taps through Android's input
 // system, then inspect what the actual APK saved in its WebView.
@@ -37,27 +38,18 @@ try {
     assert.equal(new URL(page.url()).pathname,'/apk-'+version+'/index.html');
   }
 
-  async function tap(selector,cell=null){
+  async function tap(selector,card=null){
     const el=page.locator(selector);
     await el.waitFor({state:'visible'});
     await el.scrollIntoViewIfNeeded();
-    const [x,y]=await el.evaluate(async (node,cell)=>{
+    const [x,y]=await el.evaluate(async (node,card)=>{
       // Wait for Android to present the frame after closing a dialog.
       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
       const rect=node.getBoundingClientRect();
-      let x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-      if(cell){
-        const {cols,rows,i}=cell;
-        let dx=i%cols+.5-cols/2,dy=Math.floor(i/cols)+.5-rows/2;
-        const landscape=rect.width>rect.height;
-        if(landscape) [dx,dy]=[dy,dx];
-        const unit=Math.min(rect.width/((landscape ? rows : cols)+.64),
-          rect.height/((landscape ? cols : rows)+.64));
-        x+=dx*unit;
-        y+=dy*unit;
-      }
+      const x=rect.left+(card ? card.x+card.w/2 : rect.width/2);
+      const y=rect.top+(card ? card.y+card.h/2 : rect.height/2);
       return [x,y].map(v=>Math.round(v*devicePixelRatio));
-    },cell);
+    },card);
     console.log('Android tap',selector,x,y);
     await device.shell('input tap '+x+' '+y);
   }
@@ -82,10 +74,9 @@ try {
     const key='free-vibe-clickers:game:'+id+':v1';
     if(id==='reef'){
       const state=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
-      const pair=hint(state);
-      assert.equal(pair.length,2);
-      for(const i of pair) await tap(canvas,{cols:state.cols,rows:state.rows,i});
-      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].found===1,key);
+      const {width,height}=await page.locator(canvas).boundingBox();
+      await tap(canvas,layout(state,width,height).stack(hint(state)));
+      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].moves===1,key);
     }else{
       await tap(canvas);
       await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).boards[1].dy<0,key);

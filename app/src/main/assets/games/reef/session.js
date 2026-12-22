@@ -1,119 +1,262 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
+import {translator} from '../../shared/locale.js';
 import {stamp} from '../../shared/scene.js';
-import {card,specimens} from './art.js';
+import {backUrl,box,caption,dot,guideCard,layout,makeCards,specimens} from './art.js';
 import * as model from './model.js';
 import {reef,label} from './catalog.js';
 
-const pick=label('З’єднай пару · до 2 поворотів','Link a pair · up to 2 turns');
-const fall=label('До 2 поворотів · карти падають ↓','Up to 2 turns · cards fall ↓');
-const drift=label('До 2 поворотів · карти пливуть →','Up to 2 turns · cards drift →');
-const blocked=label('Шлях перекритий. Звільни прохід','Path blocked. Clear a route');
-const shuffled=label('Ходи скінчилися. Карти перемішано','No moves left. Cards reshuffled');
+const stock=label('Колода','Stock');
+const active=label('Основа','Base');
+const pearl=label('Перлина','Pearl');
+const pick=label('Обери {a} або {b}','Tap {a} or {b}');
+const drawCard=label('Візьми карту з колоди','Draw from the stock');
+const noMoves=label('Ходів немає · скасуй хід','No moves · undo a move');
+const usePearl=label('Торкнися перлини','Tap the pearl');
+const earned=label('Перлина готова!','Pearl ready!');
+const wild=label('Обери будь-яку відкриту карту','Tap any exposed card');
+const empty=label('Колода порожня','Stock empty');
+const charge=label('Зніми 5 карт поспіль','Play 5 cards in a row');
+const covered=label('Спершу зніми нижню карту','Play the bottom card first');
+const undoLabel=label('Скасувати хід','Undo move');
+const t=translator(reef.resources);
+const icon=art=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="36" height="36">${art}</svg>`;
+
 const controls=[
-  {label:'Правила',example:[guideDiagram(stamp(card(0),26,48,45)+stamp(card(0),134,48,45)+
-    '<path d="M26 25V8H134V25" fill="none" stroke="#008575" stroke-width="5" stroke-linejoin="round"/>'),pick],
-    rows:[[actionIcons.tap,label('Однакові малюнки','Matching pictures'),label('Торкнися двох однакових карток. Лінія між ними проходить через порожні місця або навколо поля. Повторний дотик знімає вибір.','Tap two identical cards. The line can cross empty spaces or go around the outside. Tap again to deselect.')],
-      [guideDiagram(stamp(card(1),50,20,34)+stamp(card(1),50,57,34)+'<path d="M98 10V64l-12-13m12 13 12-13" stroke="#007e80" stroke-width="6" fill="none"/>'),label('Течія','Current'),label('На рівнях зі стрілкою карти зсуваються в її бік після кожної пари. Якщо ходи скінчаться, решта карт перемішається.','On levels with an arrow, cards slide that way after each pair. If no moves remain, the remaining cards shuffle.')]]},
+  {label:'Правила',example:[guideDiagram(
+    stamp(guideCard(4),22,38,58)+stamp(guideCard(5),80,38,70)+stamp(guideCard(6),138,38,58)+
+    '<path d="M43 38h10l-6-6m6 6-6 6m70-6h-10l6-6m-6 6 6 6" fill="none" stroke="#00756e" stroke-width="3"/>'),
+    label('На 5 поклади 4 або 6.','Play a 4 or a 6 on a 5.')],
+    rows:[
+      [actionIcons.tap,label('Очисть поле','Clear the board'),
+        label('Торкнися нижньої карти стовпчика. Її число має бути на 1 більше або менше за основу. Ця карта стане новою основою.','Tap the bottom card of a column. Its number must be one above or below the base. It becomes the new base.')],
+      [icon(stamp(guideCard(10),25,50,70)+stamp(guideCard(1),75,50,70)),
+        label('Від 1 до 10 по колу','Wrap from 10 to 1'),
+        label('На 10 можна покласти 1, а на 1 — 10. Малюнок на карті не впливає на хід.','Play a 1 on a 10 or a 10 on a 1. Only the number matters.')],
+      [icon(`<image href="${backUrl}" x="15" width="70" height="100" preserveAspectRatio="none"/>`),stock,
+        label('Немає ходу? Торкнися колоди ліворуч, щоб змінити основу. Число показує залишок карт.','Stuck? Tap the stock on the left for a new base. The number shows how many draws remain.')]
+    ]},
   {label:'Поради',rows:[
-    [actionIcons.hint,'Підказка',label('Лампочка покаже вільний шлях. Спершу вибери картку, щоб перевірити її пару.','The bulb shows a clear path. Select a card first to look for its partner.')],
-    [actionIcons.stars,'Три зірки',label('Підказка або спроба з’єднати перекриту пару коштує одного штрафного бала. Зміна вибору безкоштовна.','A hint or an attempt to link a blocked pair costs one penalty point. Changing your selection is free.')]
+    [icon(specimens.icon(9)),pearl,
+      label('Зніми 5 карт без добору. Торкнися перлини, а потім будь-якої відкритої карти. Добір обнуляє серію, але готова перлина зберігається.','Play 5 cards without drawing. Tap the pearl, then any exposed card. Drawing resets the streak but keeps a full pearl.')],
+    [actionIcons.undo,undoLabel,label('Поверни карту, добір або витрачену перлину. Якщо ходів не залишилося, спробуй іншу послідовність.','Take back a play, draw or spent pearl. If you run out of moves, try a different order.')],
+    [actionIcons.hint,'Підказка',label('Лампочка підсвітить наступний хід.','Tap the bulb to highlight a move.')],
+    [actionIcons.stars,'Три зірки',label('Вкладися в ліміт доборів і підказок біля зірки. Скасування ходу безкоштовне.','Keep draws and hints within the limit by the star. Undo is free.')]
   ]}
 ];
 
-function view({canvas,canInteract,change}){
-  let s,board,rotated,w,h,timer,trace,message;
+function view({canvas,canInteract,change,get}){
+  let s,board,slots,width,height,armed,mark,message,timer,frame,motion;
+  const undo=get('reef-undo');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const faces=bitmap(specimens.url,draw);
-  const back=bitmap('games/reef/backs.webp',draw);
-  const margin=.32;
+  const back=bitmap(backUrl,draw);
+  const sprite=makeCards(faces,back);
+  const stuck=()=>!model.hasMatch(s) && !s.stock.length && s.charge<model.pearl;
+
+  function status(){
+    if(message) return t(message);
+    if(armed) return t(wild);
+    if(stuck()) return t(noMoves);
+    if(mark==='draw') return t(drawCard);
+    if(!model.hasMatch(s)) return t(s.charge===model.pearl ? usePearl : drawCard);
+    return t(pick,{a:model.lower(s.top),b:model.higher(s.top)});
+  }
   function resize(){
-    rotated=canvas.clientWidth>canvas.clientHeight;
-    w=(rotated ? s.rows : s.cols)+2*margin;
-    h=(rotated ? s.cols : s.rows)+2*margin;
-    board=fit(canvas,w,h);
+    width=canvas.clientWidth;
+    height=canvas.clientHeight;
+    if(!width || !height) return;
+    board=fit(canvas,width,height);
+    slots=layout(s,width,height);
+    stopMotion();
     draw();
   }
-  function center(x,y){
-    const coord=v=>margin+.5+Math.max(-.7,v);
-    return rotated ? [coord(Math.min(y,s.rows-.3)),coord(Math.min(x,s.cols-.3))] :
-      [coord(Math.min(x,s.cols-.3)),coord(Math.min(y,s.rows-.3))];
-  }
+
   function draw(){
     if(!board) return;
     const {ctx}=board;
-    ctx.clearRect(0,0,w,h);
-    const cards=trace?.cards ?? s.cards;
-    cards.forEach((face,i)=>{
-      const [x,y]=center(i%s.cols,Math.floor(i/s.cols));
-      if(face===null){
-        ctx.globalAlpha=.20;
-        if(back.naturalWidth) ctx.drawImage(back,x-.45,y-.45,.9,.9);
-        ctx.globalAlpha=1;
+    const {stock:deck,top,pearl:bonus,labelY,statusY}=slots;
+    const ready=s.charge===model.pearl;
+    const blocked=!model.hasMatch(s);
+    const now=performance.now();
+    const p=motion ? Math.min(1,(now-motion.start)/210) : 1;
+    const shake=i=>motion?.bump===i ? Math.sin(4*Math.PI*p)*(1-p)*6 : 0;
+    ctx.clearRect(0,0,width,height);
+
+    function outline({x,y,w,h},color){
+      box(ctx,x-2,y-2,w+4,h+4,w*.12,null,color,3);
+    }
+    function card(rank,{x,y,w,h},dim=false){
+      box(ctx,x,y+3,w,h,w*.1,'#001c2da3');
+      ctx.drawImage(sprite(rank,dim),x,y,w,h);
+    }
+    s.piles.forEach((pile,i)=>{
+      const front=slots.stack(i);
+      if(!pile.length){
+        box(ctx,front.x,front.y,front.w,front.h,front.w*.1,'#03212c44','#ffebae61');
         return;
       }
-      const marked=trace ? trace.pair.includes(i) : i===s.selected;
-      ctx.fillStyle='#00313e';
-      ctx.lineWidth=marked ? .067 : .02;
-      ctx.strokeStyle=marked ? '#fff272' : '#d4ae72';
-      ctx.beginPath();
-      if(ctx.roundRect) ctx.roundRect(x-.454,y-.454,.908,.908,.09);
-      else ctx.rect(x-.454,y-.454,.908,.908);
-      ctx.fill();
-      ctx.stroke();
-      specimens.draw(ctx,faces,face,x-.408,y-.408,.816,.816);
+      ctx.save();
+      ctx.translate(shake(i),0);
+      pile.forEach((rank,row)=>card(rank,slots.stack(i,row),row<pile.length-1));
+      if(mark===i || armed && mark===null) outline(front,'#77ffe1');
+      if(mark===i){
+        const r=front.w*.17,x=front.x+front.w-r,y=front.y+r;
+        dot(ctx,x,y,r,'#004951');
+        caption(ctx,'↓',x,y-1,r*1.5,'#a0ffea');
+      }
+      ctx.restore();
     });
-    if(!trace) return;
-    ctx.beginPath();
-    for(const [x,y] of trace.path) ctx.lineTo(...center(x,y));
-    ctx.lineJoin=ctx.lineCap='round';
-    for(const [width,color] of [[.135,'#04232c'],[.073,'#69ffe0']]){
-      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+
+    if(s.stock.length){
+      for(let i=Math.min(3,s.stock.length-1);i>0;i--){
+        box(ctx,deck.x,deck.y+i*2,deck.w,deck.h,deck.w*.1,'#013439','#e7c880');
+      }
+      card('stock',deck);
+      caption(ctx,s.stock.length,deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35);
+      if(mark==='draw' || blocked && !ready) outline(deck,'#77ffe1');
+    }else{
+      box(ctx,deck.x,deck.y,deck.w,deck.h,8,'#002c39a6','#ecdbac85');
+      caption(ctx,'0',deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35,'#c2c9be');
     }
+
+    const center=bonus.x+bonus.w/2;
+    const radius=bonus.w*.5;
+    const cy=bonus.y+bonus.h*.43;
+    dot(ctx,center,cy,radius,armed ? '#70ffe3' : ready ? '#ffea93' : '#b5985e');
+    dot(ctx,center,cy,radius-2,'#013040');
+    ctx.globalAlpha=ready ? 1 : .6;
+    specimens.draw(ctx,faces,9,center-radius*.76,cy-radius*.76,radius*1.52,radius*1.52);
+    ctx.globalAlpha=1;
+    for(let i=0;i<model.pearl;i++){
+      const x=center+(i-2)*bonus.w*.2, y=bonus.y+bonus.h*.92;
+      dot(ctx,x,y,bonus.w*.08,'#efc878');
+      dot(ctx,x,y,bonus.w*.065,i<s.charge ? '#b0fff4' : '#073343');
+    }
+    if(armed || ready && blocked && mark===null) outline(bonus,'#75ffe0');
+    if(motion?.reward){
+      ctx.globalAlpha=1-p;
+      for(let i=0;i<10;i++){
+        const angle=i*Math.PI/5, d=radius*(.55+p*.75);
+        dot(ctx,center+Math.cos(angle)*d,cy+Math.sin(angle)*d,radius*.09,'#ffefa3');
+      }
+      ctx.globalAlpha=1;
+    }
+    const font=Math.max(12,Math.min(17,top.w*.18));
+    for(const [rect,key] of [[deck,stock],[top,active],[bonus,pearl]]){
+      const x=rect.x+rect.w/2;
+      const text=t(key);
+      ctx.font='bold '+font+'px system-ui';
+      const w=ctx.measureText(text).width+14;
+      box(ctx,x-w/2,labelY-font*.76,w,font*1.52,font*.7,'#012535e6');
+      caption(ctx,text,x,labelY,font);
+    }
+    const title=status();
+    const size=Math.min(19,Math.max(13,width*.044));
+    ctx.font='bold '+size+'px system-ui';
+    const textWidth=ctx.measureText(title).width;
+    const band=Math.min(width-6,textWidth+40);
+    box(ctx,(width-band)/2,statusY-14,band,28,14,'#002636e8','#dbae69');
+    caption(ctx,title,width/2,statusY,size*Math.min(1,(band-16)/textWidth));
+    outline(top,'#a1ffec');
+    card(motion?.from ? motion.previous : s.top,top);
+    if(motion?.from){
+      const {from}=motion;
+      const ease=1-(1-p)**3;
+      const lerp=(a,b)=>a+(b-a)*ease;
+      const w=lerp(from.w,top.w),h=lerp(from.h,top.h);
+      const flip=motion.flip ? Math.abs(Math.cos(p*Math.PI)) : 1;
+      card(motion.flip && p<.5 ? 'stock' : s.top,{
+        x:lerp(from.x,top.x)+w*(1-flip)/2,y:lerp(from.y,top.y)-Math.sin(p*Math.PI)*14,w:w*flip,h
+      });
+    }
+  }
+  function stopMotion(){
+    cancelAnimationFrame(frame);
+    motion=null;
+  }
+  function tick(){
+    if(performance.now()-motion.start>=210) motion=null;
+    draw();
+    if(motion) frame=requestAnimationFrame(tick);
   }
   function sync(){
-    draw();
+    undo.disabled=!canInteract() || !s.moves;
+    undo.classList.toggle('needed',stuck());
     clearTimeout(timer);
-    if(canInteract() && (trace || message)){
-      timer=setTimeout(()=>{
-        if(trace) trace=null;
-        else message=null;
-        change();
-      },trace ? trace.hint ? 1300 : 300 : 1400);
+    if(!canInteract() || reduce.matches) stopMotion();
+    if(canInteract() && message) timer=setTimeout(()=>{message=null;change();},1250);
+    draw();
+  }
+  function animate(values){
+    stopMotion();
+    if(!reduce.matches){
+      motion={...values,start:performance.now()};
+      frame=requestAnimationFrame(tick);
     }
   }
+  function reset(){
+    mark=message=null;
+    armed=false;
+    stopMotion();
+  }
+  undo.onclick=()=>{
+    if(!canInteract()) return;
+    reset();
+    change(model.undo(s));
+  };
   canvas.onpointerdown=e=>{
-    if(!canInteract() || !e.isPrimary || trace) return;
-    let [x,y]=board.point(e).map(v=>Math.floor(v-margin));
-    if(rotated) [x,y]=[y,x];
-    if(x<0 || x>=s.cols || y<0 || y>=s.rows) return;
-    const i=y*s.cols+x, first=s.selected;
-    const path=first===null ? null : model.link(s,first,i);
-    if(path) trace={pair:[first,i],path,cards:s.cards.slice()};
-    const before=s.shuffles;
-    const effect=model.pick(s,i);
-    if(!effect) return;
-    message=effect==='arrowBump' ? blocked : s.shuffles!==before ? shuffled : null;
-    change(effect);
+    if(!canInteract() || !e.isPrimary || !board) return;
+    const [x,y]=board.point(e);
+    const hit=r=>x>=r.x-2 && x<=r.x+r.w+2 && y>=r.y-2 && y<=r.y+r.h+2;
+    const tool=r=>hit({...r,h:slots.labelY+10-r.y});
+    message=null;
+    if(tool(slots.pearl)){
+      if(s.charge<model.pearl) message=charge;
+      else {armed=!armed;mark=null;}
+      return change(message ? 'arrowBump' : 'place');
+    }
+    let action='draw', from=slots.stock;
+    if(!tool(from)){
+      action=s.piles.findIndex((pile,i)=>pile.length && hit(slots.stack(i)));
+      if(action<0){
+        const col=s.piles.findIndex((pile,i)=>pile.length && hit({...slots.stack(i,0),h:slots.stack(i).y-slots.stack(i,0).y}));
+        if(col<0) return;
+        message=covered;
+        animate({bump:col});
+        return change('arrowBump');
+      }
+      from=slots.stack(action);
+    }
+    const previous=s.top, before=s.charge;
+    const effect=model.play(s,action,armed);
+    if(effect){
+      reset();
+      const reward=before<model.pearl && s.charge===model.pearl;
+      if(reward) message=earned;
+      animate({from,previous,flip:action==='draw',reward});
+    }else if(action==='draw') message=empty;
+    else animate({bump:action});
+    change(effect ?? 'arrowBump');
   };
   return {
-    start(record){s=record;trace=message=null;resize();},resize,sync,
-    status:()=>message ?? (s.gravity ? rotated ? drift : fall : pick),
+    start(record){s=record;reset();resize();},resize,sync,status,
     hint(){
-      if(trace) return false;
-      const pair=model.hint(s);
-      trace={pair,path:model.link(s,...pair),hint:true};
-      message=null;
-      s.selected=pair[0];
-      s.hints++;s.moves++;
+      if(mark!=null || stuck()) return false;
+      reset();
+      mark=model.hint(s);
+      if(Number.isInteger(mark)) armed=!model.adjacent(s.top,s.piles[mark].at(-1));
+      s.hints++;
     },
-    dispose(){clearTimeout(timer);}
+    dispose(){clearTimeout(timer);stopMotion();board=null;}
   };
 }
 
 export const createSession=context=>canvasSession(context,{
   ...reef,model,view,controls,
-  sizeLabel:label('Кількість пар','Number of pairs'),goal:label('Знайти пари','Find pairs'),
-  rating:label('Штраф на ★★★','Penalty for ★★★'),icon:'M3 4h7v16H3zM14 4h7v16h-7z',
-  win:label('Усі пари знайдено!','All pairs found!')
+  actions:`<button id="reef-undo" type="button">${actionIcons.undo}${undoLabel}</button>`,
+  sizeLabel:label('Карт на полі','Cards on the board'),goal:label('Зняти карти','Clear cards'),
+  rating:label('Добори й підказки','Draws + hints'),icon:'M5 3h14v18H5zM9 12l3-4 3 4-3 4z',
+  win:label('Пасьянс зійшовся!','Reef cleared!')
 });
