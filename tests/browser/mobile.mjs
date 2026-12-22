@@ -2364,8 +2364,10 @@ test('Record win pauses the final card for exit confirmation before the five-sec
   await page.clock.runFor(7000);
   assert.ok(await page.isVisible('#record-exit'));
   assert.equal((await read()).recordRun.board,undefined);
+  assert.ok(await page.isVisible('.board.ending-paused'));
   await page.tap('#record-exit [data-close]');
-  await page.waitForSelector('#record-exit',{state:'hidden'});
+  // The dialog hides synchronously, but its queued close event resumes the clock.
+  await page.waitForSelector('.board[data-ending=win]:not(.ending-paused)');
   await page.clock.runFor(400);
   assert.ok(await page.isHidden('#record-countdown'));
   await page.clock.runFor(600);
