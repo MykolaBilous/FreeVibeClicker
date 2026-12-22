@@ -1853,13 +1853,9 @@ test('Bastion renders procedural effects and respects mute, background and reduc
       const count = samples.length;
       effects.begin(time);
       effects.trigger(name,point);
-      if (['rail','tunnel','bridge'].includes(name)) {
-        if (samples.length !== count) return 'Unexpected movement sound for ' + name;
-      } else {
-        if (samples.length !== count+1) return 'Missing audio for ' + name;
-        const data = samples.at(-1).getChannelData(0);
-        if (!data.every(v => Math.abs(v) < 1) || !data.some(v => Math.abs(v) > 0.1)) return 'Invalid sound ' + name;
-      }
+      if (samples.length !== count+1) return 'Missing audio for ' + name;
+      const data = samples.at(-1).getChannelData(0);
+      if (!data.every(v => Math.abs(v) < 1) || !data.some(v => Math.abs(v) > 0.1)) return 'Invalid sound ' + name;
       ctx.clearRect(0,0,96,96);
       effects.draw(ctx,time+100,1);
       if (!pixels()) return 'Missing animation for ' + name;
@@ -1916,6 +1912,67 @@ test('Bastion switches towers by touch and reaches the final guardian', async t 
   }
 });
 
+async function startChargedBastion(page, level) {
+  await page.evaluate(async n => {
+    const {campaignBoard, chargeGoal} = await import('/games/bastion/model.js');
+    const board = campaignBoard(n);
+    board.charge = chargeGoal(board);
+    localStorage.setItem('free-vibe-clickers:game:color-bastion:v1', JSON.stringify({
+      completed: n - 1, preferredMode: 'campaign', boards: {[n]: board}
+    }));
+  }, level);
+  await page.reload();
+  await page.tap('[data-game=color-bastion] button');
+  await page.tap('#start-mode');
+  await page.tap('#bastion-power');
+}
+
+test('Bastion keeps special ammo during long presses, cannon taps and cancelled aim', async t => {
+  const page = await browser.newPage({isMobile: true, hasTouch: true, viewport: {width: 390, height: 844}});
+  t.after(() => page.close());
+  await page.goto(origin + '/index.html');
+  await startChargedBastion(page, 3);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
+  const launcher = async () => (await bastionInspect(page)).launcher;
+  const {x, y, currentColor, nextColor} = await launcher();
+  const target = {x: x + 95, y: y - 35, id: 1};
+  // Headless Chrome doesn't consistently synthesize Android's long-press menu.
+  const longPress = () => page.locator('#bastion-board').evaluate(canvas =>
+    canvas.dispatchEvent(new PointerEvent('contextmenu', {bubbles: true, cancelable: true, pointerType: 'touch', button: 2})));
+
+  await touch('touchStart', target);
+  await page.waitForTimeout(1100);
+  assert.equal(await longPress(), false);
+  assert.equal((await launcher()).power, 'blast');
+  await touch('touchMove', {x, y, id: 1});
+  await touch('touchEnd');
+  await page.touchscreen.tap(x, y);
+  assert.equal((await launcher()).power, 'blast');
+  assert.equal(await page.isDisabled('#bastion-swap'), true);
+
+  await page.tap('#bastion-power');
+  assert.equal((await launcher()).power, null);
+  assert.notEqual(currentColor, nextColor);
+  await touch('touchStart', target);
+  await longPress();
+  await touch('touchCancel');
+  assert.equal((await launcher()).currentColor, currentColor);
+  await page.mouse.click(x, y, {button: 'right'});
+  assert.equal((await launcher()).currentColor, nextColor);
+
+  await page.tap('#bastion-power');
+  await touch('touchStart', {x, y, id: 1});
+  await touch('touchMove', target);
+  await longPress();
+  await touch('touchEnd');
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('free-vibe-clickers:game:color-bastion:v1')).boards[3]);
+  assert.equal(saved.shots, 1);
+  assert.equal(saved.powersUsed, 1);
+  assert.equal(saved.charge, 0);
+});
+
 test('Bastion scenes fill both orientations and special shots survive rotation and fire by touch', async t => {
   const page = await browser.newPage({
     locale: 'en-US', isMobile: true, hasTouch: true, reducedMotion: 'reduce',
@@ -1925,18 +1982,7 @@ test('Bastion scenes fill both orientations and special shots survive rotation a
   page.setDefaultTimeout(7000);
   await page.goto(origin + '/index.html');
   for (const [level, power] of [[3, 'blast'], [6, 'prism']]) {
-    await page.evaluate(async n => {
-      const {campaignBoard, chargeGoal} = await import('/games/bastion/model.js');
-      const board = campaignBoard(n);
-      board.charge = chargeGoal(board);
-      localStorage.setItem('free-vibe-clickers:game:color-bastion:v1', JSON.stringify({
-        completed: n - 1, preferredMode: 'campaign', boards: {[n]: board}
-      }));
-    }, level);
-    await page.reload();
-    await page.tap('[data-game=color-bastion] button');
-    await page.tap('#start-mode');
-    await page.tap('#bastion-power');
+    await startChargedBastion(page, level);
     await page.tap('#hint');
     for (const [width, height] of [[1906, 901], [667, 320], [320, 568], [390, 844]]) {
       await page.setViewportSize({width, height});

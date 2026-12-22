@@ -440,7 +440,7 @@ export function createSession(context) {
     get('shots-task').dataset.state = won && state.shots <= state.par ? 'done' : 'active';
 
     const interactive = canInteract();
-    swapBtn.disabled = !interactive || (!state.powerArmed && state.currentColor === state.nextColor);
+    swapBtn.disabled = !interactive || state.powerArmed || state.currentColor === state.nextColor;
     const power = powerFor(state);
     const goal = chargeGoal(state);
     powerBtn.disabled = !interactive || state.charge < goal;

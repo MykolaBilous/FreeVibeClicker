@@ -1224,7 +1224,13 @@ export function bastionView(area, canvas, {
   }
 
   function onPointerDown(event) {
-    if (!canInteract() || !state || event.button !== 0 || activePointer !== null) return;
+    if (!canInteract() || !state || activePointer !== null) return;
+    // Android can send contextmenu while a finger is still aiming.
+    if (event.pointerType === 'mouse' && event.button === 2) {
+      onSwap();
+      return;
+    }
+    if (event.button !== 0) return;
     areaRect = area.getBoundingClientRect();
     const {lx, ly} = localPoint(event.clientX, event.clientY);
     const track = getTrack(state.trackIndex);
@@ -1338,10 +1344,7 @@ export function bastionView(area, canvas, {
   }
 
   function onContextMenu(event) {
-    if (!canInteract() || !state) return;
     event.preventDefault();
-    onSwap();
-    scheduleDraw();
   }
 
   function onKeyDown(event) {

@@ -1,6 +1,7 @@
 import {arsenal, chapters, fly, marks, obstacle, tower} from '../app/src/main/assets/games/bastion/adventure.js';
 import assert from 'node:assert/strict';
 import {bastionEnglish} from '../app/src/main/assets/games/bastion/locales.js';
+import {createFeedback} from '../app/src/main/assets/games/bastion/effects.js';
 import {
   ARENA_THEMES,
   GENERATOR_VERSION,
@@ -137,6 +138,29 @@ for (const level of [2, 5, 11, 14, 17]) {
   }
 }
 
+// Pass both bridge decks, tunnel mouths, forks and a moving tower's turnaround.
+// Only an actual teleport should cause a flash or sound on these routes.
+for (const arena of ['mines', 'bridge', 'fork', 'moving', 'rift']) {
+  const board = arena === 'moving' ? campaignBoard(16) : freeBoard(32, 77, {arena});
+  const track = getTrack(board.trackIndex);
+  const sounds = [];
+  const feedback = createFeedback({generated: name => sounds.push(name)}, {matches: false});
+  board.chain = [{id: 1, s: 0, color: 0}];
+  feedback.reset(board);
+  const now = performance.now() + 2200;
+  feedback.prune(now);
+  sounds.length = 0;
+  if (arena === 'moving') {
+    assert.ok(board.quest.moving);
+    board.quest.time = 2.2;
+  }
+  board.chain[0].s = track.length * 0.8;
+  feedback.begin(now);
+  feedback.update(board, [], 1, false, false);
+  assert.equal(feedback.active, arena === 'rift', arena);
+  assert.deepEqual(sounds, arena === 'rift' ? ['bastion/warp'] : [], arena);
+}
+
 for (const lane of [0, 1]) {
   const board = campaignBoard(8);
   const track = getTrack(board.trackIndex);
@@ -258,8 +282,11 @@ for (const [level, power, ids] of [[3, 'blast', [1, 7]], [6, 'prism', [1, 3, 5, 
   board.charge = chargeGoal(board);
   assert.equal(togglePower(board), true);
   assert.equal(powerFor(board), power);
-  assert.equal(swapColors(board), true);
+  assert.equal(swapColors(board), false);
+  assert.equal(board.powerArmed, true);
+  assert.equal(togglePower(board), true);
   assert.equal(board.powerArmed, false);
+  assert.equal(board.charge, chargeGoal(board));
   assert.equal(togglePower(board), true);
   const armed = campaignBoard(level, structuredClone(board));
   assert.equal(armed.powerArmed, true);

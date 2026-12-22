@@ -3,7 +3,6 @@ import {tile} from './art.js';
 import {obstacle, tower, zone} from './adventure.js';
 
 // Tint, animation, start/end pitch (Hz), length (ms), texture, optional delayed notes.
-// Null pitches keep the animation and its cooldown without playing a sound.
 export const cues = {
   lightning: ['#fff490','spark',1350,160,205,0.58,[1,1.6,0.8]],
   laser: ['#ff6779','spark',1680,155,230,0.07],
@@ -30,14 +29,9 @@ export const cues = {
   wind: ['#cdefff','swirl',200,385,345,0.8],
   rift: ['#cc9eff','swirl',125,540,385,0.18,[1,1.5]],
   warp: ['#ab8bff','swirl',270,865,260,0.11],
-  fork: ['#ffdb78','split',410,590,185,0.1,[1,1.5]],
-  merge: ['#94ffde','join',590,410,190,0.09,[1.5,1]],
-  tunnel: ['#c9ecff','sink',null,null,185],
-  bridge: ['#ffdb9b','glint',null,null,148],
   fast: ['#ffdf69','rush',290,685,235,0.2],
   slow: ['#87eaff','rewind',650,220,258,0.18],
   switch: ['#a5fffa','dial',355,540,182,0.15,[1,1.25]],
-  rail: ['#ffc774','spark',null,null,115],
   twins: ['#69ecff','swirl',285,392,280,0.12,[1,1.5]],
   warning: ['#ff8248','crown',415,294,325,0.05,[1,0.8]],
   ready: ['#ffe2a1','glint',660,730,226,0,[1,1.5]],
@@ -55,7 +49,6 @@ export function synthesize(name, rate) {
   const [,,from,to,ms,noise,chord = [1]] = cues[name];
   const length = Math.round(rate*ms/1000);
   const pcm = new Float32Array(length);
-  if (from === null) return pcm;
   let seed = Math.round(from*to);
   for (let k=0;k<chord.length;k++) {
     const start = Math.floor(length*k*0.65/chord.length);
@@ -128,17 +121,14 @@ function paint(ctx, fx, p, magic) {
       if (n === 7) ctx.strokeStyle = rainbow[i];
       arc(shape === 'sink' ? 32-28*ease : radius-i*0.9,a,a+tau*0.84/n);
     }
-  } else if (['rewind','rush','split','join'].includes(shape)) {
-    const inverse = shape === 'rewind' || shape === 'join';
-    if (inverse) ctx.rotate(Math.PI);
+  } else if (shape === 'rewind' || shape === 'rush') {
+    if (shape === 'rewind') ctx.rotate(Math.PI);
     for (let i=-1;i<=1;i++) {
-      const spread = shape === 'split' || shape === 'join';
-      const x = (ease-0.5)*30 + (spread ? 0 : i*10);
-      const y = spread ? i*18*(inverse ? 1-ease : ease) : 0;
+      const x = (ease-0.5)*30 + i*10;
       ctx.beginPath();
-      ctx.moveTo(x-5,y-6);
-      ctx.lineTo(x+1,y);
-      ctx.lineTo(x-5,y+6);
+      ctx.moveTo(x-5,-6);
+      ctx.lineTo(x+1,0);
+      ctx.lineTo(x-5,6);
       ctx.stroke();
     }
   } else {
@@ -172,15 +162,13 @@ export function createFeedback(audio, reduced) {
   const active = [], recent = new Map();
   const history = new WeakMap();
   let now = 0, lastSound = -Infinity, voices = 0, lastZone = '', lastRoot = false;
-  let lastRail = 0, lastCharge = false;
-  let warned = false;
+  let lastCharge = false, warned = false;
 
   function trigger(name, point, quiet = false, rate = 1) {
     const cue = cues[name];
     if (!cue || !point || now-(recent.get(name) ?? -Infinity) < (quiet ? 2100 : 95)) return;
     recent.set(name,now);
     flash(name,point);
-    if (cue[2] === null) return;
     // Leave room for the match chord. Quiet sounds yield to impacts.
     if (now-lastSound > 120) voices = 0;
     if (voices < (quiet ? 1 : 3)) {
@@ -200,26 +188,14 @@ export function createFeedback(audio, reduced) {
     const q = state.quest;
     for (const m of state.chain) {
       const lane = m.lane ? track.secondary : track;
-      const s = distanceOf(m);
+      const s = lane.warp ? distanceOf(m) : 0;
       const old = history.get(m);
       if (old) {
         if (old.color !== m.color || (old.mark && !m.mark)) trigger(old.mark || 'shift',shellPose(track,m));
         if (m.mark && !old.mark) flash(m.mark,shellPose(track,m));
-        if (old.s < s) {
-          if (lane.warp && old.s < lane.warp.at && s >= lane.warp.at) {
-            trigger('warp',sampleTrack(lane,lane.warp.at),true);
-            flash('warp',sampleTrack(lane,lane.warp.at-0.01));
-          }
-          if (lane.fork) {
-            const {start,span} = lane.fork;
-            if (old.s < start && s >= start) trigger('fork',sampleTrack(lane,start),true);
-            if (old.s < start+span && s >= start+span) trigger('merge',sampleTrack(lane,start+span),true);
-          }
-          for (const cover of lane.covers) {
-            const gate = cover.s-cover.half;
-            if (old.s < gate && s >= gate) trigger(cover.over ? 'bridge' : 'tunnel',sampleTrack(lane,gate),true);
-            if (cover.over && old.s < cover.over && s >= cover.over) trigger('bridge',sampleTrack(lane,cover.over),true);
-          }
+        if (lane.warp && old.s < lane.warp.at && s >= lane.warp.at) {
+          trigger('warp',sampleTrack(lane,lane.warp.at),true);
+          flash('warp',sampleTrack(lane,lane.warp.at-0.01));
         }
         old.s = s;
         old.color = m.color;
@@ -250,11 +226,6 @@ export function createFeedback(audio, reduced) {
     const growing = root?.type === 'roots' && root.r > 5;
     if (growing && !lastRoot) trigger('roots',root,true);
     lastRoot = growing;
-    if (q.moving) {
-      const turn = Math.floor((q.time*0.75+Math.PI/2)/Math.PI);
-      if (turn !== lastRail) trigger('rail',tower(state,track),true);
-      lastRail = turn;
-    }
   }
 
   return {
@@ -264,7 +235,6 @@ export function createFeedback(audio, reduced) {
       lastSound = -Infinity;
       lastZone = '';
       lastRoot = lastCharge = warned = false;
-      lastRail = 0;
       now = performance.now();
       const track = getTrack(state.trackIndex);
       if (state.quest?.boss) trigger('phase',sampleTrack(track,track.length),false,1+state.quest.chapter*0.035);

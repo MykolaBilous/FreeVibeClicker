@@ -752,8 +752,7 @@ export function togglePower(state) {
 }
 
 export function swapColors(state) {
-  if (state?.powerArmed) return togglePower(state);
-  if (!state || state.won || state.lost) return false;
+  if (!state || state.won || state.lost || state.powerArmed) return false;
   if (state.currentColor === state.nextColor) return false;
   const tmp = state.currentColor;
   state.currentColor = state.nextColor;
