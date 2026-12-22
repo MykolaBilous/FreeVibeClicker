@@ -1,4 +1,5 @@
 import {seededRandom} from '../../random.js';
+import {variant} from '../../shared/record-run.js';
 
 export const baseSeed=71832;
 export const brickWidth=27, brickHeight=12;
@@ -45,9 +46,10 @@ const silhouettes=[
   ['.#...#','###.##','######','..##.#','.#####','##..##','######','.#..#.']
 ];
 
-export function formation(size,seed,level){
+export function formation(size,seed,level,run){
   const random=seededRandom(seed);
-  const pattern=silhouettes[((seed-baseSeed-1)>>>0)%silhouettes.length];
+  const pattern=run ? variant(run.series,run.streak,silhouettes)
+    : silhouettes[((seed-baseSeed-1)>>>0)%silhouettes.length];
   const style=random(4);
   const pairs=[];
   for(let row=0;row<size;row++){

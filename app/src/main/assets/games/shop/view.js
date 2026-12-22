@@ -522,7 +522,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
         fixedShelves.push({id:i,x,y});
       }
       for(let row=0;row<lanes;row++) {
-        const band={row,ids:[],offset:0,direction:row ? 1 : -1};
+        const band={row,ids:[],offset:state.offsets?.[row] ?? 0,direction:row ? 1 : -1};
         for(let id=fixed+row;id<count;id+=lanes) band.ids.push(id);
         belts.push(band);
       }
@@ -1345,6 +1345,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
 
   return {
     reset,sync,run,collapse,clearEffects,
+    beltOffsets:()=>belts.map(band=>band.offset),
     cancel:gestures.clear,
     unlock(id){
       flashes.set(id,{start:performance.now(),duration:460,type:'unlock'});

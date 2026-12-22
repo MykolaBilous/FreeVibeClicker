@@ -64,10 +64,15 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
         ${actions}
       </div>
     </div>
+    <div id="record-ready" hidden>
+      <span>Приготуйся</span>
+      <strong id="record-digit" role="status"></strong>
+    </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
       ${showResult ? '<span id="game-result" hidden></span>' : ''}
       <span id="record-result" hidden></span>
+      <span id="record-countdown" role="timer" hidden></span>
       <span id="victory-stars" role="img" hidden></span>
       ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
       <button id="resume" class="primary">Продовжити</button>
@@ -160,6 +165,13 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
       <button id="leave">${menuIcon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}До списку ігор</button>
     </div>
     <div class="sheet-footer"><button id="back" class="primary" data-close>${menuIcon('M7 4.5 19 12 7 19.5Z')}Продовжити</button></div>
+  </div>
+</dialog>
+<dialog id="record-exit" aria-labelledby="exit-title" aria-describedby="exit-note">
+  <div class="sheet">
+    <div class="sheet-heading"><h2 id="exit-title">Вийти з рекордної гри?</h2></div>
+    <p id="exit-note" class="sheet-body"></p>
+    <div class="sheet-footer confirm-actions"><button data-close autofocus>Залишитися</button><button id="confirm-exit" class="primary">Вийти</button></div>
   </div>
 </dialog>
 <dialog id="replace-board" aria-labelledby="replace-title" aria-describedby="replace-note">

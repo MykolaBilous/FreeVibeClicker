@@ -1,4 +1,5 @@
 import {seededRandom} from '../../random.js';
+import {variant} from '../../shared/record-run.js';
 import {campaignLength,sizeRange} from '../../shared/campaign.js';
 
 export const width=360, step=1/120;
@@ -50,6 +51,12 @@ function extend(s) {
     if(i>1 && kinds.length && random(100)<50+35*difficulty) kind=kinds[random(kinds.length)];
     // Give every selected platform a spot even on a short custom route.
     if (!s.level && s.size && i>=2 && i<2+kinds.length) kind=kinds[(s.seed+i-2)%kinds.length];
+    // Each stretch of the endless climb includes every enabled special ledge.
+    if(!s.size && i>1 && kinds.length){
+      const block=kinds.length+2;
+      const index=(i-2)%block;
+      if(index<kinds.length) kind=variant(s.seed+Math.floor((i-2)/block),index,kinds);
+    }
     if (i===2 && s.level && has('spring')) kind='spring';
     if (i===3 && s.level && kinds.some(key=>unlock[key]===s.level)) kind=kinds.find(key=>unlock[key]===s.level);
     const p={kind,x,y,baseX:x,baseY:y,w:Math.round(89-29*difficulty),phase:random(628)/100};

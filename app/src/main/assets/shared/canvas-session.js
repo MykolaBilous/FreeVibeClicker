@@ -42,9 +42,11 @@ export function canvasSession(context, game) {
     },
     completedLevels:()=>campaign.completed,
     saveData:campaign,
-    openRecord(size,seed){
+    resumeMoving:game.live ? render : undefined,
+    openRecord(run){
       level=null;
-      start(model.create(size,seed));
+      if(!playable(run.board)) run.board=model.recordBoard?.(run) ?? model.create(run.size,run.seed);
+      start(run.board);
     },
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',

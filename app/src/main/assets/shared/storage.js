@@ -10,4 +10,16 @@ export function migrate(storage){
  storage.write(gameKey('arrow-cube'),{generator,campaign,free,preferredMode,level});
  }
 }
-export function scopedStorage(storage,id){return {read:()=>storage.read(gameKey(id)),write:value=>storage.write(gameKey(id),value)};}
+export function scopedStorage(storage,id){
+  const key=gameKey(id);
+  let failed=false;
+  return {
+    read:()=>storage.read(key),
+    write(value){
+      const result=storage.write(key,value);
+      failed=result===false;
+      return result;
+    },
+    get failed(){return failed;}
+  };
+}

@@ -1,6 +1,7 @@
 import {adventure, arsenal, fly, markShell, obstacle, pace, tickAdventure, tower} from './adventure.js';
 import {campaignLength, campaignStage, sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
+import {variant} from '../../shared/record-run.js';
 
 export const GENERATOR_VERSION = 2;
 export const lastLevel = campaignLength;
@@ -701,6 +702,25 @@ export function campaignBoard(level, saved = null) {
     return hydrateBoard(saved, create);
   }
   return create();
+}
+
+// Use the adventure's routes, hazards and marked shells, but scale the
+// convoy independently so early rounds can already feature advanced tracks.
+export function recordBoard({size,seed,series,streak,board}) {
+  const create=()=>{
+    const boss=streak%5===4;
+    const encounter=streak-Math.floor(streak/5);
+    const stage=boss ? 10 : variant(series,encounter,[1,2,3,4,5,6,7,9]);
+    const chapter=variant(series^0xb451,streak,[1,2,3,4,5,6,7,8,9]);
+    const level=chapter*10+stage;
+    const trackIndex=routeForLevel(level);
+    return buildBoard({
+      size,seed,level,trackIndex,arenaChoice:getTrack(trackIndex).id,
+      colors:colorCountForSize(size),speed:speedForSize(size),
+      clumpChance:Math.max(30,48-streak*2)
+    });
+  };
+  return hydrateBoard(board,create);
 }
 
 export function freeBoard(size, seed = 0, options = {}) {

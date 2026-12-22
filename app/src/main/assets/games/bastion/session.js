@@ -20,6 +20,7 @@ import {
   powerFor,
   togglePower,
   campaignBoard,
+  recordBoard,
   canContinue,
   freeBoard,
   getTrack,
@@ -190,9 +191,11 @@ export function createSession(context) {
     replaceTitle: 'Створити новий рубіж?',
     winTitle: 'Рубіж оборонено!',
     saveData: campaign,
-    openRecord(size, seed) {
+    resumeMoving: update,
+    openRecord(run) {
       level = null;
-      start(freeBoard(size, seed));
+      run.board = recordBoard(run);
+      start(run.board);
     },
     free: free && {
       size: free.size,
@@ -286,7 +289,6 @@ export function createSession(context) {
         update();
       }, 380);
     }
-    save();
   }
 
   const view = bastionView(get('bastion-area'), get('bastion-board'), {
@@ -329,19 +331,12 @@ export function createSession(context) {
           if (!ev.mark) audio?.place?.();
         } else if (ev.type === 'loss') {
           if (settings.vibration) haptics.pulse(45);
-          save();
         }
       }
 
       if (!prevWon && state.won) {
         finishVictoryIfWon();
         needsHudSync = true;
-      } else if (events.length > 0) {
-        save();
-        lastAutoSaveAt = now;
-      } else if (now - lastAutoSaveAt > 2500) {
-        lastAutoSaveAt = now;
-        save();
       }
 
       if (needsHudSync) {
@@ -349,6 +344,11 @@ export function createSession(context) {
           lastComboBanner = 0;
         }
         syncHud();
+      }
+      // The shell commits the next round or clears a lost run in syncHud.
+      if (events.length || state.won || state.lost || now - lastAutoSaveAt > 2500) {
+        lastAutoSaveAt = now;
+        save();
       }
     },
     onShoot: handleShoot,
@@ -423,7 +423,7 @@ export function createSession(context) {
     const loss = state.lost ? 'Колона прорвала бастіон' : false;
 
     const q = state.quest;
-    themeReadout.textContent = q && level >= 10
+    themeReadout.textContent = q && state.level >= 10
       ? (q.boss ? t(chapters[q.chapter][2]) + ' · ' + ['I','II','III'][q.phase-1] : t(chapters[q.chapter][1]))
       : arenaTitle(state);
 

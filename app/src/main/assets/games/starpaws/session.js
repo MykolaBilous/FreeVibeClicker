@@ -27,11 +27,15 @@ export function createSession(context){
     saveData:data,markup,t,stars,winTitle,range,sizeText:format,
     campaignLimit:campaignLength,completedLevels:()=>data.completed,
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
-    endless:{description:endless,format},
+    endless:{description:endless,format,height:s=>playable(s) ? height(s) : 0},
+    resumeMoving:render,
     seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',
     readFreeOptions:()=>boxes.filter(box=>box.checked).map(box=>box.value),
     openCampaign,openFree,
-    openRecord(size,seed){start(create(0,seed));},
+    openRecord(run){
+      if(!playable(run.board)) run.board=create(0,run.seed);
+      start(run.board);
+    },
     restart(){
       if(state.level) openCampaign(state.level,true);
       else openFree(state.size,true,state.seed,state.enabled);

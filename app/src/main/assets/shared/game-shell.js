@@ -5,7 +5,7 @@ import {bindLevelTasks} from './level-tasks.js';
 import {bindTabs} from './preferences.js';
 import {showLevelMap} from './level-map.js';
 import {bindVictory} from './victory.js';
-import {freshSeed,seededRandom} from '../random.js';
+import {nextRound,validRun,recordClock} from './record-run.js';
 
 // All games use the same launch, pause and board lifecycle. Only game rules
 // and the contents of the play surface, objectives and controls vary.
@@ -52,22 +52,22 @@ export function bindGameShell(context, options) {
     pressedAction=null;
   },true);
   let mode, level, size, won, loss, finishing, lossPlayed = false, winRecorded = false;
-  const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
-  // Only the best score persists. Random rounds never occupy a campaign or builder slot.
+  const clock=recordClock(get,t,pause,()=>recordRound(),options.resumeMoving);
+  const canInteract = () => !get('game').hidden && !pause.paused && !clock.waiting && !won && !loss && !finishing;
   const endless = options.endless;
-  let streak=0, previousBest, roundSeed, nextRoundTimer;
+  const recordSizes=endless ? [0] : sizes;
+  if(!validRun(saveData.recordRun,recordSizes)) delete saveData.recordRun;
+  let streak=0, previousBest;
   const best = () => saveData.recordBest ?? 0;
   const bestText = () => endless ? endless.format(best()) : t('Перемог поспіль — {count}', {count:best()});
   function recordRound(reset=false) {
-    clearTimeout(nextRoundTimer);
     mode='record';
     previousBest=best();
-    if(reset) streak=0;
-    roundSeed=freshSeed(roundSeed);
-    const random=seededRandom(roundSeed);
-    // Start in the easier quarter and expand the pool as the streak grows.
-    const pool=Math.min(sizes.length,Math.max(2,Math.ceil(sizes.length*(.25+streak*.1))));
-    options.openRecord(sizes[random(pool)],roundSeed,random);
+    if(reset || !saveData.recordRun) saveData.recordRun=nextRound(recordSizes);
+    const run=saveData.recordRun;
+    streak=run.streak;
+    clock.start(!!run.board);
+    options.openRecord(run);
     get('pause').focus();
   }
   function updateRecord(value) {
@@ -102,10 +102,18 @@ export function bindGameShell(context, options) {
     loss = state.loss;
     finishing = !!state.finishing;
     const record=mode==='record';
+    if(record){
+      if(loss) delete saveData.recordRun;
+      clock.sync(won,won || loss || finishing);
+    }
     // A solved board may still be playing its final animation when the user leaves.
     if (!winRecorded && !loss && (won || finishing)) {
       winRecorded = true;
-      if (record && !endless) updateRecord(++streak);
+      if (record && !endless) {
+        saveData.recordRun=nextRound(recordSizes,saveData.recordRun);
+        streak=saveData.recordRun.streak;
+        updateRecord(streak);
+      }
       context.recordWin();
     }
     get('new-free').hidden = mode !== 'free';
@@ -146,9 +154,7 @@ export function bindGameShell(context, options) {
       get('record-result').textContent=endless
         ? improved ? t('Новий рекорд!') : t('Рекорд {best}',{best:bestText()})
         : t(improved ? 'Серія {score} · Новий рекорд!' : 'Серія {score} · Рекорд {best}',{score:streak,best:best()});
-      get('resume').textContent=t(loss ? 'Нова спроба' : 'Наступний раунд');
-      clearTimeout(nextRoundTimer);
-      if (won && !pause.paused && !endless) nextRoundTimer=setTimeout(()=>recordRound(),2000);
+      get('resume').textContent=t(loss ? 'Нова спроба' : 'Грати зараз');
     }
     get('loss-exit').hidden=!loss && !(won && record);
     get('replay-level').hidden=!won || record;
@@ -238,8 +244,12 @@ export function bindGameShell(context, options) {
     if (free) get('resume-free-label').textContent=[t(markup.resumeLabel),sizeText(free.size),free.detail].filter(Boolean).join(' · ');
     get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:Math.min(completedLevels(),lastLevel),total:campaignLength});
     get('record-best').textContent=bestText();
-    get('record-description').textContent=t(endless?.description ?? 'Вигравай випадкові раунди поспіль. Наступний почнеться автоматично. Поразка або вихід завершують серію.');
-    get('start-mode').textContent=value==='record' ? t('Грати') : isFree
+    get('record-description').textContent=t(endless?.description ?? 'Вигравай раунди з різними завданнями. Після виходу можна продовжити серію. Поразка завершує її.');
+    const run=saveData.recordRun;
+    const playRecord=!run ? t('Грати') : endless
+      ? t('Продовжити · {height}',{height:endless.format(endless.height(run.board))})
+      : t('Продовжити · раунд {round}',{round:run.streak+1});
+    get('start-mode').textContent=value==='record' ? playRecord : isFree
       ? t(options.createTitle)
       : t("Грати · рівень {level}",{level:currentLevel()});
   });
@@ -298,7 +308,7 @@ export function bindGameShell(context, options) {
   function startMode(target=currentLevel()) {
     launch.close();
     if (menu.open) closeMenu();
-    if (selectedMode==='record') return recordRound(true);
+    if (selectedMode==='record') return recordRound();
     if (selectedMode==='free') {
       freeBoard(selectedSize,true,seedInput.value==='' ? undefined : seedInput.valueAsNumber,options.readFreeOptions?.());
     } else campaignBoard(target);
@@ -341,9 +351,22 @@ export function bindGameShell(context, options) {
     pause.set('controls',true);
   };
   controls.onclose=()=>pause.set('controls',controls.open);
-  get('leave').onclick=()=>{closeMenu();exit();};
+  const exitDialog=get('record-exit');
+  function requestExit(){
+    if(mode!=='record') return exit();
+    pause.set('record-exit',true);
+    const notice=context.storage.failed
+      ? 'Не вдалося зберегти гру на пристрої. Після закриття застосунку можна втратити прогрес і рекорд.'
+      : loss ? 'Спроба завершена. Особистий рекорд збережено на цьому пристрої.'
+      : 'Ти зможеш продовжити з цього місця. Якщо очистити дані гри, можна втратити прогрес і рекорд.';
+    get('exit-note').textContent=t(notice);
+    showDialog(exitDialog);
+  }
+  exitDialog.onclose=()=>pause.set('record-exit',exitDialog.open);
+  get('confirm-exit').onclick=exit;
+  get('leave').onclick=requestExit;
   get('game-settings').onclick=openSettings;
-  get('loss-exit').onclick=exit;
+  get('loss-exit').onclick=requestExit;
   get('replay-level').onclick=()=>{
     if (!won || pause.paused) return;
     restart();
@@ -365,26 +388,27 @@ export function bindGameShell(context, options) {
       else if (createNew) freeBoard(size,true);
       else restart();
     };
-    if (hasMoves() || (mode==='record' && streak)) confirmReplacement(createNew,replace);
+    if (hasMoves() || mode==='record') confirmReplacement(createNew,replace);
     else replace();
   }
   get('restart').onclick=()=>replaceFromMenu(false);
   get('new-free').onclick=()=>replaceFromMenu(true);
   function back() {
     if (!mode) return false;
-    if (won || loss || finishing) exit();
+    if (won || loss || finishing) requestExit();
     else get('pause').click();
     return true;
   }
   function dispose() {
-    clearTimeout(nextRoundTimer);
+    clock.dispose();
     lossPlayed = false;
     audio?.stopJingles?.();
     victory.reset();
     tasks.dispose();
-    launch.onclose=menu.onclose=controls.onclose=null;
+    launch.onclose=menu.onclose=controls.onclose=exitDialog.onclose=null;
     for (const dialog of root.querySelectorAll('dialog[open]')) dialog.close();
     pause.set('controls',false);
+    pause.set('record-exit',false);
   }
   return {open,back,showBoard,render,progress,announce,refreshLanguage,dispose,canInteract,get,updateRecord};
 }

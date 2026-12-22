@@ -165,6 +165,7 @@ public final class MainActivity extends Activity {
                     case "/shared/locale.js":
                     case "/shared/registry.js":
                     case "/shared/countdown.js":
+                    case "/shared/record-run.js":
                     case "/shared/pause.js":
                     case "/shared/dialogs.js":
                     case "/shared/level-tasks.js":

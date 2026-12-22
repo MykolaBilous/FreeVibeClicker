@@ -21,9 +21,15 @@ function openingAngle(first,ship){
   return clamp(offset/Math.hypot(offset,ship-first.y-brickHeight-2*radius),-.85,.85);
 }
 
-// Free play uses the first campaign difficulty for its row count.
-export function create(size,seed,level=1+12*(size-8)){
-  const {blocks,walls,first}=formation(size,seed,level);
+// Record runs include steel, bombs and prisms from the opening round.
+export function recordBoard(run){
+  const level=Math.min(84,25+run.streak*5+(run.seed%12));
+  return create(run.size,run.seed,level,run);
+}
+
+// The builder keeps the first campaign difficulty for its row count.
+export function create(size,seed,level=1+12*(size-8),run){
+  const {blocks,walls,first}=formation(size,seed,level,run);
   return {size,seed,level,generator,height,blocks,walls,total:blocks.length,lives:3,moves:0,
     points:0,shipLevel:0,ballLevel:0,shield:false,
     timers:{},drops:[],shots:[],extras:[],cooldown:0,hold:false,aim:0,ricochets:0,

@@ -215,11 +215,33 @@ dialog::backdrop { background: #21192f66; }
 .record-banner strong { display:block; font-size:1.12rem; margin-top:3px; }
 #record-description { font-size:.94rem; color:var(--muted); line-height:1.45; margin:12px 0 0; }
 #record-result { color:#493668; font-weight:700; }
+#record-countdown {
+  justify-self:center; border-radius:20px; padding:8px 16px; background:#e4dafb;
+  color:#43296f; font-weight:700; font-variant-numeric:tabular-nums;
+}
+#record-ready {
+  position:absolute; top:32%; left:50%; transform:translate(-50%,-50%);
+  display:grid; justify-items:center; padding:12px 22px; border-radius:25px;
+  background:#21194ce8; color:white; border:2px solid #fff9; pointer-events:none;
+  font-weight:700; box-shadow:0 6px 25px #160b3544;
+}
+#record-digit { font:800 4rem/1.1 "FreeVibe Pop",system-ui,sans-serif; color:#ffdf79; }
+@media (max-height:500px) {
+  #record-ready { top:22%; padding:6px 16px; }
+  #record-digit { font-size:2.6rem; }
+}
+@media (orientation:portrait) and (max-height:600px) {
+  #record-ready { top:37%; }
+}
+#exit-note { margin:0; line-height:1.5; }
+#record-exit .sheet-heading h2 { font-size:1.35rem; }
+#record-exit .confirm-actions button { padding-inline:5px; }
 #overlay:has(#record-result:not([hidden])) #game-result { font-size:1.25rem; font-weight:700; }
 @media (max-height:400px) {
   .record-banner { padding:6px 10px; }
   #record-description { margin-top:5px; font-size:.85rem; }
   #overlay:has(#record-result:not([hidden])) { gap:8px; padding:6px; }
+  #record-countdown { font-size:.88rem; padding:4px 12px; }
 }
 #choose-level {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px;

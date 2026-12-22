@@ -119,9 +119,10 @@ export function createSession(context) {
     replaceTitle: 'Створити нове поле?',
     winTitle: 'Судоку розв’язано!',
     saveData: campaign,
-    openRecord(size, seed) {
+    openRecord(run) {
       level = null;
-      start(freeBoard(size, seed));
+      if (!canContinue(run.board)) run.board = freeBoard(run.size, run.seed);
+      start(run.board);
     },
     free: free && {
       size: free.size,

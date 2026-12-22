@@ -1,5 +1,6 @@
 import {campaignLength,campaignStage,sizeRange,maxOpenSize} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
+import {variant} from '../../shared/record-run.js';
 import {names} from './locales.js';
 
 export const shelfSizes = Array.from({length:24},(_,i)=>4+2*i);
@@ -110,6 +111,13 @@ export function campaignBoard(level,saved) {
 
 export const modes=['layers','fall','belt'];
 
+export function recordBoard({size,seed,series,streak,board}){
+  if(canContinue(board)) return board;
+  const mode=variant(series,streak,modes);
+  const single=mode!=='fall' && (streak%2===0 || !!seededRandom(seed)(2));
+  return freeBoard(size,seed,{mode,locks:true,single});
+}
+
 export function campaignRules(level) {
   if(level<25) {
     const size=shelfCount(level);
@@ -209,13 +217,20 @@ export function freeBoard(size,seed,rules={mode:'layers'},generator=8) {
   return {size,seed,generator,...board};
 }
 
-function fallingBoard(size,seed,campaignLevel,locksEnabled=false,variety=names.length-1) {
-  const level=campaignLevel ?? size*2;
-  for(let attempt=0;attempt<32;attempt++) {
-    const candidate=buildFallingCandidate(size,seed+attempt*131,level,locksEnabled,campaignLevel,variety);
+function solvedLayout(seed,stride,build) {
+  // Crowded locked columns can exhaust the original 32 attempts. Keep the
+  // same order for existing seeds, then try a verified reserve sequence.
+  // Product placement still uses the original round seed.
+  for(let attempt=0;attempt<128;attempt++) {
+    const candidate=build(attempt<96 ? seed+attempt*stride : (attempt-96)*stride);
     if(candidate && solutionLength(candidate)!=null) return candidate;
   }
-  throw new Error('Unsolvable falling shelf layout');
+  throw new Error('Unsolvable shelf layout');
+}
+
+function fallingBoard(size,seed,campaignLevel,locksEnabled=false,variety=names.length-1) {
+  const level=campaignLevel ?? size*2;
+  return solvedLayout(seed,131,n=>buildFallingCandidate(size,n,level,locksEnabled,campaignLevel,variety));
 }
 
 // Forward abstract-token construction builds asymmetric three-column stacks
@@ -454,11 +469,7 @@ export function layeredBoard(size,seed,rulesOrLevel={mode:'layers'},campaignLeve
   const double=size>=14 || (size>=10 && (explicitLevel ?? seed)%2===0);
   const belts=rules.mode==='belt' ? (double ? 2 : 1) : 0;
 
-  for(let attempt=0;attempt<32;attempt++) {
-    const candidate=buildLayeredCandidate(size,seed+attempt*137,rules,belts,level,explicitLevel,variety);
-    if(candidate && solutionLength(candidate)!=null) return candidate;
-  }
-  throw new Error('Unsolvable layered shelf layout');
+  return solvedLayout(seed,137,n=>buildLayeredCandidate(size,n,rules,belts,level,explicitLevel,variety));
 }
 
 function buildLayeredCandidate(size,seed,rules,belts,level,campaignLevel,variety) {

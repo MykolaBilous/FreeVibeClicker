@@ -10,7 +10,7 @@ import {currentStage} from '../../shared/campaign.js';
 import {menuIcon,progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {names,shopEnglish} from './locales.js';
-import {canContinue,hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
+import {canContinue,hasLegalMove,modes,rulesFor,locked,campaignBoard,freeBoard,recordBoard,play,reverse,remaining,score,shopSizes,hintFor} from './model.js';
 
 const t = translator(shopEnglish);
 const modeLabels={layers:'Шари',fall:'Падіння',belt:'Рухомі'};
@@ -89,6 +89,7 @@ export function createSession(context) {
   const stars = campaignStars(campaign,score);
   const current = () => currentStage(campaign.completed);
   function save() {
+    if(campaign.recordRun?.board===state && state?.belts) state.offsets=view.beltOffsets();
     if(level && state) {
       state.timeLeft=clock.remaining();
       if(!canContinue(state)) delete campaign.boards[level];
@@ -108,10 +109,10 @@ export function createSession(context) {
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
     saveData:campaign,
-    openRecord(size,seed,random){
+    openRecord(run){
       level=null;
-      const mode=modes[random(modes.length)];
-      start(freeBoard(size,seed,{mode,locks:!!random(2),single:mode!=='fall' && !!random(2)}));
+      run.board=recordBoard(run);
+      start(run.board);
     },
     free:free && {size:free.size,detail:detail(free),finished:freeFinished,hasMoves:free.moves>0},
     openCampaign,openFree,readFreeOptions:options,hasMoves:()=>state.moves>0,

@@ -56,9 +56,10 @@ const shell=bindGameShell(context,{
   createTitle:'Створити новий куб', replaceTitle:'Створити новий куб?',
   winTitle:'Червону стрілку звільнено!',
   saveData:saved,
-  openRecord(size,seed){
+  openRecord(run){
     mode='record';
-    openBoard(freeLevel(size,seed).layout,[]);
+    run.board ??= {removed:[]};
+    openBoard(freeLevel(run.size,run.seed).layout,run.board.removed);
   },
   free:free && {size:free.size,finished:free.removed.includes(0),hasMoves:free.removed.length>0},
   openCampaign,openFree,restart:()=>openBoard(layout,[]),hasMoves:()=>removed.size>0,hint:showHint
@@ -70,7 +71,8 @@ function persist() {
     if (!layout) return;
     const record = mode === 'campaign' ? campaign : free;
     if (mode === 'free' || (mode==='campaign' && level === campaign.level && level > completedLevels())) record.removed = [...removed];
-    storage.write({generator:4,campaign,free,preferredMode:mode,recordBest:saved.recordBest});
+    if (mode==='record' && !removed.has(0)) saved.recordRun.board.removed=[...removed];
+    storage.write({generator:4,campaign,free,preferredMode:mode,recordBest:saved.recordBest,recordRun:saved.recordRun});
   } catch {
     // The current session remains playable when storage is unavailable.
   }

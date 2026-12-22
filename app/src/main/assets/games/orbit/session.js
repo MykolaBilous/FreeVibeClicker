@@ -380,7 +380,7 @@ function view({canvas,get,canInteract,change,update}){
 }
 
 export const createSession=context=>canvasSession(context,{
-  ...orbit,model,view,controls,
+  ...orbit,model,view,controls,live:true,
   actions:`<div id="orbit-pad" aria-hidden="true"><i></i></div>
     <button id="orbit-fire" type="button">${fireIcon}${label('Пуск','Launch')}</button>`,
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
