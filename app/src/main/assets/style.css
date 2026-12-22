@@ -1,3 +1,9 @@
+@font-face {
+  font-family: "FreeVibe Pop";
+  src: url("freevibe-pop.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
   font: 16px system-ui, sans-serif;
@@ -34,7 +40,13 @@ button:disabled { opacity: .48; cursor: default; }
 }
 .settings-icon::before { top: -5px; left: 2px; }
 .settings-icon::after { bottom: -5px; right: 2px; }
-h1, h2, #overlay strong { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.045em; }
+/* Keep instructions and small labels in the device's text face. */
+h1, h2, #overlay strong, .primary, .studio-link, #level-name, #profile-level,
+.mode-tabs button, .campaign-info span, #choose-level strong, #locate-level,
+.level-trail button, #level-count {
+  font-family: "FreeVibe Pop", system-ui, sans-serif;
+  font-weight: 800;
+}
 .game-card, .board {
   position: relative; isolation: isolate; overflow: hidden; border: 1px solid #d6cbee;
   background: radial-gradient(ellipse at 50% 45%, #f8f3ff, transparent 68%), var(--lavender);
@@ -207,7 +219,6 @@ dialog::backdrop { background: #21192f66; }
 #campaign-options { display: grid; gap: 14px; }
 #game-description { margin: 0; font-size: .9rem; line-height: 1.4; color: var(--muted); }
 .campaign-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin: 0 2px; gap: 4px; }
-.campaign-info span { font-weight: 700; }
 .campaign-info small { color: var(--muted); }
 #level-map {
   inset: 0; width: 100%; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0;
@@ -219,9 +230,9 @@ dialog::backdrop { background: #21192f66; }
   padding: 8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
   color: #204270; background: #f6fbff; box-shadow: 0 4px 14px #16448344;
 }
-.map-header h2 { margin: 0; font: 850 clamp(1rem,5vw,1.35rem)/1.1 system-ui; letter-spacing: -.03em; text-align: center; }
+.map-header h2 { margin: 0; font-size: clamp(1rem,5vw,1.35rem); line-height: 1.1; text-align: center; }
 .map-header button { background: white; border-color: #b3cce8; }
-#locate-level { border-radius: 24px; background: #ffdf78; color: #6a3406; border-color: #df963b; font-weight: 850; }
+#locate-level { border-radius: 24px; background: #ffdf78; color: #6a3406; border-color: #df963b; }
 .map-scroll { overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; flex: 1; }
 .winter .map-scroll { background: #c1d6fb url(snow.webp) center top / 480px 480px repeat local; }
 .level-trail { position: relative; width: min(100%, 500px); margin: auto; isolation: isolate; }
@@ -259,7 +270,7 @@ dialog::backdrop { background: #21192f66; }
 .trail-done { stroke: #23806a; stroke-width: 9; }
 .level-trail button {
   position: absolute; translate: -50% -50%; width: 14%; aspect-ratio: 1; padding: 0;
-  border-radius: 50%; border: 3px solid white; font: 900 clamp(1.05rem,5vw,1.4rem) system-ui;
+  border-radius: 50%; border: 3px solid white; font-size: clamp(1.05rem,5vw,1.4rem);
   background: linear-gradient(#66dca3,#168566); color: white; text-shadow: 0 1px 2px #14426e88;
   box-shadow: inset 0 3px 0 #ffffff66, 0 4px 0 #165d56,0 7px 9px #20447855;
 }
@@ -514,7 +525,7 @@ dialog::backdrop { background: #21192f66; }
   box-shadow: inset 0 0 0 2px #17304322;
 }
 .account-level { display: grid; gap: 5px; min-width: 68px; }
-.account-level strong { font-size: .9rem; font-weight: 800; white-space: nowrap; }
+.account-level strong { font-size: .9rem; white-space: nowrap; }
 #account i { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 :is(#account,.profile-stats) progress {
   appearance: none; border: none; background: #dfd9ec; border-radius: 10px;
@@ -526,7 +537,7 @@ dialog::backdrop { background: #21192f66; }
 #studio:not(.is-tycoon) :is(#pass,.studio-scene) { display: none; }
 .studio-link {
   padding: 3px 11px 3px 6px; gap: 4px; border-radius: 16px; line-height: 1.1;
-  font-size: .88rem; font-weight: 800;
+  font-size: .88rem;
 }
 .studio-link svg { width: 34px; height: 34px; flex: none; }
 #pass {
@@ -566,11 +577,11 @@ dialog::backdrop { background: #21192f66; }
 }
 .card-content h2 {
   display: grid; place-items: center; flex: 1; margin: 0; text-align: center; text-wrap: balance;
-  font: 800 clamp(.92rem,3.9vw,1.1rem)/1.16 system-ui, sans-serif; letter-spacing: -.025em;
+  font-size: clamp(.98rem,4.15vw,1.18rem); line-height: 1.16;
 }
 .card-content button {
   border: 0; border-radius: 12px; min-height: 38px; padding: 6px;
-  background: #176455; color: white; font-size: .9rem; font-weight: 750; box-shadow: 0 3px 0 #0a453a;
+  background: #176455; color: white; font-size: 1rem; box-shadow: 0 3px 0 #0a453a;
 }
 .card-content button::before {
   content: ''; display: inline-block; border: 6px solid transparent; border-left: 9px solid #d4ffa7;
@@ -595,7 +606,7 @@ dialog::backdrop { background: #21192f66; }
 .sheet-heading .favorite { margin-left: auto; border-radius: 50%; flex: none; }
 :is(#launch,#tools) .sheet-heading { gap: 6px; padding-inline: 14px; }
 :is(#launch,#tools,#profile,#filters,#preview) .sheet-heading h2 {
-  font: 800 clamp(1.06rem,5vw,1.36rem)/1.15 system-ui, sans-serif; letter-spacing: -.03em;
+  font-size: clamp(1.06rem,5vw,1.36rem); line-height: 1.15;
 }
 #seed-note { overflow-wrap: anywhere; }
 .profile-stats {

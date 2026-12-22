@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
                 final String mimeType;
                 switch (path) {
                     case "/index.html": mimeType = "text/html"; break;
+                    case "/freevibe-pop.woff2": mimeType = "font/woff2"; break;
                     case "/cover.webp":
                     case "/studio.webp":
                     case "/games/shop/products.webp":

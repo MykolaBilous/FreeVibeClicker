@@ -11,7 +11,7 @@ import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/m
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
 
 const assets = new URL('../../app/src/main/assets/', import.meta.url);
-const types = { '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
+const types = { '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' };
 let server, browser, origin;
 
 before(async () => {
@@ -37,6 +37,29 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (server?.listening) await new Promise(resolve => server.close(resolve));
+});
+
+test('FreeVibe Pop renders the Ukrainian and English alphabets without fallback glyphs', async t => {
+  const page = await browser.newPage({locale:'uk-UA', viewport:{width:320,height:568}, isMobile:true});
+  t.after(() => page.close());
+  await page.goto(origin + '/index.html');
+  await page.evaluate(() => document.fonts.ready);
+  const selector = '#title-arrow-cube';
+  const title = page.locator(selector);
+  await title.evaluate(el => {
+    const letters = 'АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    el.style.overflowWrap = 'anywhere';
+    el.textContent = letters + ' ' + letters.toLowerCase() + ' 0123456789 · «Риф» розв’язано!';
+  });
+  await title.scrollIntoViewIfNeeded();
+  // FontFaceSet.check alone also succeeds when individual letters fall back.
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('DOM.enable');
+  await devtools.send('CSS.enable');
+  const {root} = await devtools.send('DOM.getDocument');
+  const {nodeId} = await devtools.send('DOM.querySelector', {nodeId:root.nodeId, selector});
+  const {fonts} = await devtools.send('CSS.getPlatformFontsForNode', {nodeId});
+  assert.deepEqual(fonts.map(font => [font.familyName, font.isCustomFont]), [['FreeVibe Pop', true]]);
 });
 
 test('Studio, responsive catalog, bilingual search, filters and favorites across menus', async t => {
