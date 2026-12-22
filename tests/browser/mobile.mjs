@@ -39,6 +39,97 @@ after(async () => {
   if (server?.listening) await new Promise(resolve => server.close(resolve));
 });
 
+test('Studio, responsive catalog, bilingual search, filters and favorites across menus', async t => {
+  const page = await browser.newPage({
+    locale:'uk-UA', viewport:{width:320,height:568}, isMobile:true, hasTouch:true, reducedMotion:'reduce'
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const tap = selector => page.tap(selector);
+  const back = async () => assert.equal(await page.evaluate(() => window.handleGameBack()), true);
+  const results = () => page.locator('.game-card:visible').evaluateAll(cards => cards.map(card => card.dataset.game));
+  await page.goto(origin + '/index.html');
+  for (const [width,height,columns] of [[1024,768,4],[667,320,3],[320,568,2]]) {
+    await page.setViewportSize({width,height});
+    assert.equal(await page.locator('#catalog').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), columns);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  assert.equal(await page.innerText('#level-name'), 'Рівень 0');
+  for (const id of ['pass','story','team']) {
+    await tap('#'+id);
+    assert.equal(await page.innerText('#preview-title'), await page.innerText('#'+id+' span'));
+    await back();
+  }
+  await tap('#account');
+  assert.ok(await page.isChecked('#tycoon'));
+  await tap('#tycoon');
+  await back();
+  assert.ok(await page.isHidden('#story'));
+  await tap('[data-game=sudoku] .favorite');
+  assert.ok(await page.isHidden('#launch'));
+  await page.reload();
+  assert.ok(await page.isHidden('#pass'));
+  assert.ok(await page.isChecked('[data-game=sudoku] .favorite input'));
+  await tap('#favorites-only');
+  assert.deepEqual(await results(), ['sudoku']);
+  const cover = await page.locator('[data-game=sudoku] .game-cover').boundingBox();
+  await page.touchscreen.tap(cover.x + cover.width / 2, cover.y + cover.height / 2);
+  await page.waitForSelector('#launch[open]');
+  assert.equal(await page.getAttribute('#launch-favorite','aria-pressed'), 'true');
+  await tap('#launch-favorite');
+  await tap('#start-mode');
+  await tap('#pause');
+  assert.equal(await page.getAttribute('#menu-favorite','aria-pressed'), 'false');
+  await tap('#menu-favorite');
+  await tap('#leave');
+  assert.deepEqual(await results(), ['sudoku']);
+  await tap('[data-game=sudoku] button');
+  await tap('#start-mode');
+  await tap('#pause');
+  await tap('#menu-favorite');
+  await tap('#leave');
+  assert.deepEqual(await results(), []);
+  await tap('#show-all');
+  assert.equal((await results()).length, 7);
+  await page.fill('#search', '  OrBiT ');
+  assert.deepEqual(await results(), ['orbit']);
+  await page.fill('#search', 'лісов');
+  assert.deepEqual(await results(), ['grove']);
+  await page.fill('#search', 'xyz');
+  assert.ok(await page.isVisible('#empty'));
+  await tap('#show-all');
+  await tap('#filter');
+  await tap('#filters [value=arcade]');
+  await tap('#filters [value=az]');
+  await tap('#filters .primary');
+  assert.deepEqual(await results(), ['orbit','color-bastion']);
+  await tap('#account');
+  await tap('#tycoon');
+  await back();
+  await tap('#settings');
+  await tap('#language-tab');
+  await tap('[name=language][value=en]');
+  await tap('#preferences .primary');
+  assert.equal(await page.innerText('#level-name'), 'Level 0');
+  assert.equal(await page.innerText('#story'), 'Story');
+  assert.deepEqual(await results(), ['color-bastion','orbit']);
+  await page.setViewportSize({width:667,height:320});
+  await tap('#filter');
+  assert.doesNotMatch(await page.innerText('#filters'), /[а-яіїєґ]/i);
+  await tap('#filters [type=reset]');
+  await tap('#filters [value=favorites]');
+  await tap('#filters .primary');
+  await tap('[data-game=grove] .favorite');
+  assert.equal((await results())[0], 'grove');
+  await page.reload();
+  assert.ok(await page.isVisible('#team'));
+  assert.ok(await page.isChecked('[data-game=grove] input'));
+  assert.ok(!await page.isChecked('[data-game=sudoku] input'));
+  assert.deepEqual(errors, []);
+});
+
 async function rightFaceGeometry(canvas) {
   return canvas.evaluate(element => {
     const { width, height } = element;
@@ -344,6 +435,9 @@ for (const { locale, width, height } of [
     assert.deepEqual(replay.removed, []);
     await tap('#pause');
     await tap('#leave');
+    assert.equal(await find('#level-name').innerText(), locale === 'uk-UA' ? 'Рівень 1' : 'Level 1');
+    assert.equal(await find('#level-meter').getAttribute('max'), '5');
+    assert.equal(await find('#level-meter').getAttribute('value'), '0');
 
     await tap('[data-game=arrow-cube] button');
     await tap('#campaign-tab');
@@ -758,6 +852,7 @@ test('Sweet Shop loses the three vacancies on level 3 and retries the same puzzl
   await page.waitForFunction(()=>window.lossJingles===1);
   await page.tap('#loss-exit');
   await page.locator('#catalog:visible').waitFor();
+  assert.equal(await page.innerText('#level-name'),'Level 0');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:sweet-shop:v1')).boards[3]),undefined);
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#choose-level');
@@ -2241,6 +2336,15 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   await clear();
   await page.tap('#resume');
   assert.ok((await read()).boards[2]);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.reload();
+  assert.equal(await page.getAttribute('#level-meter','value'), '1');
+  assert.equal(await page.getAttribute('#level-meter','max'), '5');
+  await page.tap('#filter');
+  await page.tap('#filters [value=wins]');
+  await page.tap('#filters .primary');
+  assert.equal(await page.locator('.game-card').first().getAttribute('data-game'), 'reef');
 });
 
 test('Orbit lasers fire while balls stay docked, and touch steering supports re-gripping',async t=>{

@@ -8,6 +8,7 @@ export const recenterButton = `<button id="recenter" type="button">${actionIcons
 export const taskCheck = menuIcon('m5 12 4 4L19 6');
 const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 const mapIcon = menuIcon('M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15');
+const favorite = id => `<button type="button" id="${id}" class="icon-button favorite" aria-pressed="false" aria-label="Вподобане">${actionIcons.heart}</button>`;
 
 // Horizontal positions from bottom to top, in the trail's 400-unit coordinates.
 const market = {art:'market', x:[200,245,238,180,144,165,221,247,212,171]};
@@ -82,13 +83,14 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
 </dialog>
 <dialog id="launch" aria-labelledby="launch-title">
   <form id="launch-form" class="sheet">
-    <div class="sheet-heading"><h2 id="launch-title">${title}</h2><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
+    <div class="sheet-heading"><h2 id="launch-title">${title}</h2>${favorite('launch-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="mode-tabs" role="tablist" aria-label="Режим гри">
       <button type="button" role="tab" id="campaign-tab" value="campaign" aria-controls="campaign-options">Кампанія</button>
       <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">Вільний режим</button>
     </div>
     <div class="sheet-body">
       <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
+        <p id="game-description"></p>
         <div class="campaign-info"><span>Зимовий ярмарок</span><small id="campaign-note"></small></div>
         <button id="choose-level" type="button" aria-haspopup="dialog" aria-controls="level-map">
           ${mapIcon}
@@ -139,7 +141,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
 </dialog>
 <dialog id="tools" aria-labelledby="tools-title">
   <div class="sheet">
-    <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div><button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
+    <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div>${favorite('menu-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
       <button id="menu-choose-level" aria-haspopup="dialog">${mapIcon}Обрати рівень</button>
       <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}Почати рівень заново</button>
