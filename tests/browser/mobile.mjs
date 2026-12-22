@@ -86,6 +86,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
     await back();
   }
   await tap('#account');
+  assert.equal(await page.innerText('#profile .preference strong'), 'Режим студії');
   assert.ok(await page.isChecked('#tycoon'));
   await tap('#tycoon');
   await back();
@@ -136,6 +137,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('[name=language][value=en]');
   await tap('#preferences .primary');
   assert.equal(await page.innerText('#level-name'), 'Level 0');
+  assert.equal(await page.textContent('#profile .preference strong'), 'Tycoon mode');
   assert.equal(await page.innerText('#story'), 'Story');
   assert.deepEqual(await results(), ['color-bastion','orbit']);
   await page.setViewportSize({width:667,height:320});
