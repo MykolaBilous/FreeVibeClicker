@@ -625,12 +625,12 @@ dialog::backdrop { background: #21192f66; }
   #pass span { max-width: 70px; }
   .studio-scene button { flex-direction: column; padding: 4px 6px; gap: 1px; min-width: 68px; border-radius: 14px; }
 }
-@media (max-width: 379px) {
+@media (max-width: 389px) {
+  .account-bar { gap: 5px; }
+  #account { gap: 5px; padding-right: 10px; }
   #account i { display: none; }
 }
 @media (max-width: 359px) {
-  .account-bar { gap: 5px; }
-  #account { gap: 5px; padding-right: 9px; }
   .account-level { min-width: 56px; }
   .account-level strong { font-size: .8rem; }
   #pass { padding-inline: 3px; font-size: .7rem; }
@@ -702,7 +702,7 @@ dialog::backdrop { background: #21192f66; }
   .board:has(#shelves) .game-footer-actions { gap:4px; }
   .board:has(#shelves) .game-footer button { padding-inline:6px; font-size:.8rem; }
 }
-.game-cover > svg { width:100%; height:100%; }
+.game-cover > svg { display:block; width:100%; height:100%; }
 #shop-streak {
   position:absolute; top:max(114px,calc(env(safe-area-inset-top) + 114px)); left:max(10px,env(safe-area-inset-left));
   width:min(36%,145px); line-height:20px; border-radius:14px; border:2px solid #fff9cb;
