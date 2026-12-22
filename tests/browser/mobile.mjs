@@ -1854,9 +1854,13 @@ test('Bastion renders procedural effects and respects mute, background and reduc
       const count = samples.length;
       effects.begin(time);
       effects.trigger(name,point);
-      if (samples.length !== count+1) return 'Missing audio for ' + name;
-      const data = samples.at(-1).getChannelData(0);
-      if (!data.every(v => Math.abs(v) < 1) || !data.some(v => Math.abs(v) > 0.1)) return 'Invalid sound ' + name;
+      if (name === 'warp') {
+        if (samples.length !== count) return 'Teleport played audio';
+      } else {
+        if (samples.length !== count+1) return 'Missing audio for ' + name;
+        const data = samples.at(-1).getChannelData(0);
+        if (!data.every(v => Math.abs(v) < 1) || !data.some(v => Math.abs(v) > 0.1)) return 'Invalid sound ' + name;
+      }
       ctx.clearRect(0,0,96,96);
       effects.draw(ctx,time+100,1);
       if (!pixels()) return 'Missing animation for ' + name;

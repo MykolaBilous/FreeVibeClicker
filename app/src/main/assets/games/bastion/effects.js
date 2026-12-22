@@ -28,7 +28,7 @@ export const cues = {
   frost: ['#b3f7ff','snow',950,1350,330,0.15,[1,1.5]],
   wind: ['#cdefff','swirl',200,385,345,0.8],
   rift: ['#cc9eff','swirl',125,540,385,0.18,[1,1.5]],
-  warp: ['#ab8bff','swirl',270,865,260,0.11],
+  warp: ['#ab8bff','swirl',null,null,260],
   fast: ['#ffdf69','rush',290,685,235,0.2],
   slow: ['#87eaff','rewind',650,220,258,0.18],
   switch: ['#a5fffa','dial',355,540,182,0.15,[1,1.25]],
@@ -49,6 +49,7 @@ export function synthesize(name, rate) {
   const [,,from,to,ms,noise,chord = [1]] = cues[name];
   const length = Math.round(rate*ms/1000);
   const pcm = new Float32Array(length);
+  if (from === null) return pcm;
   let seed = Math.round(from*to);
   for (let k=0;k<chord.length;k++) {
     const start = Math.floor(length*k*0.65/chord.length);
@@ -169,6 +170,7 @@ export function createFeedback(audio, reduced) {
     if (!cue || !point || now-(recent.get(name) ?? -Infinity) < (quiet ? 2100 : 95)) return;
     recent.set(name,now);
     flash(name,point);
+    if (cue[2] === null) return; // Visual-only cues keep their animation cooldown.
     // Leave room for the match chord. Quiet sounds yield to impacts.
     if (now-lastSound > 120) voices = 0;
     if (voices < (quiet ? 1 : 3)) {

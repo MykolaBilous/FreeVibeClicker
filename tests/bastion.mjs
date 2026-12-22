@@ -1,7 +1,7 @@
 import {arsenal, chapters, fly, marks, obstacle, tower} from '../app/src/main/assets/games/bastion/adventure.js';
 import assert from 'node:assert/strict';
 import {bastionEnglish} from '../app/src/main/assets/games/bastion/locales.js';
-import {createFeedback} from '../app/src/main/assets/games/bastion/effects.js';
+import {createFeedback, synthesize} from '../app/src/main/assets/games/bastion/effects.js';
 import {
   ARENA_THEMES,
   GENERATOR_VERSION,
@@ -139,7 +139,7 @@ for (const level of [2, 5, 11, 14, 17]) {
 }
 
 // Pass both bridge decks, tunnel mouths, forks and a moving tower's turnaround.
-// Only an actual teleport should cause a flash or sound on these routes.
+// Teleports still flash, but all of these crossings are silent.
 for (const arena of ['mines', 'bridge', 'fork', 'moving', 'rift']) {
   const board = arena === 'moving' ? campaignBoard(16) : freeBoard(32, 77, {arena});
   const track = getTrack(board.trackIndex);
@@ -158,8 +158,14 @@ for (const arena of ['mines', 'bridge', 'fork', 'moving', 'rift']) {
   feedback.begin(now);
   feedback.update(board, [], 1, false, false);
   assert.equal(feedback.active, arena === 'rift', arena);
-  assert.deepEqual(sounds, arena === 'rift' ? ['bastion/warp'] : [], arena);
+  assert.deepEqual(sounds, [], arena);
+  if (track.warp) {
+    // A silent teleport must leave the quiet audio channel available in the same frame.
+    feedback.trigger('fast', sampleTrack(track, track.warp.at), true);
+    assert.deepEqual(sounds, ['bastion/fast']);
+  }
 }
+assert.ok(synthesize('warp', 24000).every(sample => sample === 0));
 
 for (const lane of [0, 1]) {
   const board = campaignBoard(8);
