@@ -10,7 +10,6 @@ import {reef,label} from './catalog.js';
 const stock=label('Колода','Stock');
 const active=label('Основа','Base');
 const pearl=label('Перлина','Pearl');
-const pick=label('Обери {a} або {b}','Tap {a} or {b}');
 const drawCard=label('Візьми карту з колоди','Draw from the stock');
 const noMoves=label('Ходів немає · скасуй хід','No moves · undo a move');
 const usePearl=label('Торкнися перлини','Tap the pearl');
@@ -61,7 +60,7 @@ function view({canvas,canInteract,change,get}){
     if(stuck()) return t(noMoves);
     if(mark==='draw') return t(drawCard);
     if(!model.hasMatch(s)) return t(s.charge===model.pearl ? usePearl : drawCard);
-    return t(pick,{a:model.lower(s.top),b:model.higher(s.top)});
+    return '';
   }
   function resize(){
     width=canvas.clientWidth;
@@ -153,12 +152,14 @@ function view({canvas,canInteract,change,get}){
       caption(ctx,text,x,labelY,font);
     }
     const title=status();
-    const size=Math.min(19,Math.max(13,width*.044));
-    ctx.font='bold '+size+'px system-ui';
-    const textWidth=ctx.measureText(title).width;
-    const band=Math.min(width-6,textWidth+40);
-    box(ctx,(width-band)/2,statusY-14,band,28,14,'#002636e8','#dbae69');
-    caption(ctx,title,width/2,statusY,size*Math.min(1,(band-16)/textWidth));
+    if(title){
+      const size=Math.min(19,Math.max(13,width*.044));
+      ctx.font='bold '+size+'px system-ui';
+      const textWidth=ctx.measureText(title).width;
+      const band=Math.min(width-6,textWidth+40);
+      box(ctx,(width-band)/2,statusY-14,band,28,14,'#002636e8','#dbae69');
+      caption(ctx,title,width/2,statusY,size*Math.min(1,(band-16)/textWidth));
+    }
     outline(top,'#a1ffec');
     card(motion?.from ? motion.previous : s.top,top);
     if(motion?.from){

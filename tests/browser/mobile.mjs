@@ -2126,6 +2126,13 @@ for(const locale of ['uk-UA','en-US']){
         await panel.locator('li').last().scrollIntoViewIfNeeded();
       }
       await page.tap('#controls-dialog .close-button');
+      assert.equal(await page.textContent('#game-announcement'),'');
+      const board=page.locator('#reef-board');
+      const {width,height}=await board.boundingBox();
+      const {statusY}=reefLayout(state,width,height);
+      const alpha=await board.evaluate((canvas,y)=>canvas.getContext('2d')
+        .getImageData(canvas.width/2,y*canvas.height/canvas.clientHeight,1,1).data[3],statusY);
+      assert.equal(alpha,0,'No automatic rank hint or empty badge between the cards');
       await page.tap('#hint');
       state.hints++;
       assert.deepEqual(await read(),state);
