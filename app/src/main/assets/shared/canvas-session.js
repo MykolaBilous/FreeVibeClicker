@@ -41,7 +41,11 @@ export function canvasSession(context, game) {
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`
     },
     completedLevels:()=>campaign.completed,
-    preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
+    saveData:campaign,
+    openRecord(size,seed){
+      level=null;
+      start(model.create(size,seed));
+    },
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',
     winTitle:game.win,
@@ -66,7 +70,7 @@ export function canvasSession(context, game) {
       seed:state.seed,status:view.status()});
     shell.progress('goal',...model.progress(state));
     shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
-    if(game.result){
+    if(game.result && campaign.preferredMode!=='record'){
       const key=level ? 'level-'+level : 'free-'+state.size;
       const records=campaign.records ??= {};
       records[key]=Math.max(records[key] ?? 0,state.points);
@@ -116,7 +120,6 @@ export function canvasSession(context, game) {
 
   function openCampaign(n,reset=false) {
     level = n;
-    campaign.preferredMode = 'campaign';
     if (reset || !playable(campaign.boards[n])) {
       campaign.boards[n] = campaignBoard(model,n);
     }
@@ -125,7 +128,6 @@ export function canvasSession(context, game) {
 
   function openFree(size,fresh,seed) {
     level = null;
-    campaign.preferredMode = 'free';
     if (fresh || !playable(campaign.free)) campaign.free=model.create(size,seed ?? freshSeed(campaign.free?.seed));
     start(campaign.free);
   }

@@ -107,7 +107,12 @@ export function createSession(context) {
     seedLabel:'Сід: {seed} · полиць: {size}',
     createTitle:'Створити нову розкладку',replaceTitle:'Створити нову розкладку?',
     winTitle:'Усі полиці вільні!',
-    preferredMode:campaign.preferredMode==='free' ? 'free' : 'campaign',
+    saveData:campaign,
+    openRecord(size,seed,random){
+      level=null;
+      const mode=modes[random(modes.length)];
+      start(freeBoard(size,seed,{mode,locks:!!random(2),single:mode!=='fall' && !!random(2)}));
+    },
     free:free && {size:free.size,detail:detail(free),finished:freeFinished,hasMoves:free.moves>0},
     openCampaign,openFree,readFreeOptions:options,hasMoves:()=>state.moves>0,
     restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,rulesFor(state),state.generator>=4 ? state.generator : undefined),
@@ -230,14 +235,12 @@ export function createSession(context) {
   }
 
   function openCampaign(n,reset=false) {
-    campaign.preferredMode = 'campaign';
     level = campaign.level = n;
     campaign.boards[n] = campaignBoard(n,reset ? null : campaign.boards[n]);
     start(campaign.boards[n]);
   }
 
   function openFree(size,fresh,specifiedSeed,rules,generator) {
-    campaign.preferredMode = 'free';
     level = null;
     if (fresh || !canContinue(campaign.free)) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);

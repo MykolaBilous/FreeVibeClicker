@@ -55,7 +55,11 @@ const shell=bindGameShell(context,{
   seedLabel:'Сід: {seed} · {size}×{size}',
   createTitle:'Створити новий куб', replaceTitle:'Створити новий куб?',
   winTitle:'Червону стрілку звільнено!',
-  preferredMode:saved.preferredMode==='free' ? 'free' : 'campaign',
+  saveData:saved,
+  openRecord(size,seed){
+    mode='record';
+    openBoard(freeLevel(size,seed).layout,[]);
+  },
   free:free && {size:free.size,finished:free.removed.includes(0),hasMoves:free.removed.length>0},
   openCampaign,openFree,restart:()=>openBoard(layout,[]),hasMoves:()=>removed.size>0,hint:showHint
 });
@@ -65,8 +69,8 @@ function persist() {
   try {
     if (!layout) return;
     const record = mode === 'campaign' ? campaign : free;
-    if (mode === 'free' || (level === campaign.level && level > completedLevels())) record.removed = [...removed];
-    storage.write({generator:4,campaign,free,preferredMode:mode});
+    if (mode === 'free' || (mode==='campaign' && level === campaign.level && level > completedLevels())) record.removed = [...removed];
+    storage.write({generator:4,campaign,free,preferredMode:mode,recordBest:saved.recordBest});
   } catch {
     // The current session remains playable when storage is unavailable.
   }
@@ -112,12 +116,12 @@ function onPiece(piece) {
     hint = undefined;
     status = piece.goal ? "Червона стрілка виходить!" : '';
     cube.release(piece,piece.goal ? ()=>{finishing=false;status="Рівень пройдено.";render();} : undefined);
-    persist();
   } else {
     cube.bump(piece);
     status = "Попереду інша лінія. Спершу звільни шлях до краю.";
   }
   render();
+  if (released) persist();
 }
 
 function openBoard(nextLayout, cleared) {

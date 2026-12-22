@@ -37,7 +37,7 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail=''}) {
+export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail='', newFree='Нова головоломка'}) {
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
 <section id="game" hidden>
@@ -66,6 +66,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     </div>
     <div id="overlay" hidden>
       <strong id="overlay-title"></strong>
+      <span id="record-result" hidden></span>
       ${showResult ? '<span id="game-result" hidden></span>' : ''}
       <span id="victory-stars" role="img" hidden></span>
       ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
@@ -86,7 +87,8 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     <div class="sheet-heading"><h2 id="launch-title">${title}</h2>${favorite('launch-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="mode-tabs" role="tablist" aria-label="Режим гри">
       <button type="button" role="tab" id="campaign-tab" value="campaign" aria-controls="campaign-options">Кампанія</button>
-      <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">Вільний режим</button>
+      <button type="button" role="tab" id="record-tab" value="record" aria-controls="record-options">Рекордна гра</button>
+      <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">Конструктор</button>
     </div>
     <div class="sheet-body">
       <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
@@ -97,6 +99,13 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
           <strong>Обрати рівень</strong>
           <i class="chevron" aria-hidden="true"></i>
         </button>
+      </div>
+      <div role="tabpanel" id="record-options" aria-labelledby="record-tab" hidden>
+        <div class="record-banner">
+          ${menuIcon('M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 2v5m-4 2h8')}
+          <div><span>Особистий рекорд</span><strong id="record-best"></strong></div>
+        </div>
+        <p id="record-description"></p>
       </div>
       <div role="tabpanel" id="free-options" aria-labelledby="free-tab" hidden>
         <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker">
@@ -144,9 +153,9 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     <div class="sheet-heading"><div><h2 id="tools-title">Меню гри</h2><small id="seed-note"></small></div>${favorite('menu-favorite')}<button class="close-button" type="button" data-close aria-label="Закрити"></button></div>
     <div class="sheet-body menu-actions">
       <button id="menu-choose-level" aria-haspopup="dialog">${mapIcon}Обрати рівень</button>
-      <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}Почати рівень заново</button>
+      <button id="restart">${menuIcon('M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5')}<span>Почати рівень заново</span></button>
       <button id="menu-controls" aria-haspopup="dialog" aria-controls="controls-dialog" hidden>${controlsLabel}</button>
-      <button id="new-free">${menuIcon('M4 6h5a2.5 2.5 0 1 1 5 0h4v5a2.5 2.5 0 1 1 0 5v4h-5a2.5 2.5 0 1 0-5 0H4v-5a2.5 2.5 0 1 0 0-5Z')}Нова головоломка</button>
+      <button id="new-free">${menuIcon('M4 6h5a2.5 2.5 0 1 1 5 0h4v5a2.5 2.5 0 1 1 0 5v4h-5a2.5 2.5 0 1 0-5 0H4v-5a2.5 2.5 0 1 0 0-5Z')}${newFree}</button>
       <button id="game-settings" aria-haspopup="dialog">${menuIcon('M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z')}Налаштування</button>
       <button id="leave">${menuIcon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}До списку ігор</button>
     </div>

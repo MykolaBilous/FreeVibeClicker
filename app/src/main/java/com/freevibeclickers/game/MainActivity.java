@@ -124,6 +124,12 @@ public final class MainActivity extends Activity {
                     case "/games/shop/session.js":
                     case "/shared/scene.js":
                     case "/shared/canvas-session.js":
+                    case "/games/starpaws/art.js":
+                    case "/games/starpaws/catalog.js":
+                    case "/games/starpaws/model.js":
+                    case "/games/starpaws/session.js":
+                    case "/games/starpaws/markup.js":
+                    case "/games/starpaws/view.js":
                     case "/games/reef/art.js":
                     case "/games/reef/catalog.js":
                     case "/games/reef/model.js":

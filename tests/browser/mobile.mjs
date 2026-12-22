@@ -6,6 +6,8 @@ import { after, before, test } from 'node:test';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
+import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
+import {seededRandom} from '../../app/src/main/assets/random.js';
 import { chromium } from 'playwright-core';
 import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
@@ -116,7 +118,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 7);
+  assert.equal((await results()).length, 8);
   await page.fill('#search', '  OrBiT ');
   assert.deepEqual(await results(), ['orbit']);
   await page.fill('#search', 'лісов');
@@ -128,7 +130,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#filters [value=arcade]');
   await tap('#filters [value=az]');
   await tap('#filters .primary');
-  assert.deepEqual(await results(), ['orbit','color-bastion']);
+  assert.deepEqual(await results(), ['orbit','color-bastion','starpaws']);
   await tap('#account');
   await tap('#tycoon');
   await back();
@@ -139,7 +141,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.equal(await page.innerText('#level-name'), 'Level 0');
   assert.equal(await page.textContent('#profile .preference strong'), 'Tycoon mode');
   assert.equal(await page.innerText('#story'), 'Story');
-  assert.deepEqual(await results(), ['color-bastion','orbit']);
+  assert.deepEqual(await results(), ['color-bastion','orbit','starpaws']);
   await page.setViewportSize({width:667,height:320});
   await tap('#filter');
   assert.doesNotMatch(await page.innerText('#filters'), /[а-яіїєґ]/i);
@@ -1184,7 +1186,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await page.goto(origin+'/index.html');
   await tap(menu);
   await page.waitForSelector('#launch[open]');
-  assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Campaign','Free play']);
+  assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Campaign','Record run','Builder']);
   await tap('#choose-level');
   await tap('.level-trail [value="2"]');
   assert.equal(await page.innerText('#locked-title'),'Level 2 is locked');
@@ -1197,7 +1199,7 @@ test('Sweet Shop shares game menus, hints, free play and restart confirmation', 
   await tap('#size-grid [value="8"]');
   await page.fill('#seed-input','0');
   await tap('#start-mode');
-  assert.equal(await page.innerText('#level-label'),'Free play');
+  assert.equal(await page.innerText('#level-label'),'Builder');
   assert.equal(await page.innerText('#level-count'),'Shelves: 8');
   const initial=await items();
   assert.equal(initial.length,24);
@@ -1590,7 +1592,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit']);
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit', 'starpaws']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
   // Seeded free play, notes, mistakes, erase, undo, and persistence
@@ -1640,7 +1642,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   await page.tap('[name=language][value=en]');
   await page.tap('#preferences .primary');
   await page.tap('#back');
-  assert.equal(await page.innerText('#level-label'), 'Free play');
+  assert.equal(await page.innerText('#level-label'), 'Builder');
   assert.match(await page.innerText('#level-count'), /Easy · 20/);
 
   // Test digit highlight without auto-placement, Notes toggle, Hint, and Undo on touch screen
@@ -1818,7 +1820,7 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   await page.tap('[name=language][value=en]');
   await page.tap('#preferences .primary');
   await page.tap('#back');
-  assert.equal(await page.innerText('#level-label'), 'Free play');
+  assert.equal(await page.innerText('#level-label'), 'Builder');
   assert.match(await page.innerText('#level-count'), /Easy · 28/);
   assert.equal(await page.innerText('#bastion-theme'), 'Harbor Fortress');
 
@@ -2146,6 +2148,138 @@ async function tapReef(page,state,action){
   const card=action==='draw' ? layout.stock : action==='pearl' ? layout.pearl : layout.stack(action);
   await page.touchscreen.tap(x+card.x+card.w/2,y+card.y+card.h/2);
 }
+
+test('All games start record runs without configuration or builder saves',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/index.html');
+  const games=await page.locator('.game-card').evaluateAll(nodes=>nodes.map(el=>el.dataset.game));
+  for(const id of games){
+    await page.tap('#play-'+id);
+    await page.waitForSelector('#launch[open]');
+    assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра','Конструктор']);
+    await page.tap('#record-tab');
+    assert.equal(await page.innerText('#start-mode'),'Грати');
+    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):visible').count(),0);
+    assert.ok(await page.locator('#launch .mode-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.tap('#start-mode');
+    assert.equal(await page.innerText('#level-label'),id==='starpaws' ? 'Рекордна гра' : 'Раунд 1');
+    await page.tap('#pause');
+    assert.ok(await page.isHidden('#menu-choose-level'));
+    assert.ok(await page.isHidden('#new-free'));
+    await page.tap('#leave');
+    const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')),id);
+    assert.equal(saved.preferredMode,'record');
+    assert.equal(saved.free,undefined);
+    assert.deepEqual(saved.boards ?? {},{});
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('Record streak rolls to the next deal automatically and preserves both saves',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:375,height:740},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:reef:v1';
+  const saved={completed:1,stars:{1:3},boards:{2:reefModel.create(12,23)},free:reefModel.create(16,17)};
+  await page.evaluate(({key,saved})=>{
+    localStorage.setItem(key,JSON.stringify(saved));
+    let nextSeed=102;
+    crypto.getRandomValues=words=>{words[0]=nextSeed++;return words;};
+  },{key,saved});
+  await page.tap('#play-reef');
+  await page.tap('#record-tab');
+  await page.tap('#start-mode');
+  const state=reefModel.create(reefModel.range.open[seededRandom(102)(2)],102);
+  while(reefModel.progress(state)[0]<state.size){
+    const move=reefModel.hint(state);
+    await tapReef(page,state,move);
+    assert.ok(reefModel.play(state,move));
+  }
+  await page.waitForSelector('#record-result');
+  assert.equal(await page.innerText('#record-result'),'Streak 1 · Best 1');
+  assert.ok(await page.isHidden('#replay-level'));
+  await page.waitForFunction(()=>document.getElementById('level-label').textContent==='Round 2');
+  await page.tap('#pause');
+  await page.tap('#leave');
+  const after=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  assert.deepEqual(after,{...saved,preferredMode:'record',recordBest:1});
+  await page.reload();
+  await page.tap('#play-reef');
+  assert.equal(await page.innerText('#record-best'),'Rounds won in a row · 1');
+});
+
+test('Starpaws has 100 levels, configurable elements, live controls and an independent height record',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const key='free-vibe-clickers:game:starpaws:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  await page.goto(origin+'/index.html');
+  const final=paws.campaignBoard(100);
+  final.y=final.peak=final.size*10-1;
+  await page.evaluate(({key,final})=>localStorage.setItem(key,JSON.stringify({completed:99,boards:{100:final}})),{key,final});
+  await page.tap('#play-starpaws');
+  await page.tap('#choose-level');
+  await page.tap('.level-trail [value="100"]');
+  await page.waitForSelector('#victory-stars');
+  assert.equal(await page.innerText('#overlay-title'),'Campaign complete!');
+  assert.ok(await page.isHidden('#victory-lock'));
+  assert.equal((await read()).stars[100],3);
+  await page.tap('#resume');
+  await page.tap('#play-starpaws');
+  await page.tap('#free-tab');
+  assert.doesNotMatch(await page.innerText('#free-options'),/[а-яіїєґ]/i);
+  await page.tap('#free-size');
+  await page.tap('#size-grid [value="200"]');
+  for(const key of paws.elements.filter(k=>k!=='spring')) await page.tap('#paws-elements [value='+key+']');
+  await page.fill('#seed-input','0');
+  await page.tap('#start-mode');
+  await page.tap('#paws-pulse');
+  assert.ok(await page.isDisabled('#paws-pulse'));
+  await page.keyboard.down('ArrowRight');
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.keyboard.up('ArrowRight');
+  await page.tap('#pause');
+  const original=(await read()).free;
+  assert.ok(original.x>180);
+  assert.deepEqual(original.enabled,['spring']);
+  assert.equal(original.size,200);
+  assert.equal(original.seed,0);
+  await page.setViewportSize({width:640,height:360});
+  await page.tap('#leave');
+  assert.deepEqual((await read()).free,original);
+  await page.tap('#play-starpaws');
+  await page.tap('#record-tab');
+  await page.tap('#start-mode');
+  await page.waitForFunction(()=>parseInt(document.getElementById('height-count').textContent)>0);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  const saved=await read();
+  assert.ok(saved.recordBest>0);
+  assert.deepEqual(saved.free,original);
+  assert.equal(saved.completed,100);
+  await page.reload();
+  await page.tap('#play-starpaws');
+  assert.equal(await page.innerText('#record-best'),saved.recordBest+' m');
+  await page.tap('#free-tab');
+  await page.tap('#resume-free');
+  assert.equal(await page.innerText('#level-count'),'200 m');
+  await page.tap('#controls-help');
+  for(const [width,height] of [[640,360],[320,568]]){
+    await page.setViewportSize({width,height});
+    for(const tab of ['Jumping','Islands','Flight']){
+      await page.getByRole('tab',{name:tab,exact:true}).tap();
+      const body=page.locator('#controls-dialog .sheet-body');
+      assert.doesNotMatch(await body.innerText(),/[а-яіїєґ]/i);
+      assert.ok(await body.evaluate(el=>el.clientWidth>=el.scrollWidth && el.clientHeight>100));
+    }
+  }
+});
 
 test('Reef, Grove and Orbit save independent seeded boards through pause and rotation', async t => {
   const context=await browser.newContext({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true});

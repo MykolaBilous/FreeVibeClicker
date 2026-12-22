@@ -189,7 +189,11 @@ export function createSession(context) {
     createTitle: 'Створити новий рубіж',
     replaceTitle: 'Створити новий рубіж?',
     winTitle: 'Рубіж оборонено!',
-    preferredMode: campaign.preferredMode === 'free' ? 'free' : 'campaign',
+    saveData: campaign,
+    openRecord(size, seed) {
+      level = null;
+      start(freeBoard(size, seed));
+    },
     free: free && {
       size: free.size,
       detail: detail(free),
@@ -458,14 +462,12 @@ export function createSession(context) {
   }
 
   function openCampaign(n, reset = false) {
-    campaign.preferredMode = 'campaign';
     level = campaign.level = n;
     campaign.boards[n] = campaignBoard(n, reset ? null : campaign.boards[n]);
     start(campaign.boards[n]);
   }
 
   function openFree(size, fresh, specifiedSeed, explicitOptions) {
-    campaign.preferredMode = 'free';
     level = null;
     if (fresh || !canContinue(campaign.free)) {
       const seed = specifiedSeed ?? freshSeed(campaign.free?.seed);
