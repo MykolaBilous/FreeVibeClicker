@@ -11,15 +11,113 @@
 </head>
 <body>
 <main>
-  <header>
-    <button id="home" class="brand" aria-label="До списку ігор"><span aria-hidden="true">✳</span> Free Vibe <strong>Clickers</strong></button>
-    <button id="settings" class="icon-button" aria-label="Налаштування" aria-haspopup="dialog"><span class="settings-icon" aria-hidden="true"></span></button>
-  </header>
   <section id="menu">
-    <h1 class="intro">Ігри для паузи</h1>
+    <h1 class="sr-only">Ігри</h1>
+    <header id="studio">
+      <div class="account-bar">
+        <button id="account" aria-haspopup="dialog" aria-controls="profile">
+          <span class="avatar" aria-hidden="true"></span>
+          <span class="account-level"><strong id="level-name"></strong><progress id="level-meter" aria-label="Прогрес рівня"></progress></span>
+          <i aria-hidden="true"></i>
+        </button>
+        <button class="studio-link" id="pass" aria-haspopup="dialog">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <g transform="rotate(-15 24 24)" stroke-linejoin="round">
+              <path d="M4 9h40v10a5 5 0 0 0 0 10v10H4V29a5 5 0 0 0 0-10Z" fill="#ffb22f" stroke="#963f0a" stroke-width="2.5"/>
+              <path d="M6 14h36v4H6z" fill="#fff2a4"/>
+              <path d="m24 11 4 8 9 1-6.5 6.4L32 35l-8-4-8 4 1.5-8.6L11 20l9-1Z" fill="#fffaac" stroke="#ae560c" stroke-width="2.4"/>
+            </g>
+          </svg><span>Сезонний пас</span>
+        </button>
+        <button id="settings" class="icon-button" aria-label="Налаштування" aria-haspopup="dialog"><span class="settings-icon" aria-hidden="true"></span></button>
+      </div>
+      <div class="studio-scene">
+        <button class="studio-link" id="story" aria-haspopup="dialog">
+          <svg viewBox="0 0 48 48" aria-hidden="true" stroke="#4c297a" stroke-width="2.4" stroke-linejoin="round">
+            <path fill="#9253d9" d="m8 9 28-4 5 31-28 6a6 6 0 0 1-6-5L4 14q0-4 4-5Z"/>
+            <path fill="#fff1cf" d="m10 35 29-6 2 8-28 6q-7 0-3-8Z"/>
+            <path fill="#f34e6e" d="m27 34 1 11 4-4 4 2-2-11Z"/>
+            <path fill="#ffda58" stroke-width="1.6" d="m20 11 4 5 7 .4-4.5 5 1 6.5-6-3-6 3.5.6-7L11 17l6.5-.8Z"/>
+          </svg><span>Історія</span>
+        </button>
+        <button class="studio-link" id="team" aria-haspopup="dialog">
+          <svg viewBox="0 0 48 48" aria-hidden="true" stroke="#134b57" stroke-width="2.4">
+            <path fill="#39c9bc" d="M19 36a13 13 0 0 1 26 0q0 4-13 4t-13-4Z"/>
+            <circle cx="32" cy="16" r="8" fill="#ffc470"/>
+            <path fill="#58c8ff" d="M3 38a14 14 0 0 1 28 0q0 5-14 5T3 38Z"/>
+            <circle cx="17" cy="15" r="10" fill="#ffe1b1"/>
+            <path d="M7 15a10 10 0 0 1 20-1l-6-3q-4 5-14 4Z" fill="#d87b39"/>
+          </svg><span>Команда</span>
+        </button>
+      </div>
+    </header>
+    <div class="catalog-tools" role="search">
+      <label class="search-box">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" autocomplete="off" enterkeyhint="search" aria-label="Пошук ігор" placeholder="Пошук ігор">
+      </label>
+      <button type="button" id="favorites-only" class="favorite" aria-pressed="false" aria-label="Вподобане"><span>Вподобане</span></button>
+      <button id="filter" aria-label="Фільтри й сортування" aria-haspopup="dialog" aria-controls="filters">
+        <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V4m-4 4 4-4 4 4m8-4v16m-4-4 4 4 4-4"/></svg>
+        <span>Сортування</span>
+      </button>
+    </div>
     <div id="catalog"></div>
+    <div id="empty" hidden>
+      <p role="status"></p>
+      <button type="button" class="primary" id="show-all">Показати всі ігри</button>
+    </div>
   </section>
   <div id="session-root"></div>
+  <dialog id="profile" aria-labelledby="profile-title">
+    <div class="sheet">
+      <div class="sheet-heading"><h2 id="profile-title">Профіль</h2><button class="close-button" data-close aria-label="Закрити"></button></div>
+      <div class="sheet-body">
+        <div class="profile-stats">
+          <strong id="profile-level"></strong>
+          <span id="total-wins"></span>
+          <progress id="profile-meter" aria-label="Прогрес рівня"></progress>
+          <span id="next-level"></span>
+        </div>
+        <label class="preference">
+          <span><strong>Режим тайкуна</strong><small>Показувати ігрову студію. Перемоги зараховуються в обох режимах.</small></span>
+          <input type="checkbox" role="switch" id="tycoon">
+        </label>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="preview" aria-labelledby="preview-title">
+    <div class="sheet">
+      <div class="sheet-heading"><h2 id="preview-title"></h2><button class="close-button" data-close aria-label="Закрити"></button></div>
+      <div class="sheet-body">
+        <strong>У розробці</strong>
+        <p id="preview-description"></p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="filters" aria-labelledby="filters-title">
+    <form class="sheet" method="dialog">
+      <div class="sheet-heading"><h2 id="filters-title">Фільтри й сортування</h2><button type="button" class="close-button" data-close aria-label="Закрити"></button></div>
+      <div class="sheet-body">
+        <fieldset>
+          <legend>Жанр</legend>
+          <label><input type="radio" name="genre" value="all" checked>Усі</label>
+          <label><input type="radio" name="genre" value="puzzle">Головоломки</label>
+          <label><input type="radio" name="genre" value="arcade">Аркади</label>
+          <label><input type="radio" name="genre" value="cards">Карткові</label>
+        </fieldset>
+        <fieldset>
+          <legend>Сортування</legend>
+          <label><input type="radio" name="sort" value="default" checked>За замовчуванням</label>
+          <label><input type="radio" name="sort" value="az">За назвою (А–Я)</label>
+          <label><input type="radio" name="sort" value="za">За назвою (Я–А)</label>
+          <label><input type="radio" name="sort" value="favorites">Спочатку вподобані</label>
+          <label><input type="radio" name="sort" value="wins">Найбільше перемог</label>
+        </fieldset>
+      </div>
+      <div class="sheet-footer"><button type="reset">Скинути</button><button class="primary" type="submit">Готово</button></div>
+    </form>
+  </dialog>
   <dialog id="preferences" aria-labelledby="preferences-title">
     <form class="sheet" method="dialog">
       <div class="sheet-heading">

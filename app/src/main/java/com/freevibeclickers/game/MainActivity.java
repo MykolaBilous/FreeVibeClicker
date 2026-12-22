@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
                 switch (path) {
                     case "/index.html": mimeType = "text/html"; break;
                     case "/cover.webp":
+                    case "/studio.webp":
                     case "/games/shop/products.webp":
                     case "/games/shop/groceries.webp":
                     case "/games/shop/market-goods.webp":
@@ -149,6 +150,8 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/view.js":
                     case "/games/bastion/session.js":
                     case "/shared/storage.js":
+                    case "/shared/profile.js":
+                    case "/shared/catalog.js":
                     case "/games/arrow-cube/locales.js":
                     case "/games/arrow-cube/markup.js":
                     case "/shared/platform.js":

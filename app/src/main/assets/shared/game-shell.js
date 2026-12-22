@@ -6,7 +6,7 @@ import {bindTabs} from './preferences.js';
 import {showLevelMap} from './level-map.js';
 import {bindVictory} from './victory.js';
 
-// Both games use the same launch, pause and board lifecycle. Only game rules
+// All games use the same launch, pause and board lifecycle. Only game rules
 // and the contents of the play surface, objectives and controls vary.
 export function bindGameShell(context, options) {
   const {root,settings,audio,pause,exit,openSettings,localize} = context;
@@ -22,8 +22,18 @@ export function bindGameShell(context, options) {
   const locked=range.locked;
   const sizeLock=locked.length ? sizeText(locked[0])+' – '+sizeText(locked.at(-1)) : '';
   root.innerHTML = gameMarkup({...markup,sizeLock});
+  root.querySelector('#game-description').textContent = context.description;
   const refreshLanguage = localize(root);
   const get = id => root.querySelector('#'+id);
+  const favoriteButtons = [get('launch-favorite'),get('menu-favorite')];
+  function syncFavorites() {
+    for (const button of favoriteButtons) button.setAttribute('aria-pressed', String(context.isFavorite()));
+  }
+  for (const button of favoriteButtons) button.onclick = () => {
+    context.setFavorite(!context.isFavorite());
+    syncFavorites();
+  };
+  syncFavorites();
   const announcement=get('game-announcement');
   function announce(status){
     const text=t(status);
@@ -40,10 +50,11 @@ export function bindGameShell(context, options) {
     if (event.detail && event.target.closest('button')!==pressedAction) event.stopPropagation();
     pressedAction=null;
   },true);
-  let mode, level, size, won, loss, finishing, lossPlayed = false;
+  let mode, level, size, won, loss, finishing, lossPlayed = false, winRecorded = false;
   const canInteract = () => !get('game').hidden && !pause.paused && !won && !loss && !finishing;
 
   function showBoard() {
+    winRecorded = false;
     document.getElementById('menu').hidden=true;
     get('game').hidden=false;
     lossPlayed = false;
@@ -66,6 +77,11 @@ export function bindGameShell(context, options) {
     won = state.won;
     loss = state.loss;
     finishing = !!state.finishing;
+    // A solved board may still be playing its final animation when the user leaves.
+    if (!winRecorded && !loss && (won || finishing)) {
+      winRecorded = true;
+      context.recordWin();
+    }
     get('new-free').hidden = mode !== 'free';
     get('seed-note').textContent = mode==='free' ? [t(options.seedLabel,{seed,size}),state.freeDetail].filter(Boolean).join(' · ') : '';
     get('level-label').textContent = t(mode==='campaign' ? 'Рівень' : 'Вільна гра');

@@ -3,6 +3,7 @@ export function menuIcon(path) {
 }
 
 export const actionIcons = {
+  heart: menuIcon('M12 21 3.6 12.6a5.7 5.7 0 0 1 8.4-7.7 5.7 5.7 0 0 1 8.4 7.7Z'),
   hint: menuIcon('M9 16c0-2-3-3.3-3-7a6 6 0 0 1 12 0c0 3.7-3 5-3 7ZM9.5 19h5M11 22h2'),
   recenter: menuIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5m-4-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'),
   notes: menuIcon('M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'),
