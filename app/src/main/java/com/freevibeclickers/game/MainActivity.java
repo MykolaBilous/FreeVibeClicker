@@ -101,6 +101,12 @@ public final class MainActivity extends Activity {
                     case "/games/reef/cover.webp":
                     case "/games/reef/lagoon.webp":
                     case "/games/reef/specimens.webp":
+                    case "/tycoon/cast.webp":
+                    case "/tycoon/poses.webp":
+                    case "/tycoon/backdrops.webp":
+                    case "/tycoon/city.webp":
+                    case "/tycoon/rooms.webp":
+                    case "/tycoon/props.webp":
                     case "/snow.webp":
                     case "/market.webp":
                     case "/santa.webp":
@@ -114,7 +120,15 @@ public final class MainActivity extends Activity {
                     case "/audio/shelf-place.mp3":
                     case "/audio/victory.mp3":
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
+                    case "/tycoon/studio.css":
                     case "/style.css": mimeType = "text/css"; break;
+                    case "/tycoon/art.js":
+                    case "/tycoon/catalog.js":
+                    case "/tycoon/markup.js":
+                    case "/tycoon/model.js":
+                    case "/tycoon/panels.js":
+                    case "/tycoon/session.js":
+                    case "/tycoon/story.js":
                     case "/app.js":
                     case "/shared/audio.js":
                     case "/games/shop/art.js":

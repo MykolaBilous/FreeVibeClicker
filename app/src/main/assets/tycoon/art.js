@@ -1,0 +1,246 @@
+import {places, tr} from './catalog.js';
+import {swatch} from './model.js';
+
+const sheets = {};
+let ready;
+export function preload() {
+  return ready ??= Promise.all(['rooms','props','cast','city','poses','backdrops'].map(async name=>{
+    const image=new Image();
+    image.src=new URL('./'+name+'.webp',import.meta.url).href;
+    await image.decode();
+    sheets[name]=image;
+  }));
+}
+
+const colors=['#007f9c','#853dae','#c45238'];
+const glyphs=['</>','✎',''];
+function disc(c,x,y,r,fill) {
+  c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle=fill; c.fill();
+}
+function capsule(c,x,y,w,h,color,r=Math.min(w,h)/2) {
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r);
+  c.fillStyle=color;c.fill();
+}
+function shade(c,x,y,w) {
+  c.beginPath(); c.ellipse(x,y,w*.42,w*.113,0,0,Math.PI*2);c.fillStyle='#54273945';c.fill();
+}
+function sprite(c,name,i,x,y,w,flip=false) {
+  const image=sheets[name], columns=name==='rooms'?2:3;
+  const side=image.width/columns;
+  c.save();
+  c.translate(x,y);
+  if (flip) c.scale(-1,1);
+  c.drawImage(image,i%columns*side,Math.floor(i/columns)*side,side,side,-w*.5,-w,w,w);
+  c.restore();
+}
+
+// Layout coordinates are in thousandths of the room tile. The scale of a
+// workstation shrinks with each move so progressively more desks fit.
+const layouts = [
+  [[514,810,366]],
+  [[510,812,277],[277,688,207],[729,688,207]],
+  [[498,838,239],[338,647,174],[633,647,174],[220,748,169],[774,748,169]],
+  [[411,830,205],[306,654,170],[661,654,170],[194,751,157],[789,751,157],[585,830,187]]
+];
+function furnish(c,s,actors) {
+  const layout=layouts[s.office];
+  function prop(id,x,y,w) {
+    shade(c,x,y-w*.11,w);
+    sprite(c,'props',id,x,y,w);
+  }
+  if (s.decor&4) prop(7,506,623,161);
+  if (s.decor&1) prop(5,s.office<2?118:326,s.office<2?727:856,104);
+  if (s.decor&2) prop(6,s.office<2?881:672,s.office<2?727:856,113);
+  if (s.finale) prop(8,506,942,124);
+  const desks=layout.slice(0,s.team+1).map(([x,y,size],i)=>({x,y,size,i}));
+  desks.sort((a,b)=>a.y-b.y);
+  for (const {x,y,size,i} of desks) {
+    const flip=x>580;
+    if (actors) {
+      const dx=x+(flip?1:-1)*size*.35, dy=y-size*.16;
+      shade(c,dx,dy,size*.8);
+      sprite(c,'cast',i,dx,dy,size*1.05,flip);
+    }
+    prop(i===0?s.hardware:Math.max(1,s.hardware-1),x,y,size*.82);
+    // Visible license installed above Rusty's desk, color-coded by tier.
+    if (!i && s.software) {
+      const px=x+size*.31,py=y-size*.72;
+      disc(c,px,py,40,'#fff2c8');
+      disc(c,px,py,34,['','#3476ad','#933eba','#147767','#c15341'][s.software]);
+      c.fillStyle='white';c.textAlign='center';c.font='bold 31px system-ui';
+      c.fillText(['','PX','SL','WE','3D'][s.software],px,py+11);
+    }
+  }
+}
+
+function drawCity(c,w,h,highlight,targets) {
+  const labels=Object.keys(places);
+  const width=Math.min(w,h*1.24),height=Math.min(h,width*1.25);
+  const x=(w-width)*.5,y=(h-height)*.5;
+  c.save();
+  capsule(c,x,y,width,height,'#75cbd9',20); c.clip();
+  c.drawImage(sheets.city,x,y,width,height);
+  c.textAlign='center'; c.textBaseline='middle';
+  const size=Math.max(11,Math.min(17,width*.047,height*.055));
+  c.font='800 '+size+'px "FreeVibe Pop",system-ui';
+  labels.forEach((key,i)=>{
+    const row=Math.floor(i/2), col=i%2;
+    const cx=x+width*(.25+col*.5),cy=y+height*[.241,.51,.799][row];
+    const name=tr(places[key]),active=key===highlight;
+    const bw=Math.min(c.measureText(name).width+size*2.1,width*.47),bh=size*2.05;
+    capsule(c,cx-bw/2,cy-bh/2+3,bw,bh,active?'#ae590d':'#2c1b42cd');
+    capsule(c,cx-bw/2-2,cy-bh/2-2,bw+4,bh+4,'#fffaf0');
+    capsule(c,cx-bw/2,cy-bh/2,bw,bh,active?'#ffd367':'#343054');
+    c.fillStyle=active?'#602808':'#fffaf4';
+    c.fillText(name,cx,cy+1,bw-9);
+    if (active) {
+      disc(c,cx,cy-bh/2-11,11,'#fff9d9');
+      disc(c,cx,cy-bh/2-11,9,'#e46a22');
+      c.font='900 14px system-ui';c.fillStyle='white';c.fillText('!',cx,cy-bh/2-10);
+      c.font='800 '+size+'px "FreeVibe Pop",system-ui';
+    }
+    targets.push({x:x+width*.5*col,y:y+height*[0,.265,.539][row],w:width*.5,h:height*[.265,.274,.34][row],key});
+  });
+  c.restore();
+}
+
+function symbols(c,w,h,p,targets) {
+  const r=Math.min(36,w*.102,h*.134);
+  for (let i=0;i<3;i++) {
+    const paint=p.phase===1;
+    const id=((paint?swatch(p):p.phase)+i+3-p.slot)%3;
+    const x=w/2+(i-1)*r*2.95;
+    const y=p.phase===2?h*(.22+.25*((i+p.hits+p.misses)%3)):h*.27;
+    disc(c,x,y+3,r+3,'#30203c9c');disc(c,x,y,r+3,'#fff9e7');disc(c,x,y,r,colors[id]);
+    c.save();
+    c.translate(x,y);c.scale(r/30,r/30);
+    c.fillStyle='white';c.textAlign='center';c.font='900 '+(id===0?22:35)+'px system-ui';
+    if (paint) {
+      c.font='900 29px system-ui';
+      c.fillText(['●','▲','◆'][id],0,10);
+    } else if (id===2) {
+      for(let j=-1;j<=1;j++) c.fillRect(-16,j*8-1.5,32,3);
+      disc(c,0,-9,7,'white');disc(c,0,3,11,'white');
+      disc(c,-4,1,2,colors[id]);disc(c,4,6,3,colors[id]);
+    } else c.fillText(glyphs[id],0,id===0?7:11);
+    c.restore();
+    targets.push({x:x-r*1.33,y:y-r*1.33,w:r*2.66,h:r*2.66,key:'hit-'+i});
+  }
+}
+
+function sparkles(c,x,y,scale,t,confetti) {
+  c.save();
+  c.globalAlpha=1-t*t;
+  for(let i=0;i<(confetti?55:12);i++) {
+    const a=i*2.4, distance=scale*(.2+t*.85)*(1+(i%3)*.25);
+    const px=x+Math.cos(a)*distance,py=y+Math.sin(a)*distance+t*t*scale*.65;
+    if(px<-8||px>c.canvas.width+8||py<-8||py>c.canvas.height+8) continue;
+    c.save();c.translate(px,py);c.rotate(a+t*3);
+    c.fillStyle=['#fffbd8','#ffcf4b','#76f5ec','#ffa0a8'][i%4];
+    c.fillRect(-2,-6,4,12);
+    if(!confetti) c.fillRect(-6,-2,12,4);
+    c.restore();
+  }
+  c.restore();
+}
+
+export function createStage(canvas,onTap) {
+  const c=canvas.getContext('2d');
+  const tile=document.createElement('canvas'),base=tile.getContext('2d');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let cacheKey='',frame=0,view,paused=false,animation=null,start=0;
+  let w=0,h=0,dpr=1,targets=[];
+  function draw(now=performance.now()) {
+    frame=0;
+    if (!view || !w || !h) return;
+    const {s,map,highlight,scene,playing}=view;
+    const t=animation ? Math.min(1,(now-start)/(animation.type==='win'?1600:520)) : 1;
+    if (t>=1 || paused || reduce.matches) animation=null;
+    targets=[];
+    c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+    if (map) {
+      drawCity(c,w,h,highlight,targets);
+      return;
+    }
+    const size=Math.min(w,h)*(.96+s.office*.012);
+    const pixels=Math.min(1200,Math.round(size*dpr));
+    const key=[pixels,s.office,s.team,s.hardware,s.software,s.decor,!!s.finale,!!scene].join('/');
+    if (cacheKey!==key) {
+      tile.width=tile.height=pixels;
+      base.setTransform(pixels/1000,0,0,pixels/1000,0,0);
+      sprite(base,'rooms',s.office,500,1000,1000);
+      furnish(base,s,!scene);
+      cacheKey=key;
+    }
+    const mid=h*.5;
+    shade(c,w/2,mid+size*.34,size*.72);
+    c.drawImage(tile,(w-size)/2,mid-size/2,size,size);
+    if (scene) {
+      const {speaker,other,location,poses,solo}=scene;
+      if (location!=null) {
+        const image=sheets.backdrops, side=image.width/2;
+        const crop=Math.min(1,w/h), height=Math.min(1,h/w);
+        const sx=location%2*side+(1-crop)*side*(location>=2 ? .13 : .5);
+        const sy=Math.floor(location/2)*side;
+        c.drawImage(image,sx,sy,crop*side,height*side,0,0,w,h);
+      }
+      const dim=c.createLinearGradient(0,h*.08,0,h);
+      dim.addColorStop(0,'#2d193500');dim.addColorStop(.8,'#36234752');
+      c.fillStyle=dim;c.fillRect(0,0,w,h);
+      const span=Math.min(w*.98,h*1.53),left=speaker===0;
+      for (const active of [false,true]) {
+        if (solo && !active) continue;
+        const id=active?speaker:other;
+        const right=active?!left:left;
+        const bounce=active && animation ? Math.sin(t*Math.PI)*.046 : 0;
+        const x=solo?w/2:w/2+(right?1:-1)*span*(.222+bounce*.36);
+        const y=h-span*(.015+bounce), side=span*(solo ? .63 : active ? .56 : .425);
+        shade(c,x,h-span*.042,side);
+        c.globalAlpha=active?1:.86;
+        sprite(c,poses.includes(id)?'poses':'cast',id,x,y,side,right);
+        c.globalAlpha=1;
+        if (active) {
+          for (let j=0;j<3;j++) disc(c,x+(right?-1:1)*side*(.31+j*.05),y-side*(.87-j*.026)-bounce*j*45,side*.018,'#fffbbe');
+        }
+      }
+    } else if (playing) symbols(c,w,h,s.project,targets);
+    else targets.push({x:(w-size)/2,y:mid-size*.24,w:size,h:size*.7,key:'desk'});
+    if(animation) {
+      if (animation.type!=='talk') sparkles(c,animation.x??w/2,animation.y??h*.54,animation.type==='win'?size*.47:66,t,animation.type==='win');
+      frame=requestAnimationFrame(draw);
+    }
+  }
+  function paint() {cancelAnimationFrame(frame);draw();}
+  function resize() {
+    w=canvas.clientWidth;h=canvas.clientHeight;
+    dpr=Math.min(2,devicePixelRatio||1);
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+    paint();
+  }
+  const observer=new ResizeObserver(resize);
+  observer.observe(canvas);
+  canvas.onclick=event=>{
+    if(paused) return;
+    if(view.scene) return onTap('next');
+    const x=event.offsetX,y=event.offsetY;
+    const target=targets.find(a=>x>=a.x && y>=a.y && x<a.x+a.w && y<a.y+a.h);
+    if(target) onTap(target.key,{x,y});
+  };
+  canvas.onkeydown=event=>{
+    if (paused) return;
+    const key=targets[Number(event.key)-1]?.key;
+    if(key) onTap(key);
+    if(event.key==='Enter' && view.scene) onTap('next');
+  };
+  return {
+    render(next,effect) {
+      view=next;animation=effect;start=performance.now();
+      paint();
+    },
+    pause(value) {paused=value;if(value) {animation=null;paint();}},
+    dispose() {cancelAnimationFrame(frame);observer.disconnect();canvas.onclick=canvas.onkeydown=null;}
+  };
+}

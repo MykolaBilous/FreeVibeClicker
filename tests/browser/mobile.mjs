@@ -82,11 +82,15 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
   assert.equal(await page.innerText('#level-name'), 'Рівень 0');
-  for (const id of ['pass','story','team']) {
-    await tap('#'+id);
-    assert.equal(await page.innerText('#preview-title'), await page.innerText('#'+id+' span'));
-    await back();
-  }
+  await tap('#pass');
+  assert.equal(await page.innerText('#preview-title'),await page.innerText('#pass span'));
+  await back();
+  await tap('#team');
+  await page.waitForSelector('#ty-panel[open]');
+  assert.equal(await page.innerText('#ty-title'),'Команда');
+  assert.equal(await page.locator('#ty-list .ty-item').count(),6);
+  await back();
+  await back();
   await tap('#account');
   assert.equal(await page.innerText('#profile .preference strong'), 'Режим студії');
   assert.ok(await page.isChecked('#tycoon'));
@@ -161,6 +165,99 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.ok(await page.isChecked('[data-game=grove] input'));
   assert.ok(!await page.isChecked('[data-game=sudoku] input'));
   assert.deepEqual(errors, []);
+});
+
+test('Studio story on a phone: cutscene, map, shopping, production, launch and replay',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce',deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const tap=name=>page.tap('[data-act="'+name+'"]');
+  const back=async()=>assert.ok(await page.evaluate(()=>window.handleGameBack()));
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:studio:v1')));
+  const canvas=page.locator('#ty-stage');
+  await page.goto(origin+'/index.html');
+  await page.tap('#story');
+  await canvas.waitFor();
+  assert.match(await page.innerText('#ty-card'),/Хочу створювати ігри/);
+  await tap('next');
+  await back();
+  await page.reload();
+  await page.tap('#story');
+  await canvas.waitFor();
+  assert.match(await page.innerText('#ty-card'),/маяк/);
+  for(const lang of ['uk','en']) {
+    if(lang==='en'){
+      await tap('settings');
+      await page.tap('#language-tab');
+      await page.tap('[name=language][value=en]');
+      await page.tap('#preferences .primary');
+      await page.waitForSelector('#preferences[open]',{state:'detached'});
+      assert.match(await page.innerText('#ty-card'),/lighthouse/);
+    }
+    for(const [width,height] of [[568,320],[320,568]]){
+      await page.setViewportSize({width,height});
+      await tap('help');
+      for(const i of [0,1,2]){
+        await page.tap('#guide-tab-'+i);
+        assert.equal(await page.getAttribute('#guide-tab-'+i,'aria-selected'),'true');
+        assert.ok(await page.isVisible('#guide-panel-'+i));
+        assert.ok(await page.locator('#ty-guide .sheet-body').evaluate(el=>el.scrollWidth<=el.clientWidth && el.clientHeight>=100));
+        if(lang==='en') assert.doesNotMatch(await page.innerText('#ty-guide'),/[а-яіїєґ]/i);
+      }
+      await back();
+      assert.ok(await page.locator('#ty-card').evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight+1));
+    }
+  }
+  await tap('skip');
+  for(const [kind,col] of [['hardware',.25],['software',.75]]){
+    await page.tap('#ty-nav [data-act=city]');
+    const {width,height}=await canvas.boundingBox();
+    await canvas.tap({position:{x:width*col,y:height*.16}});
+    await tap('buy-'+kind+'-1');
+    assert.equal((await read())[kind],1);
+    await tap('skip');
+  }
+  assert.equal((await read()).coins,0);
+  await page.tap('#ty-nav [data-act=project]');
+  await tap('pick-theme-2');
+  await tap('start');
+  const match=async()=>{
+    const p=(await read()).project;
+    const {width,height}=await canvas.boundingBox();
+    const radius=Math.min(36,width*.102,height*.134);
+    const y=height*(p.phase===2 ? .22+.25*((p.slot+p.hits+p.misses)%3) : .27);
+    await canvas.tap({position:{x:width/2+(p.slot-1)*radius*2.95,y}});
+  };
+  await match();
+  const saved=await read();
+  assert.equal(saved.project.hits,1);
+  await page.reload();
+  await page.tap('#story');
+  await canvas.waitFor();
+  assert.deepEqual((await read()).project,saved.project);
+  for(let step=1;step<12;step++){
+    if(step===4) await tap('choice-2');
+    await match();
+  }
+  await tap('publish');
+  const result=await read();
+  assert.equal(result.portfolio[0].hits,12);
+  assert.equal(result.releases,1);
+  assert.ok(result.coins>=240);
+  await tap('ok');
+  await tap('skip');
+  await tap('journal');
+  await tap('replay-0');
+  assert.match(await page.innerText('#ty-card'),/make games/);
+  await tap('skip');
+  assert.equal((await read()).chapter,3);
+  assert.equal((await read()).coins,result.coins);
+  await back();
+  await page.waitForSelector('#menu');
+  assert.deepEqual(errors,[]);
 });
 
 async function rightFaceGeometry(canvas) {

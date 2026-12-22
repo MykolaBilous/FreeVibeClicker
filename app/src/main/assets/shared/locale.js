@@ -77,8 +77,6 @@ export const english={
   "Команда": "Team",
   "У розробці": "In development",
   "Вигравай раунди в різних іграх, щоб підвищувати рівень профілю. Сезонні завдання й нагороди з’являться пізніше.": "Win rounds in any game to level up your profile. Seasonal challenges and rewards are coming later.",
-  "Усе починається з одного робочого столу й ідеї гри. Згодом ти зможеш розбудувати власну студію.": "It starts with a desk and an idea for a game. Later you’ll be able to expand your own studio.",
-  "Тут ти зможеш наймати художників, розробників і дизайнерів для своєї студії.": "Here you’ll be able to hire artists, developers and designers for your studio.",
   "Вподобане": "Favorites",
   "Вподобане: {title}": "Favorite: {title}",
   "Пошук ігор": "Search games",

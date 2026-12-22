@@ -6,18 +6,11 @@ import {levelProgress} from './profile.js';
 const get = id => document.getElementById(id);
 
 function bindStudio(profile) {
-  const previews = {
-    pass: 'Вигравай раунди в різних іграх, щоб підвищувати рівень профілю. Сезонні завдання й нагороди з’являться пізніше.',
-    story: 'Усе починається з одного робочого столу й ідеї гри. Згодом ти зможеш розбудувати власну студію.',
-    team: 'Тут ти зможеш наймати художників, розробників і дизайнерів для своєї студії.'
+  get('pass').onclick = () => {
+    get('preview-title').textContent = get('pass').querySelector('span').textContent;
+    get('preview-description').textContent = t('Вигравай раунди в різних іграх, щоб підвищувати рівень профілю. Сезонні завдання й нагороди з’являться пізніше.');
+    showDialog(get('preview'));
   };
-  for (const [id, description] of Object.entries(previews)) {
-    get(id).onclick = () => {
-      get('preview-title').textContent = get(id).querySelector('span').textContent;
-      get('preview-description').textContent = t(description);
-      showDialog(get('preview'));
-    };
-  }
   get('account').onclick = () => showDialog(get('profile'));
   const toggle = get('tycoon');
   function updateMode() {
@@ -81,6 +74,17 @@ function createCard(game, launch, onFavorite) {
 
 export function bindCatalog(games, profile, launch) {
   const updateLevel = bindStudio(profile);
+  for (const entry of ['story','team']) {
+    const button = get(entry);
+    button.onclick = () => launch({
+      id:'studio',
+      async load() {
+        const studio = await import('../tycoon/session.js');
+        await studio.preload();
+        return {createSession: context => studio.createSession(context,entry,profile.totalWins)};
+      }
+    },button);
+  }
   const catalog = get('catalog');
   const search = get('search');
   const favorites = get('favorites-only');

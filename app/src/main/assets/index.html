@@ -7,7 +7,8 @@
 <title>Free Vibe Clickers</title>
 <link rel="icon" type="image/webp" href="cover.webp">
 <link rel="preload" href="freevibe-pop.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="tycoon/studio.css?v=5">
 <style>.booting body{visibility:hidden}</style>
 <script>
 // The local static server caches each JS file independently. Give every import
@@ -15,7 +16,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 4; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 5; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -24,6 +25,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
     }
   }
   modules('', 'app cube-session cube model random');
+  modules('tycoon/', 'art catalog markup model panels session story');
   modules('shared/', 'audio campaign campaign-stars canvas-session catalog control-guide countdown dialogs');
   modules('shared/', 'game-icons game-markup game-shell gestures level-map level-tasks locale pause');
   modules('shared/', 'platform preferences profile record-run registry scene storage victory');
