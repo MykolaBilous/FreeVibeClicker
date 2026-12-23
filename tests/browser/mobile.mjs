@@ -181,7 +181,13 @@ test('Studio types each line, pauses under help and finishes before advancing',a
   const paused=await words();
   await page.clock.runFor(500);
   assert.equal(await words(),paused);
-  await page.tap('#controls-dialog [data-close]');
+  // Chrome queues the native close event separately from the Playwright
+  // clock. Advance the typing timer only after the app resumed it.
+  await Promise.all([
+    page.evaluate(()=>new Promise(resolve=>document.getElementById('controls-dialog')
+      .addEventListener('close',()=>resolve(),{once:true}))),
+    page.tap('#controls-dialog [data-close]')
+  ]);
   await page.clock.runFor(150);
   assert.ok((await words()).length>paused.length);
   await page.tap('#ty-card p');
