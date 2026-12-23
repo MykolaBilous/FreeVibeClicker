@@ -28,7 +28,7 @@ export function restore(raw) {
     portfolio,project,report:!!s.report && portfolio.length>0 && !project,
     editions:Array.from({length:genres.length*themes.length},(_,i)=>count(s.editions?.[i])),
     collected:count(s.collected),royaltyAt:count(s.royaltyAt),orders:count(s.orders),best:count(s.best,100),
-    awards:count(s.awards,255)
+    awards:count(s.awards,255),winter:s.winter
   };
   // Recover an inconsistent chapter pointer without losing purchases.
   const missing=chapters.findIndex(([,goal,n])=>!goal || state[goal]<n);
@@ -211,18 +211,16 @@ export function publish(s,now=Date.now()) {
 }
 
 // Back-catalogue royalties accrue in complete minutes, capped at eight hours.
-// Wins in the other games are a one-time bonus, never a campaign requirement.
-export function mail(s,wins,now=Date.now()) {
+// Game wins go straight to the budget through the shared wallet.
+export function mail(s,now=Date.now()) {
   const minutes=s.royaltyAt ? Math.min(480,Math.max(0,Math.floor((now-s.royaltyAt)/60000))) : 0;
   const royalties=minutes*Math.min(10,s.releases);
-  const reward=Math.max(0,wins-s.collected)*15;
-  return {royalties,reward,total:royalties+reward};
+  return royalties;
 }
-export function collect(s,wins,now=Date.now()) {
-  const {royalties,total}=mail(s,wins,now);
-  if (!total || s.line>=0 || s.report) return false;
-  s.coins+=total;
-  if (royalties) s.royaltyAt=now-(now-s.royaltyAt)%60000;
-  s.collected=Math.max(s.collected,wins);
+export function collect(s,now=Date.now()) {
+  const royalties=mail(s,now);
+  if (!royalties || s.line>=0 || s.report) return false;
+  s.coins+=royalties;
+  s.royaltyAt=now-(now-s.royaltyAt)%60000;
   return true;
 }

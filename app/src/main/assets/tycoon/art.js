@@ -4,9 +4,9 @@ import {swatch} from './model.js';
 const sheets = {};
 let ready;
 export function preload() {
-  return ready ??= Promise.all(['rooms','props','cast','city','poses','backdrops'].map(async name=>{
+  return ready ??= Promise.all(['rooms','props','cast','city','poses','backdrops','gifts'].map(async name=>{
     const image=new Image();
-    image.src=new URL('./'+name+'.webp',import.meta.url).href;
+    image.src=new URL(name==='gifts'?'../winter/gifts.webp':'./'+name+'.webp',import.meta.url).href;
     await image.decode();
     sheets[name]=image;
   }));
@@ -74,6 +74,16 @@ function furnish(c,s,actors) {
       c.fillText(['','PX','SL','WE','3D'][s.software],px,py+11);
     }
   }
+  // The tree star and sleigh runners cross the regular atlas grid.
+  const winter=s.winter?.displayed??0;
+  function holiday(sx,sy,sw,sh,x,y,w) {
+    const h=w*sh/sw;
+    shade(c,x,y-w*.075,w);
+    c.drawImage(sheets.gifts,sx,sy,sw,sh,x-w/2,y-h,w,h);
+  }
+  if (winter&1) holiday(10,800,400,447,s.office<2?209:150,s.office<2?788:757,147);
+  if (winter&2) holiday(433,812,378,435,s.office<2?790:850,s.office<2?788:757,119);
+  if (winter&4) holiday(813,821,441,425,s.finale?397:505,s.finale?902:928,135);
 }
 
 function drawCity(c,w,h,highlight,targets) {
@@ -167,7 +177,7 @@ export function createStage(canvas,onTap) {
     }
     const size=Math.min(w,h)*(.96+s.office*.012);
     const pixels=Math.min(1200,Math.round(size*dpr));
-    const key=[pixels,s.office,s.team,s.hardware,s.software,s.decor,!!s.finale,!!scene].join('/');
+    const key=[pixels,s.office,s.team,s.hardware,s.software,s.decor,s.winter?.displayed,!!s.finale,!!scene].join('/');
     if (cacheKey!==key) {
       tile.width=tile.height=pixels;
       base.setTransform(pixels/1000,0,0,pixels/1000,0,0);

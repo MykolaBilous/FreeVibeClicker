@@ -1,5 +1,6 @@
 import {bindTabs} from '../shared/preferences.js';
 import {showDialog} from '../shared/dialogs.js';
+import {typewriter} from '../shared/typewriter.js';
 import {createStage} from './art.js';
 import {button,icon,markup,nav} from './markup.js';
 import {tr,places,shops,staff,seats,events,gameName,phases,prompts} from './catalog.js';
@@ -32,9 +33,10 @@ function conversation(chapter,line,finale) {
   const other=lines.slice(0,line).reverse().concat(lines.slice(line+1)).find(([id])=>id!==speaker)?.[0]??1;
   const last=line===lines.length-1;
   const label=last?(chapter===chapters.length-1?'Далі грати|Keep playing':'До студії|To studio'):'Далі|Next';
-  return {speaker,other,...direction(chapter,line),html:`
+  return {speaker,other,words:tr(words),...direction(chapter,line),html:`
     <div class="ty-line"><strong>${tr(staff[speaker][0])}</strong><small>${line+1} / ${lines.length}</small></div>
-    <p>${tr(words)}</p><div class="ty-line">
+    <span class="sr-only">${tr(words)}</span>
+    <p aria-hidden="true" data-act="next"><span id="ty-words"></span><span id="ty-rest"></span></p><div class="ty-line">
       ${last?'':button('skip',tr('Пропустити|Skip'),'ty-link')}${main('next',tr(label))}
     </div>`};
 }
@@ -65,9 +67,9 @@ function result(p) {
   ${p.bonus?'<small>'+tr('З них за замовлення|Includes job bonus')+' +'+p.bonus+'</small>':''}`;
 }
 
-export function createSession({root,storage,exit,audio,haptics,settings,openSettings,pause},entry,wins) {
+export function createSession({root,storage,exit,audio,haptics,settings,openSettings,pause},entry) {
   const s=game.restore(storage.read());
-  let map=false,replay=null,modal='',timer,stage,paused=pause.paused,disposed=false;
+  let map=false,replay=null,modal='',timer,stage,typing,paused=pause.paused,disposed=false;
   let draft={genre:game.trend(s),theme:0,size:0};
   const save=()=>storage.write(s);
   function guide() {
@@ -89,13 +91,13 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const body=get('ty-list');
     const scroll=keep?body.scrollTop:0;
     modal=key;
-    const [name,content]=panel(key,s,draft,wins);
+    const [name,content]=panel(key,s,draft);
     get('ty-title').textContent=name;
     get('ty-funds').innerHTML=coins(s.coins);
     body.innerHTML=content;
     showDialog(dialog);
     body.scrollTop=scroll;
-    stopWork();
+    syncWork();
   }
   function close() {
     get('ty-panel').close();
@@ -103,6 +105,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
   }
   function stopWork() {clearInterval(timer);timer=null;}
   function syncWork() {
+    typing?.pause(paused || !!root.querySelector('dialog[open]'));
     const working=!paused && !map && !replay && s.line<0 && !s.report && s.team && s.project &&
       s.project.phase<3 && !game.deciding(s.project) && !root.querySelector('dialog[open]');
     if (!working) stopWork();
@@ -131,9 +134,12 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const card=get('ty-card');
     const heading=get('ty-heading');
     const canvas=get('ty-stage');
+    typing?.stop();
+    typing=null;
     if (scene) {
       heading.textContent=title(chapter);
       card.innerHTML=scene.html;
+      typing=typewriter(get('ty-words'),get('ty-rest'),scene.words);
     } else if (s.report) {
       heading.textContent=tr('Гра вийшла!|Game launched!');
       card.innerHTML=result(s.portfolio[0]);
@@ -163,8 +169,9 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const [verb,arg,id]=action.split('-');
     if (verb==='exit') {exit();return;}
     if (verb==='settings') {openSettings();return;}
-    if (verb==='help') {showDialog(get('controls-dialog'));stopWork();return;}
+    if (verb==='help') {showDialog(get('controls-dialog'));syncWork();return;}
     if (verb==='next'||verb==='skip') {
+      if (verb==='next' && typing?.finish()) return;
       if (replay) {
         if (verb==='skip'|| ++replay.line>=chapters[replay.chapter][3].length) replay=null;
       } else game.advance(s,verb==='skip');
@@ -204,7 +211,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       get('ty-medals').open=true;
       return;
     } else if (verb==='train'||verb==='collect') {
-      if (!(verb==='train'?game.train(s,Number(arg)):game.collect(s,wins))) return;
+      if (!(verb==='train'?game.train(s,Number(arg)):game.collect(s))) return;
       save();audio.timeBonus();render();show(modal,true);return;
     } else if (verb==='start'||verb==='brief'||verb==='finale') {
       const brief=verb==='brief'?game.briefs(s)[Number(arg)-1]:null;
@@ -279,6 +286,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     },
     dispose() {
       disposed=true;
+      typing?.stop();
       stopWork();
       stage?.dispose();
       root.onclick=null;

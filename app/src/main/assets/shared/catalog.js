@@ -2,15 +2,12 @@ import {language, localize, t} from './locale.js';
 import {showDialog} from './dialogs.js';
 import {actionIcons} from './game-icons.js';
 import {levelProgress} from './profile.js';
+import {bindPass} from '../winter/pass.js';
 
 const get = id => document.getElementById(id);
 
-function bindStudio(profile) {
-  get('pass').onclick = () => {
-    get('preview-title').textContent = get('pass').querySelector('span').textContent;
-    get('preview-description').textContent = t('Вигравай раунди в різних іграх, щоб підвищувати рівень профілю. Сезонні завдання й нагороди з’являться пізніше.');
-    showDialog(get('preview'));
-  };
+function bindStudio(profile,winter,audio) {
+  const updatePass=bindPass(winter,audio);
   get('account').onclick = () => showDialog(get('profile'));
   const toggle = get('tycoon');
   function updateMode() {
@@ -24,6 +21,7 @@ function bindStudio(profile) {
   updateMode();
 
   return function updateLevel() {
+    updatePass();
     const wins = profile.totalWins;
     const {level, current, required} = levelProgress(wins);
     const format = new Intl.NumberFormat(language).format;
@@ -72,8 +70,8 @@ function createCard(game, launch, onFavorite) {
   return {game, card, title, favorite, keywords, translate};
 }
 
-export function bindCatalog(games, profile, launch) {
-  const updateLevel = bindStudio(profile);
+export function bindCatalog(games, profile, launch,winter,audio) {
+  const updateLevel = bindStudio(profile,winter,audio);
   for (const entry of ['story','team']) {
     const button = get(entry);
     button.onclick = () => launch({
@@ -81,7 +79,7 @@ export function bindCatalog(games, profile, launch) {
       async load() {
         const studio = await import('../tycoon/session.js');
         await studio.preload();
-        return {createSession: context => studio.createSession(context,entry,profile.totalWins)};
+        return {createSession: context => studio.createSession(context,entry)};
       }
     },button);
   }

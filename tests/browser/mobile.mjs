@@ -83,7 +83,8 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   }
   assert.equal(await page.innerText('#level-name'), 'Рівень 0');
   await tap('#pass');
-  assert.equal(await page.innerText('#preview-title'),await page.innerText('#pass span'));
+  await page.waitForSelector('#winter-pass[open]');
+  assert.equal(await page.innerText('#winter-title'),await page.innerText('#pass span'));
   await back();
   await tap('#team');
   await page.waitForSelector('#ty-panel[open]');
@@ -165,6 +166,110 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.ok(await page.isChecked('[data-game=grove] input'));
   assert.ok(!await page.isChecked('[data-game=sudoku] input'));
   assert.deepEqual(errors, []);
+});
+
+test('Studio types each line, pauses under help and finishes before advancing',async t=>{
+  const page=await finalePage(t);
+  await page.tap('#story');
+  await page.waitForSelector('#ty-words',{state:'attached'});
+  await page.clock.runFor(210);
+  const words=()=>page.textContent('#ty-words');
+  const rest=()=>page.textContent('#ty-rest');
+  assert.match(await words(),/^Хочу/);
+  assert.ok((await rest()).length>0);
+  await page.tap('[data-act=help]');
+  const paused=await words();
+  await page.clock.runFor(500);
+  assert.equal(await words(),paused);
+  await page.tap('#controls-dialog [data-close]');
+  await page.clock.runFor(150);
+  assert.ok((await words()).length>paused.length);
+  await page.tap('#ty-card p');
+  assert.equal(await rest(),'');
+  assert.match(await words(),/старий стіл/);
+  await page.tap('#ty-card button[data-act=next]');
+  assert.match(await rest(),/маяк/);
+  await page.tap('#ty-stage');
+  assert.equal(await rest(),'');
+  assert.match(await words(),/маяк/);
+  await page.tap('[data-act=skip]');
+  assert.equal(await page.locator('#ty-words').count(),0);
+});
+
+test('Winter Fair on a phone: free and Premium tracks, shop, saved décor and language',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(5500);
+  await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
+  const key='free-vibe-clickers:game:studio:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const tap=name=>page.tap('[data-winter="'+name+'"]');
+  const back=async()=>assert.ok(await page.evaluate(()=>window.handleGameBack()));
+  await page.goto(origin+'/index.html');
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({
+    coins:150,chapter:2,line:-1,hardware:1,software:1,winter:{season:1,xp:155,flakes:12,victories:10}
+  })),key);
+  await page.reload();
+  await page.tap('#winter-wallet');
+  assert.match(await page.innerText('#winter-xp'),/Рівень 5/);
+  assert.match(await page.innerText('#winter-banner'),/Зимовий ярмарок/);
+  for(const [width,height] of [[320,568],[568,320]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('.snow-gift').evaluateAll(items=>items.length===5 &&
+      items.every(el=>el.scrollHeight<=el.clientHeight+1 && el.getBoundingClientRect().bottom<=innerHeight)));
+    assert.ok(await page.locator('.winter-window').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await tap('next');
+    assert.ok(await page.isVisible('[data-winter=gift-f10]'));
+    await tap('prev');
+  }
+  await tap('gift-p1');
+  assert.match(await page.innerText('#winter-details'),/Оплати/);
+  await back();
+  assert.equal((await read()).coins,150);
+  await tap('gift-f5');
+  assert.equal((await read()).coins,230);
+  assert.ok(await page.isDisabled('[data-winter=gift-f5]'));
+  await tap('quests');
+  await tap('gift-rink');
+  assert.equal((await read()).winter.flakes,20);
+  await tap('premium');
+  await page.tap('#winter-accept');
+  await tap('collect');
+  assert.equal((await read()).winter.claimed.length,7);
+  assert.ok(await page.isDisabled('[data-winter=collect]'));
+  await tap('shop');
+  await tap('buy-tree');
+  await page.tap('#winter-accept');
+  assert.equal((await read()).winter.displayed,1);
+  await tap('toggle-tree');
+  assert.equal((await read()).winter.displayed,0);
+  await tap('toggle-tree');
+  const saved=await read();
+  await back();
+  await page.tap('#story');
+  await page.waitForSelector('#ty-stage');
+  await back();
+  await page.reload();
+  assert.deepEqual((await read()).winter,saved.winter);
+  await page.tap('#settings');
+  await page.tap('#language-tab');
+  await page.tap('[name=language][value=en]');
+  await page.tap('#preferences .primary');
+  await page.tap('#account');
+  await page.tap('#tycoon');
+  await page.tap('#profile-pass');
+  await page.setViewportSize({width:320,height:568});
+  assert.match(await page.innerText('#winter-banner'),/Winter Fair/);
+  assert.match(await page.innerText('[data-winter=premium]'),/✓ Premium/);
+  for(const tab of ['track','quests','shop']){
+    await tap(tab);
+    assert.doesNotMatch(await page.innerText('#winter-pass'),/[а-яіїєґ]/i);
+  }
+  assert.match(await page.innerText('[data-winter=toggle-tree]'),/Hide/);
+  assert.deepEqual(errors,[]);
 });
 
 test('Studio story on a phone: cutscene, map, shopping, production, launch and replay',async t=>{
@@ -2431,6 +2536,8 @@ test('Starpaws saves on crossing, finishes its jump in visible time and resets o
   await page.clock.runFor(500);
   assert.equal(await page.locator('#victory-stars .earned').count(),3);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:profile:v1')).wins.starpaws),1);
+  assert.match(await page.innerText('#win-reward'),/\+15[\s\S]*\+3[\s\S]*\+25 XP/);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:studio:v1')).coins),135);
   await page.tap('#resume');
   await page.clock.runFor(150);
   assert.ok(await page.isHidden('#overlay'));
@@ -2438,6 +2545,7 @@ test('Starpaws saves on crossing, finishes its jump in visible time and resets o
   await page.clock.runFor(500);
   assert.ok(await page.isVisible('#loss-exit'));
   assert.equal(await page.innerText('#overlay-title'),'Кіт упав');
+  assert.ok(await page.isHidden('#win-reward'));
   assert.deepEqual(errors,[]);
 });
 
@@ -2823,6 +2931,7 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
   t.after(()=>context.close());
   const page=await context.newPage();
   page.setDefaultTimeout(5000);
+  await page.clock.setFixedTime(new Date('2026-12-24T12:00:00Z'));
   await page.goto(origin+'/index.html');
   await page.tap('[data-game=reef] button');
   await page.tap('#start-mode');
@@ -2849,9 +2958,14 @@ test('Reef campaign awards stars, replays the same cards and advances',async t=>
     assert.equal((await read()).stars[1],3);
   }
   await clear();
+  assert.match(await page.innerText('#win-reward'),/\+25 XP/);
   await page.tap('#replay-level');
   assert.deepEqual((await read()).boards[1],initial);
   await clear();
+  assert.match(await page.innerText('#win-reward'),/\+10 XP/);
+  const account=await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:studio:v1')));
+  assert.equal(account.coins,150);
+  assert.equal(account.winter.flakes,3);
   await page.tap('#resume');
   assert.ok((await read()).boards[2]);
   await page.tap('#pause');

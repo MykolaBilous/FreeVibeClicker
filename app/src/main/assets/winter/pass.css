@@ -1,0 +1,166 @@
+/* Shared currency icons and the Winter Fair */
+.snow-icon {
+  display:inline-block;vertical-align:middle;flex:none;width:1.55em;aspect-ratio:1;
+  background:url(gifts.webp) no-repeat;background-size:300% 300%;pointer-events:none;
+}
+.snow-icon-3,.snow-icon-4 {clip-path:inset(0 0 8%);}
+.snow-icon-7 {clip-path:inset(0 4% 0 0);}
+.snow-value {display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;}
+.snow-dot {position:relative;}
+.snow-dot::after {position:absolute;content:"";width:11px;height:11px;right:1px;top:-3px;border-radius:50%;background:#f54754;border:2px solid white;}
+#winter-wallet,#profile-pass,#win-reward,#pass-balance,#winter-toast {
+  display:flex;align-items:center;justify-content:center;gap:13px;font:800 .95rem "FreeVibe Pop",system-ui;
+}
+#winter-wallet,#profile-pass {
+  width:100%;margin-top:10px;padding:4px 12px 4px 8px;min-height:39px;background:#e3f2fc;border-color:#b9d9f3;color:#203e64;
+}
+#winter-wallet>span:last-child,#profile-pass>span:last-child {margin-left:auto;font-size:.85rem;}
+#studio:not(.is-tycoon) #winter-wallet {display:none;}
+#win-reward {color:#243869;background:#fffef5;border-radius:24px;padding:5px 14px;justify-self:center;box-shadow:0 2px #30264220;}
+#win-reward b {color:#036964;}
+@media(min-width:560px) and (max-height:500px) {
+  #winter-wallet {position:absolute;width:fit-content;left:50%;bottom:9px;transform:translateX(-50%);margin:0;gap:8px;font-size:.8rem;}
+  #winter-wallet>span:last-child {display:none;}
+}
+@media(max-height:420px) {
+  #overlay.is-victory {gap:5px;padding:4px;overflow-y:auto;}
+  #overlay.is-victory button {min-height:38px;padding-block:5px;}
+  #overlay.is-victory #victory-stars {font-size:26px;}
+  #win-reward {font-size:.82rem;padding-block:3px;}
+}
+#winter-pass {
+  --pop:"FreeVibe Pop",system-ui,sans-serif;
+  width:min(100%,610px);max-width:none;height:min(100dvh,905px);max-height:none;
+  border:none;border-radius:26px;margin:auto;padding:0;color:#f6fcff;
+  background:radial-gradient(circle at 50% 18%,#2669a1,#113668 62%,#10264a);
+  box-shadow:0 15px 80px #00143199;
+}
+#winter-pass::backdrop {background:#041639af;}
+.winter-window {
+  height:100%;display:grid;grid-template-rows:auto minmax(88px,1fr) auto auto minmax(0,2.8fr) auto;
+  gap:9px;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+    max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+}
+#winter-pass button,#winter-confirm h2 {font-family:var(--pop);font-weight:800;min-width:0;}
+#winter-pass button:focus-visible {outline-color:#ffde82;}
+.winter-top,.snow-page-head,#winter-xp,#winter-tabs,#winter-actions,.snow-premium,.snow-free,.snow-row {
+  display:flex;align-items:center;gap:7px;
+}
+.winter-top h2 {margin:0;font-size:clamp(.85rem,4.4vw,1.22rem);line-height:1.1;}
+.winter-top .close-button {min-width:38px;width:38px;min-height:38px;height:38px;border:none;color:#14294f;background:#deeffc;}
+#pass-balance {margin-left:auto;font-size:.86rem;gap:6px;}
+#pass-balance .snow-value {padding:4px 7px 4px 4px;border-radius:18px;background:#081f43;}
+#winter-banner {
+  padding:13px 15px;position:relative;display:flex;align-items:center;
+  background:linear-gradient(90deg,#00133b75,transparent 60%),url(banner.webp) center right/cover;
+  border:1px solid #7fc3ed91;border-radius:20px;box-shadow:0 3px 9px #00163355;
+}
+#winter-banner h3 {font:800 clamp(1.32rem,6.6vw,2.15rem)/1.02 var(--pop);margin:5px 0;max-width:8em;text-shadow:0 3px #122455;}
+#winter-banner span {letter-spacing:.14em;font:800 .72rem var(--pop);color:#ffdc77;}
+#winter-banner small {color:#c6eeff;font-weight:700;font-size:.79rem;}
+#winter-xp {background:#071e42a8;border-radius:16px;padding:5px 8px 5px 11px;font:800 .84rem var(--pop);}
+#winter-xp strong {color:#ffe5a0;}
+#winter-xp progress,.snow-item progress {min-width:0;flex:1;width:60px;height:11px;appearance:none;border:0;border-radius:20px;overflow:hidden;}
+#winter-xp progress::-webkit-progress-bar,.snow-item progress::-webkit-progress-bar {background:#355077;}
+#winter-xp progress::-webkit-progress-value,.snow-item progress::-webkit-progress-value {background:linear-gradient(#9fffe7,#30c2d6);border-radius:20px;}
+#winter-xp .snow-info {min-height:32px;width:32px;padding:0;border:1px solid #abdfff55;background:#244d81;border-radius:50%;}
+#winter-tabs button {
+  flex:1;min-height:40px;background:#12305a;color:#bde3fa;border:1px solid #638dbc5e;padding:6px 2px;font-size:.85rem;
+}
+#winter-tabs [aria-pressed=true] {color:#123867;background:#dcf9ff;box-shadow:0 3px #71b6de,inset 0 2px #fff;}
+#winter-body {min-height:0;overflow:auto;overscroll-behavior:contain;padding:1px 1px 7px;scrollbar-width:thin;touch-action:pan-y;}
+.snow-page {display:grid;grid-template-rows:auto minmax(67px,1fr) auto auto minmax(95px,1.52fr);gap:7px;height:100%;min-height:302px;}
+.snow-page-head {justify-content:space-between;font:800 .93rem var(--pop);text-align:center;}
+.snow-arrow {display:grid;place-items:center;width:42px;min-height:36px;padding:0;background:#ffffff13;border:1px solid #ffffff38;}
+.snow-arrow svg {width:20px;height:20px;}
+.snow-free {
+  justify-content:space-evenly;padding:4px 9px;gap:5px;border:2px solid #b9eeff;
+  background:linear-gradient(145deg,#dffaff,#a9ddfa);color:#183761;box-shadow:0 4px #589ac6,inset 0 3px #fff;
+}
+.snow-free-info {max-width:35%;font-size:clamp(.77rem,3.5vw,1rem);}
+.snow-free>.snow-icon {height:100%;max-height:82px;width:auto;max-width:26%;}
+.snow-bundle {display:grid;justify-content:center;gap:2px;font-size:clamp(.75rem,3.3vw,.96rem);}
+.snow-free b {font-size:.74rem;color:#304e7c;}
+.snow-free.ready b {padding:8px 5px;background:#006957;border-radius:12px;color:white;}
+.snow-path {display:flex;justify-content:space-around;position:relative;isolation:isolate;padding:4px 0;}
+.snow-path::before {content:"";position:absolute;inset:calc(50% - 3px) 9%;background:#4972a0;border-radius:10px;z-index:-1;}
+.snow-path span {
+  display:grid;place-items:center;background:#17416a;border:2px solid #5686af;border-radius:50%;
+  width:35px;height:35px;font:800 .92rem var(--pop);color:#c9e4ff;
+}
+.snow-path .reached {color:#104342;background:#80ffe0;border-color:#e5fffb;}
+.snow-path .next {color:#5d3507;background:#ffc853;border-color:#fff4ca;box-shadow:0 0 0 3px #ffbd4250;}
+.snow-premium {font-size:.77rem;color:#daeaff;justify-content:space-between;}
+.snow-premium strong {font:800 1rem var(--pop);color:#ffe695;}
+.snow-row {gap:5px;align-items:stretch;}
+.snow-gift {
+  position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px 0;
+  border:2px solid #dcab61;background:linear-gradient(#644998,#402b72);box-shadow:inset 0 3px #ffffff22,0 4px #201548;
+}
+.snow-gift>.snow-icon {width:86%;max-width:71px;}
+.snow-gift .snow-bundle {font-size:clamp(.7rem,3.2vw,.88rem);}
+.snow-gift b {font-size:.9rem;min-height:13px;line-height:1;color:#fff7b4;}
+.snow-gift b:empty {display:none;}
+.snow-lock {display:inline-block;position:relative;height:9px;width:13px;border-radius:2px;background:#ffe0a0;}
+.snow-lock::before {content:"";position:absolute;bottom:5px;left:2px;width:5px;height:6px;border:2px solid #ffe0a0;border-radius:5px;}
+.snow-gift.ready {background:linear-gradient(#088670,#03595a);border-color:#acffdb;}
+#winter-pass button.taken {opacity:.72;box-shadow:none;border-color:#90efdb;}
+#winter-actions button,.snow-item button {flex:1;font-size:.95rem;min-height:47px;padding:7px 6px;}
+.snow-gold {color:#713806;background:linear-gradient(#fff6a6,#ffb732);border:1px solid #ffd568;box-shadow:0 4px #ac570f,inset 0 2px #fffad4;}
+.snow-take,.snow-item button {color:#083e44;background:linear-gradient(#aeffdf,#43dfbb);border:1px solid #acffe7;box-shadow:0 4px #097983,inset 0 2px #e5fff6;}
+.snow-note {font-size:.9rem;line-height:1.4;color:#dcf6ff;margin:6px 4px 12px;}
+.snow-item {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid #4571a1;border-radius:17px;background:#0e274eb8;margin-bottom:8px;}
+.snow-item>.snow-icon,.snow-scene {width:clamp(43px,14vw,68px);aspect-ratio:1;}
+.snow-scene {border-radius:13px;background-position:center;background-size:cover;}
+.snow-item strong {font:800 .92rem/1.18 var(--pop);}
+.snow-item small {display:block;margin:2px 0;color:#b5dafe;}
+.snow-item progress {display:block;width:100%;height:6px;}
+.snow-item button {min-width:62px;padding:6px 9px;font-size:.83rem;}
+#winter-toast {position:absolute;bottom:19%;left:50%;transform:translateX(-50%);border-radius:16px;padding:13px 20px;background:#fff9e4;color:#243457;white-space:nowrap;pointer-events:none;box-shadow:0 3px 16px #07183c66;}
+#winter-confirm h2 {font-size:1.25rem;}
+#winter-details {line-height:1.45;}
+#winter-details p {margin:0 0 12px;}
+#winter-details>.snow-icon {width:80px;display:block;margin:0 auto 14px;}
+@media(prefers-reduced-motion:no-preference) {
+  #winter-toast:not([hidden]) {animation:snow-rise .24s ease-out;}
+  @keyframes snow-rise {from{opacity:0;bottom:12%;}}
+}
+@media(max-width:610px) {
+  #winter-pass {border-radius:0;}
+}
+@media(max-height:720px) and (max-aspect-ratio:6/5) {
+  .winter-window {gap:6px;grid-template-rows:auto minmax(67px,1fr) auto auto minmax(0,3.3fr) auto;}
+  #winter-banner {padding:5px 12px;}
+  #winter-banner h3 {font-size:1.14rem;max-width:none;margin:1px 0;}
+  .snow-page {min-height:247px;grid-template-rows:auto minmax(57px,1fr) auto auto minmax(84px,1.5fr);gap:4px;}
+  .snow-gift>.snow-icon {max-width:35px;}
+  .snow-path span {height:29px;width:29px;}
+  #winter-tabs button {min-height:35px;}
+  #winter-actions button {min-height:41px;font-size:.82rem;}
+}
+@media(min-aspect-ratio:6/5) and (min-width:520px) {
+  #winter-pass {width:min(100%,1000px);height:min(100dvh,580px);border-radius:0;}
+  .winter-window {grid-template-columns:minmax(212px,41%) minmax(0,1fr);grid-template-rows:auto 1fr auto auto auto;gap:7px 12px;}
+  .winter-top {grid-column:1/-1;}
+  #winter-banner {background-position:80% center;padding:8px;}
+  #winter-banner h3 {font-size:clamp(1rem,3.2vw,1.48rem);max-width:5.5em;}
+  #winter-banner small {font-size:.69rem;}
+  #winter-body {grid-area:2/2/6/3;}
+  #winter-actions {flex-wrap:wrap;}
+  #winter-actions button {min-height:41px;font-size:.79rem;}
+  #winter-tabs button {font-size:.72rem;min-height:36px;}
+  #winter-xp {font-size:.72rem;gap:4px;}
+  #winter-xp progress {width:12px;}
+  .snow-page {min-height:245px;grid-template-rows:auto minmax(57px,1fr) auto auto minmax(85px,1.53fr);gap:4px;}
+  .snow-free-info {font-size:.79rem;}
+  .snow-gift .snow-bundle {font-size:.76rem;}
+  .snow-path span {height:29px;width:29px;}
+  .snow-gift>.snow-icon {max-width:min(61px,10.5dvh);}
+}
+@media(max-height:720px) {
+  .snow-gift b {position:absolute;display:grid;place-items:center;right:-2px;top:-2px;
+    width:20px;height:20px;border-radius:50%;background:#21183f;}
+  .snow-gift .snow-bundle {font-size:.71rem;gap:0;}
+  .snow-gift .snow-bundle .snow-icon {width:1.4em;}
+  .snow-lock {transform:scale(.78) translateY(2px);}
+}

@@ -5,12 +5,12 @@ export const chapters = [
     [0,'Хочу створювати ігри. А з чого почати? У мене тільки олівець і старий стіл.|I want to make games. Where do I even start? All I have is a pencil and an old desk.'],
     [0,'От якби можна було залізти на наш старий маяк і знову запалити світло…|What if you could climb our old lighthouse and turn the light back on…'],
     [1,'Ти щойно придумав свою першу гру! А в крамниці за мостом є вживаний ноутбук.|You just dreamed up your first game! The shop across the bridge has a used laptop.'],
-    [0,'Маю 120 монет. Ходімо, поки його не забрали!|I have 120 coins. Let’s go before someone snaps it up!']
+    [0,'На ноутбук вистачить! Ходімо, поки його не забрали!|I can afford the laptop! Let’s go before someone snaps it up!']
   ]],
   ['Курсор блимає|Blinking cursor','software',1,[
     [0,'Вмикаю! І як тепер намалювати море?|It’s on! So how do I draw the sea?'],
     [1,'Бачиш крамницю з фіолетовою дискетою? Там є Pixel Kit. Навіть хвилі можна оживити.|See the shop with the purple floppy disk? Pixel Kit can even make the waves move.'],
-    [0,'Сорок монет. Рівно стільки лишилось у кишені.|Forty coins. That’s exactly what’s left in my pocket.']
+    [0,'Сорок монет за ціле море? Беру!|Forty coins for a whole ocean? I’m in!']
   ]],
   ['Перший піксель|First pixel','releases',1,[
     [0,'Моя хвиля рухається! Але на цілий маяк підуть роки.|My wave moves! But the whole lighthouse will take years.'],

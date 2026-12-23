@@ -75,6 +75,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
       <span id="record-result" hidden></span>
       <span id="record-countdown" role="timer" hidden></span>
       <span id="victory-stars" role="img" hidden></span>
+      <span id="win-reward" hidden></span>
       ${badge('<span id="locked-range"></span>','id="victory-lock" hidden')}
       <button id="resume" class="primary">Продовжити</button>
       <button id="replay-level" hidden>Повторити рівень</button>

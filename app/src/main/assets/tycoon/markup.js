@@ -43,7 +43,7 @@ export const markup = {
       {label:tr('Місто|Town'),rows:[
         [icon('room'),tr('Офіси|Offices'),tr('Переїзд дає робочі місця й відкриває більші проєкти. Меблі переїдуть із тобою.|Move for more seats and bigger games. Your furniture travels with you.')],
         [icon('team'),tr('Кав’ярня|Café'),tr('Наймай звірів і навчай їх. Вони працюють самі, поки відкрито студію. Один такт триває дві секунди.|Recruit and train animals. They work while the studio is open. One tick lasts two seconds.')],
-        [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення, збирай дохід за останні 8 годин і бонуси за перемоги в інших іграх.|Take jobs, collect up to 8 hours of royalties and claim bonuses for wins in other games.')]
+        [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення й збирай дохід за останні 8 годин. Монети за перемоги в інших іграх надходять автоматично.|Take jobs and collect up to 8 hours of royalties. Coins from wins in other games are credited automatically.')]
       ]}
     ]);
   }

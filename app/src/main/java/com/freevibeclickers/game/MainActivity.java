@@ -17,6 +17,7 @@ public final class MainActivity extends Activity {
     // Keep the origin stable so WebView retains localStorage across updates.
     private static final String ASSET_ROOT = "/apk-" + BuildConfig.VERSION_CODE;
     private WebView game;
+    private WinterBilling billing;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -102,6 +103,8 @@ public final class MainActivity extends Activity {
                     case "/games/reef/lagoon.webp":
                     case "/games/reef/specimens.webp":
                     case "/tycoon/cast.webp":
+                    case "/winter/banner.webp":
+                    case "/winter/gifts.webp":
                     case "/tycoon/poses.webp":
                     case "/tycoon/backdrops.webp":
                     case "/tycoon/city.webp":
@@ -121,8 +124,14 @@ public final class MainActivity extends Activity {
                     case "/audio/victory.mp3":
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
                     case "/tycoon/studio.css":
+                    case "/winter/pass.css":
                     case "/style.css": mimeType = "text/css"; break;
                     case "/tycoon/art.js":
+                    case "/winter/model.js":
+                    case "/winter/pass.js":
+                    case "/winter/icons.js":
+                    case "/winter/billing.js":
+                    case "/shared/typewriter.js":
                     case "/tycoon/catalog.js":
                     case "/tycoon/markup.js":
                     case "/tycoon/model.js":
@@ -209,6 +218,8 @@ public final class MainActivity extends Activity {
                 }
             }
         });
+        billing = new WinterBilling(this, game);
+        game.addJavascriptInterface(billing, "WinterBilling");
         setContentView(game);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -240,10 +251,13 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         game.onResume();
+        billing.refresh();
     }
 
     @Override
     protected void onDestroy() {
+        billing.close();
+        game.removeJavascriptInterface("WinterBilling");
         setContentView(new android.widget.FrameLayout(this));
         game.destroy();
         super.onDestroy();

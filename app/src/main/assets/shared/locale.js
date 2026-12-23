@@ -75,8 +75,6 @@ export const english={
   "Сезонний пас": "Season pass",
   "Історія": "Story",
   "Команда": "Team",
-  "У розробці": "In development",
-  "Вигравай раунди в різних іграх, щоб підвищувати рівень профілю. Сезонні завдання й нагороди з’являться пізніше.": "Win rounds in any game to level up your profile. Seasonal challenges and rewards are coming later.",
   "Вподобане": "Favorites",
   "Вподобане: {title}": "Favorite: {title}",
   "Пошук ігор": "Search games",

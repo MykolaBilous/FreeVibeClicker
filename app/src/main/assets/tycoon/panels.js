@@ -60,10 +60,10 @@ function team(s) {
   }).join('') + (s.team+1===seats[s.office] && s.office<3 ? button('office',tr('Переглянути офіси|Browse offices'),'ty-wide') : '');
 }
 
-function post(s,wins) {
-  const {royalties,reward,total}=mail(s,wins);
-  const bank=note(tr('Продажі за час відсутності|Royalties')+' · '+royalties+'<br>'+
-    tr('Перемоги в інших іграх|Wins in other games')+' · '+reward)+
+function post(s) {
+  const total=mail(s);
+  const bank=note(tr('Продажі за час відсутності|Royalties')+' · '+total+'<br>'+
+    tr('За кожну перемогу в каталозі студія одразу отримує 15 монет.|Each win in the game library adds 15 coins directly to your studio.'))+
     button('collect',tr('Забрати|Collect')+' '+coins(total),'ty-wide ty-main',total?'':'disabled');
   return bank + '<h3>'+tr('Замовлення|Commissions')+'</h3>'+
     note(tr('Обери замовлення замість власного задуму. Премія надійде разом із продажами.|Take a brief instead of starting your own idea. The bonus is paid at launch.'))+
@@ -109,11 +109,11 @@ function journal(s) {
     (games?'<h3>'+tr('Останні релізи|Recent launches')+'</h3>'+games:'');
 }
 
-export function panel(key,s,draft,wins) {
+export function panel(key,s,draft) {
   switch (key) {
     case 'project':return [tr('Нова гра|New game'),project(s,draft)];
     case 'team':return [tr('Команда|Team'),team(s)];
-    case 'post':return [tr(places.post),post(s,wins)];
+    case 'post':return [tr(places.post),post(s)];
     case 'journal':return [tr('Щоденник|Journal'),journal(s)];
     default:return [tr(places[key]),shop(s,key)];
   }

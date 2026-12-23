@@ -6,6 +6,8 @@ import {bindTabs} from './preferences.js';
 import {showLevelMap} from './level-map.js';
 import {bindFinale,bindVictory} from './victory.js';
 import {nextRound,validRun,recordClock} from './record-run.js';
+import {typewriter} from './typewriter.js';
+import {rewardText} from '../winter/icons.js';
 
 // All games use the same launch, pause and board lifecycle. Only game rules
 // and the contents of the play surface, objectives and controls vary.
@@ -80,6 +82,7 @@ export function bindGameShell(context, options) {
 
   function showBoard() {
     winRecorded = false;
+    get('win-reward').hidden=true;
     saveData.preferredMode=mode;
     document.getElementById('menu').hidden=true;
     get('game').hidden=false;
@@ -120,7 +123,11 @@ export function bindGameShell(context, options) {
         streak=saveData.recordRun.streak;
         updateRecord(streak);
       }
-      context.recordWin();
+      const grant=context.recordWin(mode==='campaign'?level:null,earned);
+      if (grant) {
+        get('win-reward').innerHTML=rewardText(grant);
+        get('win-reward').hidden=false;
+      }
     }
     get('new-free').hidden = mode !== 'free';
     get('menu-choose-level').hidden=record;
@@ -260,6 +267,7 @@ export function bindGameShell(context, options) {
   });
   const levelMap=get('level-map');
   const lockedLevel=get('locked-level');
+  let lockText;
   function explainLock(level) {
     audio?.lockTick?.();
     const current=currentLevel();
@@ -270,26 +278,11 @@ export function bindGameShell(context, options) {
         : t("Щоб дістатися сюди, пройди попередні рівні. Почни з рівня {current}!", {current});
     get('locked-title').textContent=t("Рівень {level} закрито",{level});
     get('locked-description').textContent=message;
-    const words=get('guide-words'), rest=get('guide-rest');
-    let timer;
-    function reveal(length) {
-      words.textContent=message.slice(0,length);
-      rest.textContent=message.slice(length);
-    }
-    function finish() {
-      clearInterval(timer);
-      reveal(message.length);
-    }
-    lockedLevel.querySelector('.guide-row').onclick=finish;
-    lockedLevel.onclose=()=>clearInterval(timer);
-    reveal(0);
+    lockText?.stop();
+    lockText=typewriter(get('guide-words'),get('guide-rest'),message);
+    lockedLevel.querySelector('.guide-row').onclick=lockText.finish;
+    lockedLevel.onclose=lockText.stop;
     showDialog(lockedLevel);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-    let length=0;
-    timer=setInterval(()=>{
-      if (++length >= message.length) finish();
-      else reveal(length);
-    }, 30);
   }
   const openMap=()=>showLevelMap(levelMap,{
     scenes, best:stars.best, completed:completedLevels(), current:currentLevel(), available, play:startMode, explainLock, t
@@ -405,6 +398,7 @@ export function bindGameShell(context, options) {
     return true;
   }
   function dispose() {
+    lockText?.stop();
     clock.dispose();
     finale.reset();
     lossPlayed = false;

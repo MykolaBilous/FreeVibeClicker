@@ -8,6 +8,7 @@ import {createPauseController} from './shared/pause.js';
 import {showDialog,dismissDialog} from './shared/dialogs.js';
 import {migrate,settingsKey,scopedStorage} from './shared/storage.js';
 import {createAudio} from './shared/audio.js';
+import {createWinter} from './winter/model.js';
 const get=id=>document.getElementById(id);
 migrate(platform.storage);
 const settings={music:true,musicVolume:100,sound:true,soundVolume:100,vibration:true,controls:'auto',language:'system',...platform.storage.read(settingsKey)};
@@ -16,7 +17,8 @@ setLanguage(settings.language);
 document.documentElement.lang=language;
 const translate = localize(document.body);
 const profile = createProfile(platform.storage, games);
-const refreshCatalog = bindCatalog(games, profile, launch);
+const winter=createWinter(platform.storage,profile,games);
+const refreshCatalog = bindCatalog(games, profile, launch,winter,audio);
 let active=null,loading=false,launchButton;
 const pause=createPauseController(()=>active?.setPaused(pause.paused));
 const root=get('session-root');
@@ -78,7 +80,10 @@ async function launch(game, button) {
         profile.setFavorite(game.id, enabled);
         if (!get('menu').hidden) refreshCatalog();
       },
-      recordWin: () => profile.recordWin(game.id)
+      recordWin(level,stars) {
+        profile.recordWin(game.id);
+        return winter.win(game.id,level,stars);
+      }
     });
     active.open();
   } catch (error) {

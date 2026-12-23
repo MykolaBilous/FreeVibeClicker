@@ -301,7 +301,7 @@ dialog::backdrop { background: #21192f66; }
   border: 10px solid transparent; border-right-color: white; border-left: 0;
 }
 .guide-bubble p { margin: 6px 0 0; font-size: .93rem; line-height: 1.4; }
-#guide-rest { visibility: hidden; }
+#guide-rest, #ty-rest { visibility: hidden; }
 .guide-bubble button { width: 100%; margin-top: 12px; }
 .level-trail > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: round; }
 .trail-edge { stroke: #fff; stroke-width: 16; }
@@ -682,7 +682,7 @@ dialog::backdrop { background: #21192f66; }
 /* The pause title takes initial focus without highlighting a menu action. */
 #tools-title:focus { outline: none; }
 :is(#launch,#tools) .sheet-heading { gap: 6px; padding-inline: 14px; }
-:is(#launch,#tools,#profile,#filters,#preview) .sheet-heading h2 {
+:is(#launch,#tools,#profile,#filters) .sheet-heading h2 {
   font-size: clamp(1.06rem,5vw,1.36rem); line-height: 1.15;
 }
 #seed-note { overflow-wrap: anywhere; }
@@ -692,8 +692,6 @@ dialog::backdrop { background: #21192f66; }
 }
 .profile-stats strong { font-size: 1.2rem; }
 .profile-stats progress { height: 10px; }
-#preview strong { color: #6c4399; }
-#preview p { margin: 6px 0; line-height: 1.5; }
 #filters fieldset { padding: 0; margin: 0; min-width: 0; border: 0; display: flex; flex-wrap: wrap; gap: 7px; }
 #filters legend { font-weight: 750; margin-bottom: 8px; }
 #filters fieldset + fieldset { margin-top: 16px; }

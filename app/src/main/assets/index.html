@@ -7,8 +7,9 @@
 <title>Free Vibe Clickers</title>
 <link rel="icon" type="image/webp" href="cover.webp">
 <link rel="preload" href="freevibe-pop.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5">
-<link rel="stylesheet" href="tycoon/studio.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="tycoon/studio.css?v=6">
+<link rel="stylesheet" href="winter/pass.css?v=6">
 <style>.booting body{visibility:hidden}</style>
 <script>
 // The local static server caches each JS file independently. Give every import
@@ -16,7 +17,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 5; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 6; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -26,6 +27,8 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   }
   modules('', 'app cube-session cube model random');
   modules('tycoon/', 'art catalog markup model panels session story');
+  modules('winter/', 'model icons billing pass');
+  modules('shared/', 'typewriter');
   modules('shared/', 'audio campaign campaign-stars canvas-session catalog control-guide countdown dialogs');
   modules('shared/', 'game-icons game-markup game-shell gestures level-map level-tasks locale pause');
   modules('shared/', 'platform preferences profile record-run registry scene storage victory');
@@ -56,7 +59,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
           <span class="account-level"><strong id="level-name"></strong><progress id="level-meter" aria-label="Прогрес рівня"></progress></span>
           <i aria-hidden="true"></i>
         </button>
-        <button class="studio-link" id="pass" aria-haspopup="dialog">
+        <button class="studio-link" id="pass" aria-haspopup="dialog" aria-controls="winter-pass">
           <svg viewBox="0 0 48 48" aria-hidden="true">
             <g transform="rotate(-15 24 24)" stroke-linejoin="round">
               <path d="M4 9h40v10a5 5 0 0 0 0 10v10H4V29a5 5 0 0 0 0-10Z" fill="#ffb22f" stroke="#963f0a" stroke-width="2.5"/>
@@ -67,6 +70,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
         </button>
         <button id="settings" class="icon-button" aria-label="Налаштування" aria-haspopup="dialog"><span class="settings-icon" aria-hidden="true"></span></button>
       </div>
+      <button id="winter-wallet" aria-haspopup="dialog" aria-controls="winter-pass"></button>
       <div class="studio-scene">
         <button class="studio-link" id="story" aria-haspopup="dialog">
           <svg viewBox="0 0 64 64" aria-hidden="true" stroke="#421d58" stroke-width="3" stroke-linejoin="round">
@@ -135,6 +139,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
           <strong id="profile-level"></strong>
           <span id="total-wins"></span>
           <progress id="profile-meter" aria-label="Прогрес рівня"></progress>
+          <button id="profile-pass" aria-haspopup="dialog" aria-controls="winter-pass"></button>
           <span id="next-level"></span>
         </div>
         <label class="preference">
@@ -144,13 +149,26 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
       </div>
     </div>
   </dialog>
-  <dialog id="preview" aria-labelledby="preview-title">
-    <div class="sheet">
-      <div class="sheet-heading"><h2 id="preview-title"></h2><button class="close-button" data-close aria-label="Закрити"></button></div>
-      <div class="sheet-body">
-        <strong>У розробці</strong>
-        <p id="preview-description"></p>
+  <dialog id="winter-pass" aria-labelledby="winter-title">
+    <div class="winter-window">
+      <div class="winter-top">
+        <button type="button" data-close class="close-button" aria-label="Закрити" autofocus></button>
+        <h2 id="winter-title">Сезонний пас</h2>
+        <div id="pass-balance"></div>
       </div>
+      <header id="winter-banner"></header>
+      <section id="winter-xp"></section>
+      <div id="winter-tabs"></div>
+      <div id="winter-body"></div>
+      <footer id="winter-actions"></footer>
+      <div id="winter-toast" role="status" hidden></div>
+    </div>
+  </dialog>
+  <dialog id="winter-confirm" aria-labelledby="winter-question">
+    <div class="sheet"><div class="sheet-heading"><h2 id="winter-question"></h2>
+      <button class="close-button" data-close aria-label="Закрити"></button></div>
+      <div class="sheet-body" id="winter-details"></div>
+      <div class="sheet-footer"><button id="winter-accept" class="primary"></button></div>
     </div>
   </dialog>
   <dialog id="filters" aria-labelledby="filters-title">
