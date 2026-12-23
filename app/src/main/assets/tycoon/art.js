@@ -1,6 +1,6 @@
 import {places, tr} from './catalog.js';
-import {pieces,moveItem} from './room.js';
-import {buildings,roles,perFloor} from './company.js';
+import {pieces,moveItem,grid} from './room.js';
+import {buildings,perFloor} from './company.js';
 import {swatch} from './model.js';
 
 const sheets = {};
@@ -39,35 +39,40 @@ function sprite(c,name,i,x,y,w,flip=false) {
   c.restore();
 }
 
-function furnish(c,s,actors,editor) {
-  const items=editor?.items??pieces(s);
+function furnish(c,s,actors,editor,location) {
+  const items=editor?.items??pieces(s,location);
   const selected=items[editor?.index];
+  if (actors && !location.office && location.index===s.office && !items.some(item=>item.desk)) {
+    shade(c,490,790,334);
+    sprite(c,'cast',0,490,820,347);
+  }
   if (editor) {
     c.beginPath();
-    c.moveTo(55,703);c.lineTo(500,532);c.lineTo(945,703);c.lineTo(500,967);c.closePath();
+    if (location.office) c.rect(18,328,964,640);
+    else {c.moveTo(55,703);c.lineTo(500,532);c.lineTo(945,703);c.lineTo(500,967);c.closePath();}
     c.fillStyle='#64ffda38';c.fill();
     c.strokeStyle='#fff6ce';c.lineWidth=5;c.setLineDash([16,12]);c.stroke();c.setLineDash([]);
   }
   for (const item of [...items].sort((a,b)=>a.y-b.y)) {
-    const {id,x,y,size}=item;
+    const {x,y,size}=item;
     if (item.hidden) continue;
     if (item===selected) {
       c.beginPath();c.ellipse(x,y-size*.08,size*.61,size*.21,0,0,2*Math.PI);
       c.fillStyle='#00ba9b';c.fill();c.strokeStyle='#fffbe3';c.lineWidth=8;c.stroke();
     }
-    const flip=(x>580)!==item.flip;
-    if (id<6 && actors) {
-      const dx=x+(flip?1:-1)*size*.35,dy=y-size*.16;
+    const flip=(item.reverse??(x>580))!==item.flip;
+    if (item.actor!=null && actors) {
+      const dx=x+(flip?1:-1)*size*(item.branch?.17:.35),dy=y-size*.16;
       shade(c,dx,dy,size*.8);
-      sprite(c,'cast',id,dx,dy,size*1.05,flip);
+      sprite(c,'cast',item.actor,dx,dy,size*(item.branch?.87:1.05),flip);
     }
-    const width=id<6?size*.82:size;
-    shade(c,x,y-width*.11,width);
-    if (id<10) {
-      const prop=id===0?s.hardware:id<6?Math.max(1,s.hardware-1):id-1;
-      sprite(c,'props',prop,x,y,width,item.flip);
+    const width=item.desk?size*(item.branch?.75:.82):size;
+    const tx=item.branch && item.desk?x+(flip?-1:1)*size*.14:x;
+    shade(c,tx,y-width*.11,width);
+    if (item.sku<9) {
+      sprite(c,'props',item.sku,tx,y,width,item.desk && item.branch?flip:item.flip);
     } else {
-      const [sx,sy,sw,sh]=[[10,800,400,447],[433,812,378,435],[813,821,441,425]][id-10];
+      const [sx,sy,sw,sh]=[[10,800,400,447],[433,812,378,435],[813,821,441,425]][item.sku-9];
       c.save();c.translate(x,y);if(item.flip)c.scale(-1,1);
       c.drawImage(sheets.gifts,sx,sy,sw,sh,-width/2,-width*sh/sw,width,width*sh/sw);
       c.restore();
@@ -115,30 +120,13 @@ function officeFloor(c,o,floor) {
     capsule(c,0,y+2,1000,2,'#ffffff3d',0);
     for(let x=(127*i)%310;x<1000;x+=310) capsule(c,x,y,2,35,'#47244624',0);
   }
-  for(const x of [74,926]) {
-    shade(c,x,366,137);sprite(c,'props',5,x,382,145);
-  }
-  sprite(c,'props',7,500,372,200);
-  const dx=934/columns,dy=580/rows;
-  for(let row=0;row<rows;row++) for(let col=0;col<columns;col++) {
-    const slot=floor*perFloor(o.type)+row*columns+col;
-    const x=33+dx*(col+.5)+(o.plan===1?(col%2?-.098:.098):o.plan===2?(row%2?.12:-.12):0)*dx;
-    const y=378+(row+1)*dy;
-    const role=slot<o.crew[0]?0:slot<o.crew[0]+o.crew[1]?1:slot<o.crew[0]+o.crew[1]+o.crew[2]?2:-1;
-    const flip=o.plan===1?col%2===1:x>500;
-    const width=dx*.67;
-    capsule(c,x-dx*.44,y-dy*.47,dx*.88,dy*.48,role<0?'#ffffff47':trim+'65',20);
-    if (role<0) {
-      const cy=y-dy*.24;
-      disc(c,x,cy,dy*.162,'#fffaf0d6');
-      capsule(c,x-3,cy-12,6,24,trim);
-      capsule(c,x-12,cy-3,24,6,trim);
-    } else {
-      const shift=flip?-1:1;
-      shade(c,x,y-15,dx*.97);
-      sprite(c,'cast',roles[role].sprite,x-shift*dx*.15,y-dy*.158,dx*.77,flip);
-      sprite(c,'props',Math.min(4,2+o.gear),x+shift*dx*.13,y,width,flip);
-    }
+  const room=o.rooms[floor];
+  for (let i=room.desks;i<perFloor(o.type);i++) {
+    const {x,y,size}=grid(o,i),cy=y-size*.2;
+    capsule(c,x-size*.45,cy-size*.18,size*.9,size*.36,'#ffffff47',19);
+    disc(c,x,cy,size*.136,'#fffaf0d6');
+    capsule(c,x-3,cy-12,6,24,trim);
+    capsule(c,x-12,cy-3,24,6,trim);
   }
   c.restore();
 }
@@ -220,11 +208,11 @@ export function createStage(canvas,onTap) {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let cacheKey='',frame=0,view,paused=false,animation=null,start=0;
   let w=0,h=0,dpr=1,targets=[],drag=null;
-  const tileSize=()=>Math.min(w,h)*(view.branch?1:.96+view.s.office*.012);
+  const tileSize=()=>Math.min(w,h)*(view.branch?1:.96+view.index*.012);
   function draw(now=performance.now()) {
     frame=0;
     if (!view || !w || !h) return;
-    const {s,map,highlight,scene,playing,branch,floor,editor}=view;
+    const {s,map,highlight,scene,playing,branch,floor,editor,index}=view;
     const t=animation ? Math.min(1,(now-start)/(animation.type==='win'?1600:520)) : 1;
     if (t>=1 || paused || reduce.matches) animation=null;
     targets=[];
@@ -235,17 +223,16 @@ export function createStage(canvas,onTap) {
     }
     const size=tileSize();
     const pixels=Math.min(1200,Math.round(size*dpr));
-    const key=branch ? [pixels,'site',floor,branch.type,branch.crew,branch.gear,branch.plan,branch.color].join('/') :
-      [pixels,s.office,s.team,s.hardware,s.decor,s.winter?.displayed,!!s.finale,!!scene,JSON.stringify(s.layouts[s.office])].join('/');
+    const room=branch?branch.rooms[floor]:s.depot.studios[index];
+    const key=[pixels,index,s.office,s.team,s.winter?.displayed,!!s.finale,!!scene,s.company.active,s.depot.display,
+      branch?.type,branch?.plan,branch?.color,branch?.crew,floor,room.desks,room.pc,room.props].join('/');
     if (cacheKey!==key || editor) {
       if (tile.width!==pixels || tile.height!==pixels) tile.width=tile.height=pixels;
       base.setTransform(pixels/1000,0,0,pixels/1000,0,0);
       base.clearRect(0,0,1000,1000);
       if (branch) officeFloor(base,branch,floor);
-      else {
-        sprite(base,'rooms',s.office,500,1000,1000);
-        furnish(base,s,!scene,editor);
-      }
+      else sprite(base,'rooms',index,500,1000,1000);
+      furnish(base,s,!scene,editor,{office:branch,floor,index});
       cacheKey=editor?'':key;
     }
     const mid=h*.5;
@@ -301,12 +288,12 @@ export function createStage(canvas,onTap) {
   }
   canvas.onpointerdown=event=>{
     const edit=view.editor;
-    if (!edit?.items || paused || !event.isPrimary) return;
+    if (!edit?.items?.length || edit.design || paused || !event.isPrimary) return;
     const {x,y}=localPoint(event);
     const hit=edit.items.filter(a=>!a.hidden && Math.abs(a.x-x)<Math.max(a.size*.51,58) &&
       y>a.y-a.size && y<a.y+15).sort((a,b)=>b.y-a.y)[0];
     if (hit) onTap('select-'+edit.items.indexOf(hit));
-    else if (x<0 || x>1000 || y<475 || y>1000) return;
+    else if (x<0 || x>1000 || y<(view.branch?305:475) || y>1000) return;
     canvas.setPointerCapture(event.pointerId);
     drag={id:event.pointerId,dx:hit?hit.x-x:0,dy:hit?hit.y-y:0};
     if (!hit) canvas.onpointermove(event);
@@ -317,7 +304,8 @@ export function createStage(canvas,onTap) {
     const {x,y}=localPoint(event);
     const item=edit.items[edit.index],hidden=item.hidden;
     const moved=moveItem(edit.items,item,x+drag.dx,y+drag.dy);
-    if (hidden!==item.hidden || !!edit.blocked!==!moved) onTap(moved?'clear':'blocked');
+    if (moved && !edit.changed) onTap('moved');
+    else if (hidden!==item.hidden || !!edit.blocked!==!moved) onTap(moved?'clear':'blocked');
     if (moved && !frame) frame=requestAnimationFrame(draw);
   };
   canvas.onlostpointercapture=()=>{drag=null;};

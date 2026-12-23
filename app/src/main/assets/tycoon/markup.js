@@ -2,6 +2,8 @@ import {controlGuide,guideDiagram} from '../shared/control-guide.js';
 import {tr} from './catalog.js';
 
 const drawings = {
+  depot:'<path fill="#edaf67" d="M2 7 12 2l10 5v12l-10 4-10-4Z"/><path fill="#ffe296" d="M2 7 12 2l10 5-10 5Z"/><path d="M12 12v11M7 5l10 5v5"/>',
+  truck:'<path fill="#70d7ef" d="M2 4h12v13H2z"/><path fill="#ffcf78" d="M14 8h5l4 5v4h-9Z"/><circle fill="#fff" cx="6" cy="18" r="3"/><circle fill="#fff" cx="18" cy="18" r="3"/>',
   edit:'<path fill="#ffca65" d="m3 16 13-13q2-2 5 1t0 5L8 21l-6 1Z"/><path d="m14 5 5 5M3 16l5 5M6 14l5 5"/>',
   company:'<path fill="#a58af9" d="M3 21V7h7v14M9 21V2h12v19Z"/><path stroke="#fff8ce" d="M13 6h.5m3.5 0h.5M13 10h.5m3.5 0h.5M13 14h.5m3.5 0h.5"/><path fill="#ffcc75" d="M13 21v-4h4v4Zm-12 0h22"/>',
   science:'<path fill="#eefcff" d="M9 3v6L3 18q-2 4 3 4h12q5 0 3-4l-6-9V3M8 2h8"/><path fill="#65dbdb" d="M6 14q4-3 12 0l3 4q2 4-3 4H6q-5 0-3-4Z"/><path stroke="white" d="M9 17h.5m4 2h.5"/>',
@@ -33,11 +35,11 @@ const stepDiagram = guideDiagram(['city','hardware','room'].map((key,i)=>`
 export const markup = {
   controls() {
     return controlGuide([
-      {label:tr('Старт|Start'),example:[stepDiagram,tr('Торкнися крамниці на мапі й купи ноутбук для Рудика.|Tap the shop on the map and buy Rusty a laptop.')],
+      {label:tr('Старт|Start'),example:[stepDiagram,tr('Відкрий «Техніка» на мапі. Купи стіл за 30 і ноутбук за 50 монет.|Open Hardware on the map. Buy a desk for 30 and a laptop for 50 coins.')],
        rows:[
         [icon('software'),tr('Софт|Software'),tr('Далі купи Pixel Kit. Нова техніка потрібна для кожної наступної програми.|Buy Pixel Kit next. Each software upgrade needs better hardware.')],
         [icon('journal'),tr('Сценки|Scenes'),tr('Грай за підказками розділу. Переглядай минулі сценки у щоденнику.|Follow the chapter goals. Replay scenes in the journal.')],
-        [icon('edit'),tr('Редагувати|Edit'),tr('Під кімнатою натисни олівець. Потягни стіл чи меблі або вибери стрілками й торкнися підлоги. Збережи зміни.|Tap the pencil below the room. Drag a desk or furnishing, or select it with the arrows and tap the floor. Save to keep your changes.')]
+        [icon('edit'),tr('Редагувати|Edit'),tr('Найми вантажників і натисни олівець. Перетягни предмет або вибери стрілками й торкнися підлоги. Збереження перестановки коштує 25 монет.|Hire movers and tap the pencil. Drag an item or select it with the arrows and tap the floor. Saving a rearrangement costs 25 coins.')]
        ]},
       {label:tr('Ігри|Games'),rows:[
         [icon('project'),tr('Задум|Concept'),tr('Обери жанр, тему і розмір. Модний жанр додає 25 % до продажів. Нові поєднання покращують оцінку.|Pick a genre, theme and size. Trending games sell 25% more. Fresh pairings improve reviews.')],
@@ -45,16 +47,18 @@ export const markup = {
         [icon('star'),tr('Прем’єра|Launch'),tr('Виріши, куди вкласти час, і випусти гру після тестування. Фани збільшують дохід наступних ігор.|Choose where to spend time and publish after testing. Fans boost future earnings.')]
       ]},
       {label:tr('Місто|Town'),rows:[
-        [icon('room'),tr('Офіси|Offices'),tr('Переїзд дає робочі місця й відкриває більші проєкти. Меблі переїдуть із тобою.|Move for more seats and bigger games. Your furniture travels with you.')],
+        [icon('room'),tr('Офіси|Offices'),tr('Вантажники перевозять столи й ПК команди. Декор можна забрати зі старої кімнати через склад.|Movers relocate the team’s desks and computers. Use storage to collect décor from earlier rooms.')],
         [icon('team'),tr('Кав’ярня|Café'),tr('Наймай звірів і навчай їх. Вони працюють самі, поки відкрито студію. Один такт триває дві секунди.|Recruit and train animals. They work while the studio is open. One tick lasts two seconds.')],
+        [icon('depot'),tr('Склад|Storage'),tr('Купи склад на 10 місць. У «Купити» вибери кількість і куди відправити техніку чи декор. Ліміти вказано для кожної кімнати.|Buy 10 storage slots. Under Shop choose a quantity and destination. Each room shows its own limits.')],
+        [icon('truck'),tr('Перевезення|Moving'),tr('Склад → Кімната → На склад. Потім в «Адресах» вибери кімнату й натисни «Сюди». Найм коштує 180 монет, кожен рейс — 15 за річ.|Storage → Room → Store. Choose a destination in Locations, then tap Deliver. Movers cost 180 coins to hire plus 15 per item each way.')],
         [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення й збирай дохід за останні 8 годин. Монети за перемоги в інших іграх надходять автоматично.|Take jobs and collect up to 8 hours of royalties. Coins from wins in other games are credited automatically.')]
       ]},
       {label:tr('Бізнес|Business'),rows:[
         [icon('company'),tr('Компанія|Company'),tr('Після прем’єри відкрий «Компанія» → «Купити». Офіси працюють одночасно. У студії можна й далі випускати ігри.|After the premiere, open Company → Buy. Offices work in parallel. Keep launching games from your studio.')],
-        [icon('team'),tr('Філії|Branches'),tr('Торкнися офісу, найми фахівців і вибери пріоритет. Купуй поверхи для нових місць. Збирай дохід з усієї мережі, навіть після перерви до 24 годин.|Tap an office to hire staff and set its focus. Buy floors for extra desks. Collect earnings across all branches, including up to 24 hours away.')],
-        [icon('science'),tr('Наука|Research'),tr('Дослідники дають бали на поліпшення всієї компанії. Більше фанів і працівників підвищують продажі твоїх ігор.|Researchers earn points for company upgrades. More fans and staff boost your game sales.')],
+        [icon('team'),tr('Філії|Branches'),tr('Купи стіл і ПК для кожного фахівця. Пріоритет оплачуй підтримкою фанів. Збирай дохід з усіх філій, навіть за час відсутності до 24 годин.|Buy a desk and computer for each hire. Spend fan support to set a focus. Collect earnings from all branches, including up to 24 hours away.')],
+        [icon('science'),tr('Наука|Research'),tr('Витрачай бали науки на потужну техніку й технології. Більше фанів і працівників підвищують продажі твоїх ігор.|Spend research on advanced hardware and technologies. More fans and staff boost your game sales.')],
         [icon('post'),tr('Контракти|Contracts'),tr('Отримай одну з трьох винагород. Наступний раунд запропонує нові цілі. Грати можна без контрактів.|Pick one of three rewards. The next round brings new targets. Contracts are optional.')],
-        [icon('city'),tr('Ринки|Markets'),tr('Збільшуй команду й аудиторію, щоб продавати ігри в нових містах. У кожному популярний свій жанр.|Grow your team and audience to sell games in new cities. Each favors a different genre.')]
+        [icon('city'),tr('Ринки|Markets'),tr('Збирай команду й витрачай монети та підтримку фанів на нові ринки. У кожному популярний свій жанр.|Grow your team and spend coins and fan support to enter new markets. Each favors a different genre.')]
       ]}
     ]);
   }

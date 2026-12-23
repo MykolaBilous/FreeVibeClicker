@@ -25,7 +25,7 @@ export const shops = {
   // Name, price, minimum releases
   hardware:[
     ['Стіл для ескізів|Sketch desk',0,0],
-    ['Вживаний ноутбук|Used laptop',80,0],
+    ['Вживаний ноутбук|Used laptop',50,0],
     ['Ігровий ПК|Gaming PC',280,1],
     ['Подвійна станція|Dual workstation',920,4],
     ['Голостанція|Holo station',2350,7]

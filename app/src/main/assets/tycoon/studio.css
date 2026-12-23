@@ -89,11 +89,11 @@
 .ty-decision {display:grid;gap:6px;grid-template-columns:1fr 1fr;}
 .ty-decision button {font-size:.87rem;background:#f1eafc;border-color:#cfbfea;padding:10px 4px;}
 .ty-decision small {display:block;margin-top:5px;}
-#ty-nav {display:grid;grid-template-columns:repeat(5,1fr);padding:4px;}
+#ty-nav {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:3px;}
 #ty-nav button {
   display:grid;justify-items:center;align-content:center;gap:2px;border:0;
   padding:5px 0;background:transparent;min-height:55px;
-  color:#534367;font-size:clamp(.625rem,2.8vw,.86rem);
+  color:#534367;font-size:clamp(.57rem,2.6vw,.86rem);
 }
 #ty-nav svg {width:28px;height:28px;}
 #ty-nav .ty-reward,#ty-list .ty-reward {position:relative;}
@@ -122,6 +122,9 @@
 .ty-cast {background-image:url(cast.webp);background-size:300% 200%;}
 .ty-rooms {background-image:url(rooms.webp);background-size:200% 200%;}
 .ty-props {background-image:url(props.webp);background-size:300% 300%;}
+.ty-gift {background-image:url(../winter/gifts.webp);background-size:300% 300%;background-position:0 100%;}
+.ty-gift-10 {background-position:50% 100%;}
+.ty-gift-11 {background-position:100% 100%;}
 #ty-list .ty-item strong {font-size:.93rem;}
 #ty-list small {display:block;margin-top:3px;}
 #ty-list .ty-buy {font-size:.87rem;padding:7px;min-width:73px;min-height:44px;}
@@ -157,7 +160,7 @@
   #ty-heading {font-size:clamp(1rem,3dvh,1.35rem);}
   #ty-card {grid-column:2;grid-row:2;max-height:100%;align-self:center;}
   #ty-nav {grid-column:2;grid-row:3;}
-  #ty-nav button {font-size:clamp(.65rem,1.55vw,.88rem);}
+  #ty-nav button {font-size:clamp(.55rem,1.53vw,.88rem);}
   #ty-card p {font-size:clamp(.9rem,3.8dvh,1.13rem);}
   #tycoon-game[data-view="scene"] #ty-card {min-height:min(175px,100%);grid-row:2/4;}
   #ty-equip button {font-size:.7rem;min-height:33px;}
@@ -193,6 +196,18 @@
 #ty-list .ty-summary p {margin:0;}
 #ty-list .ty-summary small {font-size:.74rem;}
 #ty-list .ty-summary strong {font-size:1rem;}
+#ty-list .ty-address {margin-bottom:10px;gap:2px;padding:9px 11px;}
+#ty-list .ty-address .ty-line {gap:4px;}
+#ty-list .ty-address strong {margin-right:auto;font-size:.92rem;}
+#ty-list .ty-address button {min-height:34px;padding:1px;width:35px;font:800 1.26rem system-ui;}
+#ty-list .ty-address svg {width:18px;height:18px;}
+#ty-list .ty-address small {font-size:.73rem;}
+#ty-list .ty-bill {display:flex;max-width:94px;column-gap:2px;row-gap:3px;}
+#ty-list .ty-options:has([data-act^=stockMode]) {grid-template-columns:1fr 1fr;}
+#ty-list .ty-fee {font-size:.83rem;margin:6px 0;}
+#ty-list .ty-fee svg {width:16px;}
+#ty-list .ty-wide+.ty-item {margin-top:8px;}
+#ty-list .ty-item+.ty-options {margin-top:10px;}
 #ty-list .ty-expansion {display:grid;grid-template-columns:1.25fr 1fr;gap:6px;margin-top:9px;}
 #ty-list .ty-expansion button {padding:6px 3px;font-size:.85rem;}
 #ty-list .ty-why .ty-icon {width:17px;height:17px;}

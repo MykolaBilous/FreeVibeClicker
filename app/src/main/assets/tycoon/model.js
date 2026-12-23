@@ -1,7 +1,7 @@
 import {shops, staff, seats, genres, themes, events} from './catalog.js';
 import {chapters} from './story.js';
-import {restoreCompany,recordLaunch,releaseBonus,distribution,unlocked} from './company.js';
-import {restoreLayouts} from './room.js';
+import {restoreCompany,recordLaunch,releaseBonus,distribution,unlocked,supply} from './company.js';
+import {restoreDepot,studio,countGood,relocate,relocationCost,starterDesk,quote} from './inventory.js';
 
 const valid = (n, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const count = (n, max) => valid(n, max) ? n : 0;
@@ -22,7 +22,7 @@ export function restore(raw) {
     valid(p.slot,2) && valid(p.order,2) ? {...p} : null;
   const portfolio = Array.isArray(s.portfolio) ? s.portfolio.filter(validReport).slice(0,24) : [];
   const state = {
-    coins:Math.max(valid(s.coins) ? s.coins : 120, software ? 0 : hardware ? 40 : 120),
+    coins:valid(s.coins) ? s.coins : 120,
     fans:count(s.fans), releases:count(s.releases),
     chapter, line:s.line === -1 ? -1 : count(s.line,chapters[chapter][3].length-1),
     hardware,software,office,team,decor:count(s.decor,7),finale:count(s.finale,2),
@@ -31,8 +31,11 @@ export function restore(raw) {
     editions:Array.from({length:genres.length*themes.length},(_,i)=>count(s.editions?.[i])),
     collected:count(s.collected),royaltyAt:count(s.royaltyAt),orders:count(s.orders),best:count(s.best,100),
     awards:count(s.awards,255),winter:s.winter,
-    layouts:restoreLayouts(s.layouts),company:restoreCompany(s.company)
+    company:restoreCompany(s.company)
   };
+  state.depot=restoreDepot(s,state);
+  if (!software) state.coins=Math.max(state.coins,hardware?40:studio(state).desks?120-starterDesk:120);
+  if (state.company.studio>=office) state.company.studio=-1;
   // Recover an inconsistent chapter pointer without losing purchases.
   const missing=chapters.findIndex(([,goal,n])=>!goal || state[goal]<n);
   if (state.chapter>missing) {
@@ -60,25 +63,33 @@ export function advance(s,skip = false) {
 }
 
 export const level = (s,i) => i > s.team ? 0 : 1+s.training[i];
-export const tapPower = s => 2+s.hardware+level(s,4);
-export const tickPower = s => s.team + level(s,1);
-export const salesBoost = s => 12*level(s,3) + (s.decor & 2 ? 10 : 0);
-export const fanBoost = s => 20*level(s,5) + (s.decor & 4 ? 20 : 0);
-export const artBoost = s => 4*level(s,2) + (s.decor & 1 ? 3 : 0);
+export const tapPower = s => 2+(studio(s).pc[0]??0)+level(s,4);
+export const tickPower = s => {
+  const pc=studio(s).pc.slice(1,s.team+1);
+  return pc.length?pc.length+level(s,1)+pc.reduce((n,t)=>n+t-1,0):0;
+};
+export const salesBoost = s => 12*level(s,3) + countGood(studio(s),6)*10;
+export const fanBoost = s => 20*level(s,5) + countGood(studio(s),7)*20;
+export const artBoost = s => 4*level(s,2) + countGood(studio(s),5)*3;
 export const trainPrice = (s,i) => Math.floor(staff[i][3] * (1+s.training[i]) * .75);
 
 export function offer(s,kind,i) {
   const hire = kind === 'team', decor = kind === 'decor';
   const item = hire ? staff[i]?.slice(3) : shops[kind]?.[i]?.slice(1);
   if (!item || !valid(i) || (!decor && i === 0)) return null;
-  const [price, required] = item;
-  const owned = decor ? !!(s.decor & (1<<i)) : s[kind]>=i;
+  const [base, required] = item;
+  const price=base+(kind==='office'?relocationCost(s):0);
+  const owned = !decor && s[kind]>=i;
   let lock = '';
   if (!owned) {
     if (!decor && s[kind]+1!==i) lock = 'Спершу попередній рівень|Get the previous tier first';
+    else if (kind==='hardware' && !studio(s).desks) lock='Спочатку купи робоче місце|Buy a workstation first';
     else if (kind==='software' && s.hardware<i) lock = 'Онови техніку|Upgrade hardware';
     else if (kind!=='hardware' && kind!=='software' && !s.software) lock = 'Спершу встанови Pixel Kit|Install Pixel Kit first';
     else if (hire && seats[s.office]<=i) lock = 'Потрібен більший офіс|Move to a larger office';
+    else if (hire && studio(s).pc.length<=i) lock='Купи робоче місце й комп’ютер|Buy a workstation and computer';
+    else if (kind==='office' && !s.depot.movers) lock='Найми вантажників для переїзду|Hire movers to relocate';
+    else if (decor) lock=quote(s,'install',5+i).reason;
     else if (s.releases<required) lock = 'Релізи '+s.releases+'/'+required+'|Releases '+s.releases+'/'+required;
   }
   if (!owned && !lock && (s.report || s.line>=0)) lock='Спочатку продовж історію|Continue the story first';
@@ -89,9 +100,11 @@ export function buy(s,kind,i) {
   if (s.line>=0 || s.report) return false;
   const item = offer(s,kind,i);
   if (!item?.available) return false;
+  if (kind==='decor') return supply(s,'install',5+i);
   s.coins -= item.price;
-  if (kind==='decor') s.decor |= 1<<i;
-  else s[kind] = i;
+  if (kind==='hardware') studio(s).pc[0]=i;
+  if (kind==='office') relocate(s,i);
+  s[kind] = i;
   checkGoal(s);
   return true;
 }
@@ -168,7 +181,7 @@ export function work(s,slot = null) {
   const p=s.project;
   if (s.line>=0 || !p || deciding(p) || p.phase===3) return false;
   if (slot===null) {
-    if (!s.team) return false;
+    if (!tickPower(s)) return false;
     p.progress+=tickPower(s);
   } else {
     if (!valid(slot,2)) return false;
@@ -193,7 +206,8 @@ export function publish(s,now=Date.now()) {
   const score = Math.min(100, 45 + 5*s.software + artBoost(s) + quality +
     (fresh ? 7 : 0) + (p.choice===1 ? 9 : 0) + p.size*3);
   const popular = p.genre===trend(s);
-  const sales = Math.round((310 + (s.hardware+s.software-2)*42 + s.team*52 + Math.min(220,s.fans/12))
+  const pc=studio(s).pc;
+  const sales = Math.round((310 + ((pc[0]??0)+s.software-2)*42 + Math.max(0,Math.min(s.team,pc.length-1))*52 + Math.min(220,s.fans/12))
     * [1,1.6,2.25,3][p.size] * score/80 * (1+(salesBoost(s)+(popular?25:0)+releaseBonus(s))/100)
     * (unlocked(s)?distribution(s.company,p.genre):1));
   const bonus = p.order ? count(p.bonus,560) : 0;

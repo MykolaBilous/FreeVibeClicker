@@ -4,9 +4,10 @@ import {typewriter} from '../shared/typewriter.js';
 import {createStage} from './art.js';
 import {button,icon,markup,nav} from './markup.js';
 import {tr,places,shops,staff,seats,events,gameName,phases,prompts} from './catalog.js';
-import {panel,coins,siteTitle,overview,flow,payout,choices,compact} from './panels.js';
+import {panel,roomCounts,coins,siteTitle,overview,flow,payout,choices,compact} from './panels.js';
 import * as business from './company.js';
-import {pieces,moveItem,saveLayout} from './room.js';
+import * as inv from './inventory.js';
+import {pieces,editPrice,saveLayout} from './room.js';
 import {chapters,lineAt,direction} from './story.js';
 import * as game from './model.js';
 
@@ -21,6 +22,15 @@ function goal(s) {
   if (!kind) return {action:'project'};
   if (kind==='finale') return {action:'finale',text:tr('Створи «Світло маяка»|Make Beacon Light'),cta:tr('Почати|Start')};
   if (kind==='releases') return {action:'project',text:tr('Випусти ігри|Launch games')+' · '+s.releases+'/'+index,cta:tr('Нова гра|New game')};
+  if (kind==='hardware' && !inv.studio(s).desks) return {place:'hardware',action:'city',text:tr('Купи робоче місце|Buy a workstation')+' '+coins(inv.starterDesk),cta:tr('На мапу|Open map')};
+  if (kind==='office' && !s.depot.movers) return {place:'office',action:s.coins<inv.moverPrice?'project':'office',
+    text:tr('Найми вантажників|Hire movers')+' '+coins(inv.moverPrice),cta:tr(s.coins<inv.moverPrice?'Нова гра|New game':'Найняти|Hire')};
+  if (kind==='team' && inv.studio(s).pc.length<index+1 && seats[s.office]>index) {
+    const desk=inv.studio(s).desks<index+1;
+    const price=desk?inv.deskPrice:inv.itemPrice(1);
+    return {action:s.coins<price?'project':'team',text:tr(desk?'Купи робоче місце|Buy a workstation':'Встанови комп’ютер|Install a computer')+' '+coins(price),
+      cta:tr(s.coins<price?'Нова гра|New game':'Команда|Team')};
+  }
   const product=game.offer(s,kind,index);
   const label=kind==='team' ? tr('Найм|Hire')+' · '+tr(staff[index][0]) : tr('Купівля|Buy')+' · '+tr(shops[kind][index][0]);
   const ready=product.available;
@@ -70,22 +80,23 @@ function result(p) {
 }
 
 function editorCard(edit) {
-  if (!edit.items) {
-    return '<small>'+tr('Планування всіх поверхів|Layout on all floors')+'</small>'+
+  if (edit.design || !edit.items.length) {
+    return (edit.items.length?button('design',tr('До предметів|Back to items'),'ty-link'):'')+
+      '<small>'+tr('Планування й колір усіх поверхів|Layout and color on all floors')+'</small>'+
       choices('plan',['Ряди|Rows','Пари|Pairs','Зигзаг|Zigzag'],edit.plan)+
       choices('color',['Мед|Honey','М’ята|Mint','Сутінки|Dusk'],edit.color);
   }
   const item=edit.items[edit.index];
-  const hide=item.id>=6 && item.id<=9;
   const hint=edit.blocked?'Тут зайнято. Обери вільне місце.|Occupied. Pick an empty spot.':
-    item.hidden?'Торкнися підлоги, щоб повернути предмет.|Tap the floor to put it back.':
     'Перетягни предмет або торкнися підлоги.|Drag the item or tap the floor.';
   return '<div class="ty-line ty-picker">'+button('prev',icon('back'),'','aria-label="'+tr('Попередній предмет|Previous item')+'"')+
     '<strong>'+tr(item.name)+' · '+(edit.index+1)+'/'+edit.items.length+'</strong>'+
     button('nextItem',icon('next'),'','aria-label="'+tr('Наступний предмет|Next item')+'"')+'</div>'+
     '<small>'+tr(hint)+'</small><div class="ty-line ty-edit-actions">'+
-    button('flip',tr('Віддзеркалити|Flip'))+
-    (hide?button('toggle',tr(item.hidden?'Показати|Show':'Сховати|Hide')):'')+
+    button('flip',tr('Обернути|Flip'))+
+    button('pack',tr('На склад|Store'),'',edit.changed?'disabled':'')+
+    (item.id===9 && !item.branch?button('toggle',tr(item.hidden?'Показати|Show':'Сховати|Hide')):'')+
+    (item.branch?button('design',tr('Стиль|Style'),' ',edit.changed?'disabled':''):'')+
     button('reset',tr('Скинути|Reset'))+'</div>';
 }
 
@@ -94,6 +105,8 @@ function businessCard(s,branch) {
   if (!c.sites.length) return '<small>'+tr('Вільна гра · 6 працівників|Free play · 6 staff')+'</small>'+
     '<strong>'+tr('Розширюй компанію або випускай власні ігри.|Grow your company or publish your own games.')+'</strong>'+
     '<div class="ty-line">'+button('project',tr('Нова гра|New game'),'ty-soft')+main('market',tr('Купити офіс|Buy office'))+'</div>';
+  if (branch && !business.people(branch)) return '<strong>'+tr('Облаштуй офіс|Set up the office')+'</strong><small>'+roomCounts(s)+'</small>'+
+    '<div class="ty-line">'+button('supplies',tr('Крамниця|Shop'),'ty-soft')+main('manage',tr('Керувати|Manage'))+'</div>';
   const stats=branch?null:business.totals(s);
   const value=branch?business.rates(s,branch):stats.rate;
   return '<strong>'+(branch?tr('У цій філії|This branch'):overview(s,stats))+'</strong>'+
@@ -103,7 +116,7 @@ function businessCard(s,branch) {
 
 export function createSession({root,storage,exit,audio,haptics,settings,openSettings,pause},entry) {
   const s=game.restore(storage.read());
-  const c=s.company,ui={page:0,batch:0};
+  const c=s.company,ui={page:0,batch:0,stock:0,lot:0};
   let editor=null,incomeTimer;
   const current=()=>business.unlocked(s)?c.sites[c.active]:null;
   let map=false,replay=null,modal='',timer,stage,typing,paused=pause.paused,disposed=false;
@@ -160,7 +173,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
   function syncWork() {
     syncIncome();
     typing?.pause(paused || !!root.querySelector('dialog[open]'));
-    const working=!paused && !map && !replay && !current() && s.line<0 && !s.report && s.team && s.project &&
+    const working=!paused && !map && !replay && !current() && c.studio<0 && s.line<0 && !s.report && game.tickPower(s) && s.project &&
       s.project.phase<3 && !game.deciding(s.project) && !root.querySelector('dialog[open]');
     if (!working) stopWork();
     else if (!timer) timer=setInterval(()=>{
@@ -176,7 +189,9 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const target=goal(s);
     const free=business.unlocked(s);
     const branch=!scene && !map && !s.report && current();
-    const p=s.project;
+    const visiting=!scene && !map && !s.report && c.studio>=0;
+    const index=visiting?c.studio:s.office;
+    const p=visiting?null:s.project;
     const playing=!!(!branch && !scene && !map && p && p.phase<3 && !game.deciding(p));
     const locked=!!(scene || s.report || editor);
     const board=get('tycoon-game');
@@ -184,7 +199,8 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const bar=get('ty-nav');
     if (bar.dataset.mode!==String(free)) {
       const links=free?{room:nav.room,company:'Компанія|Company',project:nav.project,city:nav.city,journal:nav.journal}:nav;
-      bar.innerHTML=Object.entries(links).map(([id,label])=>button(id,icon(id)+tr(label))).join('');
+      const menu={...links,depot:'Склад|Storage'};
+      bar.innerHTML=Object.entries(menu).map(([id,label])=>button(id,icon(id)+tr(label))).join('');
       bar.dataset.mode=String(free);
     }
     bar.hidden=locked;
@@ -212,14 +228,17 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     } else if (editor) {
       heading.textContent=tr(branch?'Дизайн офісу|Office design':'Редагування кімнати|Edit room');
       card.innerHTML=editorCard(editor);
+    } else if (visiting) {
+      heading.textContent=tr(shops.office[index][0]);
+      card.innerHTML='<small>'+roomCounts(s)+'</small><div class="ty-line">'+button('room',tr('До студії|To studio'),'ty-soft')+main('fixtures',tr('Майно|Inventory'))+'</div>';
     } else if (branch) {
-      heading.textContent=siteTitle(c)+' · '+business.people(branch)+'/'+business.capacity(branch);
+      heading.textContent=siteTitle(c)+' · '+(business.capacity(branch)?business.people(branch)+'/'+business.capacity(branch):tr('Без столів|No desks'));
       card.innerHTML=businessCard(s,branch);
     } else if (p) {
       heading.textContent=gameName(p)+(playing?' · '+tr(phases[p.phase]):'');
       card.innerHTML=production(s);
     } else {
-      heading.textContent=tr(shops.office[s.office][0])+' · '+(s.team+1)+'/'+seats[s.office];
+      heading.textContent=tr(shops.office[s.office][0])+' · '+(inv.studio(s).desks?(s.team+1)+'/'+inv.studio(s).desks:tr('Без столів|No desks'));
       card.innerHTML=free?businessCard(s):`<small>${title(chapter)}</small>
         <div class="ty-line"><strong>${target.text}</strong>${main(target.action,target.cta)}</div>
         ${target.hint?'<small>'+target.hint+'</small>':''}`;
@@ -227,10 +246,12 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const equip=get('ty-equip');
     equip.hidden=!!(scene || s.report || map || (p && !branch));
     if (editor) {
-      equip.innerHTML=button('cancel',tr('Скасувати|Cancel'))+button('save',tr('Зберегти|Save'),'ty-main');
+      const price=editPrice(s,editor);
+      equip.innerHTML=button('cancel',tr('Скасувати|Cancel'))+button('save',tr('Зберегти|Save')+(price?' '+coins(price):''),'ty-main',s.coins<price?'disabled':'');
     } else if (!equip.hidden) {
       const edit=button('edit',icon('edit')+tr('Редагувати|Edit'),'ty-pencil');
-      if (branch) {
+      if (visiting) equip.innerHTML=button('addresses',tr('Адреси|Locations'))+edit;
+      else if (branch) {
         equip.innerHTML=button('lower','‹','','aria-label="'+tr('Поверх нижче|Floor below')+'" '+(!c.floor?'disabled':''))+
           '<b>'+tr('Поверх|Floor')+' '+(c.floor+1)+'/'+branch.floors+'</b>'+
           button('upper','›','','aria-label="'+tr('Поверх вище|Floor above')+'" '+(c.floor+1>=branch.floors?'disabled':''))+edit;
@@ -241,37 +262,83 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       }
     }
     canvas.setAttribute('aria-label',map?Object.values(places).map(tr).join(', '):playing?tr(prompts[p.phase])+' · '+(p.slot+1):heading.textContent);
-    stage.render({s,scene,map,playing,highlight:target.place,branch:branch && (editor??branch),floor:c.floor,editor},effect);
+    stage.render({s,scene,map,playing,highlight:target.place,branch:branch && (editor?{...branch,plan:editor.plan,color:editor.color}:branch),floor:c.floor,editor,index},effect);
     syncWork();
   }
 
   function editRoom(verb,index) {
     const office=current();
+    function objects(reset=false) {
+      return pieces(s,{office:office && {...office,plan:editor.plan},floor:c.floor,index:inv.activeStudio(s),reset});
+    }
     if (verb==='save') {
-      if (office) Object.assign(office,{plan:editor.plan,color:editor.color});
-      else saveLayout(s,editor.items);
-      save();audio.place();
-      editor=null;
+      if (!saveLayout(s,editor)) return;
+      save();audio.place();editor=null;
     } else if (verb==='cancel') editor=null;
-    else if (verb==='edit' || verb==='reset') {
-      editor=office?{...office}:{items:pieces(s,verb==='reset'?{}:undefined),index:0};
-    } else if (office) {
-      if (verb==='plan' || verb==='color') editor[verb]=index;
+    else if (verb==='edit') {
+      if (!s.software) {show(s.hardware?'software':'hardware');return;}
+      if (!s.depot.movers) {show('moving');return;}
+      editor={index:0,changed:false,plan:office?.plan,color:office?.color};
+      editor.items=objects();
+      if (!editor.items.length) {
+        if (!office) {editor=null;show('fixtures');return;}
+        editor.design=true;
+      }
+    } else if (verb==='design') editor.design=!editor.design;
+    else if (verb==='plan'||verb==='color') {
+      editor[verb]=index;
+      if (verb==='plan') editor.items=objects(index!==office.plan);
     } else {
       const {items,index:i}=editor,item=items[i];
       editor.blocked=verb==='blocked';
       if (verb==='select') editor.index=index;
       if (verb==='nextItem'||verb==='prev') editor.index=(i+items.length+(verb==='prev'?-1:1))%items.length;
       if (verb==='flip') item.flip=!item.flip;
-      if (verb==='toggle') {
-        if (item.hidden) editor.blocked=!moveItem(items,item,item.x,item.y);
-        else item.hidden=true;
+      if (verb==='toggle') item.hidden=!item.hidden;
+      if (verb==='reset') {editor.items=objects(true);editor.index=0;}
+      if (['reset','toggle','flip','moved'].includes(verb)) editor.changed=true;
+      if (verb==='pack') {
+        ui.pack={sku:item.sku,slot:item.desk?item.id:item.id-30};
+        show('pack');return;
       }
     }
     render();
   }
 
-  function visit(index) {
+  function inventoryAction(verb,arg,id) {
+    if (['depot','fixtures','supplies','addresses'].includes(verb)) {
+      if(!s.software) {show(s.hardware?'software':'hardware');return;}
+      ui.lot=0;ui.stock=modal==='depot'?1:0;
+      show(verb);return;
+    }
+    if (verb==='studio'||verb==='destination') {
+      if (verb==='studio') visit(-1,arg===s.office?-1:arg);
+      else visit(arg);
+      show('depot');return;
+    }
+    if (verb==='addrPage') {ui.page=arg;show('addresses');return;}
+    if (verb==='floorDown'||verb==='floorUp') {
+      c.floor+=verb==='floorUp'?1:-1;
+      save();render();show(modal);return;
+    }
+    if (verb==='stockMode'||verb==='lot') {
+      if (verb==='lot') ui.lot=arg;
+      else ui.stock=arg;
+      show(modal,true);return;
+    }
+    const pack=verb==='dispatch'?ui.pack:null;
+    if (!business.supply(s,pack?'send':verb,pack?.sku??arg,pack?1:id,pack?.slot)) return;
+    save();audio.place();
+    if (pack) {
+      close();editor=null;ui.pack=null;render();show('depot');return;
+    }
+    if (modal==='moving') {close();editRoom('edit');return;}
+    render();
+    show(modal,true);
+  }
+
+  function visit(index,studio=-1) {
+    c.studio=studio;
     c.active=index;c.floor=0;
     ui.page=Math.floor(Math.max(index,0)/5);ui.batch=0;
     map=false;close();save();render();
@@ -293,7 +360,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     else audio.place();
     if (verb==='acquire') {visit(c.sites.length-1);return;}
     if (verb==='expand') c.floor=current().floors-1;
-    if (verb==='hire') c.floor=Math.floor((business.people(current())-1)/business.perFloor(current().type));
+    if (verb==='hire') c.floor=business.floorOf(current(),business.people(current())-1);
     save();render({type:'buy'});
     if (modal) show(modal,true);
   }
@@ -304,7 +371,12 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     if (verb==='exit') {exit();return;}
     if (verb==='settings') {openSettings();return;}
     if (verb==='help') {showDialog(get('controls-dialog'));syncWork();return;}
+    if (['depot','fixtures','supplies','addresses','studio','destination','floorDown','floorUp','addrPage',
+      'stockMode','lot','rack','movers','dispatch','seat','stock','install','take','send'].includes(verb)) {
+      inventoryAction(verb,Number(arg),Number(id));return;
+    }
     if (editor || verb==='edit') {editRoom(verb,Number(arg));return;}
+    if (c.studio>=0 && ['room','project','city','team','desk'].includes(verb)) visit(-1);
     if (business.unlocked(s) && ['office','company','market','markets','distribute','lab','deals','visit','page','batch','manage',
       'lower','upper','acquire','hire','focus','expand','upgrade','deal','payout','research'].includes(verb)) {
       runCompany(verb,Number(arg));return;
@@ -358,7 +430,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       const {genre,theme}=brief??draft;
       const size=brief?brief.order-1:verb==='finale'?3:draft.size;
       if (!game.start(s,genre,theme,size,brief?.order)) return;
-      c.active=-1;c.floor=0;
+      c.active=-1;c.studio=-1;c.floor=0;
       audio.hint();
     } else if (verb==='choice') {
       if(!game.decide(s,Number(arg))) return;
@@ -424,7 +496,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       if(editor) {editor=null;render();}
       else if(replay) {replay=null;render();}
       else if(map) {map=false;render();}
-      else if(current()) visit(-1);
+      else if(current() || c.studio>=0) visit(-1);
       else exit();
       return true;
     },

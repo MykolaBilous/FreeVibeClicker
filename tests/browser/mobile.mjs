@@ -192,7 +192,7 @@ test('Studio types each line, pauses under help and finishes before advancing',a
   assert.ok((await words()).length>paused.length);
   await page.tap('#ty-card p');
   assert.equal(await rest(),'');
-  assert.match(await words(),/старий стіл/);
+  assert.match(await words(),/120 монет/);
   await page.tap('#ty-card button[data-act=next]');
   assert.match(await rest(),/маяк/);
   await page.tap('#ty-stage');
@@ -327,6 +327,10 @@ test('Studio story on a phone: cutscene, map, shopping, production, launch and r
     await page.tap('#ty-nav [data-act=city]');
     const {width,height}=await canvas.boundingBox();
     await canvas.tap({position:{x:width*col,y:height*.16}});
+    if (kind==='hardware') {
+      assert.ok(await page.isDisabled('[data-act=buy-hardware-1]'));
+      await tap('seat-0-1');
+    }
     await tap('buy-'+kind+'-1');
     assert.equal((await read())[kind],1);
     await tap('skip');
@@ -391,15 +395,19 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   const now=Date.UTC(2027,5,1);
   await page.clock.setFixedTime(now);
   await page.goto(origin+'/index.html');
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({
+    chapter:2,line:-1,hardware:1,software:1,coins:800
+  })),key);
+  await page.reload();
   await page.tap('#story');
-  await tap('skip');
   await tap('edit');
+  await sheet('movers-0-1');
   const canvas=page.locator('#ty-stage');
   const {x,y,width,height}=await canvas.boundingBox();
   await canvas.tap({position:{x:width*.25,y:height*.7}});
   await tap('flip');
   await tap('save');
-  const layout=(await read()).layouts[0][0];
+  const layout=(await read()).depot.studios[0].layout[0];
   assert.ok(layout[0]<360 && layout[3]);
   await tap('edit');
   await page.mouse.move(x+width*.25,y+height*.63);
@@ -407,13 +415,13 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   await page.mouse.move(x+width*.7,y+height*.63,{steps:4});
   await page.mouse.up();
   await tap('save');
-  const dragged=(await read()).layouts[0][0];
+  const dragged=(await read()).depot.studios[0].layout[0];
   assert.ok(dragged[0]>600 && dragged[3]);
   await tap('edit');
   await tap('reset');
   await tap('cancel');
   await tap('exit');
-  assert.deepEqual((await read()).layouts[0][0],dragged);
+  assert.deepEqual((await read()).depot.studios[0].layout[0],dragged);
   await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({
     chapter:20,line:0,hardware:4,software:4,team:5,office:3,releases:12,coins:1e7,finale:2,fans:3200,decor:7
   })),key);
@@ -424,7 +432,13 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   await fit();
   await sheet('acquire-0');
   await tap('manage');
+  assert.equal(await page.locator('#ty-panel [data-act=hire-0]').count(),0);
+  await sheet('seat-0-1');
+  await sheet('install-1-1');
+  await sheet('hire-0');
   await sheet('batch-1');
+  await sheet('seat-0-5');
+  await sheet('install-1-5');
   await sheet('hire-2');
   await sheet('focus-2');
   await sheet('upgrade');
@@ -436,6 +450,8 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   assert.equal(site.gear,1);
   await tap('lower');
   await tap('edit');
+  await sheet('movers-0-1');
+  await tap('design');
   await tap('plan-1');
   await tap('color-2');
   await tap('save');
@@ -495,7 +511,92 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   await tap('prev');
   await tap('toggle');
   await tap('save');
-  assert.equal((await read()).layouts[3][9][2],true);
+  assert.equal((await read()).depot.studios[3].layout[9][2],true);
+  assert.deepEqual(errors,[]);
+});
+
+test('Storage deliveries between the attic, studio and individual office floors',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,
+    hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:studio:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const tap=id=>page.tap('#tycoon-game [data-act="'+id+'"]');
+  const sheet=id=>page.tap('#ty-panel [data-act="'+id+'"]');
+  const close=()=>page.tap('#ty-panel [data-close]');
+  await page.goto(origin+'/index.html');
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({
+    chapter:20,line:-1,hardware:4,software:4,team:5,office:3,releases:12,coins:1e6,finale:1,
+    winter:{decor:7,displayed:7},company:{sites:[{type:0,floors:2,crew:[1,0,0],gear:0}]}
+  })),key);
+  await page.reload();
+  await page.tap('#story');
+  await tap('depot');
+  await sheet('rack-0-1');
+  await sheet('supplies');
+  await sheet('lot-1');
+  await sheet('stock-5-5');
+  await sheet('depot');
+  assert.ok(await page.isDisabled('#ty-panel [data-act=take-5-1]'));
+  await sheet('movers-0-1');
+  await sheet('fixtures');
+  await sheet('send-4-1');
+  await sheet('send-9-1');
+  await sheet('addresses');
+  await sheet('studio-0');
+  await sheet('lot-1');
+  await sheet('take-5-3');
+  assert.ok(await page.isDisabled('#ty-panel [data-act=take-5-1]'));
+  assert.equal((await read()).depot.stock[5],2);
+  await close();
+  await tap('edit');
+  await tap('pack');
+  await sheet('dispatch');
+  await sheet('addresses');
+  await sheet('destination-0');
+  await sheet('floorUp');
+  await sheet('fixtures');
+  await sheet('seat-0-1');
+  await sheet('depot');
+  await sheet('take-4-1');
+  await sheet('take-9-1');
+  await sheet('take-5-1');
+  await close();
+  await tap('edit');
+  await tap('nextItem');
+  await tap('flip');
+  await tap('save');
+  await page.reload();
+  await page.tap('#story');
+  await page.waitForSelector('#tycoon-game[data-view=branch]');
+  const saved=await read();
+  assert.equal(saved.company.floor,1);
+  assert.deepEqual(saved.company.sites[0].rooms[1].pc,[4]);
+  assert.equal(saved.company.sites[0].rooms[1].layout[30][3],true);
+  assert.equal(saved.depot.display[1],'0.1');
+  assert.equal(saved.depot.studios[0].props.filter(Boolean).length,2);
+  assert.equal(saved.depot.stock[5],2);
+  for(const lang of ['uk','en']) {
+    if (lang==='en') {
+      await tap('settings');
+      await page.tap('#language-tab');
+      await page.tap('[name=language][value=en]');
+      await page.tap('#preferences .primary');
+    }
+    for(const [width,height] of [[320,568],[568,320]]) {
+      await page.setViewportSize({width,height});
+      await tap('depot');
+      for(const tab of ['fixtures','supplies','depot','addresses']) {
+        await sheet(tab);
+        assert.ok(await page.locator('#ty-list').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        if(lang==='en') assert.doesNotMatch(await page.innerText('#ty-panel'),/[а-яіїєґ]/i);
+      }
+      await close();
+    }
+  }
   assert.deepEqual(errors,[]);
 });
 

@@ -2,10 +2,10 @@
 // Speaker 0 is Rusty. The last conversation reflects the launch decision.
 export const chapters = [
   ['Чистий аркуш|Blank page','hardware',1,[
-    [0,'Хочу створювати ігри. А з чого почати? У мене тільки олівець і старий стіл.|I want to make games. Where do I even start? All I have is a pencil and an old desk.'],
+    [0,'Хочу створювати ігри. А з чого почати? У мене тільки олівець і 120 монет.|I want to make games. Where do I even start? All I have is a pencil and 120 coins.'],
     [0,'От якби можна було залізти на наш старий маяк і знову запалити світло…|What if you could climb our old lighthouse and turn the light back on…'],
     [1,'Ти щойно придумав свою першу гру! А в крамниці за мостом є вживаний ноутбук.|You just dreamed up your first game! The shop across the bridge has a used laptop.'],
-    [0,'На ноутбук вистачить! Ходімо, поки його не забрали!|I can afford the laptop! Let’s go before someone snaps it up!']
+    [0,'Стіл за 30, ноутбук за 50… І на програму вистачить! Ходімо!|30 for the desk, 50 for the laptop… That leaves enough for software! Let’s go!']
   ]],
   ['Курсор блимає|Blinking cursor','software',1,[
     [0,'Вмикаю! І як тепер намалювати море?|It’s on! So how do I draw the sea?'],

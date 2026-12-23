@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import * as game from '../app/src/main/assets/tycoon/model.js';
 import {chapters,lineAt} from '../app/src/main/assets/tycoon/story.js';
 import {staff} from '../app/src/main/assets/tycoon/catalog.js';
+import {supply} from '../app/src/main/assets/tycoon/company.js';
+import {studio} from '../app/src/main/assets/tycoon/inventory.js';
 
 function reload(s) {
   const restored=game.restore(JSON.parse(JSON.stringify(s)));
@@ -44,6 +46,12 @@ for(const choice of [1,2]) {
     }
     const [,kind,n]=chapters[s.chapter];
     if(!kind) break;
+    if(!studio(s).desks) assert.ok(supply(s,'seat'));
+    if(kind==='office' && !s.depot.movers) supply(s,'movers');
+    if(kind==='team') {
+      if(studio(s).desks<=n) supply(s,'seat');
+      if(studio(s).pc.length<=n) supply(s,'install',1);
+    }
     if(game.buy(s,kind,n)) {
       assert.equal(game.buy(s,kind,n),false);
     } else {
@@ -77,6 +85,10 @@ game.advance(s,true);
 assert.equal(game.buy(s,'software',1),false);
 assert.equal(game.buy(s,'hardware',2),false);
 assert.equal(game.start(s,1,2,0),false);
+assert.equal(game.buy(s,'hardware',1),false);
+assert.ok(supply(s,'seat'));
+assert.equal(s.coins,90);
+reload(s);
 assert.ok(game.buy(s,'hardware',1));
 game.advance(s,true);
 assert.ok(game.buy(s,'software',1));
@@ -100,15 +112,22 @@ assert.equal(game.mail(s,60000*800),480);
 assert.ok(game.collect(s,60000*800));
 assert.equal(game.collect(s,60000*800),false);
 assert.equal(game.mail(s,60000*801),1);
+assert.equal(game.buy(s,'office',1),false);
+assert.ok(supply(s,'movers'));
 assert.ok(game.buy(s,'office',1));
 game.advance(s,true);
+assert.equal(game.buy(s,'team',1),false);
+assert.ok(supply(s,'seat'));
+assert.ok(supply(s,'install',1));
+assert.ok(game.collect(s,60000*1400));
 assert.ok(game.buy(s,'team',1));
 game.advance(s,true);
 const before=game.tickPower(s);
 assert.ok(game.train(s,1));
 assert.equal(game.tickPower(s),before+1);
 assert.ok(game.buy(s,'decor',0));
-assert.equal(game.buy(s,'decor',0),false);
 assert.equal(game.artBoost(s),3);
+assert.ok(game.buy(s,'decor',0));
+assert.equal(game.artBoost(s),6);
 assert.equal(game.restore({line:42,project:{phase:6},portfolio:[null],chapter:12}).chapter,0);
 console.log('Studio campaign, both endings, free play, economy, jobs and saves passed');

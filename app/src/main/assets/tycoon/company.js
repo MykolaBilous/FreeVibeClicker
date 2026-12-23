@@ -1,5 +1,6 @@
 import {chapters} from './story.js';
 import {genres} from './catalog.js';
+import {branchLimit,emptyRoom,restoreRoom,order,countGood} from './inventory.js';
 
 // The original six keep making games in Orion. Branches work in parallel.
 // Indices 0, 1, 2 always refer to coins, fans, and research, respectively.
@@ -32,20 +33,39 @@ const count = (n,max)=>valid(n,max)?n:0;
 const values = arr=>resources.map((_,i)=>count(arr?.[i]));
 const sum = (x,y)=>Math.min(Number.MAX_SAFE_INTEGER,x+y);
 export const people = office=>office.crew.reduce((a,b)=>a+b,0);
-export const perFloor = type=>buildings[type].columns*buildings[type].rows;
-export const capacity = office=>perFloor(office.type)*office.floors;
-export const freeSeats = office=>capacity(office)-people(office);
+export const perFloor = type=>branchLimit(type).desks;
+export const capacity = office=>office.rooms.reduce((n,r)=>n+r.desks,0);
+export const equipped = office=>office.rooms.reduce((n,r)=>n+r.pc.length,0);
+export const freeSeats = office=>Math.max(0,equipped(office)-people(office));
+export const focusPrice = o=>120*(o.changes+1);
+export const working = o=>Math.min(people(o),equipped(o));
+export function floorOf(o,worker) {
+  for (let i=0;i<o.rooms.length;i++) {
+    worker-=o.rooms[i].pc.length;
+    if (worker<0) return i;
+  }
+  return 0;
+}
 
 export function restoreCompany(data) {
   const sites=[];
   if (Array.isArray(data?.sites)) for (const site of data.sites) {
-    if (!valid(site?.type,2) || !valid(site.floors) || !site.floors) continue;
-    const office={type:site.type,floors:site.floors,crew:values(site.crew),focus:count(site.focus,2),
-      gear:count(site.gear),plan:count(site.plan,2),color:count(site.color,2)};
+    if (!valid(site?.type,2) || !valid(site.floors,100000) || !site.floors) continue;
+    const office={type:site.type,floors:site.floors,crew:values(site.crew),focus:valid(site.focus,2)?site.focus:-1,
+      changes:count(site.changes),gear:count(site.gear),plan:count(site.plan,2),color:count(site.color,2)};
+    const limit=branchLimit(office.type);
+    if (people(office)>limit.desks*office.floors) continue;
+    office.rooms=Array.from({length:office.floors},(_,i)=>{
+      if (Array.isArray(site.rooms)) return restoreRoom(site.rooms[i],limit);
+      const room=emptyRoom();
+      room.desks=Math.max(0,Math.min(people(office)-limit.desks*i,limit.desks));
+      room.pc=Array(room.desks).fill(Math.min(4,2+office.gear));
+      return room;
+    });
     if (people(office)<=capacity(office)) sites.push(office);
   }
   const active=valid(data?.active,sites.length-1)?data.active:-1;
-  return {sites,active,floor:count(data?.floor,(sites[active]?.floors??1)-1),
+  return {sites,active,studio:active<0 && valid(data?.studio,2)?data.studio:-1,floor:count(data?.floor,(sites[active]?.floors??1)-1),
     tech:values(data?.tech),science:count(data?.science),markets:markets.map((_,i)=>count(data?.markets?.[i])),
     stamp:count(data?.stamp),bank:values(data?.bank),round:count(data?.round),
     progress:values(data?.progress),launches:count(data?.launches)};
@@ -64,9 +84,25 @@ export function marketOffer(s,genre,staff=totals(s).people) {
 }
 export function rates(s,o) {
   const {tech}=s.company;
+  let remaining=people(o),power=0;
+  const decor=[0,0,0];
+  for (const room of o.rooms) {
+    const busy=Math.min(remaining,room.pc.length);
+    for(let i=0;i<busy;i++) power+=(room.pc[i]-1)*15;
+    if (busy) [6,7,5].forEach((sku,k)=>decor[k]+=countGood(room,sku)*busy*5);
+    remaining-=busy;
+    if(!remaining) break;
+  }
+  const active=people(o)-remaining;
+  if (!active) return [0,0,0];
   return resources.map((_,k)=>{
-    const base=o.crew.reduce((total,n,i)=>total+n*roles[i].output[k],0);
-    const boost=(o.type===k?50:0)+(o.focus===k?50:0)+o.gear*15+marketBoost(s.company,k)+
+    let left=active,base=0;
+    for (const [i,n] of o.crew.entries()) {
+      const online=Math.min(left,n);
+      base+=online*roles[i].output[k];
+      left-=online;
+    }
+    const boost=(power+decor[k])/active+(o.type===k?50:0)+(o.focus===k?50:0)+o.gear*15+marketBoost(s.company,k)+
       (k===0?audienceBonus(s.fans):0)+tech[k]*[20,25,10][k];
     return Math.round(base*(100+boost)/100);
   });
@@ -112,7 +148,7 @@ export function hirePrice(o,i,n) {
   return n*(roles[i].price+30*o.crew[i]+15*(n-1));
 }
 export const releaseBonus = s=>unlocked(s) ?
-  25*s.company.tech[2]+Math.floor(10*Math.sqrt(totals(s).people-6))+audienceBonus(s.fans) : 0;
+  25*s.company.tech[2]+Math.floor(10*Math.sqrt(s.company.sites.reduce((n,o)=>n+working(o),0)))+audienceBonus(s.fans) : 0;
 
 // One prize closes a round. The studio can always play the launch route,
 // independently of branch purchases, focus, or research.
@@ -150,23 +186,27 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
     case 'acquire':
       if (!buildings[index]) return false;
       return invest(officePrice(c,index),()=>c.sites.push({
-        type:index,floors:1,crew:[1,0,0],focus:index,gear:0,plan:0,color:index
+        type:index,floors:1,rooms:[emptyRoom()],crew:[0,0,0],focus:-1,changes:0,gear:0,plan:0,color:index
       }));
     case 'hire':
       if (!o || !valid(value,2) || !quantity || !valid(quantity,freeSeats(o))) return false;
       return invest(hirePrice(o,value,quantity),()=>o.crew[value]+=quantity);
     case 'expand':
-      return !!o && invest(floorPrice(o),()=>o.floors++);
+      return !!o && invest(floorPrice(o),()=>{o.floors++;o.rooms.push(emptyRoom());});
     case 'upgrade':
       return !!o && invest(gearPrice(o),()=>o.gear++);
     case 'distribute': {
       if (!markets[index]) return false;
       const offer=marketOffer(s,index);
-      return offer.ready && invest(offer.price,()=>c.markets[index]++);
+      return offer.ready && invest(offer.price,()=>{s.fans-=offer.fans;c.markets[index]++;});
     }
     case 'focus':
-      if (!o || !valid(value,2) || value===o.focus) return false;
-      return invest(0,()=>o.focus=value);
+      if (!o || !valid(value,2) || value===o.focus || s.fans<focusPrice(o)) return false;
+      settle(s,now);
+      s.fans-=focusPrice(o);
+      o.focus=value;
+      o.changes++;
+      return true;
     case 'research': {
       if (!valid(index,2) || c.science<techPrice(c,index)) return false;
       settle(s,now);
@@ -197,4 +237,8 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
     }
     default:return false;
   }
+}
+
+export function supply(s,action,sku=0,n=1,slot=-1,now=Date.now()) {
+  return order(s,action,sku,n,slot,()=>{if(unlocked(s)) settle(s,now);});
 }
