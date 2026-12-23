@@ -1,4 +1,6 @@
 import {places, tr} from './catalog.js';
+import {pieces,moveItem} from './room.js';
+import {buildings,roles,perFloor} from './company.js';
 import {swatch} from './model.js';
 
 const sheets = {};
@@ -37,55 +39,108 @@ function sprite(c,name,i,x,y,w,flip=false) {
   c.restore();
 }
 
-// Layout coordinates are in thousandths of the room tile. The scale of a
-// workstation shrinks with each move so progressively more desks fit.
-const layouts = [
-  [[514,810,366]],
-  [[510,812,277],[277,688,207],[729,688,207]],
-  [[498,838,239],[338,647,174],[633,647,174],[220,748,169],[774,748,169]],
-  [[411,830,205],[306,654,170],[661,654,170],[194,751,157],[789,751,157],[585,830,187]]
-];
-function furnish(c,s,actors) {
-  const layout=layouts[s.office];
-  function prop(id,x,y,w) {
-    shade(c,x,y-w*.11,w);
-    sprite(c,'props',id,x,y,w);
+function furnish(c,s,actors,editor) {
+  const items=editor?.items??pieces(s);
+  const selected=items[editor?.index];
+  if (editor) {
+    c.beginPath();
+    c.moveTo(55,703);c.lineTo(500,532);c.lineTo(945,703);c.lineTo(500,967);c.closePath();
+    c.fillStyle='#64ffda38';c.fill();
+    c.strokeStyle='#fff6ce';c.lineWidth=5;c.setLineDash([16,12]);c.stroke();c.setLineDash([]);
   }
-  if (s.decor&4) prop(7,506,623,161);
-  if (s.decor&1) prop(5,s.office<2?118:326,s.office<2?727:856,104);
-  if (s.decor&2) prop(6,s.office<2?881:672,s.office<2?727:856,113);
-  if (s.finale) prop(8,506,942,124);
-  const desks=layout.slice(0,s.team+1).map(([x,y,size],i)=>({x,y,size,i}));
-  desks.sort((a,b)=>a.y-b.y);
-  for (const {x,y,size,i} of desks) {
-    const flip=x>580;
-    if (actors) {
-      const dx=x+(flip?1:-1)*size*.35, dy=y-size*.16;
+  for (const item of [...items].sort((a,b)=>a.y-b.y)) {
+    const {id,x,y,size}=item;
+    if (item.hidden) continue;
+    if (item===selected) {
+      c.beginPath();c.ellipse(x,y-size*.08,size*.61,size*.21,0,0,2*Math.PI);
+      c.fillStyle='#00ba9b';c.fill();c.strokeStyle='#fffbe3';c.lineWidth=8;c.stroke();
+    }
+    const flip=(x>580)!==item.flip;
+    if (id<6 && actors) {
+      const dx=x+(flip?1:-1)*size*.35,dy=y-size*.16;
       shade(c,dx,dy,size*.8);
-      sprite(c,'cast',i,dx,dy,size*1.05,flip);
+      sprite(c,'cast',id,dx,dy,size*1.05,flip);
     }
-    prop(i===0?s.hardware:Math.max(1,s.hardware-1),x,y,size*.82);
-    // Visible license installed above Rusty's desk, color-coded by tier.
-    if (!i && s.software) {
-      const px=x+size*.31,py=y-size*.72;
-      disc(c,px,py,40,'#fff2c8');
-      disc(c,px,py,34,['','#3476ad','#933eba','#147767','#c15341'][s.software]);
-      c.fillStyle='white';c.textAlign='center';c.font='bold 31px system-ui';
-      c.fillText(['','PX','SL','WE','3D'][s.software],px,py+11);
+    const width=id<6?size*.82:size;
+    shade(c,x,y-width*.11,width);
+    if (id<10) {
+      const prop=id===0?s.hardware:id<6?Math.max(1,s.hardware-1):id-1;
+      sprite(c,'props',prop,x,y,width,item.flip);
+    } else {
+      const [sx,sy,sw,sh]=[[10,800,400,447],[433,812,378,435],[813,821,441,425]][id-10];
+      c.save();c.translate(x,y);if(item.flip)c.scale(-1,1);
+      c.drawImage(sheets.gifts,sx,sy,sw,sh,-width/2,-width*sh/sw,width,width*sh/sw);
+      c.restore();
     }
   }
-  // The tree star and sleigh runners cross the regular atlas grid.
-  const winter=s.winter?.displayed??0;
-  function holiday(sx,sy,sw,sh,x,y,w) {
-    const h=w*sh/sw;
-    shade(c,x,y-w*.075,w);
-    c.drawImage(sheets.gifts,sx,sy,sw,sh,x-w/2,y-h,w,h);
+  if (selected && !selected.hidden) {
+    const {x,y,size}=selected;
+    c.beginPath();c.moveTo(x-30,y-size-64);c.lineTo(x+30,y-size-64);c.lineTo(x,y-size-28);
+    c.closePath();c.fillStyle='#0d806e';c.fill();c.strokeStyle='#fffbda';c.lineWidth=7;c.stroke();
   }
-  // In the two larger offices the outer workstations reach the front row.
-  const large=s.office>=2,edge=large?803:788;
-  if (winter&1) holiday(10,800,400,447,large?233:209,edge,large?116:147);
-  if (winter&2) holiday(433,812,378,435,large?770:790,edge,large?101:119);
-  if (winter&4) holiday(813,821,441,425,s.finale?420:505,s.finale?917:928,large?117:135);
+}
+
+// Draw only the visited floor. The window, woodwork and occupied desks are
+// cached together until a hire, renovation or floor change.
+function officeFloor(c,o,floor) {
+  const {columns,rows}=buildings[o.type];
+  const [trim,wall,light,dark]=[
+    ['#754135','#ffc674','#ffe3a5','#c48354'],
+    ['#225863','#91dfd2','#fff1cf','#e0a965'],
+    ['#382957','#d79dfc','#b786bb','#51457b']
+  ][o.color];
+  c.save();
+  capsule(c,0,0,1000,1000,trim,54);c.clip();
+  const view=[2,0,3][o.type],side=sheets.backdrops.width/2;
+  c.drawImage(sheets.backdrops,(view%2+(view===0?.28:0))*side,
+    (Math.floor(view/2)+(view===0?.118:.045))*side,side*(view===0?.44:1),side*(view===0?.166:.56),0,0,1000,322);
+  for(const x of [0,253,500,747,1000]) {
+    capsule(c,x-14,0,28,315,trim,0);
+    capsule(c,x-10,0,7,315,wall,0);
+  }
+  capsule(c,0,0,1000,25,trim,0);capsule(c,0,23,1000,7,wall,0);
+  capsule(c,0,290,1000,40,trim,0);capsule(c,0,287,1000,10,wall,0);
+  for(const x of [125,375,625,875]) {
+    const y=x===125||x===875?102:70;
+    capsule(c,x-4,0,8,y,trim);
+    disc(c,x,y,27,'#fff6c5');capsule(c,x-37,y-24,74,30,trim,12);
+    capsule(c,x-37,y,74,9,wall);
+  }
+  const wood=c.createLinearGradient(0,321,0,980);
+  wood.addColorStop(0,dark);wood.addColorStop(.22,light);wood.addColorStop(1,dark);
+  capsule(c,0,321,1000,655,wood,0);
+  for(let i=0;i<19;i++) {
+    const y=321+i*35;
+    capsule(c,0,y,1000,2,'#47244629',0);
+    capsule(c,0,y+2,1000,2,'#ffffff3d',0);
+    for(let x=(127*i)%310;x<1000;x+=310) capsule(c,x,y,2,35,'#47244624',0);
+  }
+  for(const x of [74,926]) {
+    shade(c,x,366,137);sprite(c,'props',5,x,382,145);
+  }
+  sprite(c,'props',7,500,372,200);
+  const dx=934/columns,dy=580/rows;
+  for(let row=0;row<rows;row++) for(let col=0;col<columns;col++) {
+    const slot=floor*perFloor(o.type)+row*columns+col;
+    const x=33+dx*(col+.5)+(o.plan===1?(col%2?-.098:.098):o.plan===2?(row%2?.12:-.12):0)*dx;
+    const y=378+(row+1)*dy;
+    const role=slot<o.crew[0]?0:slot<o.crew[0]+o.crew[1]?1:slot<o.crew[0]+o.crew[1]+o.crew[2]?2:-1;
+    const flip=o.plan===1?col%2===1:x>500;
+    const width=dx*.67;
+    capsule(c,x-dx*.44,y-dy*.47,dx*.88,dy*.48,role<0?'#ffffff47':trim+'65',20);
+    if (role<0) {
+      const cy=y-dy*.24;
+      disc(c,x,cy,dy*.162,'#fffaf0d6');
+      capsule(c,x-3,cy-12,6,24,trim);
+      capsule(c,x-12,cy-3,24,6,trim);
+    } else {
+      const shift=flip?-1:1;
+      shade(c,x,y-15,dx*.97);
+      sprite(c,'cast',roles[role].sprite,x-shift*dx*.15,y-dy*.158,dx*.77,flip);
+      sprite(c,'props',Math.min(4,2+o.gear),x+shift*dx*.13,y,width,flip);
+    }
+  }
+  c.restore();
 }
 
 function drawCity(c,w,h,highlight,targets) {
@@ -164,11 +219,12 @@ export function createStage(canvas,onTap) {
   const tile=document.createElement('canvas'),base=tile.getContext('2d');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   let cacheKey='',frame=0,view,paused=false,animation=null,start=0;
-  let w=0,h=0,dpr=1,targets=[];
+  let w=0,h=0,dpr=1,targets=[],drag=null;
+  const tileSize=()=>Math.min(w,h)*(view.branch?1:.96+view.s.office*.012);
   function draw(now=performance.now()) {
     frame=0;
     if (!view || !w || !h) return;
-    const {s,map,highlight,scene,playing}=view;
+    const {s,map,highlight,scene,playing,branch,floor,editor}=view;
     const t=animation ? Math.min(1,(now-start)/(animation.type==='win'?1600:520)) : 1;
     if (t>=1 || paused || reduce.matches) animation=null;
     targets=[];
@@ -177,15 +233,20 @@ export function createStage(canvas,onTap) {
       drawCity(c,w,h,highlight,targets);
       return;
     }
-    const size=Math.min(w,h)*(.96+s.office*.012);
+    const size=tileSize();
     const pixels=Math.min(1200,Math.round(size*dpr));
-    const key=[pixels,s.office,s.team,s.hardware,s.software,s.decor,s.winter?.displayed,!!s.finale,!!scene].join('/');
-    if (cacheKey!==key) {
-      tile.width=tile.height=pixels;
+    const key=branch ? [pixels,'site',floor,branch.type,branch.crew,branch.gear,branch.plan,branch.color].join('/') :
+      [pixels,s.office,s.team,s.hardware,s.decor,s.winter?.displayed,!!s.finale,!!scene,JSON.stringify(s.layouts[s.office])].join('/');
+    if (cacheKey!==key || editor) {
+      if (tile.width!==pixels || tile.height!==pixels) tile.width=tile.height=pixels;
       base.setTransform(pixels/1000,0,0,pixels/1000,0,0);
-      sprite(base,'rooms',s.office,500,1000,1000);
-      furnish(base,s,!scene);
-      cacheKey=key;
+      base.clearRect(0,0,1000,1000);
+      if (branch) officeFloor(base,branch,floor);
+      else {
+        sprite(base,'rooms',s.office,500,1000,1000);
+        furnish(base,s,!scene,editor);
+      }
+      cacheKey=editor?'':key;
     }
     const mid=h*.5;
     shade(c,w/2,mid+size*.34,size*.72);
@@ -219,7 +280,7 @@ export function createStage(canvas,onTap) {
         }
       }
     } else if (playing) symbols(c,w,h,s.project,targets);
-    else targets.push({x:(w-size)/2,y:mid-size*.24,w:size,h:size*.7,key:'desk'});
+    else if (!editor) targets.push({x:(w-size)/2,y:mid-size*.24,w:size,h:size*.7,key:branch?'manage':'desk'});
     if(animation) {
       if (animation.type!=='talk') sparkles(c,animation.x??w/2,animation.y??h*.54,animation.type==='win'?size*.47:66,t,animation.type==='win');
       frame=requestAnimationFrame(draw);
@@ -234,8 +295,34 @@ export function createStage(canvas,onTap) {
   }
   const observer=new ResizeObserver(resize);
   observer.observe(canvas);
+  function localPoint(event) {
+    const scale=1000/tileSize();
+    return {x:500+(event.offsetX-w/2)*scale,y:500+(event.offsetY-h/2)*scale};
+  }
+  canvas.onpointerdown=event=>{
+    const edit=view.editor;
+    if (!edit?.items || paused || !event.isPrimary) return;
+    const {x,y}=localPoint(event);
+    const hit=edit.items.filter(a=>!a.hidden && Math.abs(a.x-x)<Math.max(a.size*.51,58) &&
+      y>a.y-a.size && y<a.y+15).sort((a,b)=>b.y-a.y)[0];
+    if (hit) onTap('select-'+edit.items.indexOf(hit));
+    else if (x<0 || x>1000 || y<475 || y>1000) return;
+    canvas.setPointerCapture(event.pointerId);
+    drag={id:event.pointerId,dx:hit?hit.x-x:0,dy:hit?hit.y-y:0};
+    if (!hit) canvas.onpointermove(event);
+  };
+  canvas.onpointermove=event=>{
+    const edit=view.editor;
+    if (!edit?.items || paused || drag?.id!==event.pointerId) return;
+    const {x,y}=localPoint(event);
+    const item=edit.items[edit.index],hidden=item.hidden;
+    const moved=moveItem(edit.items,item,x+drag.dx,y+drag.dy);
+    if (hidden!==item.hidden || !!edit.blocked!==!moved) onTap(moved?'clear':'blocked');
+    if (moved && !frame) frame=requestAnimationFrame(draw);
+  };
+  canvas.onlostpointercapture=()=>{drag=null;};
   canvas.onclick=event=>{
-    if(paused) return;
+    if(paused || view.editor) return;
     if(view.scene) return onTap('next');
     const x=event.offsetX,y=event.offsetY;
     const target=targets.find(a=>x>=a.x && y>=a.y && x<a.x+a.w && y<a.y+a.h);
@@ -253,6 +340,9 @@ export function createStage(canvas,onTap) {
       paint();
     },
     pause(value) {paused=value;if(value) {animation=null;paint();}},
-    dispose() {cancelAnimationFrame(frame);observer.disconnect();canvas.onclick=canvas.onkeydown=null;}
+    dispose() {
+      cancelAnimationFrame(frame);observer.disconnect();canvas.onclick=canvas.onkeydown=null;
+      canvas.onpointerdown=canvas.onpointermove=canvas.onlostpointercapture=null;
+    }
   };
 }

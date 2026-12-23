@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import {restore,start,work,decide,deciding,publish,advance} from '../app/src/main/assets/tycoon/model.js';
+import {chapters} from '../app/src/main/assets/tycoon/story.js';
+import * as biz from '../app/src/main/assets/tycoon/company.js';
+import {pieces,saveLayout,moveItem} from '../app/src/main/assets/tycoon/room.js';
+
+const legacy={hardware:4,software:4,team:5,office:3,chapter:chapters.length-1,line:0,
+  coins:9000000,finale:1,releases:8,fans:2200,decor:7,winter:{displayed:7,decor:7}};
+function reload(s) {
+  const saved=restore(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(saved,s);
+  return saved;
+}
+const s=restore(legacy);
+let now=1000000;
+const act=(action,i,v,n)=>biz.manage(s,action,i,v,n,now);
+const c=s.company;
+assert.equal(act('acquire',0),false);
+advance(s,true);
+assert.ok(biz.unlocked(s));
+assert.equal(biz.totals(s).people,6);
+assert.equal(act('acquire',3),false);
+const cash=s.coins,price=biz.officePrice(c,0);
+assert.ok(act('acquire',0));
+assert.equal(s.coins,cash-price);
+assert.ok(biz.officePrice(c,0)>price);
+const port=c.sites[0],initial=biz.rates(s,port);
+assert.equal(act('distribute',0),false);
+assert.equal(act('hire',0,1,12),false);
+assert.equal(act('hire',0,3,1),false);
+assert.equal(act('hire',0,1,-1),false);
+assert.equal(act('hire',0,1,0),false);
+now+=60000;
+assert.ok(act('hire',0,1,4));
+assert.ok(act('hire',0,2,7));
+assert.equal(biz.people(port),12);
+assert.equal(biz.freeSeats(port),0);
+assert.equal(act('hire',0,2,1),false);
+assert.deepEqual(biz.pending(c,biz.totals(s).rate,now),initial);
+const base=biz.rates(s,port);
+now+=60000;
+assert.ok(act('focus',0,2));
+const focused=biz.rates(s,port);
+assert.ok(focused[0]<base[0] && focused[2]>base[2]);
+assert.equal(act('focus',0,2),false);
+assert.equal(act('focus',0,3),false);
+assert.deepEqual(biz.pending(c,focused,now),base.map((n,i)=>n+initial[i]));
+const before=s.coins;
+assert.ok(act('payout'));
+assert.equal(s.coins,before+initial[0]+base[0]);
+assert.equal(c.science,base[2]);
+assert.equal(act('payout'),false);
+assert.equal(act('research',2),false);
+assert.ok(act('upgrade',0));
+assert.ok(biz.rates(s,port).every((n,i)=>n>focused[i]));
+assert.ok(act('expand',0));
+assert.equal(biz.capacity(port),24);
+assert.ok(act('acquire',1));
+assert.ok(act('acquire',2));
+assert.ok(act('hire',2,2,10));
+assert.equal(biz.totals(s).people,30);
+assert.equal(biz.totals(s).seats,80);
+const rate=biz.totals(s).rate;
+assert.deepEqual(biz.pending(c,rate,now-1000),[0,0,0]);
+now+=3*86400000;
+assert.deepEqual(biz.pending(c,rate,now),rate.map(n=>n*1440));
+assert.ok(act('payout'));
+assert.equal(act('payout'),false);
+const points=c.science;
+assert.ok(act('research',2));
+assert.equal(c.science,points-150);
+assert.ok(biz.totals(s).rate[2]>rate[2]);
+assert.ok(act('deal',1));
+assert.equal(act('deal',0),false);
+assert.equal(c.round,1);
+assert.ok(biz.contracts(s).every(d=>d.current===0));
+assert.equal(act('distribute',5),false);
+assert.ok(act('distribute',0));
+assert.equal(biz.distribution(c,0),2);
+assert.equal(act('distribute',2),false);
+assert.equal(biz.distribution(c,1),1);
+c.active=0;c.floor=1;
+reload(s);
+
+function launch(s,genre) {
+  assert.ok(start(s,genre,1,0));
+  while (s.project.phase<3) {
+    if (deciding(s.project)) assert.ok(decide(s,1));
+    else assert.ok(work(s,s.project.slot));
+  }
+  assert.ok(publish(s,now));
+  assert.ok(!biz.manage(s,'expand',0));
+  s.report=false;
+  return s.portfolio[0].sales;
+}
+const copy=reload(s);
+copy.company.markets[0]=0;
+assert.ok(Math.abs(launch(s,0)-2*launch(copy,0))<=1);
+assert.equal(c.launches,1);
+launch(s,0);
+assert.ok(act('deal',2));
+assert.equal(c.round,2);
+assert.equal(c.launches,0);
+reload(s);
+
+// Large networks store role counts, not a separate game object per person.
+const big=restore({...legacy,line:-1,coins:1e12,fans:1e8});
+for (let i=0;i<20;i++) {
+  assert.ok(biz.manage(big,'acquire',2));
+  for (let f=0;f<10;f++) assert.ok(biz.manage(big,'expand',i));
+  for (let k=0;k<3;k++) assert.ok(biz.manage(big,'hire',i,k,100));
+}
+assert.equal(biz.totals(big).people,6026);
+for(let i=0;i<6;i++) assert.ok(biz.manage(big,'distribute',i));
+assert.ok(biz.totals(big).rate.every(n=>n>0));
+reload(big);
+assert.ok(JSON.stringify(big).length<5000);
+const bad=restore({...legacy,line:-1,coins:0,company:{sites:[{},null,{type:0,floors:1,crew:[15,2,9]}],active:4,bank:[-1]}});
+assert.deepEqual(bad.company.sites,[]);
+assert.equal(bad.company.active,-1);
+assert.equal(biz.manage(bad,'acquire',0),false);
+assert.equal(biz.manage(bad,'focus',0,1),false);
+
+const room=restore({line:-1});
+const items=pieces(room);
+assert.ok(moveItem(items,items[0],310,694));
+items[0].flip=true;
+saveLayout(room,items);
+assert.deepEqual(pieces(reload(room)),items);
+assert.equal(pieces({...room,office:1})[0].flip,false);
+const furnished=pieces(s);
+assert.equal(furnished.length,13);
+assert.equal(moveItem(furnished,furnished[0],furnished[1].x,furnished[1].y),false);
+furnished[6].hidden=true;
+saveLayout(s,furnished);
+assert.ok(pieces(reload(s))[6].hidden);
+assert.equal(s.decor,7);
+assert.equal(s.winter.displayed,7);
+console.log('Company expansion, offline income, research, contracts, distribution, room editor and legacy saves passed');

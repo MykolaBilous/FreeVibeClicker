@@ -74,6 +74,7 @@ export const english={
   "Показує студію над списком ігор. Перемоги зараховуються в обох режимах.": "Show the game studio. Wins count in both modes.",
   "Сезонний пас": "Season pass",
   "Історія": "Story",
+  "Компанія": "Company",
   "Команда": "Team",
   "Вподобане": "Favorites",
   "Вподобане: {title}": "Favorite: {title}",

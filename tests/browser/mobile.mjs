@@ -311,7 +311,7 @@ test('Studio story on a phone: cutscene, map, shopping, production, launch and r
     for(const [width,height] of [[568,320],[320,568]]){
       await page.setViewportSize({width,height});
       await tap('help');
-      for(const i of [0,1,2]){
+      for(const i of [0,1,2,3]){
         await page.tap('#guide-tab-'+i);
         assert.equal(await page.getAttribute('#guide-tab-'+i,'aria-selected'),'true');
         assert.ok(await page.isVisible('#guide-panel-'+i));
@@ -368,6 +368,134 @@ test('Studio story on a phone: cutscene, map, shopping, production, launch and r
   assert.equal((await read()).coins,result.coins);
   await back();
   await page.waitForSelector('#menu');
+  assert.deepEqual(errors,[]);
+});
+
+test('Studio editor, post-premiere offices and offline earnings on a phone',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce',deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:studio:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const tap=name=>page.tap('[data-act="'+name+'"]:visible');
+  const sheet=name=>page.tap('#ty-panel [data-act="'+name+'"]');
+  const close=()=>page.tap('#ty-panel [data-close]');
+  const fit=async()=>{
+    const overflow=await page.locator('.ty-hud, #ty-card, #ty-nav, #ty-equip, #ty-panel[open] #ty-list, #ty-panel[open] .sheet-heading')
+      .evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1 || (n.id==='ty-card' && n.scrollHeight>n.clientHeight+1)).map(n=>n.id||n.className));
+    assert.deepEqual(overflow,[]);
+  };
+  const now=Date.UTC(2027,5,1);
+  await page.clock.setFixedTime(now);
+  await page.goto(origin+'/index.html');
+  await page.tap('#story');
+  await tap('skip');
+  await tap('edit');
+  const canvas=page.locator('#ty-stage');
+  const {x,y,width,height}=await canvas.boundingBox();
+  await canvas.tap({position:{x:width*.25,y:height*.7}});
+  await tap('flip');
+  await tap('save');
+  const layout=(await read()).layouts[0][0];
+  assert.ok(layout[0]<360 && layout[3]);
+  await tap('edit');
+  await page.mouse.move(x+width*.25,y+height*.63);
+  await page.mouse.down();
+  await page.mouse.move(x+width*.7,y+height*.63,{steps:4});
+  await page.mouse.up();
+  await tap('save');
+  const dragged=(await read()).layouts[0][0];
+  assert.ok(dragged[0]>600 && dragged[3]);
+  await tap('edit');
+  await tap('reset');
+  await tap('cancel');
+  await tap('exit');
+  assert.deepEqual((await read()).layouts[0][0],dragged);
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({
+    chapter:20,line:0,hardware:4,software:4,team:5,office:3,releases:12,coins:1e7,finale:2,fans:3200,decor:7
+  })),key);
+  await page.reload();
+  await page.tap('#story');
+  await tap('skip');
+  await tap('market');
+  await fit();
+  await sheet('acquire-0');
+  await tap('manage');
+  await sheet('batch-1');
+  await sheet('hire-2');
+  await sheet('focus-2');
+  await sheet('upgrade');
+  await sheet('expand');
+  await close();
+  const site=(await read()).company.sites[0];
+  assert.deepEqual(site.crew,[1,0,5]);
+  assert.equal(site.floors,2);
+  assert.equal(site.gear,1);
+  await tap('lower');
+  await tap('edit');
+  await tap('plan-1');
+  await tap('color-2');
+  await tap('save');
+  await page.reload();
+  assert.equal(await page.innerText('#story'),'Компанія');
+  await page.clock.setFixedTime(now+3600000);
+  await page.tap('#story');
+  await page.waitForSelector('#tycoon-game[data-view=branch]');
+  await tap('payout');
+  assert.ok((await read()).company.science>=150);
+  assert.equal((await read()).company.sites[0].plan,1);
+  assert.equal((await read()).company.sites[0].color,2);
+  assert.ok(await page.isDisabled('#ty-card [data-act=payout]'));
+  await page.tap('#ty-nav [data-act=company]');
+  await sheet('lab');
+  await sheet('research-0');
+  await sheet('deals');
+  await sheet('deal-0');
+  await sheet('company');
+  await sheet('markets');
+  await sheet('distribute-0');
+  await sheet('company');
+  await sheet('market');
+  await sheet('acquire-2');
+  const saved=(await read()).company;
+  assert.equal(saved.round,1);
+  assert.equal(saved.tech[0],1);
+  assert.equal(saved.markets[0],1);
+  assert.equal(saved.sites.length,2);
+  assert.deepEqual(saved.sites[0].crew,site.crew);
+  await tap('settings');
+  await page.tap('#language-tab');
+  await page.tap('[name=language][value=en]');
+  await page.tap('#preferences .primary');
+  for (const [width,height] of [[568,320],[320,568]]) {
+    await page.setViewportSize({width,height});
+    await tap('edit');
+    await fit();
+    await tap('cancel');
+    await tap('manage');
+    await fit();
+    assert.doesNotMatch(await page.innerText('#ty-panel'),/[а-яіїєґ]/i);
+    await close();
+    await page.tap('#ty-nav [data-act=company]');
+    for (const key of ['market','lab','deals','company','markets']) {
+      await sheet(key);
+      await fit();
+      assert.doesNotMatch(await page.innerText('#ty-panel'),/[а-яіїєґ]/i);
+    }
+    await close();
+  }
+  await page.tap('#ty-nav [data-act=company]');
+  await sheet('visit-0');
+  assert.match(await page.innerText('#ty-heading'),/Harbor loft/);
+  await tap('room');
+  await tap('edit');
+  await tap('prev');
+  await tap('toggle');
+  await tap('save');
+  assert.equal((await read()).layouts[3][9][2],true);
   assert.deepEqual(errors,[]);
 });
 

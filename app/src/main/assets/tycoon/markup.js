@@ -2,6 +2,9 @@ import {controlGuide,guideDiagram} from '../shared/control-guide.js';
 import {tr} from './catalog.js';
 
 const drawings = {
+  edit:'<path fill="#ffca65" d="m3 16 13-13q2-2 5 1t0 5L8 21l-6 1Z"/><path d="m14 5 5 5M3 16l5 5M6 14l5 5"/>',
+  company:'<path fill="#a58af9" d="M3 21V7h7v14M9 21V2h12v19Z"/><path stroke="#fff8ce" d="M13 6h.5m3.5 0h.5M13 10h.5m3.5 0h.5M13 14h.5m3.5 0h.5"/><path fill="#ffcc75" d="M13 21v-4h4v4Zm-12 0h22"/>',
+  science:'<path fill="#eefcff" d="M9 3v6L3 18q-2 4 3 4h12q5 0 3-4l-6-9V3M8 2h8"/><path fill="#65dbdb" d="M6 14q4-3 12 0l3 4q2 4-3 4H6q-5 0-3-4Z"/><path stroke="white" d="M9 17h.5m4 2h.5"/>',
   back:'<path d="M21 12H4m7-7-7 7 7 7"/>',
   next:'<path d="m9 5 7 7-7 7"/>',
   help:'<circle cx="12" cy="12" r="10" fill="#fff9e8"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2m0 3v.2"/>',
@@ -33,7 +36,8 @@ export const markup = {
       {label:tr('Старт|Start'),example:[stepDiagram,tr('Торкнися крамниці на мапі й купи ноутбук для Рудика.|Tap the shop on the map and buy Rusty a laptop.')],
        rows:[
         [icon('software'),tr('Софт|Software'),tr('Далі купи Pixel Kit. Нова техніка потрібна для кожної наступної програми.|Buy Pixel Kit next. Each software upgrade needs better hardware.')],
-        [icon('journal'),tr('Сценки|Scenes'),tr('Грай за підказками розділу. Переглядай минулі сценки у щоденнику.|Follow the chapter goals. Replay scenes in the journal.')]
+        [icon('journal'),tr('Сценки|Scenes'),tr('Грай за підказками розділу. Переглядай минулі сценки у щоденнику.|Follow the chapter goals. Replay scenes in the journal.')],
+        [icon('edit'),tr('Редагувати|Edit'),tr('Під кімнатою натисни олівець. Потягни стіл чи меблі або вибери стрілками й торкнися підлоги. Збережи зміни.|Tap the pencil below the room. Drag a desk or furnishing, or select it with the arrows and tap the floor. Save to keep your changes.')]
        ]},
       {label:tr('Ігри|Games'),rows:[
         [icon('project'),tr('Задум|Concept'),tr('Обери жанр, тему і розмір. Модний жанр додає 25 % до продажів. Нові поєднання покращують оцінку.|Pick a genre, theme and size. Trending games sell 25% more. Fresh pairings improve reviews.')],
@@ -44,6 +48,13 @@ export const markup = {
         [icon('room'),tr('Офіси|Offices'),tr('Переїзд дає робочі місця й відкриває більші проєкти. Меблі переїдуть із тобою.|Move for more seats and bigger games. Your furniture travels with you.')],
         [icon('team'),tr('Кав’ярня|Café'),tr('Наймай звірів і навчай їх. Вони працюють самі, поки відкрито студію. Один такт триває дві секунди.|Recruit and train animals. They work while the studio is open. One tick lasts two seconds.')],
         [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення й збирай дохід за останні 8 годин. Монети за перемоги в інших іграх надходять автоматично.|Take jobs and collect up to 8 hours of royalties. Coins from wins in other games are credited automatically.')]
+      ]},
+      {label:tr('Бізнес|Business'),rows:[
+        [icon('company'),tr('Компанія|Company'),tr('Після прем’єри відкрий «Компанія» → «Купити». Офіси працюють одночасно. У студії можна й далі випускати ігри.|After the premiere, open Company → Buy. Offices work in parallel. Keep launching games from your studio.')],
+        [icon('team'),tr('Філії|Branches'),tr('Торкнися офісу, найми фахівців і вибери пріоритет. Купуй поверхи для нових місць. Збирай дохід з усієї мережі, навіть після перерви до 24 годин.|Tap an office to hire staff and set its focus. Buy floors for extra desks. Collect earnings across all branches, including up to 24 hours away.')],
+        [icon('science'),tr('Наука|Research'),tr('Дослідники дають бали на поліпшення всієї компанії. Більше фанів і працівників підвищують продажі твоїх ігор.|Researchers earn points for company upgrades. More fans and staff boost your game sales.')],
+        [icon('post'),tr('Контракти|Contracts'),tr('Отримай одну з трьох винагород. Наступний раунд запропонує нові цілі. Грати можна без контрактів.|Pick one of three rewards. The next round brings new targets. Contracts are optional.')],
+        [icon('city'),tr('Ринки|Markets'),tr('Збільшуй команду й аудиторію, щоб продавати ігри в нових містах. У кожному популярний свій жанр.|Grow your team and audience to sell games in new cities. Each favors a different genre.')]
       ]}
     ]);
   }

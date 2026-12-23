@@ -1,5 +1,7 @@
 import {shops, staff, seats, genres, themes, events} from './catalog.js';
 import {chapters} from './story.js';
+import {restoreCompany,recordLaunch,releaseBonus,distribution,unlocked} from './company.js';
+import {restoreLayouts} from './room.js';
 
 const valid = (n, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const count = (n, max) => valid(n, max) ? n : 0;
@@ -28,7 +30,8 @@ export function restore(raw) {
     portfolio,project,report:!!s.report && portfolio.length>0 && !project,
     editions:Array.from({length:genres.length*themes.length},(_,i)=>count(s.editions?.[i])),
     collected:count(s.collected),royaltyAt:count(s.royaltyAt),orders:count(s.orders),best:count(s.best,100),
-    awards:count(s.awards,255),winter:s.winter
+    awards:count(s.awards,255),winter:s.winter,
+    layouts:restoreLayouts(s.layouts),company:restoreCompany(s.company)
   };
   // Recover an inconsistent chapter pointer without losing purchases.
   const missing=chapters.findIndex(([,goal,n])=>!goal || state[goal]<n);
@@ -191,12 +194,14 @@ export function publish(s,now=Date.now()) {
     (fresh ? 7 : 0) + (p.choice===1 ? 9 : 0) + p.size*3);
   const popular = p.genre===trend(s);
   const sales = Math.round((310 + (s.hardware+s.software-2)*42 + s.team*52 + Math.min(220,s.fans/12))
-    * [1,1.6,2.25,3][p.size] * score/80 * (1+(salesBoost(s)+(popular?25:0))/100));
+    * [1,1.6,2.25,3][p.size] * score/80 * (1+(salesBoost(s)+(popular?25:0)+releaseBonus(s))/100)
+    * (unlocked(s)?distribution(s.company,p.genre):1));
   const bonus = p.order ? count(p.bonus,560) : 0;
   const fans = Math.round(score*(1+p.size)*.6*(1+(fanBoost(s)+(p.choice===2?60:0))/100));
   s.portfolio.unshift({...p,score,sales,bonus,fans,popular,fresh});
   s.portfolio.length=Math.min(24,s.portfolio.length);
   if (!s.releases) s.royaltyAt=now;
+  recordLaunch(s,p.genre,now);
   s.releases++;
   s.coins+=sales+bonus;
   s.fans+=fans;

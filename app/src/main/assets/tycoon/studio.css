@@ -96,8 +96,9 @@
   color:#534367;font-size:clamp(.625rem,2.8vw,.86rem);
 }
 #ty-nav svg {width:28px;height:28px;}
-#ty-nav .ty-reward {position:relative;}
-#ty-nav .ty-reward::after {content:"";position:absolute;right:15%;top:1px;border:2px solid white;background:#e54950;width:11px;height:11px;border-radius:50%;}
+#ty-nav .ty-reward,#ty-list .ty-reward {position:relative;}
+#ty-nav .ty-reward::after,#ty-list .ty-reward::after {content:"";position:absolute;right:15%;top:1px;border:2px solid white;background:#e54950;width:11px;height:11px;border-radius:50%;}
+#ty-list .ty-reward::after {right:-3px;top:-4px;}
 #ty-nav [aria-pressed="true"] {background:#c7f0df;color:#194e40;}
 #ty-warning:not(:empty) {position:absolute;top:64px;left:10%;right:10%;background:#fff5d5;color:#ac2e1b;text-align:center;}
 #ty-panel {background:#fffcf4;}
@@ -165,4 +166,85 @@
 }
 @media (min-width:1000px) and (min-aspect-ratio:6/5) {
   #tycoon-game {grid-template-columns:minmax(0,630px) minmax(320px,415px);align-content:center;gap:20px;}
+}
+
+/* Studio editor and branches */
+#tycoon-game[data-view=edit] #ty-stage {touch-action:none;cursor:grab;}
+#tycoon-game[data-view=edit] #ty-stage:active {cursor:grabbing;}
+#ty-equip {gap:5px;}
+#ty-equip button {gap:3px;padding:4px 6px;line-height:1.12;}
+#ty-equip .ty-pencil {background:#ffe49a;border-color:#ffc958;}
+#ty-equip b {font:800 .82rem var(--ty-pop);text-align:center;}
+#ty-equip :is([data-act=lower],[data-act=upper]) {font:800 1.5rem system-ui;justify-content:center;min-width:34px;}
+#tycoon-game[data-view=edit] #ty-equip button {min-width:102px;justify-content:center;font-size:.9rem;}
+#ty-card .ty-picker button {min-width:40px;min-height:39px;padding:5px;background:#d7f6ef;}
+#ty-card .ty-picker strong {text-align:center;font-size:.93rem;}
+#ty-card .ty-edit-actions {gap:3px;}
+#ty-card .ty-edit-actions button {padding:5px 4px;flex:1 auto;min-height:38px;font-size:.78rem;}
+#ty-card .ty-options button {min-height:38px;padding:6px 3px;font-size:.86rem;}
+#tycoon-game[data-view=edit] #ty-card {grid-row:3/5;align-self:center;width:100%;}
+#tycoon-game[data-view=branch] {background:linear-gradient(162deg,#ade6f0,#f2eafc 47%,#b6d9c6);}
+#ty-list .ty-pages {grid-template-columns:1fr 1fr 1fr 1.35fr;margin:0 0 11px;gap:3px;}
+#ty-list .ty-pages button {font-size:clamp(.69rem,3.1vw,.85rem);padding:4px 1px;border-radius:11px;}
+#ty-list .ty-summary {
+  padding:12px;border-radius:16px;background:linear-gradient(145deg,#e3f6f5,#d3f2df);
+  color:#1d4e49;display:grid;gap:6px;font-size:.85rem;line-height:1.3;font-weight:700;
+}
+#ty-list .ty-summary p {margin:0;}
+#ty-list .ty-summary small {font-size:.74rem;}
+#ty-list .ty-summary strong {font-size:1rem;}
+#ty-list .ty-expansion {display:grid;grid-template-columns:1.25fr 1fr;gap:6px;margin-top:9px;}
+#ty-list .ty-expansion button {padding:6px 3px;font-size:.85rem;}
+#ty-list .ty-why .ty-icon {width:17px;height:17px;}
+#ty-list .ty-metrics,#ty-card .ty-metrics {display:inline-flex;gap:7px;flex-wrap:wrap;vertical-align:middle;align-items:center;line-height:1.22;}
+.ty-metrics>span {display:inline-flex;align-items:center;gap:1px;white-space:nowrap;}
+#ty-list .ty-metrics svg,#ty-card .ty-metrics svg,#ty-list :is(button,.ty-item strong) .ty-icon {width:17px;height:17px;}
+#ty-list .ty-payout,#ty-card .ty-payout {
+  display:grid;justify-items:center;gap:2px;font-size:.79rem;flex:1;min-height:48px;
+  border:1px solid #e6bd55;background:#ffe498;color:#653504;padding:5px;line-height:1.25;
+}
+#ty-list .ty-payout:disabled,#ty-card .ty-payout:disabled {opacity:.78;}
+#ty-card .ty-collect .ty-main {font-size:.86rem;padding-inline:8px;}
+#ty-list .ty-site {width:100%;display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:8px;
+  background:white;border-color:#d1c4e6;text-align:left;padding:10px;margin:7px 0;}
+#ty-list .ty-site>svg:first-child {width:31px;height:31px;}
+#ty-list .ty-site strong {font-size:.95rem;}
+#ty-list .ty-site small {font-family:system-ui;}
+#ty-list .ty-window {width:clamp(42px,13vw,60px);height:65px;background:url(backdrops.webp) no-repeat;
+  background-size:155px 155px;border-radius:8px 8px 4px 4px;box-shadow:inset 0 0 0 2px #58365124;}
+#ty-list .ty-window-0 {background-position:6% 91%;}
+#ty-list .ty-window-1 {background-position:14% 0;}
+#ty-list .ty-window-2 {background-position:84% 91%;}
+#ty-list .ty-options+.ty-item {margin-top:8px;}
+#ty-list .ty-item progress {grid-column:1/-1;width:100%;accent-color:#1e8273;height:11px;}
+#ty-list .ty-item {overflow-wrap:anywhere;}
+#ty-list .ty-item .ty-buy {max-width:112px;flex-wrap:wrap;}
+#ty-list .ty-item [data-act^=hire] {display:block;line-height:1.3;}
+#ty-panel .sheet-heading {gap:5px;}
+#ty-panel .sheet-heading h2 {font-size:clamp(.99rem,4.6vw,1.29rem);overflow-wrap:anywhere;}
+#ty-guide .guide-tabs {margin-inline:9px;}
+#ty-guide .guide-tabs button {padding:4px;min-height:40px;font-size:clamp(.75rem,3.35vw,.9rem);}
+@media(max-width:370px),(max-height:380px) {
+  #ty-list {padding-inline:9px;}
+  #ty-card .ty-payout {font-size:.73rem;}
+  #ty-card .ty-collect {gap:4px;}
+  #ty-card .ty-collect .ty-main {font-size:.77rem;padding-inline:5px;}
+  #ty-card .ty-metrics,#ty-list .ty-metrics {gap:4px;}
+  #ty-card .ty-metrics svg,#ty-list .ty-metrics svg {width:14px;height:14px;}
+  #ty-list .ty-item {padding:8px 6px;gap:5px;}
+  #ty-list .ty-item .ty-buy {padding:6px 4px;min-width:65px;font-size:.78rem;}
+  #ty-equip button {padding-inline:4px;font-size:.66rem;}
+  #ty-equip svg {width:16px;}
+  #ty-funds {padding:5px;font-size:.73rem;}
+  #ty-panel .sheet-heading {padding:6px 8px;}
+}
+@media(min-aspect-ratio:6/5) and (min-width:520px) {
+  #tycoon-game[data-view=edit] #ty-card {grid-row:2/4;}
+  #ty-equip {gap:3px;}
+}
+@media(max-width:360px),(max-width:685px) and (orientation:landscape) {
+  .ty-hud b {font-size:.71rem;padding:4px 3px;gap:1px;}
+  .ty-hud b .ty-icon {width:17px;height:17px;}
+  .ty-hud,#ty-tools {gap:2px;}
+  .ty-hud .ty-round {min-height:36px;width:36px;}
 }

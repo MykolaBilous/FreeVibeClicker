@@ -22,6 +22,8 @@ function bindStudio(profile,winter,audio) {
 
   return function updateLevel() {
     updatePass();
+    const studio=winter.read();
+    get('story').querySelector('span').textContent=studio.finale && studio.line===-1 ? t('Компанія') : t('Історія');
     const wins = profile.totalWins;
     const {level, current, required} = levelProgress(wins);
     const format = new Intl.NumberFormat(language).format;

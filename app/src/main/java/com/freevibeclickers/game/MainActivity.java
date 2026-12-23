@@ -133,6 +133,8 @@ public final class MainActivity extends Activity {
                     case "/winter/billing.js":
                     case "/shared/typewriter.js":
                     case "/tycoon/catalog.js":
+                    case "/tycoon/company.js":
+                    case "/tycoon/room.js":
                     case "/tycoon/markup.js":
                     case "/tycoon/model.js":
                     case "/tycoon/panels.js":
