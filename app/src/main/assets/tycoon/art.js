@@ -81,9 +81,11 @@ function furnish(c,s,actors) {
     shade(c,x,y-w*.075,w);
     c.drawImage(sheets.gifts,sx,sy,sw,sh,x-w/2,y-h,w,h);
   }
-  if (winter&1) holiday(10,800,400,447,s.office<2?209:150,s.office<2?788:757,147);
-  if (winter&2) holiday(433,812,378,435,s.office<2?790:850,s.office<2?788:757,119);
-  if (winter&4) holiday(813,821,441,425,s.finale?397:505,s.finale?902:928,135);
+  // In the two larger offices the outer workstations reach the front row.
+  const large=s.office>=2,edge=large?803:788;
+  if (winter&1) holiday(10,800,400,447,large?233:209,edge,large?116:147);
+  if (winter&2) holiday(433,812,378,435,large?770:790,edge,large?101:119);
+  if (winter&4) holiday(813,821,441,425,s.finale?420:505,s.finale?917:928,large?117:135);
 }
 
 function drawCity(c,w,h,highlight,targets) {
