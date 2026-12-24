@@ -10,6 +10,7 @@ import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
+import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
 import {layout as nectarLayout} from '../../app/src/main/assets/games/nectar/art.js';
 import {solve as nectarSolution} from '../../app/src/main/assets/games/nectar/model.js';
 import { chromium } from 'playwright-core';
@@ -2804,9 +2805,16 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   const choices=draft.offer;
   assert.equal(new Set(choices).size,3);
   await page.tap('#pause');
+  await page.tap('#ember-menu-collection');
+  await page.waitForSelector('#ember-vault[open] [data-relic=fang][data-unlocked=true]');
+  await page.tap('#ember-equip');
+  assert.deepEqual((await read('ember')).collection.equipped,['fang']);
+  await page.evaluate(()=>window.handleGameBack());
+  assert.ok(await page.isVisible('#tools[open]'));
   await page.tap('#leave');
   await open('ember');
   assert.deepEqual((await read('ember')).boards[1].offer,choices);
+  assert.deepEqual((await read('ember')).boards[1].relics,[],'An ongoing run keeps its starting gear');
   await page.tap('#ember-choice-1');
   await page.waitForSelector('#ember-board[data-phase="run"]');
   const client=await page.context().newCDPSession(page);
@@ -2830,7 +2838,7 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   const sky=page.locator('#skyfleet-board');
   assert.equal(await sky.getAttribute('data-phase'),'ready');
   const skyBox=await sky.boundingBox();
-  await page.touchscreen.tap(skyBox.x+skyBox.width*.16,skyBox.y+skyBox.height*.65);
+  await page.touchscreen.tap(skyBox.x+skyBox.width*.276,skyBox.y+skyBox.height*.65);
   await page.waitForSelector('#skyfleet-board[data-phase="battle"]');
   await page.waitForSelector('#skyfleet-board[data-archers="28"]',{timeout:10000});
   assert.ok(Number(await sky.getAttribute('data-aim'))<30);
@@ -2869,6 +2877,79 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   assert.deepEqual(errors,[]);
 });
 
+for(const locale of ['uk-UA','en-US']){
+  test('Relic equipment and Legion upgrades persist through rotation and resume · '+locale,async t=>{
+    const portrait={width:320,height:568},landscape={width:568,height:320};
+    const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(6000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('response',r=>{if(r.status()>=400) errors.push(r.url());});
+    const key=id=>'free-vibe-clickers:game:'+id+':v1';
+    const read=id=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key(id));
+    const localized=async sheet=>{
+      assert.equal(/[а-яіїєґ]/i.test(await sheet.innerText()),locale==='uk-UA');
+      assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+        el.getBoundingClientRect().width<=innerWidth+1 && el.getBoundingClientRect().height<=innerHeight+1));
+    };
+    await page.goto(origin+'/index.html');
+    const s=legionModel.create(8,31,1);
+    while(!s.upgrade && s.tick<1000 && s.archers){
+      if(s.tick%25===0) legionModel.steer(s,legionModel.hint(s));
+      legionModel.step(s,[]);
+    }
+    assert.ok(s.upgrade && legionModel.canResume(s));
+    await page.evaluate(([ember,legion,board])=>{
+      localStorage.setItem(ember,JSON.stringify({completed:0,boards:{},
+        collection:{progress:{fang:6,spur:12,heart:1},equipped:[]}}));
+      localStorage.setItem(legion,JSON.stringify({completed:0,boards:{1:board}}));
+    },[key('ember'),key('skyfleet'),s]);
+    await page.tap('#play-ember');
+    await page.tap('#ember-collection');
+    const vault=page.locator('#ember-vault[open]');
+    assert.equal(await vault.locator('[data-relic]').count(),16);
+    assert.equal(await vault.locator('[data-unlocked=true]').count(),3);
+    for(const [id,viewport] of [['fang',portrait],['heart',landscape]]){
+      await page.setViewportSize(viewport);
+      await vault.locator('[data-relic='+id+']').tap();
+      await localized(vault);
+      await page.tap('#ember-equip');
+      assert.equal(await vault.locator('[data-relic='+id+']').getAttribute('data-equipped'),'true');
+    }
+    await vault.locator('[data-relic=spur]').tap();
+    assert.ok(await page.isDisabled('#ember-equip'));
+    await vault.locator('[data-relic=compass]').tap();
+    assert.ok(await page.isDisabled('#ember-equip'));
+    await vault.locator('[data-close]').tap();
+    await page.tap('#start-mode');
+    await page.tap('#ember-board');
+    assert.deepEqual((await read('ember')).boards[1].relics,['fang','heart']);
+    await page.tap('#pause');
+    await page.tap('#leave');
+    for(const viewport of [landscape,portrait]){
+      await page.setViewportSize(viewport);
+      await page.tap('#play-skyfleet');
+      await page.tap('#start-mode');
+      await page.waitForSelector('#skyfleet-board[data-phase=upgrade]');
+      await localized(page.locator('#legion-upgrade'));
+      for(const id of legionModel.perks) assert.ok(await page.isVisible('#legion-'+id));
+      assert.equal((await read('skyfleet')).boards[1].tick,s.tick);
+      if(viewport===landscape){
+        await page.tap('#pause');
+        await page.tap('#leave');
+      }
+    }
+    await page.tap('#legion-pierce');
+    await page.waitForSelector('#skyfleet-board[data-phase=battle][data-wave="2"]');
+    await page.tap('#pause');
+    const next=(await read('skyfleet')).boards[1];
+    assert.deepEqual(next.weapon,{power:0,speed:0,pierce:1});
+    assert.equal(next.upgrade,false);
+    assert.deepEqual(errors,[]);
+  });
+}
+
 test('All games start record runs without configuration or builder saves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -2883,7 +2964,8 @@ test('All games start record runs without configuration or builder saves',async 
     assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра','Конструктор']);
     await page.tap('#record-tab');
     assert.equal(await page.innerText('#start-mode'),'Грати');
-    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):visible').count(),0);
+    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection):visible').count(),0);
+    if(id==='ember') assert.ok(await page.isVisible('#ember-collection'));
     assert.ok(await page.locator('#launch .mode-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.tap('#start-mode');
     assert.equal(await page.innerText('#level-label'),id==='starpaws' ? 'Рекордна гра' : 'Раунд 1');

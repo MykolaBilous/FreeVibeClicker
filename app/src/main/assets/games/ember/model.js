@@ -1,4 +1,4 @@
-import {sizeRange} from '../../shared/campaign.js';
+import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
 export const generator=2;
@@ -21,6 +21,65 @@ export const limit=s=>s.size+2;
 export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=limit(s)*2 ? 2 : 1;
 export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 export const experience=level=>6+(level-1)*3;
+export const relicGoals={fang:6,spur:12,feather:15,lens:3,hammer:4,crown:1,cup:120,lantern:3,
+  totem:3,ring:15,shoe:4,mirror:3,heart:1,horn:18,moon:2,compass:8};
+export const relicIds=Object.keys(relicGoals);
+const has=(s,id)=>s.relics.includes(id);
+export const bossPhase=e=>e.hp*3>2*e.max ? 1 : e.hp*3>e.max ? 2 : 3;
+const difficulty=(size,stage)=>Math.min(1,stage ? (stage-1)/(lastOpenLevel-1) : (size-3)/5)**1.35;
+const runStats=()=>({run:0,streak:0,best:0,wolves:0,knights:0,blocks:0,gems:0,revived:false});
+export const unlocked=(collection,id)=>collection.progress[id]>=relicGoals[id];
+export function equip(collection,id){
+  if(!relicIds.includes(id) || !unlocked(collection,id)) return false;
+  const slots=collection.equipped;
+  if(slots.includes(id)) slots.splice(slots.indexOf(id),1);
+  else if(slots.length<2) slots.push(id);
+  else return false;
+  return true;
+}
+
+// Each trophy records a personal best for ONE run. This makes checkpoints
+// idempotent, including restored games and the final tick before a loss.
+export function achievements(s,collection){
+  const stats=s.stats;
+  const evolutions=weapons.filter(id=>evolved(s,id)).length;
+  const values={fang:s.kills,spur:Math.floor(stats.run/60),feather:Math.floor(stats.best/60),
+    lens:s.skills.bolt,hammer:stats.knights,crown:evolutions,cup:s.kills,
+    lantern:6-s.items.filter(i=>i.kind==='shrine').length,totem:weapons.filter(id=>s.skills[id]).length,
+    ring:stats.wolves,shoe:6-s.items.filter(i=>i.kind==='chest').length,mirror:stats.blocks,
+    heart:Number(s.won),horn:s.level,moon:evolutions,compass:s.won?s.size:0};
+  const earned=[];
+  for(const id of relicIds){
+    const progress=collection.progress;
+    if(values[id]<=(progress[id]??0) || unlocked(collection,id)) continue;
+    progress[id]=Math.min(values[id],relicGoals[id]);
+    if(unlocked(collection,id)) earned.push(id);
+  }
+  return earned;
+}
+
+// Version 2 games predate relics. Preserve their drafts and encounters.
+export function migrate(campaign){
+  const old=campaign.collection;
+  const progress={};
+  for(const id of relicIds){
+    const n=old?.progress?.[id];
+    if(Number.isInteger(n) && n>0) progress[id]=Math.min(n,relicGoals[id]);
+  }
+  const collection=campaign.collection={progress,equipped:[]};
+  if(Array.isArray(old?.equipped)){
+    for(const id of new Set(old.equipped)) equip(collection,id);
+  }
+  function restore(s,stage){
+    if(s?.generator!==generator) return;
+    s.difficulty??=difficulty(s.size,stage);
+    s.relics??=[];
+    s.stats??=runStats();
+  }
+  for(const [n,s] of Object.entries(campaign.boards)) restore(s,Number(n));
+  restore(campaign.free);
+  restore(campaign.recordRun?.board);
+}
 const tau=2*Math.PI;
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 const bound=n=>clamp(n,-edge,edge);
@@ -33,7 +92,9 @@ function random(s){
   return s.random/4294967296;
 }
 function spawn(s,kind,angle,r){
-  const hp=kind==='boss' ? 420+35*s.size**2 : Math.ceil(health[kind]*(1+s.tick/9800));
+  const intensity=s.difficulty;
+  const hp=kind==='boss' ? Math.round((660+48*s.size**2)*(1+.34*intensity)) :
+    Math.ceil(health[kind]*(1+s.tick/6500+intensity*Math.min(.65,.15+s.tick/3000)));
   const x=s.x+r*Math.cos(angle),y=s.y+r*Math.sin(angle);
   // At the edge of the forest, reflect the spawn to the inward side.
   s.enemies.push({id:++s.serial,kind,hp,max:hp,
@@ -41,8 +102,9 @@ function spawn(s,kind,angle,r){
     face:x>s.x ? -1 : 1,hit:0,cut:0,cast:30+Math.floor(random(s)*70),rush:0,dx:0,dy:0});
 }
 
-export function create(size,seed){
+export function create(size,seed,stage){
   const s={size,seed,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
+    difficulty:difficulty(size,stage),stats:runStats(),relics:[],
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
     skills:Object.fromEntries(skills.map(id=>[id,Number(id==='bolt')])),
     enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
@@ -68,8 +130,9 @@ export function scenery(seed){
   }
   return rocks;
 }
-export function start(s){
+export function start(s,collection){
   if(lost(s) || s.won || s.offer.length) return false;
+  if(!s.moves && collection) s.relics=collection.equipped.slice();
   s.moves=1;
   return true;
 }
@@ -109,7 +172,9 @@ export function choose(s,id){
   if(id==='shield') s.shield=1;
   if(id==='vacuum') for(const g of s.gems) g.pull=true;
   if(id==='storm') s.second=1;
-  levelUp(s);
+  if(has(s,'horn')) s.horn=true;
+  if(s.bonusDraft){s.bonusDraft=false;offer(s,'chest');}
+  else levelUp(s);
   return true;
 }
 
@@ -126,6 +191,10 @@ function nearest(s,origin,range,skip){
   return result;
 }
 export function blades(s,visit){
+  if(has(s,'moon')){
+    const a=s.tick*.106;
+    visit(s.x+Math.cos(a)*40,s.y+Math.sin(a)*40,a);
+  }
   const n=s.skills.sickle;
   if(!n) return;
   const angle=s.tick*(.065+.009*n)*(1+s.skills.sand*.16);
@@ -136,11 +205,26 @@ export function blades(s,visit){
   }
 }
 function strike(s,e,base,events){
-  if(e.hp<=0) return;
-  const damage=Math.round(base*(1+.23*s.skills.ruby));
+  if(e.hp<=0 || e.ward>0) return;
+  const boss=e.kind==='boss';
+  const execute=has(s,'fang') && e.hp<=.4*e.max;
+  const crush=has(s,'hammer') && (boss || e.kind==='iron');
+  let damage=Math.round(base*(1+.23*s.skills.ruby)*(execute?1.35:1)*(crush?1.22:1));
+  if(boss){
+    const phase=bossPhase(e);
+    const gate=Math.floor(e.max*(3-phase)/3);
+    if(phase<3 && e.hp-damage<=gate){
+      damage=e.hp-gate;
+      e.ward=47;
+      e.cast=45;
+      e.attack=phase===1 ? 2 : 1;
+      e.rush=0;
+      events.push({kind:'phase',x:e.x,y:e.y,r:112});
+    }
+  }
   e.hp-=damage;
   e.hit=6;
-  if(e.hp>0 && e.kind!=='boss'){
+  if(e.hp>0 && !boss && !e.rush){
     e.x+=(e.x-s.x)*.025;
     e.y+=(e.y-s.y)*.025;
   }
@@ -154,7 +238,7 @@ function weaponsFire(s,events){
   const k=s.skills;
   const rate=1+k.sand*.16;
   if(--s.bolt<=0){
-    const target=nearest(s,s,248);
+    const target=nearest(s,s,has(s,'lens')?344:248);
     if(target){
       const fire=evolved(s,'bolt');
       const n=k.bolt+(fire?2:0);
@@ -163,7 +247,7 @@ function weaponsFire(s,events){
       s.bolt=Math.round((26-k.bolt*2)/rate);
       for(let i=0;i<n;i++){
         const a=angle+(i%2?-1:1)*Math.ceil(i/2)*.17;
-        s.bolts.push({x:s.x,y:s.y,dx:Math.cos(a)*7,dy:Math.sin(a)*7,life:41,hit:[],fire});
+        s.bolts.push({x:s.x,y:s.y,dx:Math.cos(a)*7,dy:Math.sin(a)*7,life:has(s,'lens')?56:41,hit:[],fire});
       }
     }
   }
@@ -174,11 +258,12 @@ function weaponsFire(s,events){
       if(e.hp<=0 || distance2(b,e)>(radius[e.kind]+5)**2 || b.hit.includes(e.id)) continue;
       b.hit.push(e.id);
       strike(s,e,12+3*k.bolt,events);
+      if(has(s,'ring')) e.venom=s.tick+120;
       if(b.hit.length>=(b.fire?6:2)){b.life=0;break;}
     }
     if(!b.life) s.bolts.splice(i,1);
   }
-  if(k.sickle) blades(s,(x,y)=>{
+  if(k.sickle || has(s,'moon')) blades(s,(x,y)=>{
     for(const e of s.enemies) if(!e.cut && (x-e.x)**2+(y-e.y)**2<(radius[e.kind]+15)**2){
       strike(s,e,8+4*k.sickle,events);e.cut=13;
     }
@@ -206,41 +291,64 @@ function weaponsFire(s,events){
 
 function hurt(s,damage,events){
   if(s.guard) return;
-  s.guard=44;
+  s.guard=has(s,'feather')?62:44;
   if(s.shield){
     s.shield=0;
+    s.stats.blocks++;
     events.push({kind:'ward',x:s.x,y:s.y,r:48});
   } else {
+    damage=Math.round(damage*(1+s.difficulty*.28));
     s.hp=Math.max(0,s.hp-damage);
     s.hits++;
+    s.stats.streak=0;
+    if(!s.hp && has(s,'heart') && !s.stats.revived){
+      s.stats.revived=true;
+      s.hp=30;s.guard=100;
+      events.push({kind:'rebirth',x:s.x,y:s.y,r:140});
+    }
     events.push({kind:'hurt',x:s.x,y:s.y,value:damage});
   }
 }
+function orb(s,e,a,speed,delay){
+  s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:speed*Math.cos(a),dy:speed*Math.sin(a),life:136,delay});
+}
+function mark(s,x,y,r,duration=61){
+  s.hazards.push({kind:'mark',x,y,r,life:duration,duration});
+}
+// Warning geometry is fixed at cast time. Changing direction can break
+// a predicted attack without requiring a movement-speed upgrade.
 function cast(s,e){
-  const angle=direct(e,s);
+  const angle=direct(e,s),intensity=s.difficulty;
   if(e.kind==='wolf'){
-    e.dx=4.5*Math.cos(angle);e.dy=4.5*Math.sin(angle);
-    e.rush=43;
-    e.cast=165;
+    e.dx=5.2*Math.cos(angle);e.dy=5.2*Math.sin(angle);
+    e.rush=49;e.cast=134;
   }else if(e.kind==='witch'){
-    s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:2.1*Math.cos(angle),dy:2.1*Math.sin(angle),life:155});
-    e.cast=132;
+    orb(s,e,angle,2.35+intensity*.53,19);
+    if(intensity>.55 && s.tick>1800) orb(s,e,angle+(e.id%2?-.35:.35),2.5,19);
+    e.cast=127-Math.floor(21*intensity);
+  }else if(e.kind==='iron'){
+    mark(s,e.x,e.y,73,52);
+    e.cast=155;
   }else if(e.kind==='boss'){
-    const rage=e.hp<=e.max/2;
-    if(e.volley){
-      const n=rage?14:10;
-      for(let i=0;i<n;i++){
-        const a=angle+i*tau/n;
-        s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:2.35*Math.cos(a),dy:2.35*Math.sin(a),life:138});
-      }
+    const phase=bossPhase(e);
+    const attack=(e.attack??0)%(phase===1?2:3);
+    e.attack=attack+1;
+    if(attack===0){
+      mark(s,s.x,s.y,51+4*phase);
+      if(s.running){
+        const lead=32+intensity*13;
+        mark(s,s.x+s.vx*lead,s.y+s.vy*lead,51+5*phase);
+        if(phase>1) mark(s,s.x-s.vx*42,s.y-s.vy*42,52);
+      }else for(const i of [-1,1]) mark(s,s.x+i*117*Math.sin(angle),s.y-i*117*Math.cos(angle),54);
+    }else if(attack===1){
+      const count=8+2*phase;
+      for(let i=0;i<count;i++) orb(s,e,angle+i*tau/count,2.45+.26*phase,25);
     }else{
-      for(let i=-1;i<=1;i++){
-        s.hazards.push({kind:'mark',x:s.x+Math.sin(angle)*109*i,y:s.y-Math.cos(angle)*109*i,
-          r:rage?66:56,life:61});
-      }
+      e.rush=65;
+      e.dx=9.5*Math.cos(angle);e.dy=9.5*Math.sin(angle);
+      if(phase===3) mark(s,s.x,s.y,61);
     }
-    e.volley=!e.volley;
-    e.cast=rage ? 83 : 119;
+    e.cast=133-17*phase-Math.floor(18*intensity);
   }
 }
 
@@ -250,6 +358,9 @@ function reap(s){
     if(e.hp>0) continue;
     s.enemies.splice(i,1);
     s.kills++;
+    if(e.kind==='wolf') s.stats.wolves++;
+    if(e.kind==='iron') s.stats.knights++;
+    if(has(s,'cup') && s.kills%30===0) s.hp=Math.min(s.maxHp,s.hp+4);
     s.points+=e.kind==='boss'?500:10;
     if(e.kind==='boss'){s.won=true;continue;}
     const value=e.kind==='iron'?4:e.kind==='witch'?2:1;
@@ -292,26 +403,36 @@ function pursue(s,events){
     const dx=(s.x-e.x)/d,dy=(s.y-e.y)/d;
     if(Math.abs(dx)>.1) e.face=dx>0?1:-1;
     const kind=e.kind;
-    if((kind==='wolf' || kind==='witch' || kind==='boss') && --e.cast<=0 &&
-        d<(kind==='wolf'?135:220)) cast(s,e);
+    if(e.ward>0) e.ward--;
+    if((kind==='wolf' || kind==='witch' || kind==='boss' || kind==='iron') && --e.cast<=0 &&
+        d<(kind==='wolf'?148:kind==='iron'?98:kind==='boss'?285:224)) cast(s,e);
     if(e.rush>0){
       if(e.rush<=22){e.x+=e.dx;e.y+=e.dy;}
       e.rush--;
     }else{
-      const pace=speed[kind]*(1+Math.min(.56,s.tick/13500))*(kind==='witch' && d<158?0:1);
+      const pace=speed[kind]*(1+Math.min(.58,s.tick/10500)+.19*s.difficulty)*
+        (kind==='witch' && d<158?0:1)*(kind==='boss'?1.06+.13*bossPhase(e):s.frost>0?.46:1);
       const weave=kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) : 0;
       e.x+=pace*(dx+dy*weave);
       e.y+=pace*(dy-dx*weave);
     }
-    if(d<radius[kind]+10) hurt(s,kind==='boss'?25:kind==='iron'||e.rush?17:11,events);
+    if(d<radius[kind]+10) hurt(s,kind==='boss'?27:kind==='iron'||e.rush?18:11,events);
   }
   if(s.tick%2===0) separate(s.enemies);
   for(let i=s.hazards.length-1;i>=0;i--){
     const h=s.hazards[i];
+    if(h.delay>0){h.delay--;continue;}
     h.life--;
     if(h.kind==='orb'){
       h.x+=h.dx;h.y+=h.dy;
-      if(distance2(h,s)<17**2){hurt(s,13,events);h.life=0;}
+      if(distance2(h,s)<17**2){
+        if(has(s,'mirror') && !s.reflect){
+          s.reflect=300;
+          s.bolts.push({x:h.x,y:h.y,dx:-3*h.dx,dy:-3*h.dy,life:50,hit:[],fire:true});
+          events.push({kind:'ward',x:s.x,y:s.y,r:46});
+        }else hurt(s,14,events);
+        h.life=0;
+      }
     }else if(!h.life){
       if(distance2(h,s)<h.r**2) hurt(s,26,events);
       events.push({kind:'blast',x:h.x,y:h.y,r:h.r});
@@ -326,7 +447,8 @@ function collect(s,events){
     const g=s.gems[i];
     const d2=distance2(g,s);
     if(d2<17**2){
-      s.xp+=g.value;
+      s.stats.gems++;
+      s.xp+=g.value*(has(s,'compass') && s.stats.gems%5===0 ? 2 : 1);
       s.gems.splice(i,1);
       events.push({kind:'xp',x:g.x,y:g.y});
     } else if(g.pull || d2<pull*pull){
@@ -339,7 +461,10 @@ function collect(s,events){
     const item=s.items[i];
     if(distance2(s,item)>32**2) continue;
     s.items.splice(i,1);
-    if(item.kind==='chest') offer(s,'chest');
+    if(item.kind==='chest'){
+      if(has(s,'shoe') && s.items.filter(i=>i.kind==='chest').length===5) s.bonusDraft=true;
+      offer(s,'chest');
+    }
     else {
       for(const g of s.gems) g.pull=true;
       s.hp=Math.min(s.maxHp,s.hp+35);
@@ -354,6 +479,12 @@ function horde(s){
   if(s.tick>=s.size*waveTime && !s.boss){
     s.boss=true;
     spawn(s,'boss',random(s)*tau,195);
+    s.enemies.at(-1).cast=48;
+  }
+  if(!s.boss && s.tick%waveTime===696 && wave(s)>=2){
+    mark(s,s.x,s.y,50);
+    const lead=30+s.difficulty*15;
+    if(s.running) mark(s,s.x+s.vx*lead,s.y+s.vy*lead,55);
   }
   // A dense flank once per wave gives piercing and area attacks a target.
   // Keep the other side open so the hunter can circle back for crystals.
@@ -362,7 +493,8 @@ function horde(s){
     const count=14+wave(s)*2;
     for(let i=0;i<count && s.enemies.length<enemyLimit-1;i++){
       const a=angle+((i>>1)-(count/4))*0.099+(i%2)*.046;
-      spawn(s,'bone',a,286+30*(i%2)+random(s)*14);
+      const kind=wave(s)>2 && i%7===0?'iron':wave(s)>1 && i%5===0?'wolf':'bone';
+      spawn(s,kind,a,286+30*(i%2)+random(s)*14);
     }
   }
   if(--s.next>0) return;
@@ -379,7 +511,29 @@ function horde(s){
       v<.93 || n===1 ? 'witch' : 'iron';
     spawn(s,kind,start+i*.47,310+random(s)*70);
   }
-  s.next=Math.max(22,59-5*n-(s.size-3)*2)+(s.boss?14:0);
+  s.next=Math.max(19,56-5*n-Math.round(s.difficulty*12))+(s.boss?10:0);
+}
+
+function relicEffects(s,events){
+  if(s.reflect>0) s.reflect--;
+  if(s.frost>0) s.frost--;
+  if(has(s,'crown') && s.tick%600===0){
+    s.frost=108;
+    events.push({kind:'frost',x:s.x,y:s.y,r:235});
+  }
+  if(has(s,'lantern') && s.tick%720===0){
+    for(const g of s.gems) g.pull=true;
+    events.push({kind:'ward',x:s.x,y:s.y,r:87});
+  }
+  if(has(s,'totem') && s.tick%waveTime===1){
+    for(let i=0;i<12;i++){
+      const a=tau*i/12;
+      s.bolts.push({x:s.x,y:s.y,dx:7*Math.cos(a),dy:7*Math.sin(a),fire:true,life:44,hit:[]});
+    }
+  }
+  if(has(s,'ring') && s.tick%30===0){
+    for(const e of s.enemies) if(e.venom>=s.tick) strike(s,e,4,events);
+  }
 }
 
 export function step(s,dx,dy,events=[]){
@@ -387,19 +541,34 @@ export function step(s,dx,dy,events=[]){
   s.tick++;
   const length=Math.hypot(dx,dy);
   s.running=length>.06;
+  s.stats.best=Math.max(s.stats.best,++s.stats.streak);
+  s.sprint=s.running ? (s.sprint??0)+1 : 0;
+  s.vx=s.vy=0;
   if(s.running){
-    const rate=(2.23+s.skills.boots*.31)/Math.max(1,length);
-    s.x=bound(s.x+dx*rate);
-    s.y=bound(s.y+dy*rate);
+    const rate=(2.23+s.skills.boots*.31)*(has(s,'spur') && s.sprint>120?1.14:1)/Math.max(1,length);
+    s.vx=bound(s.x+dx*rate)-s.x;
+    s.vy=bound(s.y+dy*rate)-s.y;
+    if(s.vx || s.vy) s.stats.run++;
+    s.x+=s.vx;s.y+=s.vy;
     if(Math.abs(dx)>.1) s.face=dx>0 ? 1 : -1;
   }
   if(s.guard) s.guard--;
   if(s.skills.shield && s.tick%(900-150*s.skills.shield)===0) s.shield=1;
   horde(s);
+  if(s.relics.length) relicEffects(s,events);
   weaponsFire(s,events);
   reap(s);
   if(s.won) return;
   pursue(s,events);
+  if(s.horn){
+    for(const e of s.enemies){
+      if(e.kind==='boss' || e.rush || distance2(e,s)>150**2) continue;
+      const a=direct(s,e);
+      e.x+=65*Math.cos(a);e.y+=65*Math.sin(a);
+    }
+    events.push({kind:'ward',x:s.x,y:s.y,r:95});
+    s.horn=false;
+  }
   if(!lost(s)) collect(s,events);
 }
 
@@ -408,6 +577,10 @@ export function canResume(s){
   const point=p=>p && finite(p.x) && finite(p.y);
   const count=n=>Number.isSafeInteger(n) && n>=0;
   return s?.generator===generator && range.allows(s.size) && point(s) && Math.abs(s.x)<=edge && Math.abs(s.y)<=edge &&
+    finite(s.difficulty) && s.difficulty>=0 && s.difficulty<=1 && Array.isArray(s.relics) &&
+    s.relics.length<=2 && s.relics.every(id=>relicIds.includes(id)) && new Set(s.relics).size===s.relics.length &&
+    typeof s.stats?.revived==='boolean' &&
+    [s.stats.run,s.stats.streak,s.stats.best,s.stats.wolves,s.stats.knights,s.stats.blocks,s.stats.gems].every(count) &&
     [s.seed,s.random,s.tick,s.level,s.hints,s.hits,s.xp,s.points,s.kills,s.serial,s.guard,s.shield].every(count) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) &&

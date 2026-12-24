@@ -1,13 +1,20 @@
 import {canvasSession} from '../../shared/canvas-session.js';
-import {translator} from '../../shared/locale.js';
+import {language,translator} from '../../shared/locale.js';
 import {skyfleet,label} from './catalog.js';
-import {controls} from './guide.js';
+import {controls,actions} from './guide.js';
 import {painter} from './view.js';
 import * as model from './model.js';
 
-const ready=label('Торкнися мосту, щоб рушити','Tap the bridge to advance');
+const ready=label('Торкнися мосту для оборони','Tap the bridge to defend');
 const resume=label('Торкнися мосту, щоб продовжити','Tap the bridge to resume');
-const steer=label('Веди лучників до синіх стягів','Lead the archers to blue banners');
+const steer=label('Наведи приціл на орду','Aim at the horde');
+const wave=label('Хвиля {n}','Wave {n}');
+const incoming=label('Ближній бій!','Melee!');
+const boss=label('Полководець','Warlord');
+const cleared=label('Хвилю відбито!','Wave cleared!');
+const upgrade=label('Покращення зброї','Upgrade your bow');
+const speedChange=label('{before} с → {after} с','{before} s → {after} s');
+const speedLimit=label('Залп кожні 0,20 с','Volley every 0.20 s');
 const target=label('Розбий варту полководця','Break the warlord’s guard');
 const warning=label('Вийди з кола!','Leave the circle!');
 const rage=label('Друга хвиля варти','Guard reinforcements');
@@ -17,7 +24,7 @@ const spoils={
   shield:label('Щит на один удар','Shield for one hit'),
   block:label('Щит поглинув удар','Shield blocked a hit')
 };
-const duration={bypass:93,fall:25,spark:11,burst:54,strike:34,damage:43,arrival:33,rage:48};
+const duration={fall:25,spark:11,burst:54,strike:34,slash:16,damage:43,arrival:33,rage:48};
 
 function view({canvas,get,canInteract,change,update}){
   const t=translator(skyfleet.resources);
@@ -26,9 +33,34 @@ function view({canvas,get,canInteract,change,update}){
   let s,guide,drag,frame,previous,notice,until,ending=0,balance=0;
   const keys=new Set();
   const effects=[],events=[];
-  const phase=()=>guide!=null ? 'hint' : !s.moves ? 'ready' :
+  const panel=get('legion-upgrade');
+  for(const kind of model.perks) get('legion-'+kind).onclick=()=>{
+    if(!canInteract() || !model.choose(s,kind)) return;
+    until=effects.length=balance=0;
+    change('match');
+    canvas.focus({preventScroll:true});
+  };
+  canvas.tabIndex=-1;
+  function showChoice(){
+    panel.hidden=!s.upgrade || !canInteract();
+    if(panel.hidden) return;
+    get('hint').disabled=true;
+    for(const kind of model.perks){
+      const button=get('legion-'+kind);
+      const rank=s.weapon[kind];
+      button.disabled=rank>=model.maxRank;
+      button.querySelector('strong').textContent=button.disabled ? 'MAX' : rank+' → '+(rank+1);
+      if(kind==='speed'){
+        const seconds=n=>(model.volleyTicks(n)/60).toFixed(2).replace('.',language==='uk' ? ',' : '.');
+        button.querySelector('small').textContent=button.disabled ? t(speedLimit) :
+          t(speedChange,{before:seconds(rank),after:seconds(rank+1)});
+      }
+    }
+  }
+  const phase=()=>s.upgrade ? 'upgrade' : guide!=null ? 'hint' : !s.moves ? 'ready' :
     !s.archers ? 'loss' : s.passed===s.size ? 'win' : model.fighting(s) ? 'boss' : 'battle';
   function status(){
+    if(s.upgrade) return upgrade;
     if(guide!=null) return resume;
     if(!s.moves) return ready;
     if(model.fighting(s)){
@@ -36,7 +68,7 @@ function view({canvas,get,canInteract,change,update}){
       if(effects.some(e=>e.kind==='rage')) return rage;
       return target;
     }
-    return s.tick<until ? notice : steer;
+    return s.tick<until ? notice : s.melee ? incoming : steer;
   }
   function draw(){
     if(!s) return;
@@ -45,8 +77,13 @@ function view({canvas,get,canInteract,change,update}){
     const x=String(Math.round(s.x*100));
     if(data.aim!==x) data.aim=x;
     if(data.archers!==String(s.archers)) data.archers=s.archers;
+    const n=Math.min(s.size,s.passed+(s.upgrade ? 0 : 1));
+    if(data.wave!==String(n)) data.wave=n;
+    if(data.melee!==String(s.melee)) data.melee=s.melee;
     const message=guide!=null || !s.moves || (model.fighting(s) && model.threatened(s,s.x)) ? t(status()) : '';
-    const bonus=!message && !model.fighting(s) && s.tick<until ? t(notice) : '';
+    const bonus=message || s.upgrade ? '' : s.melee ? t(incoming) :
+      s.tick<until ? t(notice) : s.clear && s.waveAge>222 ? t(cleared) :
+      s.waveAge<72 ? t(model.fighting(s) ? boss : wave,{n}) : '';
     scene.draw(s,effects,guide,message,ending,bonus);
   }
   function stop(){
@@ -56,7 +93,8 @@ function view({canvas,get,canInteract,change,update}){
   }
   function sync(){
     draw();
-    if(!canInteract() || !s.moves || guide!=null) return stop();
+    if(s.upgrade || !panel.hidden) showChoice();
+    if(!canInteract() || !s.moves || guide!=null || s.upgrade) return stop();
     if(frame==null){
       previous??=performance.now();
       frame=requestAnimationFrame(tick);
@@ -90,7 +128,7 @@ function view({canvas,get,canInteract,change,update}){
         until=s.tick+79;
         reward=true;
       }
-      if(reduced.matches && ['spark','fall','bypass','arrival'].includes(e.kind)) continue;
+      if(reduced.matches && ['spark','fall','arrival'].includes(e.kind)) continue;
       e.age=0;
       e.life=duration[e.kind] ?? 45;
       effects.push(e);
@@ -108,7 +146,7 @@ function view({canvas,get,canInteract,change,update}){
     if(launch) change('place');
   }
   canvas.onpointerdown=e=>{
-    if(!s || !canInteract() || drag || e.button!==0) return;
+    if(!s || s.upgrade || !canInteract() || drag || e.button!==0) return;
     const rect=canvas.getBoundingClientRect();
     drag={id:e.pointerId,left:rect.left};
     canvas.setPointerCapture(e.pointerId);
@@ -121,7 +159,7 @@ function view({canvas,get,canInteract,change,update}){
     if(drag?.id===e.pointerId) drag=null;
   };
   function keydown(e){
-    if(!s || !canInteract() || e.altKey || e.ctrlKey || e.metaKey || e.repeat ||
+    if(!s || s.upgrade || !canInteract() || e.altKey || e.ctrlKey || e.metaKey || e.repeat ||
       e.target.closest?.('input,select,textarea,[contenteditable]')) return;
     const move={ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1,Space:0}[e.code];
     if(move==null) return;
@@ -161,7 +199,7 @@ function view({canvas,get,canInteract,change,update}){
 }
 
 export const createSession=context=>canvasSession(context,{
-  ...skyfleet,model,view,controls,live:true,
+  ...skyfleet,model,view,controls,actions,live:true,
   newFree:label('Нова битва','New battle'),
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Кількість хвиль','Number of waves'),

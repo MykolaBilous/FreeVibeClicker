@@ -2,6 +2,7 @@ import {atlas} from '../../shared/scene.js';
 
 export const actors=atlas('skyfleet','actors',4,2);
 export const siege=atlas('skyfleet','siege',4,2);
+export const gear=atlas('skyfleet','gear',4,1);
 
 function tile(w,h,paint){
   const surface=document.createElement('canvas');
@@ -75,7 +76,7 @@ function arrow(flame){
 // All animation frames and lighting accents are cached once per session.
 export function createArt(refresh){
   const art={
-    actors:[],siege:[],ready:false,
+    actors:[],siege:[],gear:[],ready:false,
     shadow:tile(96,96,c=>glow(c,['#120800bb','#25100866','#25100800'],48)),
     embers:tile(96,96,c=>glow(c,['#ffefae','#ff872aae','#ff5b0030','#d62c0000'],48)),
     fire:tile(96,96,c=>{
@@ -93,7 +94,7 @@ export function createArt(refresh){
     portal:portal('#ffcd7f'),curse:portal('#ff5845'),ward:portal('#81c5ee'),
     arrow:arrow(false),torch:arrow(true)
   };
-  let remaining=3;
+  let remaining=4;
   const load=(url,onload)=>{
     const img=new Image();
     img.onload=()=>{
@@ -107,6 +108,12 @@ export function createArt(refresh){
       for(let i=0;i<8;i++) art[key].push(stamp(sheet,img,i));
     });
   }
+  load(gear.url,img=>{
+    for(let i=0;i<4;i++) art.gear.push(tile(84,84,c=>{
+      c.beginPath();c.arc(0,0,42,0,Math.PI*2);c.clip();
+      gear.draw(c,img,i,-42,-42,84,84);
+    }));
+  });
   load('games/skyfleet/bridge.webp',img=>{art.bridge=img;});
   return art;
 }

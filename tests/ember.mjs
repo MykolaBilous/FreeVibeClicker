@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,campaignLength,campaignStage,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as ember from '../app/src/main/assets/games/ember/model.js';
+import {relics} from '../app/src/main/assets/games/ember/relics.js';
 
 const saved=s=>JSON.parse(JSON.stringify(s));
 for(let level=1;level<=campaignLength;level++){
   const s=campaignBoard(ember,level);
   assert.equal(ember.range.allows(campaignStage(level,ember.range)),level<=lastOpenLevel);
-  assert.deepEqual(ember.create(s.size,s.seed),s);
+  assert.deepEqual(ember.create(s.size,s.seed,level),s);
   assert.deepEqual(saved(s),s);
   assert.deepEqual(ember.progress(s),[0,s.size+1]);
   assert.equal(ember.canResume(s),level<=lastOpenLevel);
@@ -126,37 +127,185 @@ restart.hints=ember.limit(restart)+1;
 assert.equal(ember.score(restart),2);
 restart.hits=8;
 assert.equal(ember.score(restart),1);
-for(const invalid of [{generator:1},{enemies:null},{hazards:[null]},{items:[null]},{offer:['bolt']},{skills:{}},{x:Infinity}]){
+for(const invalid of [{generator:1},{enemies:null},{hazards:[null]},{items:[null]},{offer:['bolt']},{skills:{}},
+  {stats:null},{stats:{}},{relics:['fang','fang']},{relics:['no-such-relic']},{x:Infinity}]){
   assert.equal(ember.canResume({...restart,...invalid}),false);
 }
 
-// Complete short and long runs using only joystick movement and legal
-// drafts. These also exercise the actor caps and the entire boss cycle.
+// Prefer open space and useful pickups, avoid telegraphed hazards. A
+// repeating circular input is no longer sufficient for harder stages.
+function steer(s){
+  let best=-Infinity,angle=0;
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    const x=s.x+85*Math.cos(a),y=s.y+85*Math.sin(a);
+    let score=-.005*Math.hypot(x,y)-Math.max(0,Math.abs(x)-925)-Math.max(0,Math.abs(y)-925);
+    for(const e of s.enemies){
+      const d=(e.x-x)**2+(e.y-y)**2;
+      if(d<110**2) score-=Math.min(50,22000/(d+1));
+    }
+    for(const h of s.hazards){
+      const d=(h.x+(h.dx||0)*30-x)**2+(h.y+(h.dy||0)*30-y)**2;
+      if(d<80**2) score-=Math.min(120,80000/(d+1));
+    }
+    for(const c of s.items){
+      if(c.kind==='chest'||s.hp<75) score+=1500/(Math.hypot(c.x-x,c.y-y)+10);
+    }
+    if(score>best){best=score;angle=a;}
+  }
+  return angle;
+}
+
 for(const size of [3,8]){
   const s=ember.create(size,0);
+  s.relics=['feather','cup'];
   ember.start(s);
-  const attacks=new Set(),types=new Set();
-  while(!s.won && !ember.lost(s) && s.tick<11000){
-    const angle=s.tick/77;
+  const attacks=new Set(),types=new Set(),phases=new Set();
+  let angle=0;
+  while(!s.won && !ember.lost(s) && s.tick<13000){
+    if(s.tick%10===0) angle=steer(s);
     ember.step(s,Math.cos(angle),Math.sin(angle));
     if(s.tick===size*ember.waveTime){
       assert.ok(s.boss);
       assert.deepEqual(ember.progress(s),[size,size+1]);
     }
     if(s.boss) for(const h of s.hazards) attacks.add(h.kind);
-    for(const e of s.enemies) types.add(e.kind);
+    for(const e of s.enemies){
+      types.add(e.kind);
+      if(e.kind==='boss') phases.add(ember.bossPhase(e));
+    }
     assert.ok(s.enemies.length<=ember.enemyLimit && s.gems.length<=ember.gemLimit);
     if(!s.won && s.tick%60===0) assert.ok(ember.canResume(saved(s)));
     while(s.offer.length){
       assert.equal(new Set(s.offer).size,3);
-      assert.ok(ember.choose(s,s.offer[0]));
+      const id=['bolt','ruby','sickle','chain','sand','nova','life','shield','boots'].find(id=>s.offer.includes(id));
+      assert.ok(ember.choose(s,id??s.offer[0]));
     }
   }
   assert.equal(s.won,true);
   assert.equal(ember.canResume(s),false);
   assert.deepEqual(ember.progress(s),[size+1,size+1]);
   assert.deepEqual(attacks,new Set(['mark','orb']));
+  assert.deepEqual(phases,new Set([1,2,3]));
   assert.deepEqual(types,new Set(['bone','bat','wolf','iron','witch','boss']));
   assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
 }
-console.log('Ember Watch hordes, controls, drafts, evolutions, saves and bosses passed');
+// Restore every mode from the previous generator-2 save shape, including
+// a player who is choosing an upgrade with a charged ward.
+const legacy=ember.create(3,79);
+delete legacy.stats;delete legacy.difficulty;delete legacy.relics;
+legacy.skills.shield=2;
+Object.assign(legacy,{moves:1,shield:1,offer:['ruby','boots','sand'],reward:'level'});
+const campaign={boards:{12:legacy},free:saved(legacy),recordRun:{board:saved(legacy)}};
+ember.migrate(campaign);
+for(const s of [campaign.free,campaign.boards[12],campaign.recordRun.board]){
+  assert.ok(ember.canResume(s));
+  assert.equal(s.skills.shield,2);
+  assert.ok(ember.choose(s,'boots'));
+  s.hazards=[{kind:'orb',x:0,y:0,dx:0,dy:1,life:90}];
+  ember.step(s,0,0);
+  assert.equal(s.hp,100);
+  assert.equal(s.stats.blocks,1);
+  assert.ok(ember.canResume(saved(s)));
+}
+assert.deepEqual(ember.relicIds,Object.keys(relics));
+assert.equal(ember.relicIds.length,16);
+const vault=campaign.collection;
+assert.equal(ember.equip(vault,'fang'),false);
+const trophy=ember.create(8,0);
+trophy.kills=6;
+assert.deepEqual(ember.achievements(trophy,vault),['fang']);
+assert.deepEqual(ember.achievements(trophy,vault),[]);
+assert.equal(vault.progress.cup,6);
+Object.assign(trophy,{items:[],kills:120,level:18,won:true});
+Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:1});
+Object.assign(trophy.stats,{best:900,run:720,knights:4,wolves:15,blocks:3});
+assert.equal(ember.achievements(trophy,vault).length,15);
+assert.deepEqual(vault.progress,ember.relicGoals);
+assert.ok(ember.equip(vault,'fang'));
+assert.ok(ember.equip(vault,'spur'));
+assert.equal(ember.equip(vault,'hammer'),false);
+const geared=ember.create(3,0);
+ember.start(geared,vault);
+assert.ok(ember.equip(vault,'spur'));
+ember.start(geared,vault);
+assert.deepEqual(geared.relics,['fang','spur'],'active gear cannot change mid-run');
+assert.deepEqual(vault.equipped,['fang']);
+
+function hero(id,kind='bone',range=65){
+  const s=arena();
+  s.relics=[id];
+  const enemy=ember.create(3,17).enemies[0];
+  s.enemies=[{...enemy,x:range,y:0,kind,hp:40,max:100,cast:100}];
+  return s;
+}
+for(const [id,kind,damage] of [['fang','bone',20],['hammer','iron',18]]){
+  const s=hero(id,kind,20);
+  ember.step(s,0,0);
+  assert.equal(s.enemies[0].hp,40-damage);
+}
+const spur=hero('spur');
+spur.sprint=120;
+ember.step(spur,1,0);
+assert.ok(spur.x>2.5);
+for(const [id,hp,guard] of [['heart',30,100],['feather',39,62],['mirror',53,0]]){
+  const s=hero(id);
+  s.hp=id==='heart'?4:53;
+  s.hazards=[{kind:'orb',x:0,y:0,dx:1,dy:0,life:70}];
+  ember.step(s,0,0);
+  assert.equal(s.hp,hp);assert.equal(s.guard,guard);
+  if(id==='mirror') assert.ok(s.bolts.some(b=>b.dx<0 && b.fire));
+  if(id==='heart'){
+    assert.ok(s.stats.revived);
+    s.hp=1;s.guard=0;
+    s.hazards=[{kind:'mark',x:0,y:0,r:100,life:1}];
+    ember.step(s,0,0);assert.ok(ember.lost(s));
+  }
+}
+const lens=hero('lens','bone',300);
+ember.step(lens,0,0);
+assert.ok(lens.bolts[0].life>41);
+const crown=hero('crown');
+crown.tick=599;
+ember.step(crown,0,0);
+assert.ok(crown.frost>0 && crown.enemies[0].x>64.5);
+const cup=hero('cup');
+cup.enemies[0].hp=0;cup.kills=29;cup.hp=90;
+ember.step(cup,0,0);
+assert.equal(cup.hp,94);
+const lantern=hero('lantern');
+lantern.tick=719;
+lantern.gems=[{x:890,y:0,value:1}];
+ember.step(lantern,0,0);
+assert.ok(lantern.gems[0].pull);
+const totem=hero('totem');
+ember.step(totem,0,0);
+assert.equal(totem.bolts.filter(b=>b.fire).length,12);
+const ring=hero('ring','bone',22);
+ring.tick=27;
+ember.step(ring,0,0);
+assert.ok(ring.enemies[0].venom>120);
+ember.step(ring,0,0);ember.step(ring,0,0);
+assert.equal(ring.enemies[0].hp,21);
+const shoe=hero('shoe');
+shoe.items=Array.from({length:6},(_,i)=>({kind:'chest',x:i*100,y:0}));
+ember.step(shoe,0,0);
+ember.choose(shoe,shoe.offer[0]);
+assert.equal(shoe.offer.length,3);
+ember.choose(shoe,shoe.offer[0]);
+assert.equal(shoe.offer.length,0);
+const horn=hero('horn');
+horn.offer=['bolt','ruby','boots'];
+ember.choose(horn,'boots');
+ember.step(horn,0,0);
+assert.ok(horn.enemies[0].x>124);
+const moon=hero('moon');
+let count=0;
+ember.blades(moon,()=>count++);
+assert.equal(count,1);
+const compass=hero('compass');
+compass.stats.gems=4;
+compass.gems=[{x:0,y:0,value:2}];
+ember.step(compass,0,0);
+assert.equal(compass.xp,4);
+console.log('Ember Watch hordes, controls, drafts, evolutions, legacy saves, bosses and 16 relics passed');

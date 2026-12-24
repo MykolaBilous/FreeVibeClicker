@@ -2,7 +2,7 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {stamp} from '../../shared/scene.js';
 import {label} from './catalog.js';
-import {actors,foes,icons,iconIndex} from './sprites.js';
+import {actors,foes,icons,iconIndex,relicArt} from './sprites.js';
 import {evolved,partner,runes,weapons} from './model.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
@@ -26,9 +26,10 @@ export const controls=[
       [icon(icons,3),label('Блискавка + Пісочний годинник','Lightning + Hourglass'),label('Гроза вражає до дев’яти ворогів за раз.','Thunderstorm hits up to nine enemies at once.')]
     ]},
   {label:label('Ніч','Night'),rows:[
+    [icon(relicArt,0),label('Реліквії','Relics'),label('Відкрий «Реліквії» перед стартом або в меню паузи. Виконуй завдання за один забіг. Обери до двох реліквій на наступний забіг. Відкриті речі зберігаються навіть після поразки.','Open Relics before starting or from the pause menu. Complete each task in one run. Equip up to two relics for the next run. Unlocks survive defeat.')],
     [icon(foes,5),label('Скрині','Chests'),label('Золотий покажчик веде до найближчої скрині. Підійди впритул для додаткового вибору.','The gold pointer leads to the nearest chest. Get close for an extra upgrade.')],
     [icon(foes,6),label('Святині','Shrines'),label('Зелений покажчик веде до святині. Вона один раз лікує на 35 і притягує всі кристали.','Follow the green pointer. Each shrine heals 35 and attracts all crystals once.')],
-    [icon(foes,4),label('Лісовий демон','Forest demon'),label('Кожна хвиля триває 15 секунд. Після останньої здолай демона. Виходь із червоних кіл до вибуху. Смерть скидає всі підсилення забігу.','Waves last 15 seconds. Defeat the demon after the last one. Leave red circles before they explode. Death resets all upgrades for this run.')],
+    [icon(foes,4),label('Лісовий демон','Forest demon'),label('Після хвиль по 15 секунд настає бій з демоном. Зміни напрямок, коли бачиш кола або смугу. Шукай просвіт між променями залпу. На межі кожної третини здоров’я демон ненадовго отримує щит.','After the 15-second waves, fight the demon. Change direction when circles or a stripe appear. Dodge between the volley lines. The demon shields briefly after losing each third of its health.')],
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')],
     [actionIcons.stars,'Три зірки',label('Не перевищ ліміт влучань по тобі та підказок. Щит блокує влучання.','Stay within the limit of hits taken plus hints. A shield blocks a hit.')]
   ]}

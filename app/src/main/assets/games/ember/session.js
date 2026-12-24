@@ -1,5 +1,7 @@
 import {canvasSession} from '../../shared/canvas-session.js';
-import {translator} from '../../shared/locale.js';
+import {language,translator} from '../../shared/locale.js';
+import {showDialog} from '../../shared/dialogs.js';
+import {bindCollection,relics} from './relics.js';
 import {ember,label} from './catalog.js';
 import {controls,choices,evolutions} from './markup.js';
 import {painter} from './art.js';
@@ -13,16 +15,29 @@ const boss=label('Лісовий демон','Forest demon');
 const wave=label('Хвиля {n} / {max}','Wave {n} / {max}');
 const shrine=label('Святиня · Зцілення й тяжіння','Shrine · Healing and attraction');
 const warning=label('Наближається демон','The demon approaches');
+const found=label('Відкрито · {name}','Unlocked · {name}');
+const reborn=label('Серце фенікса · +30','Phoenix heart · +30');
+const fury=label('Демон · Фаза {n}','Demon · Phase {n}');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
 
-function view({canvas,get,canInteract,change,update}){
+function view(options){
+  const {canvas,get,canInteract,change,update,campaign}=options;
   const t=translator(ember.resources);
+  const refresh=bindCollection(options,t,showDialog);
+  let linkLanguage=language;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const art=painter(canvas,()=>{if(s) draw();},reduced);
   const panel=choices(canvas,t,accept);
   const keys=new Set(),effects=[],events=[];
   let s,stick,frame,previous,balance,ending,marked,toast,until;
+  function track(){
+    const earned=model.achievements(s,campaign.collection);
+    if(!earned.length) return false;
+    refresh();
+    toast=t(found,{name:t(relics[earned[0]][0])});until=s.tick+108;
+    return true;
+  }
   const phase=()=>s.won?'win':model.lost(s)?'loss':s.offer.length?'offer':marked?'hint':
     !s.moves?'ready':s.boss?'boss':'run';
   function status(){
@@ -57,6 +72,7 @@ function view({canvas,get,canInteract,change,update}){
     }
   }
   function sync(){
+    if(linkLanguage!==language){linkLanguage=language;refresh();}
     const active=canInteract();
     if(!active || s.offer.length || marked) stop();
     get('hint').disabled=!active || !!s.offer.length || marked;
@@ -86,13 +102,16 @@ function view({canvas,get,canInteract,change,update}){
     }
     for(const e of events){
       if(e.kind==='ward' && e.r>100){toast=shrine;until=s.tick+80;}
+      if(e.kind==='rebirth'){toast=reborn;until=s.tick+110;}
+      if(e.kind==='phase'){toast=t(fury,{n:model.bossPhase(s.enemies.find(foe=>foe.kind==='boss'))});until=s.tick+65;}
       if(reduced.matches && e.kind==='xp') continue;
       e.age=0;
       e.life=e.kind==='chain'?11:e.kind==='xp'?9:23;
       effects.push(e);
     }
     if(effects.length>100) effects.splice(0,effects.length-100);
-    if(s.won || model.lost(s) || s.offer.length) change(s.offer.length?'match':undefined);
+    const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
+    if(s.won || model.lost(s) || s.offer.length || earned) change(s.offer.length || earned?'match':undefined);
     else if(s.hits!==hits || s.guard>guard) change('arrowBump');
     else if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
     else animate();
@@ -103,12 +122,13 @@ function view({canvas,get,canInteract,change,update}){
     if(!model.choose(s,s.offer[index])) return;
     const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
     if(evolution){toast=evolutions[evolution];until=s.tick+100;}
+    track();
     change('match');
   }
   function run(){
     if(!s.moves || marked){
       marked=false;
-      model.start(s);
+      model.start(s,campaign.collection);
       change('place');
     }else draw();
   }

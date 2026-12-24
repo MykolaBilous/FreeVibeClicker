@@ -59,3 +59,73 @@
   #ember-pane em { font-size:.72rem; }
   .ember-art { margin:0 auto 6px; width:43px; height:43px; }
 }
+.ember-link, #tools .menu-actions .ember-link {
+  display:flex; gap:10px; align-items:center; width:100%; min-height:48px; padding:5px 10px;
+  color:#ffe1a5; background:linear-gradient(110deg,#193444,#101928); border:1px solid #a9814e;
+}
+#launch .ember-link { margin-bottom:10px; }
+.ember-link strong { margin-left:auto; color:#7ef6cb; font-size:.84rem; }
+.relic-icon {
+  display:block; width:34px; height:34px; min-width:0; min-height:0; padding:0; border-radius:8px;
+  background:#060e1e url("relics.webp") 0 / 400% 400%; border:1px solid #715f49;
+}
+#ember-vault {
+  inset:0; margin:auto;
+  width:min(96%,398px); max-height:calc(100dvh - 12px); overflow:auto;
+  padding:0 13px 10px; border:1px solid #deb46c; border-radius:18px; color:#ffe4ab;
+  background:radial-gradient(ellipse at 40% 24%,#244758,#0d1b2f 55%,#070f1c);
+}
+#ember-vault header, #ember-vault footer { display:flex; align-items:center; gap:8px; padding:6px 0; }
+#ember-vault header { margin-bottom:5px; }
+#ember-vault h2,#ember-vault h3 { margin:0; font:bold 1.19rem system-ui; }
+#ember-vault header strong { margin-left:auto; color:#7ef6cb; }
+#ember-vault .close-button { width:42px; height:42px; min-height:42px; min-width:42px; background:#1b3244; border-color:#566f77; color:#ffe4ab; }
+#ember-vault .close-button::before,#ember-vault .close-button::after { background:#ffe4ab; }
+.relic-body { display:grid; grid-template-columns:1fr; gap:13px; }
+.relic-grid {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px;
+  width:min(100%,44dvh); margin:auto;
+}
+.relic-grid .relic-icon { width:100%; height:auto; aspect-ratio:1; position:relative; }
+.relic-grid .relic-icon[data-unlocked=false] { box-shadow:inset 0 0 0 60px #060a2359; border-color:#36475c; }
+.relic-grid .relic-icon[data-unlocked=true] { border-color:#f5c97d; }
+.relic-grid .relic-icon[aria-pressed=true] { outline:2px solid #8dffe0; outline-offset:1px; }
+.relic-grid .relic-icon[data-unlocked=false]::after {
+  content:''; position:absolute; right:4px; bottom:4px; width:10px; height:8px;
+  background:#b7c7db; border:1px solid #05111a; border-radius:3px;
+}
+.relic-grid .relic-icon[data-unlocked=false]::before {
+  content:''; position:absolute; right:6px; bottom:12px; width:4px; height:4px;
+  border:2px solid #b7c7db; border-bottom:0; border-radius:6px 6px 0 0;
+}
+.relic-grid .relic-icon[data-equipped=true]::after {
+  content:'✓'; position:absolute; right:2px; bottom:2px; color:#062438; background:#6effc8;
+  width:18px; height:18px; font:bold 15px/18px system-ui; border-radius:50%;
+}
+.relic-details { display:grid; align-content:center; gap:8px; }
+.relic-details p { margin:0; font-size:.89rem; line-height:1.3; color:#eef5f5; }
+.relic-task { color:#b6cde3; font-size:.8rem; line-height:1.25; }
+.relic-task > div { display:flex; gap:9px; align-items:center; margin-top:3px; color:#83ffcc; }
+.relic-task progress { height:7px; appearance:none; flex:1; min-width:0; width:0; }
+.relic-task progress::-webkit-progress-bar { background:#273953; border-radius:5px; }
+.relic-task progress::-webkit-progress-value { background:#68e8bd; border-radius:5px; }
+#ember-equip { min-height:42px; padding:6px 8px; background:#f5cb82; border-color:#ffe7b4; color:#0b1b2a; font-size:.9rem; }
+#ember-equip:disabled { opacity:1; background:#203349; border-color:#39475d; color:#c8d9ec; }
+#ember-vault footer { margin-top:8px; border-top:1px solid #37475c; padding:9px 0 0; }
+#ember-vault footer strong { font-size:.86rem; margin-right:auto; }
+#ember-vault footer button { width:40px; height:40px; }
+#ember-vault footer button:disabled { background-image:none; opacity:1; border:1px solid #37465a; color:#78879b; cursor:default; }
+@media (orientation:landscape) and (max-height:540px) {
+  #ember-vault { width:min(97%,710px); }
+  #ember-vault header { margin:0; padding-block:4px; }
+  .relic-body { grid-template-columns:auto 1fr; }
+  .relic-grid { width:min(41vw,calc(100dvh - 128px)); gap:6px; }
+  .relic-details { gap:6px; }
+  #ember-vault footer { padding-top:5px; margin-top:4px; }
+}
+@media (max-height:620px) and (orientation:portrait) {
+  .relic-body { gap:8px; }
+  .relic-grid { width:min(100%,40dvh); }
+  .relic-details { gap:5px; }
+  #ember-vault footer { padding-top:6px; }
+}

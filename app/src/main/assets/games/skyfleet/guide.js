@@ -1,53 +1,79 @@
 import {actionIcons,menuIcon} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
-import {actors,siege} from './art.js';
+import {actors,siege,gear} from './art.js';
 import {label} from './catalog.js';
+import {perks} from './model.js';
 
 const art=(i,x,y,size,sheet=siege)=>stamp(sheet.icon(i),x,y,size);
 const icon=(i,sheet)=>guideDiagram(art(i,80,38,75,sheet));
 const slide=menuIcon('M2 12h20M7 7l-5 5 5 5M17 7l5 5-5 5');
 const double=menuIcon('M7 21V3m-4 6 4-6 4 6m6 12V3m-4 6 4-6 4 6');
-const example=guideDiagram(art(4,28,19,40)+art(3,131,18,35)+
-  art(5,83,16,30,actors)+art(4,67,17,30,actors)+art(6,96,17,30,actors)+
-  art(2,62,54,37,actors)+art(2,99,54,37,actors)+art(2,80,57,37,actors)+
-  '<path d="M45 61H27V42M21 49L27 42L33 49" stroke="#795228" fill="none" stroke-width="3"/>');
+const example=guideDiagram(art(4,20,20,39)+art(3,139,20,33)+
+  [52,74,96,118].map((x,i)=>art(4+i,x,17,29,actors)).join('')+
+  '<path d="M78 50L55 24H111L90 50" fill="#0e9faf44"/>'+
+  '<path d="M60 32L68 45M100 32L94 44M80 30V43" stroke="#21757b" stroke-width="2"/>'+
+  art(2,65,60,31,actors)+art(2,95,60,31,actors)+art(2,80,61,31,actors)+
+  '<path d="M47 60H16M21 55L16 60L21 65M113 60H144M139 55L144 60L139 65" stroke="#7c4b14" fill="none" stroke-width="3"/>');
 const rune=guideDiagram(art(4,80,38,73)+
   '<text x="80" y="44" fill="#ffeda6" font-size="15" font-weight="bold" text-anchor="middle">+12</text>');
+const upgrades=[
+  [label('Сила','Power'),label('+1 до шкоди кожної стріли','+1 damage per arrow')],
+  [label('Темп','Speed'),label('Інтервал між залпами','Time between volleys')],
+  [label('Пробиття','Piercing'),label('Кожна стріла пробиває ще одну ціль','Each arrow pierces one more target')]
+];
+export const actions=`<section id="legion-upgrade" hidden aria-labelledby="legion-title">
+  <h3 id="legion-title">${label('Покращення зброї','Upgrade your bow')}</h3>
+  <p>${label('Обери одне до кінця битви','Choose one for the rest of this battle')}</p>
+  <div>${perks.map((key,i)=>`<button type="button" id="legion-${key}">
+    <span class="legion-gear" style="--column:${i*100/3}%" aria-hidden="true"></span>
+    <span><b>${upgrades[i][0]}</b><small>${upgrades[i][1]}</small></span>
+    <strong></strong></button>`).join('')}</div>
+</section>`;
 export const controls=[
-  {label:label('Загін','Legion'),example:[example,
-    label('Веди загін до синього стяга. Лучники стріляють самі.','Slide to the blue banner. Archers fire automatically.')],rows:[
-    [actionIcons.tap,label('Початок битви','Start the battle'),label('Торкнися мосту, щоб вирушити. Загін рухається до місця дотику по ширині мосту.',
-      'Tap the bridge to advance. Your archers move across the bridge toward your touch.')],
-    [slide,label('Маневр','Steer'),label('Веди пальцем ліворуч або праворуч. На клавіатурі тримай ← або →, A або D.',
-      'Drag left or right. On a keyboard hold ← or →, A or D.')],
-    [icon(2,actors),label('Залп','Volley'),label('Кожен лучник випускає одну стрілу. Загін б’є прямо перед собою. Випущені стріли не змінюють курсу.',
-      'Each archer fires one arrow straight ahead. Arrows already in flight keep their course.')],
-    [actionIcons.hint,label('Підказка','Hint'),label('Лампочка зупиняє час. Золота стрілка вказує на безпечний напрямок. Торкнися поля, щоб продовжити.',
-      'The bulb pauses time. A gold arrow suggests a safe direction. Tap to resume.')]
+  {label:label('Оборона','Defend'),example:[example,
+    label('Веди приціл уздовж шеренги. Лучники стріляють самі.','Slide along the ranks to aim. Archers shoot automatically.')],rows:[
+    [actionIcons.tap,label('Міст','Bridge'),label('Торкнися мосту, щоб почати оборону. Орда наступає хвилями. Знищ усіх ворогів хвилі, щоб зустріти наступну.',
+      'Tap the bridge to defend it. Hordes advance in waves. Defeat every enemy before the next wave.')],
+    [slide,label('Маневр','Steer'),label('Веди пальцем ліворуч чи праворуч або тримай ← чи →, A чи D. Покажи лучникам, який фланг прикривати.',
+      'Drag left or right or hold ← or →, A or D. Direct the archers toward the threatened flank.')],
+    [icon(2,actors),label('Приціл','Aim'),label('Стріли націлюються на ворогів у вузькому секторі. Веди приціл аж до парапету, щоб уразити крайній ряд.',
+      'Archers aim at enemies in a narrow sector. Slide to the parapet to reach the outermost rank.')],
+    [actionIcons.hint,label('Підказка','Hint'),label('Лампочка зупиняє час і позначає ціль золотим вістрям. Торкнися поля, щоб продовжити.',
+      'The bulb pauses time and marks a target in gold. Tap to resume.')]
   ]},
-  {label:label('Здобич','Spoils'),rows:[
-    [rune,label('Підкріплення','Reinforcements'),label('Проведи центр загону через синій портал. Він додає вказану кількість лучників або подвоює стрій. Межа — 48.',
-      'Guide the center of your formation through a blue portal to add archers or double your ranks. The limit is 48.')],
-    [icon(4),label('Заряд порталу','Charge a portal'),label('Сяйво над синім стягом означає, що кожне влучання додає ще одного бійця, аж до +18.',
-      'A glow above a blue banner means each hit adds one more recruit, up to +18.')],
-    [icon(5),label('Прокляття','Curse'),label('Обходь червоний стяг. Число показує, скільки лучників загине.',
-      'Avoid red banners. The number shows how many archers you will lose.')],
-    [icon(3),label('Бочки','Barrels'),label('Спершу знищ захисників, потім розбий бочку стрілами. Її дар діє відразу.',
-      'Clear the guards and shoot the barrel open. Its reward takes effect immediately.')],
+  {label:label('Зброя','Bow'),rows:[
+    [icon(3,gear),label('Вибір зброї','Upgrade choice'),label('Після кожної непарної хвилі обери покращення. Воно діє до кінця битви. Кожне має чотири ступені.',
+      'Choose an upgrade after each odd-numbered wave. It lasts for this battle. Each upgrade has four ranks.')],
+    [icon(0,gear),upgrades[0][0],label('Кожна стріла завдає на 1 більше шкоди. Вогонь потроює нову силу.',
+      'Each arrow deals 1 more damage. Fire triples your upgraded damage.')],
+    [icon(1,gear),upgrades[1][0],label('Між залпами минає приблизно на 0,067 с менше. На четвертому ступені залп лунає кожні 0,2 с.',
+      'Shortens the gap between volleys by about 0.067 s. At rank four, archers fire every 0.2 s.')],
+    [icon(2,gear),upgrades[2][0],label('Стріла проходить крізь ще одного ворога. Спробуй проти щільного строю.',
+      'Arrows pass through one more enemy. Try this against dense ranks.')]
+  ]},
+  {label:label('Здобич','Loot'),rows:[
+    [rune,label('Підкріплення','Reinforcements'),label('Тримай приціл на синьому стязі, поки шкала не заповниться. Він додає лучників або подвоює стрій. Межа — 48.',
+      'Aim at a blue banner until its meter fills. Gain archers or double your formation, up to 48.')],
+    [icon(4),label('Заряд порталу','Charge a portal'),label('Кожне влучання у стяг із сяйвом додає ще одного бійця, аж до +18.',
+      'Each arrow hitting a glowing banner adds another recruit, up to +18.')],
+    [icon(5),label('Прокляття','Curse'),label('Відведи приціл від червоного стяга до заповнення шкали, інакше втратиш лучників.',
+      'Aim away from a red banner before the meter fills or lose archers.')],
+    [icon(3),label('Бочки','Barrels'),label('Розбий бочку стрілами. Її дар діє відразу. Забери здобич до кінця хвилі.',
+      'Shoot a barrel open for an immediate bonus. Collect your loot before the wave ends.')],
     [icon(7),label('Вогняні стріли','Fire arrows'),label('Сагайдак дає потрійну шкоду на 8 секунд.','A quiver triples arrow damage for 8 seconds.')],
     [double,label('Подвійний залп','Double volley'),label('Дві стріли прискорюють стрільбу вдвічі на 8 секунд. Ефект поєднується з вогнем.',
       'Twin arrows double your fire rate for 8 seconds. Combine them with fire arrows.')],
     [icon(6),label('Щит','Shield'),label('Поглинає один удар або прокляття. Можна взяти лише один щит.',
       'Absorbs one hit or curse. You can carry one shield.')]
   ]},
-  {label:label('Бій','Combat'),rows:[
-    [icon(5,actors),label('Орда','Horde'),label('Скелети, які прорвуться до центру загону, завдадуть одного удару за хвилю. Розстріляй їх або відійди вбік.',
-      'Skeletons that reach your center deal one hit per wave. Shoot them or move aside.')],
-    [icon(0),label('Щитоносці','Shield bearers'),label('Тримай вогонь на важких бійцях. Щитоносці й некроманти витримують кілька влучань.',
-      'Concentrate fire on armored units. Shield bearers and necromancers withstand multiple hits.')],
-    [icon(2),label('Полководець','Warlord'),label('Цілься у ватажка й виходь із червоного кола до удару. Втративши половину здоров’я, він кличе варту й атакує швидше.',
-      'Aim at the warlord and leave the red circle before impact. At half health he calls in guards and attacks faster.')],
+  {label:label('Бій','Fight'),rows:[
+    [icon(5,actors),label('Ближній бій','Melee'),label('Уцілілі вороги заходять із флангів і б’ють знову й знову. Розверни приціл на них до удару.',
+      'Survivors close in from the flanks and strike repeatedly. Aim at them before they swing.')],
+    [icon(0),label('Щитоносці','Shield bearers'),label('Щити зупиняють пробивні стріли й гасять вогонь. Удари щитоносців і некромантів забирають по двоє бійців.',
+      'Shields stop piercing arrows and neutralize fire. Shield bearers and necromancers cost you two archers per hit.')],
+    [icon(2),label('Полководець','Warlord'),label('Вийди з червоного кола до удару. Втративши половину здоров’я, полководець кличе варту й атакує швидше. Його синій щит спадає після першого удару.',
+      'Leave the red circle before impact. At half health the warlord calls in guards and attacks faster. His blue shield falls after his first strike.')],
     [actionIcons.stars,'Три зірки',label('Переможи без втрат. Один удар знижує оцінку до двох зірок, наступний — до однієї. Загибель останнього лучника означає поразку.',
       'Win without losses. One hit leaves two stars, a second leaves one. Lose your last archer and the battle ends.')]
   ]}

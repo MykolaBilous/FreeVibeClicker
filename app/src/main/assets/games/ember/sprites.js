@@ -3,6 +3,7 @@ import {atlas} from '../../shared/scene.js';
 export const actors=atlas('ember','actors',4,2);
 export const foes=atlas('ember','foes',4,2);
 export const icons=atlas('ember','skills',4,3);
+export const relicArt=atlas('ember','relics',4,4);
 export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
   kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8};
 
@@ -49,13 +50,23 @@ export function sprites(redraw){
         ctx.imageSmoothingQuality='high';
         if(side){ctx.translate(size,0);ctx.scale(-1,1);}
         atlas.draw(ctx,image,i,0,0,size,size);
-        // Give characters enough separation from the blue forest. Bake
-        // the extra light into the cache, leaving ground props untouched.
+        // Build the rim and dark keyline once for each pose. These cached
+        // silhouettes preserve the new art's detail against foliage and mobs.
         if(prefix==='actor' || prefix==='foe' && i<5){
           ctx.setTransform(1,0,0,1,0,0);
           ctx.globalCompositeOperation='lighter';
-          ctx.globalAlpha=prefix==='actor' && i<4 ? .86 : .46;
+          const hero=prefix==='actor' && i<4;
+          ctx.globalAlpha=hero?.53:.05;
           ctx.drawImage(layer,0,0);
+          const rim=surface(size), brush=rim.getContext('2d');
+          brush.drawImage(layer,0,0);
+          brush.globalCompositeOperation='source-in';
+          ctx.globalCompositeOperation='destination-over';
+          ctx.globalAlpha=1;
+          for(const [width,color] of [[2.35,hero?'#79f5bc':'#ffcd94b3'],[5.2,'#070916e8']]){
+            brush.fillStyle=color;brush.fillRect(0,0,size,size);
+            for(let j=0;j<8;j++) ctx.drawImage(rim,width*Math.cos(j*Math.PI/4),width*Math.sin(j*Math.PI/4));
+          }
         }
         cache[prefix+i+(side?'L':'')]=layer;
       }
@@ -64,6 +75,7 @@ export function sprites(redraw){
   sheet(actors,'actor',8,164,true);
   sheet(foes,'foe',8,204,true);
   sheet(icons,'skill',12,80,false);
+  sheet(relicArt,'relic',16,68,false);
   load('games/ember/moor.webp',image=>{
     const layer=surface(960),ctx=layer.getContext('2d');
     ctx.drawImage(image,0,0,960,960);

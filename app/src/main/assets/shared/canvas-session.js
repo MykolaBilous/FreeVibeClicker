@@ -60,7 +60,7 @@ export function canvasSession(context, game) {
     }
   });
   const canvas = shell.get(id+'-board');
-  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update});
+  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update,campaign,save});
   const observer = new ResizeObserver(()=>{
     if(!state) return;
     view.resize();
