@@ -2,15 +2,17 @@ import {fit} from '../../shared/canvas-session.js';
 import {translator} from '../../shared/locale.js';
 import {label,resources} from './catalog.js';
 import {background,box,cardArt,layout,text} from './art.js';
-import {HOME,STOCK,WASTE,DONE,foundation,movable,play,targets,hint,finishMoves,undo} from './model.js';
+import {HOME,STOCK,WASTE,DONE,foundation,movable,play,touchMoves,hint,finishMoves,undo} from './model.js';
 
 const blocked=label('Спочатку заповни всі стовпчики','Fill all columns first');
 const invalid=label('Сюди не можна покласти карту','You can’t play that here');
 const group=label('Вибери коротший ряд','Choose a shorter run');
 const stuck=label('Спробуй скасувати хід','Try undoing a move');
 const covered=label('Спершу відкрий карту','Uncover the card first');
+const wasteTip=label('Зі скиду бери верхню карту праворуч','Play the rightmost waste card first');
 const stockTip=label('Торкнися колоди','Tap the stock');
 const targetTip=label('Торкнися золотої рамки','Tap the gold outline');
+const selectedCount=label('Вибрано карт: {n}','Cards selected: {n}');
 const moves=label('Ходів: {n}','Moves: {n}');
 const count=label('Добір: {n}','Draw: {n}');
 const cells=label('Комірок: {n}','Cells: {n}');
@@ -20,8 +22,9 @@ export function view({canvas,canInteract,change,get}){
   const t=translator(resources);
   const undoButton=get('cards-undo'), finish=get('cards-finish');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  let s,board,surface,sprite,selected,options=[],mark,press,drag,message,frame,motion,auto;
+  let s,board,surface,sprite,selected,options=new Map(),mark,press,drag,message,frame,motion,auto;
   const status=()=>message ? t(message) : mark ? t(mark[0]===STOCK ? stockTip : targetTip) :
+    selected ? t(selectedCount,{n:drag?.n ?? selected.n}) :
     t({klondike:count,freecell:cells,spider:suits}[s.id],{n:s.size})+'   ·   '+t(moves,{n:s.moves});
 
   function cancel(){
@@ -31,7 +34,7 @@ export function view({canvas,canInteract,change,get}){
   function clear(){
     cancel();
     selected=message=mark=null;
-    options=[];
+    options.clear();
   }
   function resize(){
     const width=canvas.clientWidth, height=canvas.clientHeight;
@@ -63,15 +66,26 @@ export function view({canvas,canInteract,change,get}){
     slots.forEach((slot,i)=>{
       if(i===STOCK) return;
       const pile=s.piles[i];
-      const moving=drag && selected.i===i ? selected.n : motion?.counts[i] ?? 0;
+      const moving=drag && selected.i===i ? drag.n : motion?.counts[i] ?? 0;
       const end=pile.length-moving;
-      const first=i===WASTE ? Math.max(0,pile.length-3) : i>=HOME ? Math.max(0,end-1) : 0;
+      const first=i===WASTE ? board.wasteStart : i>=HOME ? Math.max(0,end-1) : 0;
       for(let j=first;j<end;j++){
         const r=rect(i,j);
         card(j<s.hidden[i] ? 'back' : pile[j],r.x,r.y,j<end-1 && i<HOME ? slot.step : h);
       }
       if(!drag && selected?.i===i) outline(rect(i,pile.length-selected.n),'#57fff0',rect(i));
-      if(options.includes(i)) outline(rect(i),mark || drag?.target===i ? '#ffd24a' : '#c4ff87');
+      if(options.has(i)){
+        const target=rect(i),count=options.get(i);
+        const color=mark || drag?.target===i ? '#ffd24a' : '#c4ff87';
+        outline(target,color);
+        // With tap controls a single card and a longer run may both
+        // have a destination. Show the alternative before the next tap.
+        if(!drag && count!==selected.n){
+          const cx=target.x+w/2,cy=target.y+h-4;
+          box(ctx,cx-14,cy-9,28,18,8,color);
+          text(ctx,'×'+count,cx,cy,13,'#10352d');
+        }
+      }
     });
     if(mark?.[0]===STOCK) outline(slots[STOCK],'#ffd24a');
     const line=status();
@@ -82,8 +96,7 @@ export function view({canvas,canInteract,change,get}){
     }
     text(ctx,line,width/2,height-15,size,message || mark ? '#ffe49e' : '#dbfff1d9',width-18);
     if(drag){
-      const {i,n}=selected,pile=s.piles[i];
-      const step=Math.min(h*.4,slots[i].step);
+      const {i}=selected,{n,step}=drag,pile=s.piles[i];
       box(ctx,drag.x+2,drag.y+5,w,h+step*(n-1),w*.1,'#01162277');
       for(let j=0;j<n;j++) card(pile[pile.length-n+j],drag.x,drag.y+j*step,j<n-1 ? step : h);
     }
@@ -117,14 +130,13 @@ export function view({canvas,canInteract,change,get}){
     finish.disabled=!canInteract();
     draw();
   }
-  function choose(i,n){
-    selected={i,n};
-    options=targets(s,i,n);
+  function choose(i,grip){
+    options=touchMoves(s,i,grip);
+    selected={i,grip,n:options.values().next().value ?? grip};
   }
   function act(move){
     const [i,to,n]=move;
-    const origin=drag ?? board.rect(i,s.piles[i].length-(n ?? 1));
-    const from={...origin,step:board.slots[i].step};
+    const from=drag ?? board.rect(i,s.piles[i].length-(n ?? 1));
     const stock=s.piles[STOCK].length;
     const collected=s.piles[DONE].length;
     clear();
@@ -139,7 +151,7 @@ export function view({canvas,canInteract,change,get}){
       const counts=[];
       if(i!==STOCK) counts[to]=n;
       else if(s.id==='spider') counts.push(...Array(10).fill(1));
-      else counts[WASTE]=Math.min(stock,s.size);
+      else counts[WASTE]=s.wasteCount;
       motion={from,counts,deal:i===STOCK,time:performance.now(),duration:i===STOCK ? 255 : 155};
     }
     change(effect);
@@ -161,8 +173,8 @@ export function view({canvas,canInteract,change,get}){
     if(!hit){clear();return draw();}
     const {i,n}=hit;
     if(i===STOCK) return act([STOCK]);
-    if(selected && options.includes(i)) return act([selected.i,i,selected.n]);
-    if(selected?.i===i && selected.n===n){
+    if(selected && options.has(i)) return act([selected.i,i,options.get(i)]);
+    if(selected?.i===i && selected.grip===n){
       const goal=n===1 && foundation(s,i);
       if(goal) return act(goal);
       clear();
@@ -171,8 +183,9 @@ export function view({canvas,canInteract,change,get}){
     clear();
     if(n<=movable(s,i)){
       choose(i,n);
-      if(!options.length) message=n>1 ? group : invalid;
-    }else if(s.piles[i].length && i<HOME){
+      if(!options.size) message=n>1 ? group : invalid;
+    }else if(i===WASTE && n>1) message=wasteTip;
+    else if(s.piles[i].length && i<HOME){
       message=s.piles[i].length-n<s.hidden[i] ? covered : group;
     }
     draw();
@@ -193,10 +206,18 @@ export function view({canvas,canInteract,change,get}){
       if(Math.hypot(x-press.x,y-press.y)<7) return;
       const {i,n}=press.hit;
       if(n>movable(s,i)){press=null;return;}
+      // Once a run has been selected, it can be picked up anywhere
+      // inside its outline without shortening it on the second touch.
+      const grip=selected?.i===i && n<=selected.grip ? selected.grip : n;
       message=mark=null;
-      choose(i,n);
+      choose(i,grip);
     }
-    drag={x:x-board.w*.5,y:y-board.h*.64,target:board.hit(x,y,true)?.i};
+    const target=board.hit(x,y,true)?.i;
+    const n=options.get(target) ?? selected.n;
+    const step=Math.min(board.h*.4,board.slots[selected.i].step);
+    const lift=board.h*.64+step*(n-press.hit.n);
+    const bottom=board.height-board.h-32-step*(n-1);
+    drag={x:x-board.w*.5,y:Math.max(0,Math.min(y-lift,bottom)),target,n,step};
     schedule();
   };
   canvas.onpointerup=e=>{
@@ -207,7 +228,7 @@ export function view({canvas,canInteract,change,get}){
     if(!drag) return tap(hit);
     const [x,y]=surface.point(e,bounds);
     const to=board.hit(x,y,true)?.i;
-    if(options.includes(to)) return act([selected.i,to,selected.n]);
+    if(options.has(to)) return act([selected.i,to,options.get(to)]);
     clear();
     if(to!=null) message=invalid;
     draw();
@@ -228,8 +249,8 @@ export function view({canvas,canInteract,change,get}){
       if(!mark){message=stuck;draw();return false;}
       const [i,to,n]=mark;
       if(i!==STOCK){
-        selected={i,n};
-        options=[to];
+        selected={i,n,grip:n};
+        options.set(to,n);
       }
       s.hints++;
     },

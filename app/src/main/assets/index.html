@@ -17,7 +17,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 9; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 10; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {

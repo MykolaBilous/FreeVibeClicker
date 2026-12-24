@@ -15,6 +15,7 @@ export function create(id,size,seed,level=0){
   const piles=Array.from({length:DONE+1},()=>[]);
   const hidden=Array(columns(id)).fill(0);
   const s={id,size,seed,level,generator:1,piles,hidden,moves:0,hints:0,history:[]};
+  if(id==='klondike') s.wasteCount=0;
   const random=seededRandom(seed);
   if(level && id==='spider'){
     campaignDeal(s,random,STOCK);
@@ -92,6 +93,9 @@ export function play(s,move){
   const before=piles[DONE].length;
   if(from!==STOCK){
     piles[to].push(...piles[from].splice(-n));
+    // Once the last card in the packet is played, uncover just the
+    // previous top card. Only a new draw fans out another packet.
+    if(from===WASTE) s.wasteCount=waste.length ? Math.max(1,s.wasteCount-1) : 0;
     expose(s,from);
     expose(s,to);
   }else if(s.id==='spider'){
@@ -100,9 +104,11 @@ export function play(s,move){
       expose(s,i);
     }
   }else if(stock.length){
-    for(let i=0;i<s.size && stock.length;i++) waste.push(stock.pop());
+    s.wasteCount=Math.min(s.size,stock.length);
+    for(let i=0;i<s.wasteCount;i++) waste.push(stock.pop());
   }else{
     while(waste.length) stock.push(waste.pop());
+    s.wasteCount=0;
   }
   s.history.push(move);
   s.moves++;
@@ -130,8 +136,11 @@ export function canResume(s,id){
      !Number.isSafeInteger(s.hints) || s.hints<0 || !Array.isArray(s.history) ||
      s.history.length!==s.moves) return false;
   const copy=replay(s,s.moves);
-  return !!copy && JSON.stringify(copy.piles)===JSON.stringify(s.piles) &&
-    JSON.stringify(copy.hidden)===JSON.stringify(s.hidden);
+  if(!copy || JSON.stringify(copy.piles)!==JSON.stringify(s.piles) ||
+    JSON.stringify(copy.hidden)!==JSON.stringify(s.hidden)) return false;
+  // Older saves did not track how many cards were in the last draw.
+  if(id==='klondike') s.wasteCount=copy.wasteCount;
+  return true;
 }
 
 export function foundation(s,from){
@@ -154,6 +163,20 @@ export function targets(s,from,n){
   const result=[];
   for(let to=0;to<STOCK;to++) if(legal(s,[from,to,n])) result.push(to);
   return result;
+}
+
+// A grip on the bottom card may also mean a run ending in that card.
+// A nonempty column accepts at most one rank. If several lengths fit
+// (empty Spider or FreeCell column), keep the explicitly touched length.
+export function touchMoves(s,from,n){
+  const choices=new Map();
+  const max=n===1 ? movable(s,from) : n;
+  for(let count=n;count<=max;count++){
+    for(const to of targets(s,from,count)){
+      if(!choices.has(to)) choices.set(to,count);
+    }
+  }
+  return choices;
 }
 
 export function hint(s){

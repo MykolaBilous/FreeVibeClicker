@@ -3243,6 +3243,108 @@ for(const locale of ['uk-UA','en-US']){
   });
 }
 
+test('Solitaire touch drags move whole runs without breaking single-card moves',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,
+    viewport:{width:360,height:720},deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const client=await page.context().newCDPSession(page);
+  await page.goto(origin+'/index.html');
+  const drag=async ([x,y],[endX,endY])=>{
+    const send=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await send('touchStart',[{x,y}]);
+    await send('touchMove',[{x:(x+endX)/2,y:(y+endY)/2}]);
+    await send('touchMove',[{x:endX,y:endY}]);
+    await send('touchEnd',[]);
+  };
+  for(const [id,size,seed,from,stack,dest,single] of [
+    ['klondike',1,3,0,6,0], // Q♣ on K♥, only the king-led run fits an empty column
+    ['klondike',1,6,4,0,4,cards.HOME+3], // A♦ alone to foundation or on 2♣ to 3♥
+    ['spider',2,0,3,9,4,3],
+    ['freecell',4,8,0,6,1,cards.CELL]
+  ]){
+    const key='free-vibe-clickers:game:'+id+':v1';
+    const s=cards.create(id,size,seed);
+    assert.ok(cards.play(s,[from,stack,1]));
+    await page.evaluate(({key,s})=>localStorage.setItem(key,JSON.stringify({
+      preferredMode:'free',free:s,completed:0,boards:{}
+    })),{key,s});
+    await page.reload();
+    await page.tap('#play-'+id);
+    await page.tap('#resume-free');
+    const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).free,key);
+    const check=async (to,n)=>{
+      const after=structuredClone(s);
+      assert.ok(cards.play(after,[stack,to,n]));
+      assert.deepEqual((await read()).history,after.history,id+' seed '+seed+' to '+to);
+      assert.deepEqual(await read(),after);
+      // Chrome can suppress the next synthetic tap after a fast touch fling.
+      await page.click('#cards-undo');
+      assert.deepEqual(await read(),s);
+    };
+    for(const [width,height] of [[360,720],[640,320]]){
+      await page.setViewportSize({width,height});
+      const canvas=page.locator('#'+id+'-board');
+      await page.waitForFunction(sel=>{
+        const c=document.querySelector(sel);
+        return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
+      },'#'+id+'-board');
+      const bounds=await canvas.boundingBox();
+      const table=cardLayout(s,bounds.width,bounds.height);
+      const point=(i,n=1)=>{
+        const r=table.rect(i,s.piles[i].length-n);
+        return [bounds.x+r.x+r.w/2,bounds.y+r.y+(n===1 ? r.h : r.step)/2];
+      };
+      await drag(point(stack),point(dest));
+      await check(dest,2);
+      await page.touchscreen.tap(...point(stack));
+      await page.touchscreen.tap(...point(dest));
+      await check(dest,2);
+      await page.touchscreen.tap(...point(stack,2));
+      await drag(point(stack),point(dest));
+      await check(dest,2);
+      if(single!=null){
+        await drag(point(stack),point(single));
+        await check(single,1);
+      }
+    }
+    await page.click('#pause');
+    await page.click('#leave');
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('Klondike never plays a different card when a covered waste card is tapped',async t=>{
+  const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,
+    viewport:{width:320,height:568},reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-klondike');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  await page.tap('#size-grid [value="3"]');
+  await page.fill('#seed-input','5');
+  await page.tap('#start-mode');
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:klondike:v1')).free);
+  const bounds=await page.locator('#klondike-board').boundingBox();
+  const expected=cards.create('klondike',3,5);
+  const table=()=>cardLayout(expected,bounds.width,bounds.height);
+  const touch=r=>page.touchscreen.tap(bounds.x+r.x+r.w*.2,bounds.y+r.y+r.h*.5);
+  await touch(table().rect(cards.STOCK));
+  cards.play(expected,[cards.STOCK]);
+  assert.deepEqual(await read(),expected);
+  await touch(table().rect(cards.WASTE,0));
+  await touch(table().rect(4));
+  assert.deepEqual(await read(),expected);
+  await touch(table().rect(cards.WASTE));
+  await touch(table().rect(4));
+  assert.ok(cards.play(expected,[cards.WASTE,4,1]));
+  assert.deepEqual(await read(),expected);
+});
+
 test('Reef ends a stranded one-card deal on the last draw or play',async t=>{
   const draw='draw';
   for(const free of [false,true]){

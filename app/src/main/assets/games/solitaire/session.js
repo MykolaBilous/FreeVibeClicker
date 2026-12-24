@@ -12,7 +12,8 @@ const card=(r,i)=>`<svg aria-hidden="true" viewBox="-52 -52 104 104" width="39" 
 
 function guide(id){
   const spider=id==='spider', free=id==='freecell';
-  const example=guideDiagram(`<g transform="translate(34 38) scale(.68)">${cardSvg('7',spider ? 0 : 1)}</g>
+  const example=guideDiagram(`<g transform="translate(34 25) scale(.46)">${cardSvg('7',spider ? 0 : 1)}</g>
+    <g transform="translate(34 51) scale(.46)">${cardSvg('6',0)}</g>
     <path d="M67 38h24l-9-9m9 9-9 9" fill="none" stroke="#09715b" stroke-width="5" stroke-linejoin="round"/>
     <g transform="translate(126 38) scale(.68)">${cardSvg('8',0)}</g>`);
   const goal=spider ?
@@ -29,8 +30,8 @@ function guide(id){
     [menuIcon('M4 5h13v17H4zM8 2h12v16M8 13h5m-2-3 3 3-3 3'),label('Колода','Stock'),
       spider ? label('Заповни порожні стовпчики й торкнися колоди. На кожен стовпчик ляже одна карта. Число показує, скільки роздач залишилось.',
         'Fill all empty columns and tap the stock. Each column gets one card. The number shows the deals left.') :
-      label('Торкнися колоди для добору. Грати можна лише верхньою картою скиду. Торкнися кругової стрілки, щоб перегорнути скид.',
-        'Tap the stock to draw. Only the top waste card is playable. Tap the circular arrow to recycle the waste.')];
+      label('Торкнися колоди, щоб узяти 1 або 3 карти. Якщо карт менше, візьми залишок. Зі скиду бери верхню карту праворуч. Кругова стрілка повертає скид у колоду.',
+        'Draw 1 or 3 cards, or all that remain if fewer are left. Only the rightmost waste card is playable. Tap the circular arrow to recycle the waste.')];
   const rule=spider ?
     label('Можна класти на карту будь-якої масті, на один ранг старшу. Разом рухаються тільки карти однієї масті за спаданням. У порожній стовпчик можна покласти будь-яку карту.',
       'Play on a card one rank higher in any suit. Only descending runs of one suit move together. Any card can start an empty column.') :
@@ -39,11 +40,11 @@ function guide(id){
     label('Чергуй кольори за спаданням. На порожнє місце клади короля або ряд із королем. Верхню карту основи можна повернути на поле.',
       'Alternate colors in descending order. Only a king or a run starting with a king can fill an empty column. You can play a foundation card back onto the board.');
   return [
-    {label:'Ходи',example:[example,spider ? label('Поклади 7 на 8 будь-якої масті.','Play a 7 on any 8.') :
-      label('Поклади червону 7 на чорну 8.','Play a red 7 on a black 8.')],rows:[
+    {label:'Ходи',example:[example,spider ? label('Перенеси 7 і 6 однієї масті на 8.','Move a suited 7 and 6 onto an 8.') :
+      label('Перенеси червону 7 разом із чорною 6 на чорну 8.','Move the red 7 and black 6 together onto the black 8.')],rows:[
       [actionIcons.tap,label('Перенесення','Moving cards'),
-        label('Перетягни карту або торкнися її, а потім підсвіченого місця. Для всього ряду вибери його першу карту.',
-          'Drag a card, or tap it and then a highlighted spot. Select the first card of a run to move it together.')],
+        label('Перетягни першу карту ряду або торкнися її, а потім цілі. Якщо взятися за нижню карту, гра підбере довжину ряду для вибраного місця.',
+          'Drag the first card of a run, or tap it and then its destination. If you grab the bottom card, the game picks the run that fits the target.')],
       [card('8',0),label('Стовпчики','Columns'),rule],
       goal,special
     ]},

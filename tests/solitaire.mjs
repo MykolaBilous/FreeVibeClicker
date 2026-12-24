@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
-import {rules,create,play,legal,hint,progress,undo,capacity,finishMoves,movable,
+import {rules,create,play,legal,hint,progress,undo,capacity,finishMoves,movable,touchMoves,
   HOME,STOCK,WASTE,CELL,DONE} from '../app/src/main/assets/games/solitaire/model.js';
 import {layout} from '../app/src/main/assets/games/solitaire/art.js';
 
@@ -51,6 +51,12 @@ for(const id of ['klondike','freecell','spider']){
         checkLayout(s,428,314);
       }
       const next=hint(s);
+      if(next?.length===3){
+        const [from,to,n]=next;
+        assert.equal(touchMoves(s,from,n).get(to),n);
+        // Occupied columns and king-only gaps admit just one run length.
+        if(s.piles[to].length || id==='klondike') assert.equal(touchMoves(s,from,1).get(to),n);
+      }
       const finish=finishMoves(s);
       if(finish){
         auto=true;
@@ -72,17 +78,50 @@ for(const id of ['klondike','freecell','spider']){
   }
 }
 
-// A draw of three turns up the last card first. Recycling preserves order.
+for(const [level,size] of [[1,1],[42,1],[43,3],[84,3]]){
+  assert.equal(campaignBoard(rules('klondike'),level).size,size);
+}
+// Only the newest packet should fan out, and only its top card plays.
 for(const size of [1,3]){
   const s=create('klondike',size,77);
   const stock=s.piles[STOCK].slice();
   assert.ok(play(s,[STOCK]));
   assert.equal(s.piles[WASTE].at(-1),stock.at(-size));
-  while(s.piles[STOCK].length) assert.ok(play(s,[STOCK]));
+  while(s.piles[STOCK].length){
+    assert.ok(play(s,[STOCK]));
+    assert.equal(s.wasteCount,size);
+    assert.equal(movable(s,WASTE),1);
+    const table=layout(s,358,529);
+    const r=table.slots[WASTE];
+    assert.equal(table.hit(r.x+4,r.y+10).n,size);
+    assert.equal(table.hit(table.rect(WASTE).x+4,r.y+10).n,1);
+  }
   assert.ok(play(s,[STOCK]));
+  assert.equal(s.wasteCount,0);
   assert.deepEqual(s.piles[STOCK],stock);
   assert.ok(undo(s));
   assert.equal(s.piles[WASTE].length,24);
+}
+// Playing one or two cards before recycling leaves a short final packet.
+for(const taken of [1,2]){
+  const s=create('klondike',3,20);
+  play(s,[STOCK]);
+  for(const to of [1,6].slice(0,taken)) assert.ok(play(s,[WASTE,to,1]));
+  assert.equal(s.wasteCount,3-taken);
+  while(s.piles[STOCK].length) assert.ok(play(s,[STOCK]));
+  assert.ok(play(s,[STOCK]));
+  assert.equal(s.piles[STOCK].length,24-taken);
+  for(let i=0;i<7;i++) assert.ok(play(s,[STOCK]));
+  const before=structuredClone(s);
+  assert.ok(play(s,[STOCK]));
+  assert.equal(s.wasteCount,3-taken);
+  assert.equal(s.piles[STOCK].length,0);
+  const legacy=structuredClone(s);
+  delete legacy.wasteCount;
+  assert.ok(rules('klondike').canResume(legacy));
+  assert.deepEqual(legacy,s);
+  assert.ok(undo(legacy));
+  assert.deepEqual(legacy,before);
 }
 {
   const s=create('klondike',1,47);
@@ -93,6 +132,12 @@ for(const size of [1,3]){
   assert.ok(!legal(s,[0,1,1]));
   s.piles[2]=[38];
   assert.ok(legal(s,[0,2,1]));
+  assert.equal(touchMoves(s,0,1).get(1),2);
+  assert.equal(touchMoves(s,0,1).get(2),1);
+  assert.ok(!touchMoves(s,0,2).has(2),'An explicit group must never be split');
+  s.hidden[0]=1;
+  assert.ok(!touchMoves(s,0,1).has(1),'Never pick up a hidden king');
+  s.hidden[0]=0;
   s.piles[2]=[25];
   assert.ok(!legal(s,[0,2,1]));
   s.piles[2]=[0];
@@ -108,6 +153,8 @@ for(const size of [1,3]){
   assert.equal(capacity(s,1),5);
   assert.equal(capacity(s,2),10);
   assert.ok(!legal(s,[0,1,6]));
+  assert.equal(touchMoves(s,0,1).get(1),1);
+  assert.ok(!touchMoves(s,0,6).has(1));
   assert.ok(legal(s,[0,1,5]));
   s.piles[2]=[];
   assert.ok(legal(s,[0,1,6]));
@@ -123,6 +170,9 @@ for(const size of [1,3]){
   s.piles[0]=[5,17,16];
   assert.equal(movable(s,0),2);
   s.piles[1]=[5];
+  s.piles[2]=[6];
+  assert.equal(touchMoves(s,0,1).get(1),2);
+  assert.ok(!touchMoves(s,0,1).has(2),'Mixed-suit runs cannot travel as a group');
   assert.ok(play(s,[0,1,2]));
   s.piles[2]=[];
   assert.ok(!legal(s,[STOCK]));

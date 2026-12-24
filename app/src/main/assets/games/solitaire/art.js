@@ -14,6 +14,7 @@ export function layout(s,width,height){
   const y=top+h+Math.max(12,Math.min(height*(tall ? .09 : .046),52));
   const space=height-y-h-32;
   const slots=[];
+  const wasteStart=s.piles[WASTE].length-(s.wasteCount ?? 0);
   const slot=(i,col)=>slots[i]={x:x(col),y:top,w,h,step:0,back:0};
   if(s.id!=='freecell') slot(STOCK,0);
   if(s.id==='klondike') slot(WASTE,1);
@@ -27,7 +28,7 @@ export function layout(s,width,height){
   }
   function rect(i,j=s.piles[i].length-1){
     const r=slots[i],down=s.hidden[i] ?? 0;
-    if(i===WASTE) return {...r,x:r.x+Math.max(0,j-Math.max(0,s.piles[i].length-3))*w*.44};
+    if(i===WASTE) return {...r,x:r.x+Math.max(0,j-wasteStart)*w*.44};
     return {...r,y:r.y+Math.min(down,Math.max(0,j))*r.back+Math.max(0,j-down)*r.step};
   }
   function hit(px,py,drop=false){
@@ -41,10 +42,11 @@ export function layout(s,width,height){
       const pile=s.piles[i];
       let n=1;
       if(table) while(n<pile.length && py<rect(i,pile.length-n).y) n++;
+      if(i===WASTE) while(n<pile.length-wasteStart && px<rect(i,pile.length-n).x) n++;
       return {i,n};
     }
   }
-  return {slots,rect,hit,x,w,h,top,y,width,height};
+  return {slots,rect,hit,x,w,h,top,y,width,height,wasteStart};
 }
 
 export function box(ctx,x,y,w,h,r,fill,line,weight=1){
