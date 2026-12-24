@@ -1,6 +1,6 @@
 import {fit} from '../../shared/canvas-session.js';
 import {createArt} from './art.js';
-import {aimRadius,barrel,bossDepth,clamp,fighting,guarded,holdTime,interval,perks,ranks as formationLayout,warningTime} from './model.js';
+import {aimRadius,barrel,bossDepth,clamp,fighting,guarded,holdTime,interval,perks,ranks as formationLayout,warningProgress} from './model.js';
 
 const ivory='#fff3cf',gold='#f8cc77',ink='#17130ff0';
 export function painter(canvas,reduced,refresh){
@@ -160,7 +160,7 @@ export function painter(canvas,reduced,refresh){
     const b=s.boss,d=bossDepth(s);
     const size=Math.min(span*.59,h*(landscape ? .218 : .216))*(b.stage===2 ? 1.08 : 1);
     const x=X(b.x),y=Math.max(Y(d),size+(landscape ? 59 : 96)*unit);
-    const power=b.attack>0 ? 1-b.attack/warningTime(s) : 0;
+    const power=warningProgress(s);
     image(art.shadow,x,y,size*1.2,size*.46);
     if(b.stage===2) image(art.embers,x,y-size*.44,size*1.6);
     image(art.siege[2],x,y-size*.49+Math.sin(clock*.11)*unit*2,size);

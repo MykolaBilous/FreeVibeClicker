@@ -323,8 +323,11 @@ function strike(s,a,effects){
   return false;
 }
 
-export function warningTime(s){
-  return 82-Math.floor(18*difficulty(s))-(s.boss.stage===2 ? 8 : 0);
+function warningTime(s){
+  return 82-Math.floor(18*difficulty(s))-(s.boss.attackStage===2 ? 8 : 0);
+}
+export function warningProgress(s){
+  return s.boss.attack>0 ? clamp(1-s.boss.attack/warningTime(s),0,1) : 0;
 }
 function attack(s,effects){
   const b=s.boss;
@@ -332,7 +335,7 @@ function attack(s,effects){
   b.x+=clamp(b.target-b.x,-.013,.013);
   if(b.attack>0){
     if(b.attack===1){
-      if(threatened(s,s.x)) hit(s,effects,6+3*b.stage);
+      if(threatened(s,s.x)) hit(s,effects,6+3*(b.attackStage??b.stage));
       effects.push({kind:'strike',x:b.mark,radius:b.radius});
       b.turn++;
       const inset=.16+.08*(b.turn%2);
@@ -340,6 +343,8 @@ function attack(s,effects){
       b.attack=-Math.round(90-difficulty(s)*19-b.stage*6);
     }else b.attack--;
   }else if(b.age>72 && ++b.attack>=0){
+    // A transition at half health must not shorten a wind-up already in progress.
+    b.attackStage=b.stage;
     b.mark=s.x;
     b.radius=b.stage===1 ? .17 : .245;
     b.attack=warningTime(s);
@@ -399,5 +404,6 @@ export function canResume(s){
       Number.isFinite(a.dx) && a.dd>0 && Number.isFinite(a.dd) && int(a.delay,0,3) && int(a.ttl,1,48) &&
       int(a.power,1,15) && int(a.pierce,0,maxRank) && list(a.seen,maxRank,id=>int(id,1))) &&
     b && int(b.max,1) && int(b.hp,1,b.max) && int(b.age) && position(b.x) && position(b.mark) &&
-    position(b.radius) && position(b.target) && int(b.turn) && int(b.stage,1,2) && int(b.attack,-90,82);
+    position(b.radius) && position(b.target) && int(b.turn) && int(b.stage,1,2) && int(b.attack,-90,82) &&
+    (b.attackStage===undefined || int(b.attackStage,1,2));
 }

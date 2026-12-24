@@ -204,6 +204,31 @@ assert.equal(boss.archers,12);
 assert.ok(!game.guarded(boss));
 assert.ok(impact.some(e=>e.kind==='strike'));
 
+// An arrow crosses half health on the very tick the first telegraph appears.
+// Its radius and damage must use the original cast until the strike lands.
+const transition=campaignBoard(game,12);
+transition.passed=transition.size-1;
+transition.units=[];
+transition.gifts=[];
+transition.boss.age=72;
+transition.boss.hp=Math.floor(transition.boss.max/2)+1;
+transition.arrows=[{x:.5,d:.5,dx:0,dd:.038,delay:0,power:1,fire:false,pierce:0,seen:[],ttl:10}];
+game.steer(transition,.5);
+advance(transition,1);
+assert.equal(transition.boss.stage,2);
+assert.equal(transition.boss.attackStage,1);
+assert.equal(game.warningProgress(transition),0);
+const midCast=snapshot(transition);
+assert.ok(game.canResume(midCast));
+const duration=midCast.boss.attack;
+for(let k=1;k<duration;k++){
+  advance(midCast,1);
+  assert.ok(Math.abs(game.warningProgress(midCast)-k/duration)<1e-6);
+}
+advance(midCast,1);
+assert.equal(midCast.archers,7);
+assert.equal(game.warningProgress(midCast),0);
+
 const legacy={generator:1,seed:15,size:8,level:4,ships:9,passed:1};
 const lastVersion={generator:2,seed:15,size:8,level:4,archers:15,passed:3};
 const old={completed:3,stars:{3:2},boards:{4:legacy},free:lastVersion,recordRun:{board:legacy,streak:4}};
