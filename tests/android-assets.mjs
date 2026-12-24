@@ -10,7 +10,7 @@ for (const change of ['orientation', 'screenSize', 'smallestScreenSize', 'screen
 const activity = await readFile(new URL('java/com/freevibeclickers/game/MainActivity.java', main), 'utf8');
 const paths = new Set([...activity.matchAll(/case "\/([^"]+)":/g)].map(match => match[1]));
 for (const file of await readdir(new URL('assets/', main), {recursive: true})) {
-  if (/\.(js|png|webp|mp3|ogg|woff2)$/.test(file)) {
+  if (/\.(js|css|png|webp|mp3|ogg|woff2)$/.test(file)) {
     assert.ok(paths.has(file.replaceAll('\\', '/')), `WebView cannot load ${file}`);
   }
 }

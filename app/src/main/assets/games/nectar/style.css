@@ -1,0 +1,44 @@
+.board:has(#nectar-board) {
+  background: linear-gradient(#092f4391,#06263940 28%,#10233e52 70%,#06283f8a),
+    url("garden.webp") center / cover, radial-gradient(ellipse at 50% 34%,#3d7774,#123149 72%);
+}
+#game .board #nectar-area {
+  inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#nectar-area ~ .game-topbar :is(.level-tasks,.level-readout,.icon-button),
+#nectar-area ~ .game-footer button {
+  background:#083a3deb; border:1px solid #aae4bd85; color:#fffce2;
+  box-shadow:0 3px 0 #041b27a8, inset 0 1px 0 #c4f8d327;
+}
+#nectar-area ~ .game-topbar .level-readout { min-width:103px; text-align:center; }
+#nectar-area ~ .game-topbar .level-tasks-toggle {
+  min-height:36px; background:#276051b8; color:#fffce2; border:0; padding:5px 8px;
+}
+#nectar-area ~ .game-topbar .task-mark { color:#ffd877; background:#a4e9af26; }
+#nectar-area ~ .game-topbar .task-count { color:#ffedaf; font-size:.75rem; }
+#nectar-area ~ .game-topbar .level-tasks ul { padding:6px; gap:5px; }
+#nectar-area ~ .game-topbar progress::-webkit-progress-bar { background:#295c5f; }
+#nectar-area ~ .game-topbar progress::-webkit-progress-value { background:#a6ee85; }
+#nectar-area ~ .game-topbar #hint {
+  color:#663619; background:linear-gradient(#ffed93,#ffb548); border-color:#fff3c5;
+}
+#nectar-area ~ .game-footer button { padding-inline:8px; font-size:.83rem; }
+#nectar-area ~ .game-footer button:disabled { opacity:.74; color:#bddbd2; }
+@media (max-width:370px) {
+  #nectar-area ~ .game-topbar .task-title { font-size:.68rem; }
+}
+@media (orientation:landscape) {
+  #game #nectar-area ~ .game-topbar { width:122px; grid-template-columns:1fr; gap:6px; }
+  #nectar-area ~ .game-topbar .hud { justify-items:stretch; }
+  #nectar-area ~ .game-topbar .hud-actions button { flex:1; }
+  #nectar-area ~ .game-topbar .task-title { font-size:.68rem; }
+  #nectar-area ~ .game-footer { width:122px; grid-template-areas:'actions' 'help'; grid-template-columns:1fr; }
+  #nectar-area ~ .game-footer button { width:100%; padding-inline:4px; font-size:.8rem; }
+}
+@media (orientation:landscape) and (max-height:400px) {
+  #nectar-area ~ .game-topbar .level-tasks-toggle { min-height:27px; font-size:.66rem; }
+  #nectar-area ~ .game-topbar :is(.task-title,progress) { display:none; }
+  #nectar-area ~ .game-topbar .level-task { justify-content:space-between; }
+  #nectar-area ~ .game-topbar .level-readout { padding:3px; font-size:.72rem; }
+  #nectar-area ~ .game-footer button { min-height:42px; }
+}

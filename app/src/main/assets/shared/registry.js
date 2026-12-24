@@ -3,6 +3,9 @@ import {cardGames} from '../games/solitaire/catalog.js';
 import {grove} from '../games/grove/catalog.js';
 import {orbit} from '../games/orbit/catalog.js';
 import {starpaws} from '../games/starpaws/catalog.js';
+import {ember} from '../games/ember/catalog.js';
+import {skyfleet} from '../games/skyfleet/catalog.js';
+import {nectar} from '../games/nectar/catalog.js';
 import {coverSvg} from '../games/shop/art.js';
 import {shopEnglish} from '../games/shop/locales.js';
 import {cubeEnglish} from '../games/arrow-cube/locales.js';
@@ -27,5 +30,6 @@ games.push({
   alt:'Бій із колоною різнокольорових снарядів навколо вежі з поворотною гарматою',
   resources:bastionEnglish, load:()=>import('../games/bastion/session.js')
 });
+games.push(ember,skyfleet,nectar);
 games.push({...reef,genre:'cards'},{...grove,genre:'puzzle'},{...orbit,genre:'arcade'},starpaws);
 games.push(...cardGames);

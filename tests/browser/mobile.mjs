@@ -10,6 +10,8 @@ import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
+import {layout as nectarLayout} from '../../app/src/main/assets/games/nectar/art.js';
+import {solve as nectarSolution} from '../../app/src/main/assets/games/nectar/model.js';
 import { chromium } from 'playwright-core';
 import { freeBoard, campaignBoard } from '../../app/src/main/assets/games/shop/model.js';
 import { freeLevel, makeLevel } from '../../app/src/main/assets/model.js';
@@ -131,7 +133,11 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 11);
+  assert.equal((await results()).length, 14);
+  for (const [query,id] of [['роуглайк','ember'],['airships','skyfleet'],['переливання','nectar']]) {
+    await page.fill('#search',query);
+    assert.deepEqual(await results(),[id]);
+  }
   await page.fill('#search', '  OrBiT ');
   assert.deepEqual(await results(), ['orbit']);
   await page.fill('#search', 'лісов');
@@ -143,7 +149,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#filters [value=arcade]');
   await tap('#filters [value=az]');
   await tap('#filters .primary');
-  assert.deepEqual(await results(), ['orbit','color-bastion','starpaws']);
+  assert.deepEqual(await results(), ['ember','orbit','color-bastion','starpaws','skyfleet']);
   await tap('#account');
   await tap('#tycoon');
   await back();
@@ -154,7 +160,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.equal(await page.innerText('#level-name'), 'Level 0');
   assert.equal(await page.textContent('#profile .preference strong'), 'Tycoon mode');
   assert.equal(await page.innerText('#story'), 'Story');
-  assert.deepEqual(await results(), ['color-bastion','orbit','starpaws']);
+  assert.deepEqual(await results(), ['color-bastion','ember','skyfleet','orbit','starpaws']);
   await page.setViewportSize({width:667,height:320});
   await tap('#filter');
   assert.doesNotMatch(await page.innerText('#filters'), /[а-яіїєґ]/i);
@@ -2148,7 +2154,8 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit', 'starpaws',
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'ember', 'skyfleet', 'nectar',
+    'reef', 'grove', 'orbit', 'starpaws',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
@@ -2708,6 +2715,151 @@ async function tapReef(page,state,action){
   await page.touchscreen.tap(x+card.x+card.w/2,y+card.y+card.h/2);
 }
 
+for (const locale of ['uk-UA','en-US']) {
+  test('Ember, Skyfleet and Nectar show illustrated controls in both orientations · '+locale,async t=>{
+    const portrait={width:320,height:568}, landscape={width:568,height:320};
+    const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,
+      deviceScaleFactor:2,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(6000);
+    const errors=[], uk=locale==='uk-UA';
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('response',r=>{if(r.status()>=400) errors.push(r.url());});
+    await page.goto(origin+'/index.html');
+    for (const id of ['ember','skyfleet','nectar']) {
+      const card=page.locator('[data-game='+id+']');
+      await page.setViewportSize(portrait);
+      const cover=card.locator('img.game-cover');
+      assert.ok(await cover.evaluate(async img=>{await img.decode();return img.naturalWidth>=320;}));
+      assert.equal(/[а-яіїєґ]/i.test(await cover.getAttribute('alt')),uk,id);
+      await card.locator('.primary').tap();
+      assert.equal(/[а-яіїєґ]/i.test(await page.innerText('#game-description')),uk,id);
+      await page.tap('#free-tab');
+      await page.fill('#seed-input','0');
+      await page.tap('#start-mode');
+      const read=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')).free,id);
+      const state=await read();
+      assert.equal(state.seed,0);
+      for(const viewport of [portrait,landscape]){
+        await page.setViewportSize(viewport);
+        if(id==='ember'){
+          const unobstructed=await page.locator('#ember-board').evaluate(canvas=>{
+            const board=canvas.getBoundingClientRect();
+            return [...document.querySelectorAll('.game-footer button')].every(button=>{
+              const r=button.getBoundingClientRect();
+              return r.right<=board.left || r.left>=board.right || r.top>=board.bottom || r.bottom<=board.top;
+            });
+          });
+          assert.ok(unobstructed,'Ember controls must leave the dungeon visible');
+        }
+        await page.tap('#controls-help');
+        const dialog=page.locator('#controls-dialog[open]');
+        const tabs=dialog.getByRole('tab');
+        const count=await tabs.count();
+        assert.ok(count>=2,id);
+        if(!uk) assert.doesNotMatch(await dialog.innerText(),/[а-яіїєґ]/i,id);
+        const example=dialog.locator('#guide-panel-0 .guide-example');
+        assert.ok(await example.locator('svg').isVisible(),id);
+        assert.ok(await example.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight &&
+          el.querySelector('figcaption').textContent.trim().length>0),id);
+        for(let i=1;i<=count;i++){
+          const index=i%count;
+          await tabs.nth(index).tap();
+          assert.equal(await tabs.nth(index).getAttribute('aria-selected'),'true');
+          const panel=dialog.locator('#guide-panel-'+index);
+          assert.ok(await panel.isVisible());
+          assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk,id);
+          assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+            el.parentElement.scrollWidth<=el.parentElement.clientWidth &&
+            [...el.querySelectorAll('li')].every(row=>row.querySelector('.guide-icon svg, .guide-sprite') &&
+              parseFloat(getComputedStyle(row.querySelector('p')).fontSize)>=14)),id);
+          await panel.locator('li').last().scrollIntoViewIfNeeded();
+        }
+        await dialog.locator('.close-button').tap();
+      }
+      assert.deepEqual(await read(),state,id);
+      await page.tap('#pause');
+      await page.tap('#leave');
+    }
+    assert.deepEqual(errors,[]);
+  });
+}
+
+test('Campaign actions persist across exit and a completed Nectar garden awards a win',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:720},
+    isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/index.html');
+  const open=async id=>{
+    await page.tap('#play-'+id);
+    await page.tap('#start-mode');
+    await page.waitForSelector('#'+id+'-board');
+  };
+  const read=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')),id);
+  await open('ember');
+  await page.keyboard.press('ArrowUp');
+  // A tap opening the chest must not also select a newly displayed relic.
+  const dungeon=await page.locator('#ember-board').boundingBox();
+  await page.touchscreen.tap(dungeon.x+dungeon.width/2,dungeon.y+dungeon.height/2+45);
+  await page.waitForSelector('#ember-choice-0');
+  const choices=(await read('ember')).boards[1].offer;
+  assert.equal(new Set(choices).size,3);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await open('ember');
+  assert.deepEqual((await read('ember')).boards[1].offer,choices);
+  await page.tap('#ember-choice-1');
+  assert.deepEqual((await read('ember')).boards[1].relics,[choices[1]]);
+  await page.tap('#ember-wait');
+  assert.equal((await read('ember')).boards[1].moves,3);
+  await page.tap('#pause');
+  await page.tap('#leave');
+
+  await open('skyfleet');
+  const sky=page.locator('#skyfleet-board');
+  assert.equal(await sky.getAttribute('data-phase'),'ready');
+  const skyBox=await sky.boundingBox();
+  await page.touchscreen.tap(skyBox.x+skyBox.width*.16,skyBox.y+skyBox.height*.65);
+  await page.waitForSelector('#skyfleet-board[data-phase="flight"][data-lane="0"]');
+  await page.waitForSelector('#skyfleet-board[data-ships="4"]',{timeout:10000});
+  await page.tap('#pause');
+  const inFlight=(await read('skyfleet')).boards[1];
+  assert.ok(inFlight.tick>0);
+  await page.tap('#leave');
+  await open('skyfleet');
+  assert.ok((await read('skyfleet')).boards[1].tick>=inFlight.tick);
+  await page.tap('#pause');
+  await page.tap('#leave');
+
+  await open('nectar');
+  const original=(await read('nectar')).boards[1];
+  const board=page.locator('#nectar-board');
+  const box=await board.boundingBox();
+  const bottles=nectarLayout(box.width,box.height,original.bottles.length);
+  const tapBottle=i=>page.touchscreen.tap(box.x+bottles[i].x,box.y+bottles[i].y);
+  await page.tap('#hint');
+  await page.waitForSelector('#nectar-board[data-target]');
+  await tapBottle(Number(await board.getAttribute('data-target')));
+  assert.equal((await read('nectar')).boards[1].moves,1);
+  await page.tap('#nectar-undo');
+  assert.deepEqual((await read('nectar')).boards[1].bottles,original.bottles);
+  for(const [from,to] of nectarSolution(original)){
+    await tapBottle(from);
+    await tapBottle(to);
+  }
+  await page.waitForSelector('#victory-stars:visible');
+  const garden=await read('nectar');
+  assert.equal(garden.completed,1);
+  assert.equal(garden.stars[1],3);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:profile:v1')).wins.nectar),1);
+  await page.tap('#resume');
+  assert.equal(await page.innerText('#level-count'),'2 / 100');
+  assert.deepEqual(errors,[]);
+});
+
 test('All games start record runs without configuration or builder saves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -2744,7 +2896,7 @@ test('All games start record runs without configuration or builder saves',async 
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');
-    const moving=['starpaws','color-bastion','orbit'].includes(id);
+    const moving=['starpaws','color-bastion','orbit','skyfleet'].includes(id);
     assert.equal(await page.isVisible('#record-ready'),moving,id);
     await page.tap('#pause');
     await page.tap('#leave');
@@ -3778,7 +3930,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),11);
+  assert.equal(await cards.count(),14);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');

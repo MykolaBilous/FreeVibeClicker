@@ -36,7 +36,7 @@ export function canvasSession(context, game) {
     markup:{
       title, sizeLabel:game.sizeLabel, resumeLabel:'Продовжити збережену гру',
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
-      actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,
+      actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,newFree:game.newFree,
       tasks:progressTask('goal',game.goal,game.icon)+
         `<li class="level-task" id="rating-task"><span class="task-mark">${actionIcons.stars}</span>
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`

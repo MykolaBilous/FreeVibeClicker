@@ -90,6 +90,12 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/scenes/roots.webp":
                     case "/games/bastion/scenes/sky.webp":
                     case "/games/bastion/sprites.webp":
+                    case "/games/ember/cover.webp":
+                    case "/games/ember/ruins.webp":
+                    case "/games/nectar/cover.webp":
+                    case "/games/nectar/garden.webp":
+                    case "/games/skyfleet/cover.webp":
+                    case "/games/skyfleet/clouds.webp":
                     case "/games/grove/cover.webp":
                     case "/games/grove/ground.webp":
                     case "/games/grove/pieces.webp":
@@ -126,6 +132,9 @@ public final class MainActivity extends Activity {
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
                     case "/tycoon/studio.css":
                     case "/winter/pass.css":
+                    case "/games/ember/style.css":
+                    case "/games/nectar/style.css":
+                    case "/games/skyfleet/style.css":
                     case "/style.css": mimeType = "text/css"; break;
                     case "/tycoon/art.js":
                     case "/winter/model.js":
@@ -152,6 +161,24 @@ public final class MainActivity extends Activity {
                     case "/games/shop/session.js":
                     case "/shared/scene.js":
                     case "/shared/canvas-session.js":
+                    case "/games/ember/art.js":
+                    case "/games/ember/catalog.js":
+                    case "/games/ember/markup.js":
+                    case "/games/ember/model.js":
+                    case "/games/ember/session.js":
+                    case "/games/ember/sprites.js":
+                    case "/games/nectar/art.js":
+                    case "/games/nectar/catalog.js":
+                    case "/games/nectar/liquid.js":
+                    case "/games/nectar/model.js":
+                    case "/games/nectar/session.js":
+                    case "/games/nectar/view.js":
+                    case "/games/skyfleet/art.js":
+                    case "/games/skyfleet/catalog.js":
+                    case "/games/skyfleet/guide.js":
+                    case "/games/skyfleet/model.js":
+                    case "/games/skyfleet/session.js":
+                    case "/games/skyfleet/view.js":
                     case "/games/starpaws/art.js":
                     case "/games/starpaws/catalog.js":
                     case "/games/starpaws/model.js":

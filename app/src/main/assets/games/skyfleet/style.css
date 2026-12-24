@@ -1,0 +1,31 @@
+.board:has(#skyfleet-board) {
+  background:linear-gradient(#083e7240,#1981cc26 56%,#07376244),url("clouds.webp") center / cover,
+    linear-gradient(#29a6e2,#f3fdff 40%,#3da0e8);
+}
+.board #skyfleet-area {
+  inset:calc(129px + env(safe-area-inset-top)) 0 calc(58px + env(safe-area-inset-bottom));
+}
+#skyfleet-area ~ .game-topbar :is(.level-readout,.level-tasks,.icon-button),
+#skyfleet-area ~ .game-footer button {
+  color:#fff9dd; background:#103e65ef; border:1px solid #ffe697;
+  box-shadow:0 3px 0 #143b5f7a;
+}
+#skyfleet-area ~ .game-topbar .level-tasks-toggle {
+  color:#fff8d9; background:#185882; border-color:#446b89; min-height:37px;
+}
+#skyfleet-area ~ .game-topbar .task-mark { color:#ffe5a5; background:#22628a; }
+#skyfleet-area ~ .game-topbar .level-tasks ul { padding:6px; gap:4px; }
+#skyfleet-area ~ .game-topbar .task-count { color:#91ffed; font-size:.75rem; }
+#skyfleet-area ~ .game-topbar progress::-webkit-progress-value { background:#5ff6cc; }
+#skyfleet-area ~ .game-topbar progress::-webkit-progress-bar { background:#266b85; }
+#skyfleet-area ~ .game-topbar #hint {
+  color:#593a21; background:linear-gradient(#fff3b7,#ffd163); border-color:#fffccc;
+}
+@media (orientation:landscape) and (min-width:530px) {
+  #game .board #skyfleet-area {
+    inset:max(4px,env(safe-area-inset-top)) calc(170px + env(safe-area-inset-right))
+      max(4px,env(safe-area-inset-bottom)) calc(130px + env(safe-area-inset-left));
+  }
+  #game #skyfleet-area ~ .game-topbar { grid-template-columns:120px 155px; justify-content:space-between; }
+  #skyfleet-area ~ .game-footer button { padding-inline:6px; font-size:.8rem; }
+}
