@@ -1,6 +1,6 @@
 import {chapters} from './story.js';
 import {genres} from './catalog.js';
-import {branchLimit,emptyRoom,restoreRoom,order,countGood} from './inventory.js';
+import {branchLimit,emptyRoom,restoreRoom,order,countGood,roster,staffCode} from './inventory.js';
 
 // The original six keep making games in Orion. Branches work in parallel.
 // Indices 0, 1, 2 always refer to coins, fans, and research, respectively.
@@ -35,16 +35,42 @@ const sum = (x,y)=>Math.min(Number.MAX_SAFE_INTEGER,x+y);
 export const people = office=>office.crew.reduce((a,b)=>a+b,0);
 export const perFloor = type=>branchLimit(type).desks;
 export const capacity = office=>office.rooms.reduce((n,r)=>n+r.desks,0);
-export const equipped = office=>office.rooms.reduce((n,r)=>n+r.pc.length,0);
-export const freeSeats = office=>Math.max(0,equipped(office)-people(office));
+export const freeSeats = room=>Math.max(0,room.pc.length-roster(room).length);
 export const focusPrice = o=>120*(o.changes+1);
-export const working = o=>Math.min(people(o),equipped(o));
-export function floorOf(o,worker) {
-  for (let i=0;i<o.rooms.length;i++) {
-    worker-=o.rooms[i].pc.length;
-    if (worker<0) return i;
+export const working = o=>o.rooms.reduce((n,r)=>n+Math.min(roster(r).length,r.pc.length),0);
+const newFloor = ()=>({...emptyRoom(),staff:staffCode('')});
+
+// One role digit per occupied desk, in seating order. Keep the branch totals
+// for pricing and compatibility with saves made before floor assignments.
+function restoreStaff(office,raw) {
+  const counts=roles.map(()=>0);
+  const validStaff=office.rooms.every((room,i)=>{
+    const staff=raw?.[i]?.staff;
+    if (!valid(staff) || !staff.toString(3).startsWith('1')) return false;
+    const seats=roster(raw[i]);
+    if (seats.length>room.desks) return false;
+    for (const role of seats) counts[role]++;
+    return true;
+  });
+  if (validStaff && counts.every((n,i)=>n===office.crew[i])) {
+    office.rooms.forEach((room,i)=>room.staff=raw[i].staff);
+    return;
   }
-  return 0;
+  // Match the old visible order at computers first, then seat waiting staff.
+  const rolesInOrder=office.crew.map((n,i)=>String(i).repeat(n)).join('');
+  let index=0;
+  for (const room of office.rooms) {
+    const seats=rolesInOrder.slice(index,index+room.pc.length);
+    room.staff=staffCode(seats);
+    index+=seats.length;
+  }
+  for (const room of office.rooms) {
+    if (index===rolesInOrder.length) break;
+    const seats=roster(room);
+    const waiting=rolesInOrder.slice(index,index+room.desks-seats.length);
+    room.staff=staffCode(seats+waiting);
+    index+=waiting.length;
+  }
 }
 
 export function restoreCompany(data) {
@@ -62,7 +88,9 @@ export function restoreCompany(data) {
       room.pc=Array(room.desks).fill(Math.min(4,2+office.gear));
       return room;
     });
-    if (people(office)<=capacity(office)) sites.push(office);
+    if (people(office)>capacity(office)) continue;
+    restoreStaff(office,site.rooms);
+    sites.push(office);
   }
   const active=valid(data?.active,sites.length-1)?data.active:-1;
   return {sites,active,studio:active<0 && valid(data?.studio,2)?data.studio:-1,floor:count(data?.floor,(sites[active]?.floors??1)-1),
@@ -84,28 +112,22 @@ export function marketOffer(s,genre,staff=totals(s).people) {
 }
 export function rates(s,o) {
   const {tech}=s.company;
-  let remaining=people(o),power=0;
-  const decor=[0,0,0];
+  const base=resources.map((_,k)=>100+(o.type===k?50:0)+(o.focus===k?50:0)+o.gear*15+
+    marketBoost(s.company,k)+(k===0?audienceBonus(s.fans):0)+tech[k]*[20,25,10][k]);
+  // Apply each PC to its own worker and décor to its own floor. Averaging
+  // these across the branch could lower existing income on a new hire.
+  const total=[0,0,0];
   for (const room of o.rooms) {
-    const busy=Math.min(remaining,room.pc.length);
-    for(let i=0;i<busy;i++) power+=(room.pc[i]-1)*15;
-    if (busy) [6,7,5].forEach((sku,k)=>decor[k]+=countGood(room,sku)*busy*5);
-    remaining-=busy;
-    if(!remaining) break;
-  }
-  const active=people(o)-remaining;
-  if (!active) return [0,0,0];
-  return resources.map((_,k)=>{
-    let left=active,base=0;
-    for (const [i,n] of o.crew.entries()) {
-      const online=Math.min(left,n);
-      base+=online*roles[i].output[k];
-      left-=online;
+    const staff=roster(room),busy=Math.min(staff.length,room.pc.length);
+    if (!busy) continue;
+    const boost=[6,7,5].map((sku,k)=>base[k]+countGood(room,sku)*5);
+    for (let i=0;i<busy;i++) {
+      const power=(room.pc[i]-1)*15;
+      const {output}=roles[staff[i]];
+      for (let k=0;k<total.length;k++) total[k]+=output[k]*(boost[k]+power);
     }
-    const boost=(power+decor[k])/active+(o.type===k?50:0)+(o.focus===k?50:0)+o.gear*15+marketBoost(s.company,k)+
-      (k===0?audienceBonus(s.fans):0)+tech[k]*[20,25,10][k];
-    return Math.round(base*(100+boost)/100);
-  });
+  }
+  return total.map(n=>Math.round(n/100));
 }
 
 export function totals(s) {
@@ -186,13 +208,18 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
     case 'acquire':
       if (!buildings[index]) return false;
       return invest(officePrice(c,index),()=>c.sites.push({
-        type:index,floors:1,rooms:[emptyRoom()],crew:[0,0,0],focus:-1,changes:0,gear:0,plan:0,color:index
+        type:index,floors:1,rooms:[newFloor()],crew:[0,0,0],focus:-1,changes:0,gear:0,plan:0,color:index
       }));
-    case 'hire':
-      if (!o || !valid(value,2) || !quantity || !valid(quantity,freeSeats(o))) return false;
-      return invest(hirePrice(o,value,quantity),()=>o.crew[value]+=quantity);
+    case 'hire': {
+      const room=index===c.active && o?.rooms[c.floor];
+      if (!room || !valid(value,2) || !quantity || !valid(quantity,freeSeats(room))) return false;
+      return invest(hirePrice(o,value,quantity),()=>{
+        room.staff=staffCode(roster(room)+String(value).repeat(quantity));
+        o.crew[value]+=quantity;
+      });
+    }
     case 'expand':
-      return !!o && invest(floorPrice(o),()=>{o.floors++;o.rooms.push(emptyRoom());});
+      return !!o && invest(floorPrice(o),()=>{o.floors++;o.rooms.push(newFloor());});
     case 'upgrade':
       return !!o && invest(gearPrice(o),()=>o.gear++);
     case 'distribute': {
@@ -237,6 +264,20 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
     }
     default:return false;
   }
+}
+
+// Exchange one pair, including when both floors are full. Desks and
+// equipment stay put. A swap can change which roles have a working PC.
+export function exchange(s,otherFloor,here,there,now=Date.now()) {
+  const c=s.company,o=c.sites[c.active];
+  if (!playable(s) || !o || !valid(otherFloor,o.floors-1) || otherFloor===c.floor ||
+      !valid(here,2) || !valid(there,2) || here===there) return false;
+  const a=o.rooms[c.floor],b=o.rooms[otherFloor];
+  if (!roster(a).includes(here) || !roster(b).includes(there)) return false;
+  settle(s,now);
+  a.staff=staffCode(roster(a).replace(here,there));
+  b.staff=staffCode(roster(b).replace(there,here));
+  return true;
 }
 
 export function supply(s,action,sku=0,n=1,slot=-1,now=Date.now()) {

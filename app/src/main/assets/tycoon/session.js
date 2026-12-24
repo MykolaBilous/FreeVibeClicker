@@ -4,7 +4,7 @@ import {typewriter} from '../shared/typewriter.js';
 import {createStage} from './art.js';
 import {button,icon,markup,nav} from './markup.js';
 import {tr,places,shops,staff,seats,events,gameName,phases,prompts} from './catalog.js';
-import {panel,roomCounts,coins,siteTitle,overview,flow,payout,choices,compact} from './panels.js';
+import {panel,roomCounts,coins,siteTitle,floorState,flow,payout,choices,compact} from './panels.js';
 import * as business from './company.js';
 import * as inv from './inventory.js';
 import {pieces,editPrice,saveLayout} from './room.js';
@@ -101,30 +101,30 @@ function editorCard(edit) {
 }
 
 function businessCard(s,branch) {
-  const c=s.company;
-  if (!c.sites.length) return '<small>'+tr('Вільна гра · 6 працівників|Free play · 6 staff')+'</small>'+
-    '<strong>'+tr('Розширюй компанію або випускай власні ігри.|Grow your company or publish your own games.')+'</strong>'+
-    '<div class="ty-line">'+button('project',tr('Нова гра|New game'),'ty-soft')+main('market',tr('Купити офіс|Buy office'))+'</div>';
-  if (branch && !business.people(branch)) return '<strong>'+tr('Облаштуй офіс|Set up the office')+'</strong><small>'+roomCounts(s)+'</small>'+
-    '<div class="ty-line">'+button('supplies',tr('Крамниця|Shop'),'ty-soft')+main('manage',tr('Керувати|Manage'))+'</div>';
-  const stats=branch?null:business.totals(s);
-  const value=branch?business.rates(s,branch):stats.rate;
-  return '<strong>'+(branch?tr('У цій філії|This branch'):overview(s,stats))+'</strong>'+
-    '<small>'+flow(value)+'</small><div class="ty-line ty-collect">'+payout()+
-    main(branch?'manage':'company',tr(branch?'Керувати|Manage':'Офіси|Offices'))+'</div>';
+  if (branch) {
+    const {hint,step,full}=floorState(s);
+    const next=full?'Керувати|Manage':['Облаштувати|Set up','Додати ПК|Add PC','Найняти|Hire'][step];
+    return '<div class="ty-line"><strong>'+hint+'</strong>'+main('manage',tr(next))+'</div>'+
+      '<div class="ty-line ty-income"><small>'+tr('Вся філія|Branch total')+'</small><span>'+flow(business.rates(s,branch))+'</span></div>'+payout();
+  }
+  const first=!s.company.sites.length;
+  return '<div class="ty-line"><strong>'+tr('Головна студія|Main studio')+'</strong>'+main('project',tr('Нова гра|New game'))+'</div>'+
+    (first?button('market',icon('company')+tr('Відкрити першу філію|Open your first branch'),'ty-soft'):
+      '<div class="ty-line ty-collect">'+payout()+main('company',tr('Філії|Branches'))+'</div>');
 }
 
 export function createSession({root,storage,exit,audio,haptics,settings,openSettings,pause},entry) {
   const s=game.restore(storage.read());
   const c=s.company,ui={page:0,batch:0,stock:0,lot:0};
-  let editor=null,incomeTimer;
+  let editor=null,incomeTimer,selectGuide;
   const current=()=>business.unlocked(s)?c.sites[c.active]:null;
   let map=false,replay=null,modal='',timer,stage,typing,paused=pause.paused,disposed=false;
   let draft={genre:game.trend(s),theme:0,size:0};
   const save=()=>storage.write(s);
   function guide() {
     get('ty-guide').innerHTML=markup.controls();
-    bindTabs(get('ty-guide').querySelector('[role=tablist]'))('0');
+    selectGuide=bindTabs(get('ty-guide').querySelector('[role=tablist]'));
+    selectGuide('0');
   }
 
   function labels() {
@@ -232,7 +232,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       heading.textContent=tr(shops.office[index][0]);
       card.innerHTML='<small>'+roomCounts(s)+'</small><div class="ty-line">'+button('room',tr('До студії|To studio'),'ty-soft')+main('fixtures',tr('Майно|Inventory'))+'</div>';
     } else if (branch) {
-      heading.textContent=siteTitle(c)+' · '+(business.capacity(branch)?business.people(branch)+'/'+business.capacity(branch):tr('Без столів|No desks'));
+      heading.textContent=siteTitle(c)+' · '+inv.roster(branch.rooms[c.floor]).length+'/'+business.perFloor(branch.type);
       card.innerHTML=businessCard(s,branch);
     } else if (p) {
       heading.textContent=gameName(p)+(playing?' · '+tr(phases[p.phase]):'');
@@ -317,10 +317,6 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       show('depot');return;
     }
     if (verb==='addrPage') {ui.page=arg;show('addresses');return;}
-    if (verb==='floorDown'||verb==='floorUp') {
-      c.floor+=verb==='floorUp'?1:-1;
-      save();render();show(modal);return;
-    }
     if (verb==='stockMode'||verb==='lot') {
       if (verb==='lot') ui.lot=arg;
       else ui.stock=arg;
@@ -334,35 +330,63 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     }
     if (modal==='moving') {close();editRoom('edit');return;}
     render();
-    show(modal,true);
+    if (modal==='manage') ui.step=null;
+    show(modal,modal!=='manage');
   }
 
   function visit(index,studio=-1) {
     c.studio=studio;
-    c.active=index;c.floor=0;
+    if (index!==c.active) c.floor=0;
+    c.active=index;
     ui.page=Math.floor(Math.max(index,0)/5);ui.batch=0;
     map=false;close();save();render();
   }
 
   function runCompany(verb,value) {
     if (verb==='office') verb='market';
-    if (['company','manage','market','markets','lab','deals'].includes(verb)) {show(verb);return;}
+    if (verb==='manage') {ui.step=null;ui.batch=0;}
+    if (['company','manage','upgrades','market','markets','lab','deals'].includes(verb)) {show(verb);return;}
     if (verb==='visit') {visit(value);return;}
     if (verb==='page') {ui.page=value;show('company');return;}
     if (verb==='batch') {ui.batch=value;show('manage',true);return;}
-    if (verb==='lower' || verb==='upper') {
-      c.floor+=verb==='upper'?1:-1;save();render();return;
+    if (verb==='step') {ui.step=value;show('manage',true);return;}
+    if (['lower','upper','floorDown','floorUp','goFloor'].includes(verb)) {
+      const floor=verb==='goFloor'?value:c.floor+(['upper','floorUp'].includes(verb)?1:-1);
+      if (!current()?.rooms[floor]) return;
+      c.floor=floor;ui.step=null;ui.batch=0;
+      save();render();if(modal) show(modal);return;
+    }
+    if (verb==='swap') {
+      ui.targets=current().rooms.flatMap((r,i)=>i!==c.floor && inv.roster(r).length?[i]:[]);
+      if (!ui.targets.length) return;
+      ui.other=0;
+      ui.here=ui.there=-1;
+      show('swap');return;
+    }
+    if (verb==='swapDown'||verb==='swapUp') {
+      ui.other+=verb==='swapUp'?1:-1;
+      ui.there=-1;show('swap',true);return;
+    }
+    if (verb==='here'||verb==='there') {
+      ui[verb]=value;
+      if (ui.here===ui.there) ui[verb==='here'?'there':'here']=-1;
+      show('swap',true);return;
+    }
+    if (verb==='exchange') {
+      if (!business.exchange(s,ui.targets[ui.other],ui.here,ui.there)) return;
+      save();audio.place();render();ui.step=2;show('manage');return;
     }
     const local=['hire','focus','upgrade','expand'].includes(verb);
-    const n=verb==='hire'?Math.min([1,5,Infinity][ui.batch],business.freeSeats(current())):1;
+    const n=verb==='hire'?Math.min([1,5,Infinity][ui.batch],business.freeSeats(current().rooms[c.floor])):1;
     if (!business.manage(s,verb,local?c.active:(value||0),value,n)) return;
     if (verb==='payout'||verb==='deal') audio.timeBonus();
     else audio.place();
     if (verb==='acquire') {visit(c.sites.length-1);return;}
-    if (verb==='expand') c.floor=current().floors-1;
-    if (verb==='hire') c.floor=business.floorOf(current(),business.people(current())-1);
+    if (verb==='expand') {c.floor=current().floors-1;ui.batch=0;}
+    if (verb==='hire'||verb==='expand') ui.step=null;
     save();render({type:'buy'});
-    if (modal) show(modal,true);
+    if (verb==='expand') show('manage');
+    else if (modal) show(modal,verb!=='hire');
   }
 
   function act(action,point) {
@@ -370,15 +394,16 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const [verb,arg,id]=action.split('-');
     if (verb==='exit') {exit();return;}
     if (verb==='settings') {openSettings();return;}
-    if (verb==='help') {showDialog(get('controls-dialog'));syncWork();return;}
-    if (['depot','fixtures','supplies','addresses','studio','destination','floorDown','floorUp','addrPage',
+    if (verb==='help') {selectGuide(business.unlocked(s)?'3':'0');showDialog(get('controls-dialog'));syncWork();return;}
+    if (['depot','fixtures','supplies','addresses','studio','destination','addrPage',
       'stockMode','lot','rack','movers','dispatch','seat','stock','install','take','send'].includes(verb)) {
       inventoryAction(verb,Number(arg),Number(id));return;
     }
     if (editor || verb==='edit') {editRoom(verb,Number(arg));return;}
     if (c.studio>=0 && ['room','project','city','team','desk'].includes(verb)) visit(-1);
     if (business.unlocked(s) && ['office','company','market','markets','distribute','lab','deals','visit','page','batch','manage',
-      'lower','upper','acquire','hire','focus','expand','upgrade','deal','payout','research'].includes(verb)) {
+      'lower','upper','floorDown','floorUp','goFloor','upgrades','step','swap','swapDown','swapUp','here','there','exchange',
+      'acquire','hire','focus','expand','upgrade','deal','payout','research'].includes(verb)) {
       runCompany(verb,Number(arg));return;
     }
     if (verb==='next'||verb==='skip') {

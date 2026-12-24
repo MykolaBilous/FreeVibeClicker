@@ -55,11 +55,10 @@ function shop(s,kind) {
 function team(s) {
   const count=(s.team+1)+'/'+inv.studio(s).desks;
   const info=tr('Місця|Seats')+' '+count+' · '+tr('Прогрес за 2 с|Work per 2s')+' +'+tickPower(s);
-  const branches=business.unlocked(s) && !s.report?button('company',overview(s,business.totals(s))+icon('next'),'ty-wide')+
-    '<h3>'+tr('Перша команда|Founding team')+'</h3>':'';
+  const branches=business.unlocked(s) && !s.report;
   const fit=s.line<0 && !s.report && s.software && s.team+1<seats[s.office] && inv.studio(s).pc.length<=s.team+1 ?
     workplaces(s)+button('fixtures',tr('Майно й склад|Inventory and storage'),'ty-wide'):'';
-  return branches + note(info) + fit + staff.map(([name,role,bonus],i)=>{
+  return (branches?'<h3>'+tr('Головна студія · розробка ігор|Main studio · game development')+'</h3>':'') + note(info) + fit + staff.map(([name,role,bonus],i)=>{
     const title=tr(name)+' · '+tr(role);
     const image=thumb('cast',i);
     const value=[0,1,4,12,1,20][i]*Math.max(1,level(s,i));
@@ -68,7 +67,8 @@ function team(s) {
     const rank=i?' · '+tr('Рівень|Level')+' '+level(s,i):'';
     const train=i && level(s,i)<3 ? button('train-'+i,tr('Навчити|Train')+' '+coins(trainPrice(s,i)),'ty-train',s.coins<trainPrice(s,i)||s.line>=0||s.report?'disabled':'') : '';
     return item(title,stat+rank,image,owned,train);
-  }).join('') + (s.team+1===seats[s.office] && s.office<3 ? button('office',tr('Переглянути офіси|Browse offices'),'ty-wide') : '');
+  }).join('') + (s.team+1===seats[s.office] && s.office<3 ? button('office',tr('Переглянути офіси|Browse offices'),'ty-wide') : '')+
+    (branches?button('company',icon('company')+tr('Найм у філіях|Branch hiring')+icon('next'),'ty-wide'):'');
 }
 
 function post(s) {
@@ -132,8 +132,8 @@ export function panel(key,s,draft,ui) {
   }
   if (key==='moving'||Object.hasOwn(inventoryTabs,key)) return inventory(s,key,ui);
   if (business.unlocked(s)) {
-    if (key==='manage') return [siteTitle(s.company),management(s,ui)];
-    if (key==='markets') return [tr('Ринки|Markets'),markets(s)];
+    if (['manage','upgrades','swap'].includes(key)) return [siteTitle(s.company),management(s,ui,key)];
+    if (key==='market') return [tr('Нова філія|New branch'),market(s)];
     if (Object.hasOwn(pages,key)) return [tr('Компанія|Company'),company(s,key,ui)];
   }
   switch (key) {
@@ -145,7 +145,7 @@ export function panel(key,s,draft,ui) {
   }
 }
 
-const pages={company:'Офіси|Offices',market:'Купити|Buy',lab:'Наука|Research',deals:'Контракти|Contracts'};
+const pages={company:'Філії|Branches',lab:'Наука|Research',markets:'Ринки|Markets',deals:'Контракти|Contracts'};
 const resourceIcons=['coin','fans','science'];
 const amount=(i,n)=>icon(resourceIcons[i])+compact(n);
 export const compact=n=>n<100000?n.toLocaleString():Intl.NumberFormat(document.documentElement.lang,{notation:'compact',maximumFractionDigits:1}).format(n);
@@ -154,71 +154,72 @@ export const metrics=(values,live=false)=>'<span class="ty-metrics"'+(live?' dat
 export const flow=rate=>metrics(rate)+' '+tr('/ хв|/ min');
 export const siteTitle=(c,i=c.active)=>tr(business.buildings[c.sites[i].type].name)+' №'+(i+1);
 export const payout=()=>button('payout',tr('Зібрати з усіх|Collect all')+metrics([0,0,0],true),'ty-payout');
-export const overview=(s,stats)=>tr('Офіси|Offices')+' · '+(1+s.company.sites.length)+' &nbsp; '+icon('team')+compact(stats.people)+' / '+compact(stats.seats);
 const choose=(action,name,current,ready=false)=>button(action,tr(name),ready?'ty-reward':'','aria-pressed="'+current+'"');
 export const choices=(action,names,selected)=>'<div class="ty-options">'+names.map((name,i)=>choose(action+'-'+i,name,i===selected)).join('')+'</div>';
 function purchase(action,name,price,funds) {
-  return button(action,amount(0,price),'ty-buy','aria-label="'+name+' · '+price+'" '+(funds<price?'disabled':''));
+  return button(action,'<span>'+name+'</span>'+amount(0,price),'ty-buy ty-cost',funds<price?'disabled':'');
 }
 function offices(s,ui) {
   const c=s.company,stats=business.totals(s);
   const count=c.sites.length;
   const last=Math.max(0,Math.ceil(count/5)-1);
-  const header='<div class="ty-summary"><strong>'+overview(s,stats)+'</strong>'+
-    (count?'<div>'+flow(stats.rate)+'</div>'+payout()+'<small>'+tr('З усіх філій · до 24 год за час відсутності|All branches · up to 24 hours away')+'</small>':
-      '<p>'+tr('Відкрий філію й найми фахівців. Вони працюватимуть і за твоєї відсутності.|Open a branch and hire specialists. They work while you’re away.')+'</p>')+
-    '</div><div class="ty-expansion">'+button('market',icon('company')+tr('Купити офіс|Buy office'),'ty-main')+
-    button('markets',icon('city')+tr('Ринки|Markets'))+'</div>';
-  const hub=item(tr(shops.office[3][0]),tr('Головна студія · 6/6|Main studio · 6/6'),thumb('rooms',3),
+  const header='<div class="ty-summary"><strong>'+tr('Дохід усіх філій|All branch income')+'</strong>'+
+    (count?'<div>'+flow(stats.rate)+'</div>'+payout():
+      '<p>'+tr('Найми команду у філії, щоб заробляти навіть поза грою.|Hire a branch team to earn while away.')+'</p>')+
+    '</div>'+button('market',icon('company')+tr('Нова філія|New branch'),'ty-wide ty-main');
+  const hub=item(tr(shops.office[s.office][0]),tr('Розробка ігор|Game development'),thumb('rooms',s.office),
     button('room',tr('Увійти|Visit'),'ty-buy'));
   const list=c.sites.slice(ui.page*5,ui.page*5+5).map((o,j)=>{
     const i=ui.page*5+j;
     const label=siteTitle(c,i);
-    return '<button data-act="visit-'+i+'" class="ty-site">'+icon('company')+
-      '<span><strong>'+label+'</strong><small>'+tr('Місця|Seats')+' '+business.people(o)+'/'+business.capacity(o)+
-      ' · '+tr('Поверхи|Floors')+' '+o.floors+'</small><small>'+flow(business.rates(s,o))+'</small></span>'+icon('next')+'</button>';
+    const working=business.working(o);
+    return '<button data-act="visit-'+i+'" class="ty-site"><span class="ty-window ty-window-'+o.type+'"></span>'+
+      '<span><strong>'+label+'</strong><small>'+tr('Працюють|Working')+' '+working+'/'+business.people(o)+
+      ' · '+tr('Поверхи|Floors')+' '+o.floors+'</small><small>'+(working?flow(business.rates(s,o)):
+        tr('Облаштувати поверх|Set up floor'))+'</small></span>'+icon('next')+'</button>';
   }).join('');
   const pager=last?'<div class="ty-line">'+button('page-'+(ui.page-1),icon('back'),'',
     ui.page?'':'disabled')+(ui.page+1)+' / '+(last+1)+button('page-'+(ui.page+1),icon('next'),'',
     ui.page===last?'disabled':'')+'</div>':'';
-  return header+'<h3>'+tr('Мої офіси|My offices')+'</h3>'+list+pager+hub+
-    button('team',icon('team')+tr('Перша команда|Founding team'),'ty-wide');
+  return header+list+pager+'<h3>'+tr('Головна студія|Main studio')+'</h3>'+hub+
+    button('team',icon('team')+tr('Навчити команду студії|Train studio team'),'ty-wide');
 }
 function market(s) {
-  return note(tr('Продається порожній поверх. Купи робочі місця, постав комп’ютери й найми команду.|Buy an empty floor. Purchase workstations, install computers and hire your team.'))+
+  return note(tr('У ціні один порожній поверх. Столи й ПК купуються окремо.|Includes one empty floor. Desks and PCs cost extra.'))+
     business.buildings.map(({name},i)=>{
       const price=business.officePrice(s.company,i);
-      const desc=business.perFloor(i)+' '+tr('столів максимум|desks per floor max')+'<br>'+tr(business.resources[i])+' +50%';
-      return item(tr(name),desc,'<span class="ty-window ty-window-'+i+'"></span>',purchase('acquire-'+i,tr(name),price,s.coins),
+      const desc=icon(resourceIcons[i])+tr(business.resources[i])+' +50%<br>'+business.perFloor(i)+' '+tr('столів на поверх|desks per floor');
+      return item(tr(name),desc,'<span class="ty-window ty-window-'+i+'"></span>',purchase('acquire-'+i,tr('Купити|Buy'),price,s.coins),
         price>s.coins?small(tr('Бракує монет|Coins needed')+' · '+compact(price-s.coins)):'');
-    }).join('')+button('project',icon('project')+tr('Розробити гру|Make a game'),'ty-wide');
+    }).join('')+button('company',icon('back')+tr('Мої філії|My branches'),'ty-wide');
 }
 function markets(s) {
   const staff=business.totals(s).people;
   return note(icon('team')+compact(staff)+' · '+amount(1,s.fans)+'<br>'+
-    tr('Відкривай ринки збуту й підвищуй їхній рівень. Витрачаєш монети й підтримку фанів. Множник діє на нові релізи жанру, бонус — на всі філії.|Open markets and upgrade them. Spend coins and fan support. The multiplier applies to new releases in that genre. The bonus applies to all branches.'))+
+    tr('Множник діє на нові ігри жанру, відсоток — на всі філії.|The multiplier boosts new games in this genre. The percentage boosts all branches.'))+
     business.markets.map((_,i)=>{
       const {name,level,people,fans,price,next,bonus,ready}=business.marketOffer(s,i,staff);
       const desc=tr(genres[i])+' ×'+next+'<br>'+tr(business.resources[i%3])+' +'+bonus+'%';
       return item(tr(name)+' · '+tr('Рів. |Lv. ')+(level+1),desc,icon('city'),
-        button('distribute-'+i,amount(0,price)+' '+amount(1,fans),'ty-buy ty-bill',ready?'':'disabled'),staff<people?small(tr('Команда|Staff')+' · '+compact(people)):'');
-    }).join('')+button('company',tr('До компанії|Back to company'),'ty-wide');
+        button('distribute-'+i,'<span>'+tr(level?'Покращити|Upgrade':'Відкрити|Open')+'</span><span>'+amount(0,price)+'</span><span>'+amount(1,fans)+'</span>','ty-buy ty-bill ty-cost',ready?'':'disabled'),
+        staff<people?small(tr('Команда|Staff')+' · '+compact(staff)+' / '+compact(people)):'');
+    }).join('');
 }
 function lab(s) {
   const c=s.company;
-  const bonuses=['+20% монет від офісів|+20% branch income','+25% фанів від офісів|+25% branch fans',
+  const bonuses=['+20% монет від філій|+20% branch coins','+25% фанів від філій|+25% branch fans',
     '+25% продажів ігор і +10% науки|+25% game sales and +10% research'];
-  return note(amount(2,c.science)+' · '+tr('Наймай дослідників і забирай бали з доходом філій. Кожен рівень діє в усій компанії.|Hire researchers and collect points with branch income. Each level benefits the whole company.'))+
+  return note(amount(2,c.science)+' · '+tr('Дослідники заробляють бали для всієї компанії.|Researchers earn points for the entire company.'))+
+    (s.company.sites.length?payout():'')+'<h3>'+tr('Бонус за рівень|Bonus per level')+'</h3>'+
     business.technologies.map((name,i)=>{
       const price=business.techPrice(c,i);
       return item(tr(name)+' · '+c.tech[i],tr(bonuses[i]),icon(['hardware','fans','software'][i]),
-        button('research-'+i,amount(2,price),'ty-buy',c.science>=price?'':'disabled'));
-    }).join('')+note(tr('Бонус від фанів до доходу офісів|Fan bonus to branch income')+' +'+business.audienceBonus(s.fans)+'%<br>'+
-      tr('Бонус компанії до продажів ігор|Company bonus to game sales')+' +'+business.releaseBonus(s)+'%');
+        button('research-'+i,'<span>'+tr('Вивчити|Research')+'</span>'+amount(2,price),'ty-buy ty-cost',c.science>=price?'':'disabled'));
+    }).join('');
 }
 function deals(s) {
   return '<h3>'+tr('Раунд|Round')+' '+(s.company.round+1)+'</h3>'+
-    note(tr('Забери одну нагороду. Після цього всі три контракти зміняться, а відлік почнеться знову.|Claim one reward. All three contracts will change and progress will start over.'))+
+    note(tr('Одна нагорода за раунд. Після вибору всі цілі оновляться.|One reward per round. Claim it to reset all goals.'))+
     business.contracts(s).map(({resource,genre,target,current,prize,amount:n},i)=>{
       const name=genre==null?tr('Збери з філій|Collect from branches')+' '+amount(resource,target):
         tr('Релізи|Launches')+' · '+tr(genres[genre]);
@@ -230,38 +231,129 @@ function deals(s) {
 function company(s,key,ui) {
   const ready=business.contracts(s).some(d=>d.current>=d.target);
   const tabs=Object.entries(pages).map(([id,name])=>choose(id,name,key===id,ready && id==='deals')).join('');
-  return '<div class="ty-options ty-pages">'+tabs+'</div>'+({company:offices,market,lab,deals})[key](s,ui);
+  return '<div class="ty-options ty-pages">'+tabs+'</div>'+({company:offices,markets,lab,deals})[key](s,ui);
 }
 
-function management(s,ui) {
-  const c=s.company,o=c.sites[c.active],free=business.freeSeats(o);
-  const working=business.working(o),staff=business.people(o);
-  const summary='<div class="ty-summary"><strong>'+tr('Працюють|Working')+' '+working+' / '+staff+
-    '</strong><div>'+flow(business.rates(s,o))+'</div><small>'+tr('Поверх|Floor')+' '+(c.floor+1)+' · '+roomCounts(s)+'</small></div>';
-  const focus='<h3>'+tr('Пріоритет · +50%|Focus · +50%')+'</h3>'+
-    '<p class="ty-fee">'+tr('Зміна за підтримку фанів|Change with fan support')+' '+amount(1,business.focusPrice(o))+' / '+amount(1,s.fans)+'</p>'+
-    '<div class="ty-options">'+business.resources.map((label,i)=>button('focus-'+i,tr(label),'','aria-pressed="'+(o.focus===i)+'" '+
-      (o.focus!==i && s.fans<business.focusPrice(o)?'disabled':''))).join('')+'</div>';
-  const expansion=item(tr('Новий поверх|New floor'),'+'+business.perFloor(o.type)+' '+tr('місць під столи|desk spaces'),icon('company'),
-    purchase('expand',tr('Новий поверх|New floor'),business.floorPrice(o),s.coins));
-  const setup='<h3>'+tr('Робочі місця|Workstations')+'</h3>'+choices('batch',['×1','×5','Макс.|Max'],ui.batch)+
-    workplaces(s,[1,5,30][ui.batch])+button('fixtures',icon('depot')+tr('Техніка й склад|Equipment and storage'),'ty-wide');
-  const hire=free?
-    business.roles.map(({name,sprite},i)=>{
-      const n=Math.min([1,5,free][ui.batch],free);
+export function floorState(s) {
+  const {office:o,room,limit}=inv.location(s);
+  const staff=inv.roster(room),free=business.freeSeats(room);
+  const waiting=staff.length-room.pc.length,empty=room.desks-room.pc.length;
+  const full=staff.length===limit.desks && !waiting;
+  const step=waiting>0?1:(free||full)?2:empty?1:0;
+  const hint=waiting>0?tr('Чекають на ПК|Waiting for PCs')+' · '+waiting:
+    full?tr('Усі місця зайняті|Floor full'):
+    free?tr('Місць для найму|Ready to hire')+' · '+free:
+    empty?tr('Столів без ПК|Desks without PCs')+' · '+empty:
+    tr('Місць під столи|Desk spaces')+' · '+(limit.desks-room.desks);
+  return {o,room,limit,staff,free,full,step,hint};
+}
+
+const floorLabel=i=>tr('Поверх |Floor ')+(i+1);
+function floorPicker(floor,total,caption,swap) {
+  const index=swap?swap.other:floor,last=swap?swap.targets.length-1:total-1;
+  return '<div class="ty-line ty-floor">'+
+    button(swap?'swapDown':'floorDown','‹','','aria-label="'+tr('Поверх нижче|Floor below')+'" '+(index===0?'disabled':''))+
+    '<div><strong>'+floorLabel(floor)+' / '+total+'</strong><small>'+caption+'</small></div>'+
+    button(swap?'swapUp':'floorUp','›','','aria-label="'+tr('Поверх вище|Floor above')+'" '+(index===last?'disabled':''))+'</div>';
+}
+function gains(before,after) {
+  return after.map((n,i)=>n===before[i]?'':'<span>'+icon(resourceIcons[i])+
+    (n>before[i]?'+':'')+compact(n-before[i])+'</span>').join('');
+}
+function hireList(s,state,n) {
+  const {o,room,staff,free}=state;
+  const before=business.rates(s,o);
+  return business.roles.map(({name,sprite},i)=>{
+    const count=staff.split(String(i)).length-1;
+    if (!free && !count) return '';
+    let action='',desc=tr(business.resources[i]);
+    if (free) {
       const price=business.hirePrice(o,i,n);
-      const crew=o.crew.slice();
-      crew[i]+=n;
-      const before=business.rates(s,o);
-      const gain=business.rates(s,{...o,crew}).map((value,k)=>value-before[k]);
-      return item(tr(name)+' · '+o.crew[i],'+'+flow(gain),thumb('cast',sprite),
-        button('hire-'+i,'+'+n+'<br>'+amount(0,price),'ty-buy','aria-label="'+tr(name)+' +'+n+' · '+price+'" '+(s.coins<price?'disabled':'')));
-    }).join('') : note(tr('Для найму потрібен вільний стіл із комп’ютером. Без ПК працівник чекає.|Hiring needs a free desk with a computer. Staff without a computer wait.'));
-  return summary+setup+'<h3>'+tr('Найм|Recruitment')+'</h3>'+hire+focus+
-    '<h3>'+tr('Розвиток|Expansion')+'</h3>'+expansion+
-    item(tr('Мережа|Network')+' · '+o.gear,tr('+15% до всіх показників філії|+15% to all branch outputs'),icon('hardware'),
-      purchase('upgrade',tr('Мережа|Network'),business.gearPrice(o),s.coins))+
-    button('company',icon('company')+tr('Усі офіси|All offices'),'ty-wide');
+      const rooms=o.rooms.slice();
+      rooms[s.company.floor]={...room,staff:inv.staffCode(staff+String(i).repeat(n))};
+      desc='<span class="ty-metrics">'+gains(before,business.rates(s,{...o,rooms}))+'</span>';
+      action=button('hire-'+i,tr('Найняти|Hire')+' ×'+n+'<br>'+amount(0,price),'ty-buy',
+        'aria-label="'+tr('Найняти|Hire')+' · '+tr(name)+' ×'+n+' · '+price+'" '+(s.coins<price?'disabled':''));
+    }
+    return item(tr(name)+' · '+count,desc,thumb('cast',sprite),action);
+  }).join('');
+}
+
+function floorPanel(s,ui) {
+  const state=floorState(s);
+  const {o,room,limit,staff,free,full,hint}=state;
+  const step=ui.step??state.step;
+  const steps=[['Столи|Desks',room.desks+'/'+limit.desks,'desk'],['ПК|PCs',room.pc.length,'hardware'],
+    ['Команда|Team',staff.length,'team']];
+  const trail='<div class="ty-steps">'+steps.map(([label,count,key],i)=>
+    button('step-'+i,icon(key)+'<span>'+tr(label)+'</span><b>'+count+'</b>','',
+      'aria-pressed="'+(i===step)+'"')).join(icon('next'))+'</div>';
+  const available=[limit.desks-room.desks,room.desks-room.pc.length,free][step];
+  const n=Math.min([1,5,30][ui.batch],available);
+  let content='';
+  if (available) {
+    if (step===2) {
+      content='<h3>'+tr('Приріст доходу за хвилину|Added income per minute')+'</h3>'+hireList(s,state,n);
+    } else {
+      const desk=step===0;
+      const q=inv.quote(s,desk?'seat':'install',step,n);
+      content=item(tr(desk?'Стіл|Desk':shops.hardware[1][0]),
+        tr(desk?'Далі встанови ПК|Next, install a PC':'Для одного працівника|For one worker'),thumb('props',step),
+        bill(s,desk?'seat':'install',tr(desk?'Купити|Buy':'Встановити|Install')+' ×'+n,step,n),
+        q.reason?small(tr(q.reason)):'');
+    }
+  } else if (full) {
+    const other=o.rooms.findIndex(r=>inv.roster(r).length<limit.desks || r.pc.length<limit.desks);
+    content=other<0?button('upgrades',tr('Додати поверх|Add a floor')+icon('next'),'ty-wide ty-main'):
+      button('goFloor-'+other,tr('Є місце · |Room available · ')+floorLabel(other)+icon('next'),'ty-wide ty-main');
+  } else {
+    const labels=['Додати стіл|Add a desk','Встановити ПК|Install a PC','Найняти команду|Hire staff'];
+    content=button('step-'+state.step,tr(labels[state.step])+icon('next'),'ty-wide ty-main');
+  }
+  if (step===2 && !free && staff.length) content+='<h3>'+tr('На цьому поверсі|On this floor')+'</h3>'+hireList(s,state,0);
+  const swap=staff.length && o.rooms.some(r=>r!==room && inv.roster(r).length)?
+    button('swap',icon('team')+tr('Обмін між поверхами|Swap between floors'),'ty-wide'):'';
+  const batch=available?choices('batch',['×1','×5','Макс.|Max'],ui.batch):'';
+  return '<div class="ty-workspace"><div>'+floorPicker(s.company.floor,o.floors,hint)+trail+batch+
+    '</div><div>'+content+swap+button('supplies',icon('hardware')+tr('Інші ПК та декор|More PCs and décor'),'ty-wide')+'</div></div>';
+}
+
+function exchangePanel(s,ui) {
+  const {o,staff}=floorState(s),c=s.company;
+  const floor=ui.targets[ui.other],other=inv.roster(o.rooms[floor]);
+  function select(action,team,selected) {
+    return '<div class="ty-options ty-roles">'+business.roles.map(({name,sprite},i)=>
+      button(action+'-'+i,thumb('cast',sprite)+tr(name),'','aria-pressed="'+(selected===i)+'" '+(team.includes(i)?'':'disabled'))).join('')+'</div>';
+  }
+  const ready=staff.includes(ui.here) && other.includes(ui.there) && ui.here!==ui.there;
+  return '<h3>'+floorLabel(c.floor)+tr(' · Кого перевести?| · Who moves?')+'</h3>'+select('here',staff,ui.here)+
+    floorPicker(floor,o.floors,tr('З ким помінятися|Swap with'),ui)+
+    select('there',other,ui.there)+
+    button('exchange',tr('Поміняти двох місцями|Swap two workers'),'ty-wide ty-main',ready?'':'disabled');
+}
+
+function upgrades(s) {
+  const {office:o}=inv.location(s);
+  const before=business.rates(s,o);
+  const cost=business.focusPrice(o);
+  const focus=business.resources.map((label,i)=>button('focus-'+i,icon(resourceIcons[i])+tr(label)+
+    '<small>'+(o.focus===i?tr('Обрано|Active'):amount(1,cost))+'</small>','',
+    'aria-pressed="'+(o.focus===i)+'" '+(o.focus===i||s.fans<cost?'disabled':''))).join('');
+  return '<div class="ty-summary"><strong>'+tr('Усі поверхи філії|All branch floors')+'</strong><div>'+flow(before)+'</div></div>'+
+    '<h3>'+tr('Більше місця|More space')+'</h3>'+
+    item(tr('Новий поверх|New floor'),tr('До |Up to ')+business.perFloor(o.type)+tr(' столів · порожній| desks · empty'),icon('company'),
+      purchase('expand',tr('Додати|Add'),business.floorPrice(o),s.coins))+
+    '<h3>'+tr('Усі ресурси · +15%|All resources · +15%')+'</h3>'+
+    item(tr('Мережа|Network')+' · '+o.gear,'<span class="ty-metrics">'+gains(before,business.rates(s,{...o,gear:o.gear+1}))+'</span>',
+      icon('hardware'),purchase('upgrade',tr('Покращити|Upgrade'),business.gearPrice(o),s.coins))+
+    '<h3>'+tr('Пріоритет · +50% до одного ресурсу|Focus · +50% to one resource')+'</h3>'+
+    '<div class="ty-options ty-focus">'+focus+'</div><small>'+tr('Доступно |Available ')+amount(1,s.fans)+'</small>'+
+    button('lab',icon('science')+tr('Наука для всіх філій|Research for all branches'),'ty-wide');
+}
+function management(s,ui,key) {
+  const tabs=choose('manage','Поверх|Floor',key==='manage')+choose('upgrades','Розвиток|Upgrades',key==='upgrades');
+  return '<div class="ty-options ty-local">'+button('company',icon('back')+tr('Філії|Branches'))+tabs+'</div>'+
+    (key==='swap'?exchangePanel(s,ui):key==='upgrades'?upgrades(s):floorPanel(s,ui));
 }
 const inventoryTabs={fixtures:'Кімната|Room',supplies:'Купити|Shop',depot:'Склад|Storage',addresses:'Адреси|Locations'};
 export function address(s) {
@@ -276,7 +368,7 @@ export function roomCounts(s) {
 function bill(s,action,label,sku=0,n=1) {
   const q=inv.quote(s,action,sku,n);
   const price=amount(0,q.coins)+(q.science?' '+amount(2,q.science):'');
-  return button(action+'-'+sku+'-'+n,label+' '+price,'ty-buy ty-bill',q.ok?'':'disabled');
+  return button(action+'-'+sku+'-'+n,(label?'<span>'+label+'</span>':'')+price,'ty-buy ty-bill',q.ok?'':'disabled');
 }
 function service(s,action) {
   const movers=action==='movers',d=s.depot;
@@ -295,7 +387,7 @@ function workplaces(s,n=1) {
 function addresses(s,ui) {
   const c=s.company;
   const home=shops.office.slice(0,s.office+1).map(([name],i)=>
-    item(tr(name),i===s.office?tr('Головна студія|Main studio'):tr('Моя кімната|My room'),thumb('rooms',i),
+    item(tr(name),i===s.office?tr('Головна студія|Main studio'):tr('Попередня студія|Former studio'),thumb('rooms',i),
       button('studio-'+i,tr('Вибрати|Select'),'ty-buy'))).join('');
   const sites=c.sites.slice(ui.page*5,ui.page*5+5).map((o,j)=>{
     const i=ui.page*5+j;
@@ -305,19 +397,23 @@ function addresses(s,ui) {
   const last=Math.ceil(c.sites.length/5)-1;
   const pager=last>0?'<div class="ty-line">'+button('addrPage-'+(ui.page-1),icon('back'),'',ui.page?'':'disabled')+
     (ui.page+1)+' / '+(last+1)+button('addrPage-'+(ui.page+1),icon('next'),'',ui.page===last?'disabled':'')+'</div>':'';
-  return note(tr('Вибери адресу. Відправ речі на склад, потім зміни адресу й замов доставку.|Choose an address. Send items to storage, then switch locations and order delivery.'))+
-    home+sites+pager;
+  return '<h3>'+tr('Куди доставити?|Where to deliver?')+'</h3>'+
+    (sites?'<h3>'+tr('Філії|Branches')+'</h3>'+sites+pager:'')+
+    '<h3>'+tr('Студії|Studios')+'</h3>'+home;
 }
 function cargo(s,key,ui) {
-  const d=s.depot,{room,limit}=inv.location(s);
+  const d=s.depot,{room,limit,office}=inv.location(s);
   const buying=key==='supplies',shipping=key==='fixtures';
   const action=buying?(ui.stock?'stock':'install'):shipping?'send':'take';
-  const info=[
-    'Базовий ПК|Basic computer','+15% до виробітку|+15% output','+30% до виробітку|+30% output','+45% до виробітку|+45% output',
-    'Студія +3 до оцінки · філія +5% науки|Studio +3 rating · branch +5% research',
-    'Студія +10% продажів · філія +5% монет|Studio +10% sales · branch +5% coins',
-    'Студія +20% фанів · філія +5% фанів|Studio +20% fans · branch +5% fans'
-  ];
+  const decor=office?['+5% науки|+5% research','+5% монет|+5% coins','+5% фанів|+5% fans']:
+    ['+3 до оцінки|+3 review points','+10% продажів|+10% sales','+20% фанів|+20% fans'];
+  function benefit(sku) {
+    if (!sku) return tr('Стіл без техніки|Desk without a computer');
+    if (sku>=5) return tr(decor[sku-5]);
+    if (sku===1) return tr('Базовий ПК|Basic PC');
+    return office?'+'+(sku-1)*15+tr('% до виробітку|% output'):'+'+(sku-1)+tr(' до прогресу| progress');
+  }
+  const noDesk=action==='install' && room.pc.length>0 && room.desks===room.pc.length;
   const list=inv.goods.map(sku=>{
     if (buying && sku>=8) return '';
     const here=inv.here(s,sku),count=shipping?here:d.stock[sku];
@@ -326,36 +422,41 @@ function cargo(s,key,ui) {
     const n=Math.max(1,Math.min([1,5,30][ui.lot],space,buying?30:count));
     const q=inv.quote(s,action,sku,n);
     const name=tr(inv.product(sku)[0])+(!buying?' ×'+count:'');
-    const desc=buying?tr(sku?info[sku-1]:'Стіл без техніки|Desk without a computer'):tr('Тут|Here')+' '+here+' · '+tr('Склад|Storage')+' '+d.stock[sku];
+    const desc=buying?benefit(sku):shipping?tr('На складі|In storage')+' · '+d.stock[sku]:tr('Тут|Here')+' · '+here;
     const verb=buying?'Купити|Buy':shipping?'На склад|Store':'Сюди|Deliver';
-    return item(name,desc,thumb('props',sku),bill(s,action,tr(verb)+' ×'+n,sku,n),q.reason?small(tr(q.reason)):'');
+    const pc=sku>0 && sku<5;
+    const reason=pc && noDesk && sku<=s.hardware?'':q.reason;
+    const replace=sku===1 && noDesk?
+      button('fixtures',tr('Для заміни відправ ПК на склад|Store a PC to replace it')+icon('next'),'ty-wide'):'';
+    const group=!buying?'':sku===1?'<h3>'+tr('Комп’ютери|Computers')+'</h3>'+replace:
+      sku===5?'<h3>'+tr(office?'Декор поверху|Floor décor':'Декор студії|Studio décor')+'</h3>':'';
+    return group+item(name,desc,thumb('props',sku),bill(s,action,tr(verb)+' ×'+n,sku,n),reason?small(tr(reason)):'');
   }).join('');
   const batches=choices('lot',['×1','×5','Макс.|Max'],ui.lot);
-  if (buying) return choices('stockMode',['У кімнату|To room','На склад|To storage'],ui.stock)+'<h3>'+
-    tr('Кількість|Quantity')+'</h3>'+batches+list;
+  if (buying) return choices('stockMode',['У кімнату|To room','На склад|To storage'],ui.stock)+
+    '<h3>'+tr('Кількість|Quantity')+'</h3>'+batches+list;
   if (shipping) return workplaces(s)+button('supplies',tr('Купити техніку й декор|Shop for equipment and décor'),'ty-wide ty-main')+
     '<h3>'+tr('Відправити на склад|Send to storage')+'</h3>'+
     (!d.movers?service(s,'movers'):'')+(inv.used(d)>=d.space?service(s,'rack'):'')+
     (list?batches+list:note(tr('У кімнаті ще немає техніки чи декору.|No equipment or décor in this room yet.')));
-  return service(s,'rack')+service(s,'movers')+'<h3>'+tr('Доставка за вибраною адресою|Deliver to this address')+'</h3>'+
-    (list?batches+list:note(tr('Склад порожній. У «Купити» вибери «На склад» або забери предмет із кімнати.|Storage is empty. Select Shop → To storage or send an item from a room.')))+
-    button('supplies',tr('До крамниці|Go to shop'),'ty-wide');
+  const delivery=list?'<h3>'+tr('Доставити сюди|Deliver here')+'</h3>'+batches+list:
+    note(tr('Склад порожній. З кімнати можна відправити сюди речі.|Storage is empty. Send items here from a room.'));
+  return (!d.space?service(s,'rack'):'')+(!d.movers?service(s,'movers'):'')+delivery+
+    button('supplies',tr('Купити на склад|Shop for storage'),'ty-wide')+(d.space?service(s,'rack'):'');
 }
 
 function inventory(s,key,ui) {
   if (key==='moving') return [tr('Переїзд|Moving'),service(s,'movers')+
     note(tr('Вантажники потрібні для перестановки, переїзду й роботи зі складом. Перестановка за одне збереження|Movers handle rearrangements, relocations and storage deliveries. Per saved rearrangement')+' '+amount(0,inv.refit))];
   const d=s.depot,c=s.company;
-  const {room,limit}=inv.location(s);
-  const collection=inv.specials.filter(id=>inv.displayed(s,id)).length;
-  const total=room.desks+room.pc.length+inv.decorCount(room)+collection;
-  const cap=limit.desks*2+limit.decor+inv.specials.length;
   const tabs=Object.entries(inventoryTabs).map(([id,name])=>choose(id,name,key===id)).join('');
   const floors=c.active<0 || c.sites[c.active].floors===1?'':button('floorDown','‹','',!c.floor?'disabled':'')+
     button('floorUp','›','',c.floor===c.sites[c.active].floors-1?'disabled':'');
-  return [tr('Майно|Inventory'),'<div class="ty-options ty-pages">'+tabs+'</div>'+
-    '<div class="ty-summary ty-address"><div class="ty-line"><strong>'+address(s)+'</strong>'+floors+'</div><small>'+roomCounts(s)+'</small>'+
-    '<small>'+tr('Колекція|Collection')+' '+collection+'/4 · '+tr('Усього предметів|Total items')+' '+total+'/'+cap+'</small>'+
-    '<div>'+icon('depot')+' '+inv.used(d)+' / '+d.space+' &nbsp; '+amount(2,c.science)+'</div></div>'+
+  const heading=key==='addresses'?'':'<div class="ty-summary ty-address"><div class="ty-line"><strong>'+address(s)+'</strong>'+floors+'</div>'+
+    '<small>'+roomCounts(s)+'</small>'+
+    '<div>'+((key==='supplies'&&!ui.stock)?'':icon('depot')+' '+tr('Склад|Storage')+' · '+inv.used(d)+' / '+d.space)+
+    (key==='supplies'?' '+amount(2,c.science):'')+'</div></div>';
+  const back=c.active>=0 && key!=='addresses'?button('manage',icon('back')+tr('Керувати поверхом|Manage floor'),'ty-back-floor'):'';
+  return [tr('Майно|Inventory'),'<div class="ty-options ty-pages">'+tabs+'</div>'+back+heading+
     (key==='addresses'?addresses(s,ui):cargo(s,key,ui))];
 }

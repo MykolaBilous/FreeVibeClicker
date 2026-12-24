@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {restore,start,work,decide,deciding,publish,advance} from '../app/src/main/assets/tycoon/model.js';
 import {chapters} from '../app/src/main/assets/tycoon/story.js';
 import * as biz from '../app/src/main/assets/tycoon/company.js';
+import {roster,staffCode} from '../app/src/main/assets/tycoon/inventory.js';
 import {pieces,saveLayout,moveItem} from '../app/src/main/assets/tycoon/room.js';
 
 const legacy={hardware:4,software:4,team:5,office:3,chapter:chapters.length-1,line:0,
@@ -45,7 +46,7 @@ now+=60000;
 assert.ok(act('hire',0,1,4));
 assert.ok(act('hire',0,2,7));
 assert.equal(biz.people(port),12);
-assert.equal(biz.freeSeats(port),0);
+assert.equal(biz.freeSeats(port.rooms[0]),0);
 assert.equal(act('hire',0,2,1),false);
 assert.deepEqual(biz.pending(c,biz.totals(s).rate,now),initial);
 const base=biz.rates(s,port);
@@ -120,7 +121,58 @@ assert.equal(c.round,2);
 assert.equal(c.launches,0);
 reload(s);
 
-// Large networks store role counts, not a separate game object per person.
+// In old saves, the first PCs across all floors were filled in role order.
+const migrated=restore({...legacy,line:-1,company:{active:0,floor:1,sites:[{
+  type:0,floors:2,crew:[1,2,1],rooms:[{desks:3,pc:[1,1]},{desks:2,pc:[2,2]}]
+}]}});
+const oldOffice=migrated.company.sites[0];
+assert.deepEqual(oldOffice.rooms.map(roster),['01','12']);
+assert.equal(biz.manage(migrated,'hire',0,0),false);
+assert.ok(biz.supply(migrated,'seat'));
+assert.ok(biz.supply(migrated,'install',1));
+const actors=(s,floor)=>pieces(s,{office:s.company.sites[0],floor}).filter(x=>x.desk).map(x=>x.actor);
+assert.ok(biz.manage(migrated,'hire',0,0));
+assert.deepEqual(actors(migrated,0),[1,2,undefined]);
+assert.deepEqual(actors(reload(migrated),1),[2,5,1]);
+assert.equal(migrated.company.floor,1);
+assert.equal(biz.exchange(migrated,1,0,2),false);
+assert.equal(biz.exchange(migrated,0,0,2),false);
+const earnings=biz.rates(migrated,oldOffice);
+assert.ok(biz.exchange(migrated,0,0,1));
+assert.deepEqual(actors(migrated,0),[1,1,undefined]);
+assert.deepEqual(actors(reload(migrated),1),[2,5,2]);
+assert.deepEqual(biz.rates(migrated,oldOffice),earnings);
+// Even a paid, vacant computer downstairs must never absorb a hire upstairs.
+migrated.company.floor=0;
+assert.ok(biz.supply(migrated,'install',1));
+migrated.company.floor=1;
+const snapshot=structuredClone(migrated);
+assert.equal(biz.manage(migrated,'hire',0,2),false);
+assert.deepEqual(migrated,snapshot);
+assert.deepEqual(actors(reload(migrated),0),[1,1,undefined]);
+assert.deepEqual(actors(migrated,1),[2,5,2]);
+
+const waiting=restore({...legacy,line:-1,company:{active:0,sites:[{type:0,floors:2,crew:[1,1,1],
+  rooms:[{desks:2,pc:[1],staff:'bad'},{desks:1,pc:[1]}]}]}});
+assert.deepEqual(waiting.company.sites[0].rooms.map(roster),['02','1']);
+assert.equal(biz.rates(waiting,waiting.company.sites[0])[2],0);
+reload(waiting);
+
+// A new basic PC upstairs must not dilute a researcher’s bonuses downstairs.
+const mixed=restore({...legacy,line:-1,company:{active:0,floor:1,sites:[{type:0,floors:2,crew:[0,0,12],
+  rooms:[{desks:12,pc:Array(12).fill(4),props:[5]},{desks:12,pc:Array(12).fill(1)}]}]}});
+const multi=mixed.company.sites[0];
+const original=biz.rates(mixed,multi);
+assert.equal(original[2],72);
+assert.ok(biz.manage(mixed,'hire',0,0,12));
+assert.equal(biz.rates(mixed,multi)[2],original[2]);
+assert.deepEqual(multi.rooms.map(roster),['2'.repeat(12),'0'.repeat(12)]);
+assert.ok(biz.exchange(mixed,0,0,2));
+assert.equal(biz.rates(mixed,multi)[2],70);
+assert.deepEqual(reload(mixed).company.sites[0].rooms.map(roster),['0'+'2'.repeat(11),'2'+'0'.repeat(11)]);
+
+// A batch stays on one floor, even in a large network.
+for (const role of ['0','1','2']) assert.equal(roster({staff:staffCode(role.repeat(30))}),role.repeat(30));
 const big=restore({...legacy,line:-1,coins:1e12,fans:1e8});
 for (let i=0;i<20;i++) {
   assert.ok(biz.manage(big,'acquire',2));
@@ -130,8 +182,8 @@ for (let i=0;i<20;i++) {
     big.company.floor=f;
     assert.ok(biz.supply(big,'seat',0,30));
     assert.ok(biz.supply(big,'install',1,30));
+    for (let k=0;k<3;k++) assert.ok(biz.manage(big,'hire',i,k,10));
   }
-  for (let k=0;k<3;k++) assert.ok(biz.manage(big,'hire',i,k,100));
 }
 assert.equal(biz.totals(big).people,6006);
 for(let i=0;i<6;i++) assert.ok(biz.manage(big,'distribute',i));

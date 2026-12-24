@@ -21,6 +21,10 @@ export const researchCost=(s,id)=>s.finale?([0,0,0,10,40][id]??0):0;
 export const itemPrice=id=>product(id)[1];
 export const roomTypes=[12,20,30];
 export const branchLimit=type=>({desks:roomTypes[type],decor:4+type});
+// Store up to 30 roles as ternary digits. The leading 1 preserves zeroes
+// (developers). Even the largest floor fits in a safe JS integer.
+export const staffCode=roles=>parseInt('1'+roles,3);
+export const roster=room=>room.staff.toString(3).slice(1);
 export const studioLimit=i=>({desks:seats[i],decor:[3,4,4,5][i]});
 export function emptyRoom() {
   return {desks:0,pc:[],props:[],layout:{}};
@@ -92,9 +96,8 @@ export const specialSlot=(sku,branch)=>branch?sku+28:sku+1;
 export function here(s,sku) {
   const {room,office,studio:index}=location(s);
   if (sku===0) {
-    const free=office ? office.rooms.reduce((n,r)=>n+r.desks,0)-office.crew.reduce((a,b)=>a+b,0):
-      room.desks-(index===s.office?s.team+1:0);
-    return Math.max(0,Math.min(room.desks-room.pc.length,free));
+    const staff=office?roster(room).length:index===s.office?s.team+1:0;
+    return Math.max(0,room.desks-Math.max(staff,room.pc.length));
   }
   return sku>=8?Number(displayed(s,sku)):countGood(room,sku);
 }

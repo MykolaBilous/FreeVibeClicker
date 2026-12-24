@@ -2,6 +2,7 @@ import {controlGuide,guideDiagram} from '../shared/control-guide.js';
 import {tr} from './catalog.js';
 
 const drawings = {
+  desk:'<path fill="#cb916d" d="M4 10h3v11H4zm13 0h3v11h-3Z"/><path fill="#ffcf77" d="M2 6h20v5H2z"/><path fill="#edaf67" d="M11 11h6v5h-6Z"/>',
   depot:'<path fill="#edaf67" d="M2 7 12 2l10 5v12l-10 4-10-4Z"/><path fill="#ffe296" d="M2 7 12 2l10 5-10 5Z"/><path d="M12 12v11M7 5l10 5v5"/>',
   truck:'<path fill="#70d7ef" d="M2 4h12v13H2z"/><path fill="#ffcf78" d="M14 8h5l4 5v4h-9Z"/><circle fill="#fff" cx="6" cy="18" r="3"/><circle fill="#fff" cx="18" cy="18" r="3"/>',
   edit:'<path fill="#ffca65" d="m3 16 13-13q2-2 5 1t0 5L8 21l-6 1Z"/><path d="m14 5 5 5M3 16l5 5M6 14l5 5"/>',
@@ -29,13 +30,13 @@ export const icon = key => '<svg aria-hidden="true" class="ty-icon" viewBox="0 0
 export const nav = {room:'Студія|Studio',city:'Мапа|Map',project:'Проєкт|Project',team:'Команда|Team',journal:'Щоденник|Journal'};
 export const button = (action,body,css='',attrs='') => '<button type="button" data-act="'+action+'" class="'+css+'" '+attrs+'>'+body+'</button>';
 
-const stepDiagram = guideDiagram(['city','hardware','room'].map((key,i)=>`
+const steps=keys=>guideDiagram(keys.map((key,i)=>`
   <g transform="translate(${6+i*55} 19) scale(1.56)" stroke="#423153" stroke-width="1.6" stroke-linejoin="round" fill="none">${drawings[key]}</g>
   ${i<2?'<path d="m'+(48+55*i)+' 32 5 6-5 6" stroke="#655585" fill="none" stroke-width="3"/>':''}`).join(''));
 export const markup = {
   controls() {
     return controlGuide([
-      {label:tr('Старт|Start'),example:[stepDiagram,tr('Відкрий «Техніка» на мапі. Купи стіл за 30 і ноутбук за 50 монет.|Open Hardware on the map. Buy a desk for 30 and a laptop for 50 coins.')],
+      {label:tr('Старт|Start'),example:[steps(['city','hardware','room']),tr('Відкрий «Техніка» на мапі. Купи стіл за 30 і ноутбук за 50 монет.|Open Hardware on the map. Buy a desk for 30 and a laptop for 50 coins.')],
        rows:[
         [icon('software'),tr('Софт|Software'),tr('Далі купи Pixel Kit. Нова техніка потрібна для кожної наступної програми.|Buy Pixel Kit next. Each software upgrade needs better hardware.')],
         [icon('journal'),tr('Сценки|Scenes'),tr('Грай за підказками розділу. Переглядай минулі сценки у щоденнику.|Follow the chapter goals. Replay scenes in the journal.')],
@@ -53,12 +54,13 @@ export const markup = {
         [icon('truck'),tr('Перевезення|Moving'),tr('Склад → Кімната → На склад. Потім в «Адресах» вибери кімнату й натисни «Сюди». Найм коштує 180 монет, кожен рейс — 15 за річ.|Storage → Room → Store. Choose a destination in Locations, then tap Deliver. Movers cost 180 coins to hire plus 15 per item each way.')],
         [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення й збирай дохід за останні 8 годин. Монети за перемоги в інших іграх надходять автоматично.|Take jobs and collect up to 8 hours of royalties. Coins from wins in other games are credited automatically.')]
       ]},
-      {label:tr('Бізнес|Business'),rows:[
-        [icon('company'),tr('Компанія|Company'),tr('Після прем’єри відкрий «Компанія» → «Купити». Офіси працюють одночасно. У студії можна й далі випускати ігри.|After the premiere, open Company → Buy. Offices work in parallel. Keep launching games from your studio.')],
-        [icon('team'),tr('Філії|Branches'),tr('Купи стіл і ПК для кожного фахівця. Пріоритет оплачуй підтримкою фанів. Збирай дохід з усіх філій, навіть за час відсутності до 24 годин.|Buy a desk and computer for each hire. Spend fan support to set a focus. Collect earnings from all branches, including up to 24 hours away.')],
-        [icon('science'),tr('Наука|Research'),tr('Витрачай бали науки на потужну техніку й технології. Більше фанів і працівників підвищують продажі твоїх ігор.|Spend research on advanced hardware and technologies. More fans and staff boost your game sales.')],
-        [icon('post'),tr('Контракти|Contracts'),tr('Отримай одну з трьох винагород. Наступний раунд запропонує нові цілі. Грати можна без контрактів.|Pick one of three rewards. The next round brings new targets. Contracts are optional.')],
-        [icon('city'),tr('Ринки|Markets'),tr('Збирай команду й витрачай монети та підтримку фанів на нові ринки. У кожному популярний свій жанр.|Grow your team and spend coins and fan support to enter new markets. Each favors a different genre.')]
+      {label:tr('Філії|Branches'),example:[steps(['desk','hardware','team']),tr('Обери поверх стрілками. Купи стіл, додай ПК й найми працівника.|Pick a floor with the arrows. Buy a desk, install a PC and hire a worker.')],rows:[
+        [icon('room'),tr('Студія|Studio'),tr('Створюй ігри й навчай основну команду. Філії заробляють паралельно, до 24 годин поза грою.|Make games and train the main team. Branches earn alongside you, up to 24 hours offline.')],
+        [icon('company'),tr('Нова філія|New branch'),tr('Після прем’єри відкрий «Компанія» → «Нова філія». Торкнися кімнати, щоб керувати поверхом.|After the premiere, open Company → New branch. Tap the room to manage that floor.')],
+        [icon('team'),tr('Команда поверху|Floor team'),tr('Розробники дають монети, художники — фанів, дослідники — науку. «Макс.» діє лише на цьому поверсі.|Developers earn coins, artists attract fans and researchers earn research points. Max only fills this floor.')],
+        [icon('hardware'),tr('Розвиток|Upgrades'),tr('ПК допомагає одному працівнику, декор — поверху. Мережа підсилює всю філію. За фанів обери один ресурс для додаткового бонусу.|A PC boosts one worker, décor boosts one floor and the network boosts one branch. Spend fans to boost one resource.')],
+        [icon('science'),tr('Компанія|Company'),tr('Натисни «Зібрати з усіх». Наука покращує всі філії, а ринки ще й збільшують продажі ігор певного жанру.|Tap Collect all. Research improves all branches. Markets also boost sales for a specific genre.')],
+        [icon('post'),tr('Контракти|Contracts'),tr('Забери одну нагороду за раунд. Після цього з’являться три нові цілі.|Claim one reward per round to reveal three new goals.')]
       ]}
     ]);
   }

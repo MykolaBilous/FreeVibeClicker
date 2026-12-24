@@ -225,7 +225,7 @@ export function createStage(canvas,onTap) {
     const pixels=Math.min(1200,Math.round(size*dpr));
     const room=branch?branch.rooms[floor]:s.depot.studios[index];
     const key=[pixels,index,s.office,s.team,s.winter?.displayed,!!s.finale,!!scene,s.company.active,s.depot.display,
-      branch?.type,branch?.plan,branch?.color,branch?.crew,floor,room.desks,room.pc,room.props].join('/');
+      branch?.type,branch?.plan,branch?.color,room.staff,floor,room.desks,room.pc,room.props].join('/');
     if (cacheKey!==key || editor) {
       if (tile.width!==pixels || tile.height!==pixels) tile.width=tile.height=pixels;
       base.setTransform(pixels/1000,0,0,pixels/1000,0,0);

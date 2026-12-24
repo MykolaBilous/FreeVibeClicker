@@ -442,6 +442,7 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   await sheet('seat-0-5');
   await sheet('install-1-5');
   await sheet('hire-2');
+  await sheet('upgrades');
   await sheet('focus-2');
   await sheet('upgrade');
   await sheet('expand');
@@ -450,7 +451,39 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   assert.deepEqual(site.crew,[1,0,5]);
   assert.equal(site.floors,2);
   assert.equal(site.gear,1);
-  await tap('lower');
+  await tap('manage');
+  await sheet('batch-2');
+  await sheet('seat-0-12');
+  await sheet('supplies');
+  await sheet('manage');
+  assert.equal((await read()).company.floor,1);
+  await sheet('batch-2');
+  await sheet('install-1-12');
+  for (const [width,height] of [[568,320],[320,568]]) {
+    await page.setViewportSize({width,height});
+    await fit();
+    assert.ok(await page.locator('#ty-panel [data-act=hire-0]').evaluate(el=>
+      el.getBoundingClientRect().bottom<=document.getElementById('ty-list').getBoundingClientRect().bottom));
+  }
+  await sheet('hire-0');
+  const afterHire=(await read()).company;
+  assert.equal(afterHire.floor,1);
+  assert.deepEqual(afterHire.sites[0].rooms[0],site.rooms[0]);
+  assert.deepEqual(afterHire.sites[0].crew,[13,0,5]);
+  assert.equal(await page.locator('#ty-panel [data-act^=hire]').count(),0);
+  await fit();
+  await sheet('swap');
+  assert.ok(await page.isDisabled('#ty-panel [data-act=swapUp]'));
+  assert.ok(await page.isDisabled('#ty-panel [data-act=exchange]'));
+  await sheet('here-0');
+  await sheet('there-2');
+  await sheet('exchange');
+  const swapped=(await read()).company.sites[0];
+  assert.deepEqual(swapped.crew,afterHire.sites[0].crew);
+  assert.notEqual(swapped.rooms[0].staff,site.rooms[0].staff);
+  await sheet('floorDown');
+  assert.equal((await read()).company.floor,0);
+  await close();
   await tap('edit');
   await sheet('movers-0-1');
   await tap('design');
@@ -463,6 +496,10 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   await page.tap('#story');
   await page.waitForSelector('#tycoon-game[data-view=branch]');
   await tap('payout');
+  assert.deepEqual((await read()).company.sites[0].rooms.map(r=>r.staff),swapped.rooms.map(r=>r.staff));
+  await tap('help');
+  assert.equal(await page.getAttribute('#guide-tab-3','aria-selected'),'true');
+  await page.tap('#controls-dialog [data-close]');
   assert.ok((await read()).company.science>=150);
   assert.equal((await read()).company.sites[0].plan,1);
   assert.equal((await read()).company.sites[0].color,2);
@@ -483,7 +520,7 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
   assert.equal(saved.tech[0],1);
   assert.equal(saved.markets[0],1);
   assert.equal(saved.sites.length,2);
-  assert.deepEqual(saved.sites[0].crew,site.crew);
+  assert.deepEqual(saved.sites[0].crew,swapped.crew);
   await tap('settings');
   await page.tap('#language-tab');
   await page.tap('[name=language][value=en]');
@@ -495,10 +532,12 @@ test('Studio editor, post-premiere offices and offline earnings on a phone',asyn
     await tap('cancel');
     await tap('manage');
     await fit();
+    await sheet('upgrades');
+    await fit();
     assert.doesNotMatch(await page.innerText('#ty-panel'),/[а-яіїєґ]/i);
     await close();
     await page.tap('#ty-nav [data-act=company]');
-    for (const key of ['market','lab','deals','company','markets']) {
+    for (const key of ['market','company','lab','deals','company','markets']) {
       await sheet(key);
       await fit();
       assert.doesNotMatch(await page.innerText('#ty-panel'),/[а-яіїєґ]/i);

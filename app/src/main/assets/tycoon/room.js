@@ -1,5 +1,5 @@
 import {staff,shops} from './catalog.js';
-import {product,refit,location,displayed,specials,specialSlot} from './inventory.js';
+import {product,refit,location,displayed,specials,specialSlot,roster} from './inventory.js';
 import {buildings,roles} from './company.js';
 
 // Positions are stored in thousandths. Desks use IDs 0–29, purchased
@@ -77,14 +77,12 @@ export function pieces(s,{office=null,floor=0,index=s.office,reset=false}={}) {
   function place(id,name,x,y,size,extra={}) {
     items.push({id,name,x,y,size,hidden:false,flip:false,branch,...extra});
   }
-  let worker=0;
-  if (branch) for(let i=0;i<floor;i++) worker+=office.rooms[i].pc.length;
+  const assigned=branch?roster(room):'';
   for(let i=0;i<room.desks;i++) {
     const sku=room.pc[i]??0;
     if (branch) {
       const {x,y,size,reverse}=grid(office,i);
-      let offset=worker+i;
-      const role=sku?office.crew.findIndex(n=>{if(offset<n) return true;offset-=n;return false;}):-1;
+      const role=assigned[i];
       place(i,shops.hardware[sku][0],x,y,size,{desk:true,sku,actor:roles[role]?.sprite,reverse});
     } else {
       const [x,y,size]=desks[index][i];
