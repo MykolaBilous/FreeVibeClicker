@@ -1,12 +1,17 @@
 import {tr,shops,places,staff,seats,genres,themes,sizes,gameName} from './catalog.js';
 import {chapters} from './story.js';
-import {offer,level,trainPrice,mail,briefs,trend,sizeOpen,variety,tickPower,awards} from './model.js';
+import {offer,level,trainPrice,mail,briefs,trend,sizeOpen,variety,tickPower,pipPower,awards} from './model.js';
+import {pip,hasPip,winCoins} from '../winter/catalog.js';
 import * as inv from './inventory.js';
 import * as business from './company.js';
 import {button,icon} from './markup.js';
 
 export const coins = price => icon('coin')+price.toLocaleString();
 export function thumb(sheet,index) {
+  if (sheet==='fair' || (sheet==='props' && index>=12)) {
+    if (sheet==='props') index-=11;
+    return `<span aria-hidden="true" class="ty-thumb ty-fair" style="background-position:${index%2*100}% ${Math.floor(index/2)*100}%"></span>`;
+  }
   if (sheet==='props' && index>=9) return '<span class="ty-thumb ty-gift ty-gift-'+index+'"></span>';
   const cols=sheet==='rooms'?2:3,rows=sheet==='props'?3:2;
   return `<span aria-hidden="true" class="ty-thumb ty-${sheet}" style="background-position:${100*(index%cols)/(cols-1)}% ${100*Math.floor(index/cols)/(rows-1)}%"></span>`;
@@ -52,20 +57,27 @@ function shop(s,kind) {
     return product(s,kind,i,tr(name),art,desc);
   }).join('');
 }
+function training(s,i) {
+  const price=trainPrice(s,i);
+  return button('train-'+i,tr('Навчити|Train')+' '+coins(price),'ty-train',s.coins<price||s.line>=0||s.report?'disabled':'');
+}
 function team(s) {
   const count=(s.team+1)+'/'+inv.studio(s).desks;
   const info=tr('Місця|Seats')+' '+count+' · '+tr('Прогрес за 2 с|Work per 2s')+' +'+tickPower(s);
   const branches=business.unlocked(s) && !s.report;
   const fit=s.line<0 && !s.report && s.software && s.team+1<seats[s.office] && inv.studio(s).pc.length<=s.team+1 ?
     workplaces(s)+button('fixtures',tr('Майно й склад|Inventory and storage'),'ty-wide'):'';
-  return (branches?'<h3>'+tr('Головна студія · розробка ігор|Main studio · game development')+'</h3>':'') + note(info) + fit + staff.map(([name,role,bonus],i)=>{
+  const helper=hasPip(s)?item(tr(pip.name)+tr(' · Пінгвін-програміст| · Penguin coder'),
+    tr('Зимовий пас · власний ноутбук|Winter pass · own laptop')+'<br>+'+pipPower(s)+tr(' за 2 с · Рівень | per 2s · Level ')+(1+s.pipTraining),
+    thumb('fair',0),owned,s.pipTraining<2?training(s,pip.id):''):'';
+  return (branches?'<h3>'+tr('Головна студія · розробка ігор|Main studio · game development')+'</h3>':'') + note(info) + fit + helper + staff.map(([name,role,bonus],i)=>{
     const title=tr(name)+' · '+tr(role);
     const image=thumb('cast',i);
     const value=[0,1,4,12,1,20][i]*Math.max(1,level(s,i));
     const stat=i ? '+'+value+' '+tr(bonus).toLowerCase() : tr(bonus);
     if (i>s.team) return product(s,'team',i,title,image,stat);
     const rank=i?' · '+tr('Рівень|Level')+' '+level(s,i):'';
-    const train=i && level(s,i)<3 ? button('train-'+i,tr('Навчити|Train')+' '+coins(trainPrice(s,i)),'ty-train',s.coins<trainPrice(s,i)||s.line>=0||s.report?'disabled':'') : '';
+    const train=i && level(s,i)<3 ? training(s,i) : '';
     return item(title,stat+rank,image,owned,train);
   }).join('') + (s.team+1===seats[s.office] && s.office<3 ? button('office',tr('Переглянути офіси|Browse offices'),'ty-wide') : '')+
     (branches?button('company',icon('company')+tr('Найм у філіях|Branch hiring')+icon('next'),'ty-wide'):'');
@@ -74,7 +86,7 @@ function team(s) {
 function post(s) {
   const total=mail(s);
   const bank=note(tr('Продажі за час відсутності|Royalties')+' · '+total+'<br>'+
-    tr('За кожну перемогу в каталозі студія одразу отримує 15 монет.|Each win in the game library adds 15 coins directly to your studio.'))+
+    tr('За кожну перемогу в каталозі студія отримує |Each win in the game library earns the studio ')+coins(winCoins(s)))+
     button('collect',tr('Забрати|Collect')+' '+coins(total),'ty-wide ty-main',total?'':'disabled');
   return bank + '<h3>'+tr('Замовлення|Commissions')+'</h3>'+
     note(tr('Обери замовлення замість власного задуму. Премія надійде разом із продажами.|Take a brief instead of starting your own idea. The bonus is paid at launch.'))+
@@ -138,7 +150,7 @@ export function panel(key,s,draft,ui) {
   }
   switch (key) {
     case 'project':return [tr('Нова гра|New game'),project(s,draft)];
-    case 'team':return [tr('Команда|Team'),team(s)];
+    case 'team':return [tr('Команда й навчання|Team & training'),team(s)];
     case 'post':return [tr(places.post),post(s)];
     case 'journal':return [tr('Щоденник|Journal'),journal(s)];
     default:return [tr(places[key]),shop(s,key)];
@@ -181,8 +193,7 @@ function offices(s,ui) {
   const pager=last?'<div class="ty-line">'+button('page-'+(ui.page-1),icon('back'),'',
     ui.page?'':'disabled')+(ui.page+1)+' / '+(last+1)+button('page-'+(ui.page+1),icon('next'),'',
     ui.page===last?'disabled':'')+'</div>':'';
-  return header+list+pager+'<h3>'+tr('Головна студія|Main studio')+'</h3>'+hub+
-    button('team',icon('team')+tr('Навчити команду студії|Train studio team'),'ty-wide');
+  return header+list+pager+'<h3>'+tr('Головна студія|Main studio')+'</h3>'+hub;
 }
 function market(s) {
   return note(tr('У ціні один порожній поверх. Столи й ПК купуються окремо.|Includes one empty floor. Desks and PCs cost extra.'))+
@@ -279,6 +290,7 @@ function hireList(s,state,n) {
   }).join('');
 }
 
+const editButton=()=>button('edit',icon('edit')+tr('Редагувати кімнату|Edit room'),'ty-wide ty-room-edit');
 function floorPanel(s,ui) {
   const state=floorState(s);
   const {o,room,limit,staff,free,full,hint}=state;
@@ -314,7 +326,7 @@ function floorPanel(s,ui) {
   const swap=staff.length && o.rooms.some(r=>r!==room && inv.roster(r).length)?
     button('swap',icon('team')+tr('Обмін між поверхами|Swap between floors'),'ty-wide'):'';
   const batch=available?choices('batch',['×1','×5','Макс.|Max'],ui.batch):'';
-  return '<div class="ty-workspace"><div>'+floorPicker(s.company.floor,o.floors,hint)+trail+batch+
+  return '<div class="ty-workspace"><div>'+floorPicker(s.company.floor,o.floors,hint)+editButton()+trail+batch+
     '</div><div>'+content+swap+button('supplies',icon('hardware')+tr('Інші ПК та декор|More PCs and décor'),'ty-wide')+'</div></div>';
 }
 
@@ -435,7 +447,7 @@ function cargo(s,key,ui) {
   const batches=choices('lot',['×1','×5','Макс.|Max'],ui.lot);
   if (buying) return choices('stockMode',['У кімнату|To room','На склад|To storage'],ui.stock)+
     '<h3>'+tr('Кількість|Quantity')+'</h3>'+batches+list;
-  if (shipping) return workplaces(s)+button('supplies',tr('Купити техніку й декор|Shop for equipment and décor'),'ty-wide ty-main')+
+  if (shipping) return editButton()+workplaces(s)+button('supplies',tr('Купити техніку й декор|Shop for equipment and décor'),'ty-wide ty-main')+
     '<h3>'+tr('Відправити на склад|Send to storage')+'</h3>'+
     (!d.movers?service(s,'movers'):'')+(inv.used(d)>=d.space?service(s,'rack'):'')+
     (list?batches+list:note(tr('У кімнаті ще немає техніки чи декору.|No equipment or décor in this room yet.')));
@@ -446,7 +458,7 @@ function cargo(s,key,ui) {
 }
 
 function inventory(s,key,ui) {
-  if (key==='moving') return [tr('Переїзд|Moving'),service(s,'movers')+
+  if (key==='moving') return [tr('Редагувати кімнату|Edit room'),service(s,'movers')+
     note(tr('Вантажники потрібні для перестановки, переїзду й роботи зі складом. Перестановка за одне збереження|Movers handle rearrangements, relocations and storage deliveries. Per saved rearrangement')+' '+amount(0,inv.refit))];
   const d=s.depot,c=s.company;
   const tabs=Object.entries(inventoryTabs).map(([id,name])=>choose(id,name,key===id)).join('');

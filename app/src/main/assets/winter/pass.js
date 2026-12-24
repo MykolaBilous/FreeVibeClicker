@@ -1,6 +1,7 @@
 import {showDialog} from '../shared/dialogs.js';
 import {t} from '../shared/locale.js';
-import {endTime,levelXP,maxTier,missions,shop,tier,prize,available,readyMissions} from './model.js';
+import {levelXP,maxTier,missions,tier,prize,available,readyMissions,valueOfGift} from './model.js';
+import {endTime,shop,multiplier,winCoins,exclusives,pip} from './catalog.js';
 import {label as l,sprite,amount,balance,rewardText} from './icons.js';
 import {seasonBilling} from './billing.js';
 
@@ -11,36 +12,45 @@ const titles=()=>[
   l('Ярмаркова площа','Market square'),l('Снігова гірка','Snowy hill'),l('Міст ліхтарів','Lantern bridge'),
   l('Ковзанка','Ice rink'),l('Майстерня Санти','Santa’s workshop'),l('Різдвяна ніч','Christmas night')
 ];
-const itemName=id=>({
-  tree:l('Святкова ялинка','Christmas tree'),snowman:l('Сніговик','Snowman'),
-  sleigh:l('Сани Санти','Santa’s sleigh'),gold:l('75 монет для студії','75 studio coins')
-})[id];
+const itemName=item=>l(...item.name.split('|'));
+const shopName=(s,item)=>item.coins?(item.coins*multiplier(s)).toLocaleString()+l(' монет',' coins'):itemName(item);
+const pipBonus=()=>l('Власний ноутбук і +2 до прогресу кожні 2 с. У «Команді» можна підвищити бонус до +4.',
+  'Own laptop and +2 progress every 2s. Train Pip in Team to raise the bonus to +4.');
 const goalName=id=>({
   stalls:l('Виграй у трьох різних іграх','Win in three different games'),
   rink:l('Здобудь 10 перемог','Win 10 rounds'),
   bridge:l('Збери 15 нових зірок','Earn 15 new stars'),
   hill:l('П’ять разів отримай по 3 зірки','Get a three-star rating five times'),
-  santa:l('Здобудь 30 перемог','Win 30 rounds')
+  santa:l('Здобудь 30 перемог','Win 30 rounds'),
+  branches:l('Відкрий першу філію','Open your first branch'),
+  staff:l('Найми 10 працівників у філіях','Hire 10 branch workers'),
+  deals:l('Виконай контракт компанії','Complete a company contract')
 })[id];
 const levelText=n=>t('Рівень {level}',{level:n});
 const statusText=(taken,open)=>taken?l('Отримано','Claimed'):open?l('Забрати','Claim'):l('Закрито','Locked');
 const arrow=next=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${next?'M9 5l7 7-7 7':'M15 5l-7 7 7 7'}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-function gift(w,active,n,premium) {
+function gift(s,active,n,premium) {
+  const w=s.winter;
   const p=prize(n,premium);
+  const coins=valueOfGift(s,p);
   const claimed=w.claimed.includes(p.id);
   const locked=premium&&!active;
   const ready=!claimed && tier(w)>=n && !locked;
   const flag=claimed?'✓':locked?'<i class="snow-lock"></i>':ready?'↓':'';
   const info=levelText(n)+' · '+(premium?'Premium':l('Безкоштовно','Free'))+' · '+statusText(claimed,ready);
-  const content=sprite(p.art)+'<span class="snow-bundle">'+rewardText(p)+'</span>';
-  const detail=premium?'':'<span class="snow-free-info">'+l('Безкоштовно','Free')+' · '+levelText(n)+'</span>';
+  const name=p.item?itemName(p.item):'';
+  const bundle='<span class="snow-bundle">'+rewardText({coins,flakes:p.flakes},premium)+'</span>';
+  const content=sprite(p.art)+(premium?bundle:'<span class="snow-free-info"><small>'+l('Безкоштовно','Free')+' · '+levelText(n)+'</small>'+
+    (name?'<strong>'+name+(p.item===pip?l(' · програміст',' · coder'):'')+'</strong>':'')+bundle+'</span>');
   const css=(premium?'snow-gift':'snow-free')+(claimed?' taken':ready?' ready':'');
-  return btn('gift-'+p.id,detail+content+'<b>'+flag+(premium?'':statusText(claimed,ready))+'</b>',
-    css,`aria-label="${info} · ${p.coins} ${l('монет','coins')} · ${p.flakes} ${l('сніжинок','snowflakes')}" ${claimed?'disabled':''}`);
+  return btn('gift-'+p.id,content+'<b>'+(premium?flag:statusText(claimed,ready))+'</b>',
+    css,`aria-label="${info} · ${name} ${coins} ${l('монет','coins')} · ${p.flakes} ${l('сніжинок','snowflakes')}" ${claimed?'disabled':''}`);
 }
 
-function track(w,active,page) {
+function track(s,active,page) {
+  const w=s.winter;
+  const special=exclusives.find(x=>x.gift==='p'+(page*5+5));
   const last=page*5+5, levels=[last-4,last-3,last-2,last-1,last];
   const reached=tier(w);
   const heading=btn('prev',arrow(false),'snow-arrow',`aria-label="${l('Назад','Back')}" ${page?'':'disabled'}`)+
@@ -48,37 +58,57 @@ function track(w,active,page) {
     btn('next',arrow(true),'snow-arrow',`aria-label="${l('Далі','Next')}" ${last===maxTier?'disabled':''}`);
   return `<section class="snow-page">
     <div class="snow-page-head">${heading}</div>
-    ${gift(w,active,last,false)}
+    ${gift(s,active,last,false)}
     <div class="snow-path">${levels.map(n=>'<span class="'+(n<=reached?'reached':n===reached+1?'next':'')+'">'+n+'</span>').join('')}</div>
-    <div class="snow-premium"><strong>Premium</strong><span>${active?'✓ '+l('Активний','Active'):l('Подарунок на кожному рівні','A gift every level')}</span></div>
-    <div class="snow-row">${levels.map(n=>gift(w,active,n,true)).join('')}</div>
+    <div class="snow-premium"><strong>Premium</strong><span>${special?itemName(special)+' · '+levelText(last):active?'✓ '+l('Активний','Active'):l('Подарунок на кожному рівні','A gift every level')}</span></div>
+    <div class="snow-row">${levels.map(n=>gift(s,active,n,true)).join('')}</div>
   </section>`;
 }
 
-function quests(w) {
-  return '<p class="snow-note">'+l('Завдання діють у всіх іграх протягом сезону.','Complete these missions across the game library this season.')+'</p>'+
+function quests(s) {
+  const w=s.winter;
+  return '<h3>'+l('Ігри','Games')+'</h3>'+
     missions.map((m,i)=>{
       const current=Math.min(m.count(w),m.goal),done=current===m.goal,taken=w.claimed.includes(m.id);
-      return `<article class="snow-item">
-        <i class="snow-scene" style="background-image:url(${['market','rink','bridge','hill','santa'][i]}.webp)"></i>
-        <div><strong>${goalName(m.id)}</strong><small>${current} / ${m.goal} · ${amount(1,m.flakes,true)}</small>
+      const company=m.id==='branches'?'<h3>'+l('Компанія · після прем’єри','Company · after the premiere')+'</h3>':'';
+      const art=m.art?sprite(m.art):
+        `<i class="snow-scene" style="background-image:url(${['market','rink','bridge','hill','santa'][i]}.webp)"></i>`;
+      return company+`<article class="snow-item">${art}
+        <div><strong>${goalName(m.id)}</strong><small>${current} / ${m.goal} · ${rewardText({coins:valueOfGift(s,m),flakes:m.flakes},true)}</small>
+        ${m.xp?'<small>+'+m.xp+' XP '+(done?'✓':l('автоматично','automatically'))+'</small>':''}
         <progress value="${current}" max="${m.goal}"></progress></div>
         ${btn('gift-'+m.id,taken?'✓':done?l('Забрати','Claim'):current+'/'+m.goal,'',!done||taken?'disabled':'')}
       </article>`;
     }).join('');
 }
 
-function market(w) {
-  return '<p class="snow-note">'+l('Сніжинки дають за нові зірки кампанії. Прикраси залишаться у студії після сезону.',
-    'New campaign stars earn snowflakes. Decorations stay in your studio after the season.')+'</p>'+
-    shop.map(({id,art,price},i)=>{
-      const owned=w.decor & 1<<i,visible=w.displayed & 1<<i;
-      return `<article class="snow-item">${sprite(art)}
-        <div><strong>${itemName(id)}</strong><small>${owned?l('Придбано','Owned'):id==='gold'?l('Обмін','Exchange'):l('Декор для студії','Studio décor')}</small></div>
-        ${owned?btn('toggle-'+id,visible?l('Сховати','Hide'):l('Поставити','Display')):
-          btn('buy-'+id,amount(1,price),'',price>w.flakes?'disabled':'')}
-      </article>`;
-    }).join('');
+function market(s) {
+  const w=s.winter;
+  function row(item) {
+    const {id,art,price,bit,gift,sku}=item;
+    const owned=gift?w.claimed.includes(gift):!!(w.decor&bit);
+    let desc=item.coins?l('Обмін','Exchange'):l('Декор для студії','Studio décor');
+    let action;
+    if (item===pip) desc=pipBonus();
+    if (owned && bit) {
+      const address=s.depot?.display?.[sku-8];
+      if (address==='stock') desc=l('На складі · достав через «Склад»','In storage · deliver via Storage');
+      else {
+        if (typeof address==='string') {
+          const [site,floor]=address.split('.').map(Number);
+          desc=l('Філія №','Branch #')+(site+1)+l(' · пов. ',' · floor ')+(floor+1);
+        } else desc=address==null||address===s.office?l('Головна студія','Main studio'):l('Попередня студія','Former studio');
+        action=btn('toggle-'+id,w.displayed&bit?l('Сховати','Hide'):l('Показати','Show'));
+      }
+    } else if (gift && !owned) {
+      action=btn('jump-'+gift.slice(1),(gift[0]==='p'?'Premium<br>':'')+levelText(gift.slice(1))+' ›');
+    } else if (price) action=btn('buy-'+id,amount(1,price),'',price>w.flakes?'disabled':'');
+    return `<article class="snow-item">${sprite(art)}<div><strong>${shopName(s,item)}</strong><small>${desc}</small></div>${action??'✓'}</article>`;
+  }
+  return '<h3>'+l('За сніжинки','Spend snowflakes')+'</h3>'+shop.map(row).join('')+
+    '<h3>'+l('Лише з пасу','Pass exclusives')+'</h3>'+exclusives.map(row).join('')+
+    '<p class="snow-note">'+l('Прикраси залишаться після сезону. Через «Склад» їх можна перевезти до філії.',
+      'Keep your décor after the season. Move it to a branch via Storage.')+'</p>';
 }
 
 export function bindPass(wallet,audio) {
@@ -97,9 +127,10 @@ export function bindPass(wallet,audio) {
     if (!dialog.open) return;
     get('pass-balance').innerHTML=money;
     const days=Math.ceil((endTime-Date.now())/86400000);
-    get('winter-banner').innerHTML=`<div><span>${l('СЕЗОН 1','SEASON 1')}</span>
+    get('winter-banner').innerHTML=`<div><span>${l('СЕЗОН 1','SEASON 1')} · ${sprite(0)}×${multiplier(s)}</span>
       <h3>${t('Зимовий ярмарок')}</h3>
-      <small>${days>0?l('Залишилося днів · ','Days left · ')+days:l('Сезон завершено','Season ended')}</small></div>`;
+      <small>${days>0?l('Залишилося днів · ','Days left · ')+days:l('Сезон завершено','Season ended')}</small></div>
+      ${btn('jump-30',sprite(pip.art)+'<span>'+itemName(pip)+' · '+(w.claimed.includes(pip.gift)?'✓':l('рів. 30','Lv. 30'))+'</span>','snow-pip')}`;
     const max=tier(w)===maxTier;
     get('winter-xp').innerHTML=`<strong>${levelText(tier(w))}</strong>
       <progress max="${levelXP}" value="${max?levelXP:w.xp%levelXP}"></progress>
@@ -108,7 +139,7 @@ export function bindPass(wallet,audio) {
     get('winter-tabs').innerHTML=Object.entries({track:l('Нагороди','Rewards'),quests:l('Завдання','Missions'),shop:l('Крамниця','Shop')})
       .map(([key,name])=>btn(key,name,(key==='track'&&gifts.length)||(key==='quests'&&tasks.length)?'snow-dot':'','aria-pressed="'+(tab===key)+'"')).join('');
     const scroll=body.scrollTop;
-    body.innerHTML=tab==='track'?track(w,account.active,page):tab==='shop'?market(w):quests(w);
+    body.innerHTML=tab==='track'?track(s,account.active,page):tab==='shop'?market(s):quests(s);
     body.scrollTop=scroll;
     const premium=account.active?'✓ Premium':'Premium';
     get('winter-actions').innerHTML=btn('premium',premium+(account.demo?' · '+l('Тест','Test'):''),'snow-gold')+
@@ -134,12 +165,15 @@ export function bindPass(wallet,audio) {
     if(!result) return;
     refresh();
     audio.timeBonus();
-    toast(l('Отримано','Claimed')+' '+rewardText(result));
+    if (wallet.failed || !result.items) return toast(l('Отримано','Claimed')+' '+rewardText(result));
+    const rewards=result.items.map(item=>'<article class="snow-item">'+sprite(item.art)+'<div><strong>'+itemName(item)+
+      '</strong><small>'+(item===pip?pipBonus():l('У студії · перевезення через «Склад»','In your studio · move via Storage'))+'</small></div></article>').join('');
+    popup(l('Твої нагороди','Your rewards'),'<p>'+rewardText(result)+'</p>'+rewards);
   }
   function premium() {
     const state=billing.state();
-    const desc='<p>'+l('30 преміальних подарунків. Поки підписка активна, можна забрати й нагороди за вже пройдені рівні. Отримані предмети залишаться у тебе.',
-      '30 Premium gifts. Collect rewards from earlier levels while subscribed. Keep everything you claim.')+'</p>';
+    const desc='<p>'+l('30 преміальних подарунків, зокрема кіоск какао на рівні 20. Поки підписка активна, можна забрати й нагороди за вже пройдені рівні. Отримані предмети залишаться у тебе.',
+      '30 Premium gifts including a cocoa stand at level 20. Collect rewards from earlier levels while subscribed. Keep everything you claim.')+'</p>';
     if (state.demo) {
       popup(l('Тест Premium','Premium test'),desc+'<p>'+l('Тестова збірка. Оплати та автоматичного поновлення немає.','Test build. No payment or automatic renewal.')+'</p>',
         state.active?l('Вимкнути тест','End test'):l('Увімкнути тест','Enable test'),()=>billing.subscribe());
@@ -158,9 +192,15 @@ export function bindPass(wallet,audio) {
     }
   }
   function info() {
+    const s=wallet.read();
     popup(t('Зимовий ярмарок'),[
-      l('Перемога в будь-якій грі дає 15 монет для студії та 10 XP пасу. Повторні перемоги теж зараховуються.',
-        'Every win earns 15 studio coins and 10 pass XP. Replays count too.'),
+      l('За перемогу в каталозі, зокрема повторну, отримаєш ','Every win in the library, including replays, earns ')+amount(0,winCoins(s))+' + 10 XP.',
+      l('Твій множник монет · ×','Your coin multiplier · ×')+multiplier(s)+'. '+
+        l('Він зростає з кожним переїздом від ×1 до ×4. Після прем’єри — ×10 і ще +1 за працівника у філіях. Діє на момент отримання подарунка, обміну й перемоги.',
+          'Moves raise it from ×1 to ×4. After the premiere it starts at ×10 and adds 1 per branch employee. Applied when claiming, exchanging or winning.'),
+      l('Безкоштовно на рівні 30 — Піп. ','Free at level 30 — Pip. ')+pipBonus(),
+      l('За виконання завдань компанії XP нараховуються одразу. Монети й сніжинки забирай на вкладці «Завдання».',
+        'Company missions award XP automatically. Collect the coins and snowflakes under Missions.'),
       l('Кожна нова зірка кампанії додає сніжинку і 5 XP. За покращення з однієї до трьох зірок отримаєш дві сніжинки. Попередні зірки вже обміняно без втрати оцінок.',
         'Each new campaign star adds one snowflake and 5 XP. Improve from one to three and earn two snowflakes. Older stars have been credited without losing ratings.'),
       l('30 XP відкривають рівень. Кожен п’ятий рівень дає безкоштовний подарунок. З Premium подарунки є на кожному рівні.',
@@ -177,19 +217,26 @@ export function bindPass(wallet,audio) {
     if(verb==='info') return info();
     if(verb==='premium') return premium();
     if(verb==='collect') return claim('all');
+    if(verb==='jump') {
+      tab='track';page=Math.floor((Number(id)-1)/5);body.scrollTop=0;refresh();return;
+    }
     if(verb==='gift') {
       if(id.startsWith('p')&&!billing.state().active) return premium();
       const n=Number(id.slice(1));
-      if(n>tier(wallet.read().winter)) return toast(l('Досягни рівня ','Reach level ')+n);
+      if(n>tier(wallet.read().winter)) {
+        if(id===pip.gift) return popup(itemName(pip)+' · '+levelText(n),sprite(pip.art)+pipBonus());
+        return toast(l('Досягни рівня ','Reach level ')+n);
+      }
       return claim(id);
     }
     if(verb==='buy') {
       const item=shop.find(x=>x.id===id);
-      popup(itemName(id),sprite(item.art)+'<p>'+l('Витратити сніжинки?','Spend snowflakes?')+' '+amount(1,item.price)+'</p>',
+      const s=wallet.read();
+      popup(shopName(s,item),sprite(item.art)+'<p>'+l('Витратити сніжинки?','Spend snowflakes?')+' '+amount(1,item.price)+'</p>',
         l('Підтвердити','Confirm'),()=>{
           if (!wallet.purchase(id)) return;
           audio.place();refresh();
-          toast(item.coins?rewardText(item):l('Уже в студії!','Now in your studio!'));
+          toast(item.coins?rewardText({coins:item.coins*multiplier(s)}):l('Уже в студії!','Now in your studio!'));
         });
       return;
     }

@@ -1,10 +1,11 @@
 import {staff,shops} from './catalog.js';
 import {product,refit,location,displayed,specials,specialSlot,roster} from './inventory.js';
 import {buildings,roles} from './company.js';
+import {hasPip,pip} from '../winter/catalog.js';
 
 // Positions are stored in thousandths. Desks use IDs 0–29, purchased
-// furnishings occupy stable slots starting at 30. IDs 9–12 in the small
-// studios are reserved for the trophy and seasonal gifts.
+// furnishings occupy stable slots starting at 30. In studios, IDs 9–15
+// hold the trophy and seasonal gifts, and 16 is Pip's own laptop spot.
 const desks = [
   [[514,810,366]],
   [[510,812,277],[277,688,207],[729,688,207]],
@@ -104,12 +105,14 @@ export function pieces(s,{office=null,floor=0,index=s.office,reset=false}={}) {
       place(30+i,name,px,py,w,{sku});
     }
   });
+  if (home && hasPip(s)) place(16,pip.name,large?513:722,large?636:707,large?178:213,{helper:true});
   for (const sku of specials) {
     if (!displayed(s,sku,branch?s.company.active+'.'+floor:index)) continue;
     if (sku>8 && !(s.winter?.displayed & (1<<(sku-9)))) continue;
-    const [x,y,w]=branch?[155+(sku-8)*230,352,108]:
+    const [x,y,w]=branch?[95+(sku-8)*135,352,108]:
       [[506,942,124],[large?233:209,edge,large?116:147],[large?770:790,edge,large?101:119],
-        [s.finale?420:505,s.finale?917:928,large?117:135]][sku-8];
+        [s.finale?420:505,s.finale?917:928,large?117:135],
+        [large?90:150,large?752:747,126],[large?890:850,large?752:755,113],[611,920,141]][sku-8];
     place(specialSlot(sku,branch),product(sku)[0],x,y,w,{sku});
   }
   return arrange(items,reset?{}:room.layout);

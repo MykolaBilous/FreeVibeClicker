@@ -2,6 +2,7 @@ import {shops, staff, seats, genres, themes, events} from './catalog.js';
 import {chapters} from './story.js';
 import {restoreCompany,recordLaunch,releaseBonus,distribution,unlocked,supply} from './company.js';
 import {restoreDepot,studio,countGood,relocate,relocationCost,starterDesk,quote} from './inventory.js';
+import {hasPip} from '../winter/catalog.js';
 
 const valid = (n, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const count = (n, max) => valid(n, max) ? n : 0;
@@ -30,7 +31,7 @@ export function restore(raw) {
     portfolio,project,report:!!s.report && portfolio.length>0 && !project,
     editions:Array.from({length:genres.length*themes.length},(_,i)=>count(s.editions?.[i])),
     collected:count(s.collected),royaltyAt:count(s.royaltyAt),orders:count(s.orders),best:count(s.best,100),
-    awards:count(s.awards,255),winter:s.winter,
+    awards:count(s.awards,255),winter:s.winter,pipTraining:hasPip(s)?count(s.pipTraining,2):0,
     company:restoreCompany(s.company)
   };
   state.depot=restoreDepot(s,state);
@@ -64,14 +65,15 @@ export function advance(s,skip = false) {
 
 export const level = (s,i) => i > s.team ? 0 : 1+s.training[i];
 export const tapPower = s => 2+(studio(s).pc[0]??0)+level(s,4);
+export const pipPower = s => hasPip(s)?2+s.pipTraining:0;
 export const tickPower = s => {
   const pc=studio(s).pc.slice(1,s.team+1);
-  return pc.length?pc.length+level(s,1)+pc.reduce((n,t)=>n+t-1,0):0;
+  return pipPower(s)+(pc.length?pc.length+level(s,1)+pc.reduce((n,t)=>n+t-1,0):0);
 };
 export const salesBoost = s => 12*level(s,3) + countGood(studio(s),6)*10;
 export const fanBoost = s => 20*level(s,5) + countGood(studio(s),7)*20;
 export const artBoost = s => 4*level(s,2) + countGood(studio(s),5)*3;
-export const trainPrice = (s,i) => Math.floor(staff[i][3] * (1+s.training[i]) * .75);
+export const trainPrice = (s,i) => i==='pip'?1200*(1+s.pipTraining):Math.floor(staff[i][3] * (1+s.training[i]) * .75);
 
 export function offer(s,kind,i) {
   const hire = kind === 'team', decor = kind === 'decor';
@@ -110,9 +112,12 @@ export function buy(s,kind,i) {
 }
 
 export function train(s,i) {
-  if (s.line>=0 || s.report || !valid(i,s.team) || !i || s.training[i]>=2 || s.coins<trainPrice(s,i)) return false;
+  if (s.line>=0 || s.report) return false;
+  if (i==='pip' ? !hasPip(s) || s.pipTraining>=2 : !valid(i,s.team) || !i || s.training[i]>=2) return false;
+  if (s.coins<trainPrice(s,i)) return false;
   s.coins -= trainPrice(s,i);
-  s.training[i]++;
+  if (i==='pip') s.pipTraining++;
+  else s.training[i]++;
   return true;
 }
 

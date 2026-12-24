@@ -1,6 +1,7 @@
 import {chapters} from './story.js';
 import {genres} from './catalog.js';
 import {branchLimit,emptyRoom,restoreRoom,order,countGood,roster,staffCode} from './inventory.js';
+import {hasPip,recordCompany} from '../winter/catalog.js';
 
 // The original six keep making games in Orion. Branches work in parallel.
 // Indices 0, 1, 2 always refer to coins, fans, and research, respectively.
@@ -131,7 +132,8 @@ export function rates(s,o) {
 }
 
 export function totals(s) {
-  const result={people:1+s.team,seats:1+s.team,rate:[0,0,0]};
+  const studio=1+s.team+(hasPip(s)?1:0);
+  const result={people:studio,seats:studio,rate:[0,0,0]};
   for (const o of s.company.sites) {
     result.people+=people(o);
     result.seats+=capacity(o);
@@ -202,6 +204,7 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
     settle(s,now);
     s.coins-=price;
     apply();
+    if (action==='acquire' || action==='hire') recordCompany(s,now);
     return true;
   }
   switch(action) {
@@ -258,6 +261,7 @@ export function manage(s,action,index=0,value=0,quantity=1,now=Date.now()) {
       settle(s,now);
       credit(s,d.prize,d.amount);
       c.round++;
+      recordCompany(s,now);
       c.progress=[0,0,0];
       c.launches=0;
       return true;

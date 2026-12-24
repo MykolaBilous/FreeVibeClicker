@@ -1,21 +1,16 @@
 import {gameKey} from '../shared/storage.js';
 import {campaignLength} from '../shared/campaign.js';
+import {decorations,exclusives,endTime,shop,multiplier,winCoins,recordCompany,companyMissions,levelXP,maxTier} from './catalog.js';
 
-export const endTime=Date.UTC(2027,2,1);
-export const levelXP=30, maxTier=30, winCoins=15;
-export const shop=[
-  {id:'tree',art:6,price:12},
-  {id:'snowman',art:7,price:18},
-  {id:'sleigh',art:8,price:30},
-  {id:'gold',art:3,price:5,coins:75}
-];
+export {endTime,shop,winCoins,levelXP,maxTier};
 
 export const missions=[
   {id:'stalls',goal:3,count:w=>Object.keys(w.wins).filter(k=>w.wins[k]>0).length,flakes:3},
   {id:'rink',goal:10,count:w=>w.victories,flakes:5},
   {id:'bridge',goal:15,count:w=>w.newStars,flakes:6},
   {id:'hill',goal:5,count:w=>w.perfect,flakes:8},
-  {id:'santa',goal:30,count:w=>w.victories,flakes:12}
+  {id:'santa',goal:30,count:w=>w.victories,flakes:12},
+  ...companyMissions
 ];
 
 export function tier(w) {
@@ -25,11 +20,15 @@ export function tier(w) {
 export function prize(n,paid) {
   if (!Number.isInteger(n) || n<1 || n>maxTier || (!paid && n%5)) return null;
   const milestone=n%5===0;
-  const coins=milestone ? (paid?120:60)+n*4 : n%3===0 ? 0 : 25+5*Math.floor(n/5);
+  const coins=milestone ? (paid?500:300)*(1+n/5)/2 : 100+25*Math.floor(n/5);
   const flakes=milestone ? (paid?5:2)+n/5 : n%3===0 ? 3 : 0;
-  return {id:(paid?'p':'f')+n,paid,n,coins,flakes,art:milestone?(paid?5:2):coins?3:4};
+  const id=(paid?'p':'f')+n;
+  const item=exclusives.find(x=>x.gift===id);
+  return {id,paid,n,coins,flakes,item,art:item?.art??(milestone?(paid?5:2):flakes?4:3)};
 }
 
+// Keep claimed amounts fixed in the UI as a company grows.
+export const valueOfGift=(s,p)=>count(s.winter.receipts[p.id]) || (p.coins??0)*multiplier(s);
 export const prizes=Array.from({length:maxTier},(_,i)=>[prize(i+1,false),prize(i+1,true)]).flat().filter(Boolean);
 export const available=(w,paid)=>prizes.filter(p=>p.n<=tier(w) && (!p.paid||paid) && !w.claimed.includes(p.id));
 export const readyMissions=w=>missions.filter(m=>!w.claimed.includes(m.id) && m.count(w)>=m.goal);
@@ -47,11 +46,38 @@ function addStars(w,id,level,score) {
 }
 
 function restoreWinter(data) {
-  const w=data?.season===1?data:{};
+  const w=data?.season===1?data:!data?.season?{decor:data?.decor,displayed:data?.displayed}:{};
+  const mask=(1<<decorations.length)-1;
   return {season:1,flakes:count(w.flakes),xp:count(w.xp),wins:{...w.wins},best:{...w.best},
     victories:count(w.victories),newStars:count(w.newStars),perfect:count(w.perfect),
-    claimed:Array.isArray(w.claimed)?[...w.claimed]:[],decor:count(w.decor)&7,
-    displayed:count(w.displayed)&count(w.decor)&7};
+    branches:count(w.branches),staff:count(w.staff),deals:count(w.deals),
+    claimed:Array.isArray(w.claimed)?[...w.claimed]:[],receipts:{...w.receipts},
+    decor:count(w.decor)&mask,displayed:count(w.displayed)&count(w.decor)&mask};
+}
+
+function grant(s,p) {
+  const w=s.winter;
+  if (p.item?.bit) {
+    w.decor|=p.item.bit;
+    w.displayed|=p.item.bit;
+  }
+  const coins=valueOfGift(s,p);
+  w.receipts[p.id]=coins;
+  return coins;
+}
+
+// Original season-one claims had no coin receipt. Pay only the difference,
+// without granting snowflakes a second time or requiring another subscription.
+function upgradeClaims(s) {
+  let changed=false;
+  for (const p of prizes) {
+    if (!s.winter.claimed.includes(p.id) || Object.hasOwn(s.winter.receipts,p.id)) continue;
+    const n=p.n;
+    const old=n%5===0?(p.paid?120:60)+n*4:n%3===0?0:25+5*Math.floor(n/5);
+    s.coins+=grant(s,p)-old;
+    changed=true;
+  }
+  return changed;
 }
 
 // The studio and the fair are mutually exclusive. Save each grant and its
@@ -69,13 +95,16 @@ export function createWinter(storage,profile,games,now=Date.now) {
   }
   function credit(s) {
     const wins=Math.max(0,profile.totalWins-s.collected);
-    s.coins+=wins*winCoins;
+    const amount=wins*winCoins(s);
+    s.coins+=amount;
     s.collected+=wins;
-    return wins*winCoins;
+    return amount;
   }
   function sync() {
     const s=read();
     let changed=credit(s)>0;
+    if (upgradeClaims(s)) changed=true;
+    if (recordCompany(s,now())) changed=true;
     // Import historical ratings as currency once. They are not new season wins.
     if (now()<endTime) for (const id of ids) {
       const data=storage.read(gameKey(id));
@@ -113,7 +142,8 @@ export function createWinter(storage,profile,games,now=Date.now) {
       if(!rewards.length) return;
       const result={coins:0,flakes:0};
       for(const p of rewards) {
-        result.coins+=p.coins??0;
+        result.coins+=grant(s,p);
+        if (p.item) (result.items??=[]).push(p.item);
         result.flakes+=p.flakes;
         w.claimed.push(p.id);
       }
@@ -124,22 +154,21 @@ export function createWinter(storage,profile,games,now=Date.now) {
     },
     purchase(id) {
       const s=read(),w=s.winter;
-      const i=shop.findIndex(item=>item.id===id);
-      const item=shop[i];
-      if(!item || item.price>w.flakes || (w.decor & 1<<i)) return false;
+      const item=shop.find(item=>item.id===id);
+      if(!item || item.price>w.flakes || (w.decor & item.bit)) return false;
       w.flakes-=item.price;
-      if(item.coins) s.coins+=item.coins;
+      if(item.coins) s.coins+=item.coins*multiplier(s);
       else {
-        w.decor|=1<<i;
-        w.displayed|=1<<i;
+        w.decor|=item.bit;
+        w.displayed|=item.bit;
       }
       save(s);
       return true;
     },
     toggle(id) {
-      const s=read(), i=shop.findIndex(item=>item.id===id);
-      if(i<0 || !(s.winter.decor & 1<<i)) return;
-      s.winter.displayed^=1<<i;
+      const s=read(),item=decorations.find(d=>d.id===id);
+      if(!item || !(s.winter.decor & item.bit) || s.depot?.display?.[item.sku-8]==='stock') return;
+      s.winter.displayed^=item.bit;
       save(s);
     }
   };

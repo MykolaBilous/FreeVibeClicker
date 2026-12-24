@@ -1,10 +1,11 @@
 import {seats,shops} from './catalog.js';
+import {decorations} from '../winter/catalog.js';
 
 // A seat is a paid workstation. The computer on it and each furnishing
 // are separate purchases. Stock uses the same IDs as the prop sheet.
-export const specials=[8,9,10,11];
+export const specials=[8,...decorations.map(d=>d.sku)];
 export const goods=[0,1,2,3,4,5,6,7,...specials];
-const prizes=['Нагорода|Trophy','Ялинка|Fir tree','Сніговик|Snowman','Сани|Sleigh'];
+const prizes=['Нагорода|Trophy',...decorations.map(d=>d.name)];
 export const moverPrice=180;
 export const freight=15;
 export const refit=25;
@@ -32,7 +33,7 @@ export function emptyRoom() {
 export function restoreLayout(raw) {
   const layout={};
   for (const [key,pos] of Object.entries(raw??{})) {
-    if (!/^([0-9]|[1-3][0-9])$/.test(key) || !Array.isArray(pos) ||
+    if (!/^(0|[1-9]\d?)$/.test(key) || Number(key)>specialSlot(specials.at(-1),true) || !Array.isArray(pos) ||
         !Number.isInteger(pos[0]) || !Number.isInteger(pos[1])) continue;
     layout[key]=[pos[0],pos[1],key==='9' && !!pos[2],!!pos[3]];
   }

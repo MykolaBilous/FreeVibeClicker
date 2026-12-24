@@ -40,7 +40,7 @@ export const markup = {
        rows:[
         [icon('software'),tr('Софт|Software'),tr('Далі купи Pixel Kit. Нова техніка потрібна для кожної наступної програми.|Buy Pixel Kit next. Each software upgrade needs better hardware.')],
         [icon('journal'),tr('Сценки|Scenes'),tr('Грай за підказками розділу. Переглядай минулі сценки у щоденнику.|Follow the chapter goals. Replay scenes in the journal.')],
-        [icon('edit'),tr('Редагувати|Edit'),tr('Найми вантажників і натисни олівець. Перетягни предмет або вибери стрілками й торкнися підлоги. Збереження перестановки коштує 25 монет.|Hire movers and tap the pencil. Drag an item or select it with the arrows and tap the floor. Saving a rearrangement costs 25 coins.')]
+        [icon('edit'),tr('Редагувати кімнату|Edit room'),tr('Після встановлення Pixel Kit торкнися кімнати або натисни олівець під нею. Найми вантажників. Перетягни предмет або вибери стрілками й торкнися підлоги. Збереження коштує 25 монет.|After installing Pixel Kit, tap the room or use the pencil below it. Hire movers. Drag an item or select it with the arrows and tap the floor. Saving costs 25 coins.')]
        ]},
       {label:tr('Ігри|Games'),rows:[
         [icon('project'),tr('Задум|Concept'),tr('Обери жанр, тему і розмір. Модний жанр додає 25 % до продажів. Нові поєднання покращують оцінку.|Pick a genre, theme and size. Trending games sell 25% more. Fresh pairings improve reviews.')],
@@ -55,7 +55,8 @@ export const markup = {
         [icon('post'),tr('Пошта|Post office'),tr('Бери замовлення й збирай дохід за останні 8 годин. Монети за перемоги в інших іграх надходять автоматично.|Take jobs and collect up to 8 hours of royalties. Coins from wins in other games are credited automatically.')]
       ]},
       {label:tr('Філії|Branches'),example:[steps(['desk','hardware','team']),tr('Обери поверх стрілками. Купи стіл, додай ПК й найми працівника.|Pick a floor with the arrows. Buy a desk, install a PC and hire a worker.')],rows:[
-        [icon('room'),tr('Студія|Studio'),tr('Створюй ігри й навчай основну команду. Філії заробляють паралельно, до 24 годин поза грою.|Make games and train the main team. Branches earn alongside you, up to 24 hours offline.')],
+        [icon('room'),tr('Студія|Studio'),tr('У «Студії» натисни «Команда й навчання», а потім «Навчити» біля працівника. Філії заробляють паралельно, до 24 годин поза грою.|In Studio, open Team & training and tap Train next to a teammate. Branches keep earning for up to 24 hours offline.')],
+        [icon('edit'),tr('Редагувати кімнату|Edit room'),tr('Натисни олівець під кімнатою або торкнися поверху й вибери «Редагувати кімнату». У «Стилі» змінюй усі поверхи філії.|Use the pencil below the room or tap a floor and choose Edit room. Style changes every floor of a branch.')],
         [icon('company'),tr('Нова філія|New branch'),tr('Після прем’єри відкрий «Компанія» → «Нова філія». Торкнися кімнати, щоб керувати поверхом.|After the premiere, open Company → New branch. Tap the room to manage that floor.')],
         [icon('team'),tr('Команда поверху|Floor team'),tr('Розробники дають монети, художники — фанів, дослідники — науку. «Макс.» діє лише на цьому поверсі.|Developers earn coins, artists attract fans and researchers earn research points. Max only fills this floor.')],
         [icon('hardware'),tr('Розвиток|Upgrades'),tr('ПК допомагає одному працівнику, декор — поверху. Мережа підсилює всю філію. За фанів обери один ресурс для додаткового бонусу.|A PC boosts one worker, décor boosts one floor and the network boosts one branch. Spend fans to boost one resource.')],

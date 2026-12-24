@@ -6,9 +6,9 @@ import {swatch} from './model.js';
 const sheets = {};
 let ready;
 export function preload() {
-  return ready ??= Promise.all(['rooms','props','cast','city','poses','backdrops','gifts'].map(async name=>{
+  return ready ??= Promise.all(['rooms','props','cast','city','poses','backdrops','gifts','fair'].map(async name=>{
     const image=new Image();
-    image.src=new URL(name==='gifts'?'../winter/gifts.webp':'./'+name+'.webp',import.meta.url).href;
+    image.src=new URL((name==='gifts'||name==='fair'?'../winter/':'./')+name+'.webp',import.meta.url).href;
     await image.decode();
     sheets[name]=image;
   }));
@@ -30,7 +30,7 @@ function shade(c,x,y,w) {
   c.beginPath(); c.ellipse(x,y,w*.42,w*.113,0,0,Math.PI*2);c.fillStyle='#54273945';c.fill();
 }
 function sprite(c,name,i,x,y,w,flip=false) {
-  const image=sheets[name], columns=name==='rooms'?2:3;
+  const image=sheets[name], columns=name==='rooms'||name==='fair'?2:3;
   const side=image.width/columns;
   c.save();
   c.translate(x,y);
@@ -55,7 +55,7 @@ function furnish(c,s,actors,editor,location) {
   }
   for (const item of [...items].sort((a,b)=>a.y-b.y)) {
     const {x,y,size}=item;
-    if (item.hidden) continue;
+    if (item.hidden || (item.helper && !actors)) continue;
     if (item===selected) {
       c.beginPath();c.ellipse(x,y-size*.08,size*.61,size*.21,0,0,2*Math.PI);
       c.fillStyle='#00ba9b';c.fill();c.strokeStyle='#fffbe3';c.lineWidth=8;c.stroke();
@@ -69,7 +69,9 @@ function furnish(c,s,actors,editor,location) {
     const width=item.desk?size*(item.branch?.75:.82):size;
     const tx=item.branch && item.desk?x+(flip?-1:1)*size*.14:x;
     shade(c,tx,y-width*.11,width);
-    if (item.sku<9) {
+    if (item.helper || item.sku>=12) {
+      sprite(c,'fair',item.helper?0:item.sku-11,x,y,width,item.helper?flip:item.flip);
+    } else if (item.sku<9) {
       sprite(c,'props',item.sku,tx,y,width,item.desk && item.branch?flip:item.flip);
     } else {
       const [sx,sy,sw,sh]=[[10,800,400,447],[433,812,378,435],[813,821,441,425]][item.sku-9];
@@ -267,7 +269,8 @@ export function createStage(canvas,onTap) {
         }
       }
     } else if (playing) symbols(c,w,h,s.project,targets);
-    else if (!editor) targets.push({x:(w-size)/2,y:mid-size*.24,w:size,h:size*.7,key:branch?'manage':'desk'});
+    else if (view.roomAction) targets.push({x:(w-size)/2,y:mid-size/2,w:size,h:size,key:view.roomAction});
+    else if (!editor && !s.report && !s.project) targets.push({x:(w-size)/2,y:mid-size*.24,w:size,h:size*.7,key:'desk'});
     if(animation) {
       if (animation.type!=='talk') sparkles(c,animation.x??w/2,animation.y??h*.54,animation.type==='win'?size*.47:66,t,animation.type==='win');
       frame=requestAnimationFrame(draw);
@@ -320,6 +323,7 @@ export function createStage(canvas,onTap) {
     if (paused) return;
     const key=targets[Number(event.key)-1]?.key;
     if(key) onTap(key);
+    if(event.key==='Enter' && view.roomAction) onTap(view.roomAction);
     if(event.key==='Enter' && view.scene) onTap('next');
   };
   return {

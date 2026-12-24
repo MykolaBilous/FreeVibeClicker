@@ -94,7 +94,7 @@ function editorCard(edit) {
     button('nextItem',icon('next'),'','aria-label="'+tr('Наступний предмет|Next item')+'"')+'</div>'+
     '<small>'+tr(hint)+'</small><div class="ty-line ty-edit-actions">'+
     button('flip',tr('Обернути|Flip'))+
-    button('pack',tr('На склад|Store'),'',edit.changed?'disabled':'')+
+    (item.helper?'':button('pack',tr('На склад|Store'),'',edit.changed?'disabled':''))+
     (item.id===9 && !item.branch?button('toggle',tr(item.hidden?'Показати|Show':'Сховати|Hide')):'')+
     (item.branch?button('design',tr('Стиль|Style'),' ',edit.changed?'disabled':''):'')+
     button('reset',tr('Скинути|Reset'))+'</div>';
@@ -173,7 +173,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
   function syncWork() {
     syncIncome();
     typing?.pause(paused || !!root.querySelector('dialog[open]'));
-    const working=!paused && !map && !replay && !current() && c.studio<0 && s.line<0 && !s.report && game.tickPower(s) && s.project &&
+    const working=!paused && !editor && !map && !replay && !current() && c.studio<0 && s.line<0 && !s.report && game.tickPower(s) && s.project &&
       s.project.phase<3 && !game.deciding(s.project) && !root.querySelector('dialog[open]');
     if (!working) stopWork();
     else if (!timer) timer=setInterval(()=>{
@@ -192,7 +192,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
     const visiting=!scene && !map && !s.report && c.studio>=0;
     const index=visiting?c.studio:s.office;
     const p=visiting?null:s.project;
-    const playing=!!(!branch && !scene && !map && p && p.phase<3 && !game.deciding(p));
+    const playing=!!(!branch && !scene && !map && !editor && p && p.phase<3 && !game.deciding(p));
     const locked=!!(scene || s.report || editor);
     const board=get('tycoon-game');
     board.dataset.view=scene?'scene':map?'map':s.report?'report':editor?'edit':branch?'branch':'room';
@@ -244,25 +244,34 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
         ${target.hint?'<small>'+target.hint+'</small>':''}`;
     }
     const equip=get('ty-equip');
-    equip.hidden=!!(scene || s.report || map || (p && !branch));
+    equip.hidden=!!(scene || s.report || map || (p && !branch && !editor && !free));
     if (editor) {
       const price=editPrice(s,editor);
       equip.innerHTML=button('cancel',tr('Скасувати|Cancel'))+button('save',tr('Зберегти|Save')+(price?' '+coins(price):''),'ty-main',s.coins<price?'disabled':'');
     } else if (!equip.hidden) {
-      const edit=button('edit',icon('edit')+tr('Редагувати|Edit'),'ty-pencil');
+      const edit=button('edit',icon('edit')+tr('Редагувати кімнату|Edit room'),'ty-pencil');
       if (visiting) equip.innerHTML=button('addresses',tr('Адреси|Locations'))+edit;
       else if (branch) {
         equip.innerHTML=button('lower','‹','','aria-label="'+tr('Поверх нижче|Floor below')+'" '+(!c.floor?'disabled':''))+
           '<b>'+tr('Поверх|Floor')+' '+(c.floor+1)+'/'+branch.floors+'</b>'+
           button('upper','›','','aria-label="'+tr('Поверх вище|Floor above')+'" '+(c.floor+1>=branch.floors?'disabled':''))+edit;
       } else {
-        equip.innerHTML=(free?button('team',icon('team')+tr('Команда|Team'))+button('decor',icon('room')+tr(places.decor)):
+        equip.innerHTML=(free?button('team',icon('team')+tr('Команда й навчання|Team & training'),'ty-team'):
           button('hardware',icon('hardware')+tr(shops.hardware[s.hardware][0]))+
           button('software',icon('software')+tr(shops.software[s.software][0])))+edit;
       }
     }
-    canvas.setAttribute('aria-label',map?Object.values(places).map(tr).join(', '):playing?tr(prompts[p.phase])+' · '+(p.slot+1):heading.textContent);
-    stage.render({s,scene,map,playing,highlight:target.place,branch:branch && (editor?{...branch,plan:editor.plan,color:editor.color}:branch),floor:c.floor,editor,index},effect);
+    const roomAction=!locked && !map && (branch?'manage':!p && s.software?'fixtures':'');
+    const hint=get('ty-room-hint');
+    hint.hidden=!roomAction;
+    const roomHint=tr(branch?'Торкнися кімнати, щоб керувати поверхом|Tap the room to manage this floor':
+      'Торкнися кімнати, щоб змінити інтер’єр|Tap the room to change its décor');
+    if (roomAction) {
+      hint.dataset.act=roomAction;
+      hint.innerHTML=icon('tap')+roomHint+icon('next');
+    }
+    canvas.setAttribute('aria-label',map?Object.values(places).map(tr).join(', '):playing?tr(prompts[p.phase])+' · '+(p.slot+1):heading.textContent+(roomAction?' · '+roomHint:''));
+    stage.render({s,scene,map,playing,roomAction,highlight:target.place,branch:branch && (editor?{...branch,plan:editor.plan,color:editor.color}:branch),floor:c.floor,editor,index},effect);
     syncWork();
   }
 
@@ -399,7 +408,10 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       'stockMode','lot','rack','movers','dispatch','seat','stock','install','take','send'].includes(verb)) {
       inventoryAction(verb,Number(arg),Number(id));return;
     }
-    if (editor || verb==='edit') {editRoom(verb,Number(arg));return;}
+    if (editor || verb==='edit') {
+      if (verb==='edit' && modal) {close();map=false;}
+      editRoom(verb,Number(arg));return;
+    }
     if (c.studio>=0 && ['room','project','city','team','desk'].includes(verb)) visit(-1);
     if (business.unlocked(s) && ['office','company','market','markets','distribute','lab','deals','visit','page','batch','manage',
       'lower','upper','floorDown','floorUp','goFloor','upgrades','step','swap','swapDown','swapUp','here','there','exchange',
@@ -448,7 +460,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
       get('ty-medals').open=true;
       return;
     } else if (verb==='train'||verb==='collect') {
-      if (!(verb==='train'?game.train(s,Number(arg)):game.collect(s))) return;
+      if (!(verb==='train'?game.train(s,arg==='pip'?arg:Number(arg)):game.collect(s))) return;
       save();audio.timeBonus();render();show(modal,true);return;
     } else if (verb==='start'||verb==='brief'||verb==='finale') {
       const brief=verb==='brief'?game.briefs(s)[Number(arg)-1]:null;
@@ -483,6 +495,7 @@ export function createSession({root,storage,exit,audio,haptics,settings,openSett
           <header class="ty-hud"><div id="ty-home"></div><b id="ty-money"></b><b id="ty-fans"></b><div id="ty-tools"></div></header>
           <div id="ty-world">
             <h1 id="ty-heading"></h1>
+            <button type="button" id="ty-room-hint" hidden></button>
             <canvas id="ty-stage" tabindex="0"></canvas>
             <div id="ty-equip"></div>
           </div>

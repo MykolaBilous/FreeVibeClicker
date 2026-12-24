@@ -105,6 +105,7 @@ public final class MainActivity extends Activity {
                     case "/tycoon/cast.webp":
                     case "/winter/banner.webp":
                     case "/winter/gifts.webp":
+                    case "/winter/fair.webp":
                     case "/tycoon/poses.webp":
                     case "/tycoon/backdrops.webp":
                     case "/tycoon/city.webp":
@@ -128,6 +129,7 @@ public final class MainActivity extends Activity {
                     case "/style.css": mimeType = "text/css"; break;
                     case "/tycoon/art.js":
                     case "/winter/model.js":
+                    case "/winter/catalog.js":
                     case "/winter/pass.js":
                     case "/winter/icons.js":
                     case "/winter/billing.js":

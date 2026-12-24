@@ -120,6 +120,7 @@
 .ty-item>.ty-icon {width:40px;height:40px;}
 .ty-thumb {width:clamp(48px,15vw,64px);aspect-ratio:1;background-repeat:no-repeat;}
 .ty-cast {background-image:url(cast.webp);background-size:300% 200%;}
+.ty-fair {background-image:url(../winter/fair.webp);background-size:200% 200%;}
 .ty-rooms {background-image:url(rooms.webp);background-size:200% 200%;}
 .ty-props {background-image:url(props.webp);background-size:300% 300%;}
 .ty-gift {background-image:url(../winter/gifts.webp);background-size:300% 300%;background-position:0 100%;}
@@ -176,7 +177,18 @@
 #tycoon-game[data-view=edit] #ty-stage:active {cursor:grabbing;}
 #ty-equip {gap:5px;}
 #ty-equip button {gap:3px;padding:4px 6px;line-height:1.12;}
-#ty-equip .ty-pencil {background:#ffe49a;border-color:#ffc958;}
+#ty-equip .ty-pencil,#ty-list .ty-room-edit {background:#ffe49a;border-color:#ffc958;color:#583304;}
+#ty-equip .ty-team {background:#e0f8ee;border-color:#69c9ac;color:#115047;}
+#ty-equip .ty-team,#ty-equip .ty-pencil {justify-content:center;font-size:clamp(.76rem,3vw,.91rem);min-height:41px;}
+#ty-room-hint {display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;padding:3px 9px;
+  min-height:32px;border:1px solid #fff;background:#f3fffcde;color:#18535c;font-size:clamp(.69rem,3vw,.9rem);}
+#ty-room-hint .ty-icon {width:19px;height:20px;}
+#ty-room-hint .ty-icon:last-child {width:13px;}
+#ty-list .ty-room-edit {margin:6px 0;}
+@media(max-height:440px) and (orientation:landscape) {
+  #ty-room-hint {font-size:.68rem;padding:2px 4px;min-height:27px;}
+  #ty-equip .ty-team,#ty-equip .ty-pencil {min-height:35px;font-size:.72rem;}
+}
 #ty-equip b {font:800 .82rem var(--ty-pop);text-align:center;}
 #ty-equip :is([data-act=lower],[data-act=upper]) {font:800 1.5rem system-ui;justify-content:center;min-width:34px;}
 #tycoon-game[data-view=edit] #ty-equip button {min-width:102px;justify-content:center;font-size:.9rem;}
@@ -290,6 +302,11 @@
   #ty-list .ty-workspace .ty-floor {padding:3px;gap:2px;}
   #ty-list .ty-workspace .ty-floor small {font-size:.72rem;}
   #ty-list .ty-workspace .ty-steps button {font-size:.74rem;}
+  #ty-list .ty-workspace .ty-room-edit {margin:0 0 5px;min-height:36px;font-size:.8rem;padding:3px;}
+  #ty-list .ty-workspace .ty-steps {margin:5px 0;}
+  #ty-list .ty-workspace .ty-steps button {grid-template-columns:auto auto;align-items:center;justify-content:center;column-gap:3px;}
+  #ty-list .ty-workspace .ty-steps button b {grid-column:1/-1;}
+  #ty-list .ty-workspace .ty-steps button .ty-icon {width:16px;height:16px;}
   #ty-list .ty-steps>svg {width:10px;}
   #ty-list .ty-workspace .ty-floor strong {font-size:.9rem;}
   #ty-list .ty-workspace h3 {font-size:.85rem;}
