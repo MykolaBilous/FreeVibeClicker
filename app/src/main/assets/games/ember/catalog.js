@@ -3,9 +3,9 @@ import {captions} from '../../shared/scene.js';
 export const {resources,label}=captions();
 export const ember={
   id:'ember',genre:'arcade',resources,cover:'games/ember/cover.webp',
-  keywords:['рогалик','роуглайк','роглайк','roguelike','dungeon','підземелля'],
+  keywords:['рогалик','роуглайк','роглайк','roguelike','roguelite','арбалет','орда','survival','horde','виживання'],
   title:label('Варта жарини','Ember Watch'),
-  alt:label('Лисеня у смарагдовому плащі освітлює руїни вогняним ліхтарем','A fox in an emerald cloak lights the ruins with a fiery lantern'),
-  description:label('Веди лисеня крізь руїни. Ухиляйся від ударів, поєднуй сили реліквій і здолай Короля попелу.','Guide a fox through the ruins. Dodge attacks, combine relic powers and defeat the Ash King.'),
+  alt:label('Мисливець в смарагдовому плащі з арбалетом серед орди нежиті','A hunter in an emerald cloak facing the undead with a crossbow'),
+  description:label('Проривайся крізь орди нежиті. Збирай кристали, поєднуй зброю з рунами і переживи ніч у лісі.','Cut through the undead. Gather crystals, pair weapons with runes and survive a night in the forest.'),
   load:()=>import('./session.js')
 };

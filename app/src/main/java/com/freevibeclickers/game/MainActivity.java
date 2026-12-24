@@ -91,11 +91,16 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/scenes/sky.webp":
                     case "/games/bastion/sprites.webp":
                     case "/games/ember/cover.webp":
-                    case "/games/ember/ruins.webp":
+                    case "/games/ember/actors.webp":
+                    case "/games/ember/foes.webp":
+                    case "/games/ember/moor.webp":
+                    case "/games/ember/skills.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
                     case "/games/skyfleet/cover.webp":
-                    case "/games/skyfleet/clouds.webp":
+                    case "/games/skyfleet/actors.webp":
+                    case "/games/skyfleet/bridge.webp":
+                    case "/games/skyfleet/siege.webp":
                     case "/games/grove/cover.webp":
                     case "/games/grove/ground.webp":
                     case "/games/grove/pieces.webp":

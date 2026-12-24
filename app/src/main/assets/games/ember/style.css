@@ -1,75 +1,61 @@
-.board:has(#ember-board) {
-  background:linear-gradient(#070c2396,#10142e31 48%,#080d24bc),url("ruins.webp") center / cover,#121932;
-}
-.board #ember-area {
-  inset:calc(125px + env(safe-area-inset-top)) max(2px,env(safe-area-inset-right))
-    calc(67px + env(safe-area-inset-bottom)) max(2px,env(safe-area-inset-left));
+.board:has(#ember-board) { background:#0c1928; }
+#game .board #ember-area { inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#ember-area ~ .game-topbar {
+  top:max(7px,env(safe-area-inset-top)); left:max(6px,env(safe-area-inset-left)); right:max(6px,env(safe-area-inset-right));
+  grid-template-columns:1fr min(42%,170px); z-index:2;
 }
 #ember-area ~ .game-topbar :is(.level-tasks,.level-readout,.icon-button),
 #ember-area ~ .game-footer button {
-  background:#121931f5; color:#fff0c7; border:1px solid #bc9259; box-shadow:0 3px 0 #0a1021a1;
+  background:#06121fe8; color:#ffefcc; border:1px solid #947f5b; border-radius:9px;
 }
-#ember-area ~ .game-topbar .level-readout { min-width:103px; text-align:center; }
+#ember-area ~ .game-topbar .hud-actions { gap:4px; }
+#ember-area ~ .game-topbar .icon-button, #ember-area ~ .game-footer button { min-width:40px; min-height:44px; }
+#ember-area ~ .game-topbar .level-readout {
+  position:fixed; bottom:max(11px,env(safe-area-inset-bottom)); right:max(8px,env(safe-area-inset-right));
+  padding:5px 8px; text-align:end; font-size:.7rem; color:#cdddcf;
+}
+#ember-area ~ .game-topbar .level-readout strong { font:700 .81rem system-ui; color:#ffe4ac; }
+#ember-area ~ .game-topbar .level-tasks:not(.is-collapsed):not(.is-folding) { margin-top:64px; }
 #ember-area ~ .game-topbar .level-tasks-toggle {
-  min-height:34px; padding:6px 8px; background:#243252; color:#ffda92; border-color:#926944;
+  min-height:32px; padding:6px 8px; background:#112a38; color:#ffda92; border-color:#816845;
 }
-#ember-area ~ .game-topbar .level-tasks ul { padding:5px 7px; gap:4px; }
-#ember-area ~ .game-topbar .task-mark { background:#34436b; color:#ffcf75; }
-#ember-area ~ .game-topbar .task-count { color:#92ffd6; font-size:.73rem; }
-#ember-area ~ .game-topbar progress::-webkit-progress-bar { background:#323d60; }
+#ember-area ~ .game-topbar .level-tasks ul { padding:4px 6px; gap:4px; }
+#ember-area ~ .game-topbar .task-mark { background:#204248; color:#ffcf75; }
+#ember-area ~ .game-topbar .task-count { color:#92ffd6; font-size:.7rem; }
+#ember-area ~ .game-topbar progress::-webkit-progress-bar { background:#30465c; }
 #ember-area ~ .game-topbar progress::-webkit-progress-value { background:#51e4b4; }
 #ember-area ~ .game-topbar #hint { color:#ffdd86; }
-#ember-area ~ .game-footer, #ember-area ~ .game-footer .game-footer-actions { gap:6px; }
-#ember-area ~ .game-footer button { padding-inline:9px; gap:4px; }
-#ember-area ~ .game-footer #ember-flare { background:#482e42; color:#ffd490; padding-inline:10px; }
-#ember-area ~ .game-footer #ember-flare[data-ready=true] {
-  background:linear-gradient(#ffe89d,#ffaf47); color:#442126; border-color:#ffedc4;
-}
-#ember-area ~ .game-footer #ember-flare[data-hint=true] { outline:3px solid #83ffc7; outline-offset:2px; }
-#ember-area ~ .game-footer #ember-pack[aria-pressed=true] { background:#086058; }
-#ember-area ~ .game-footer svg { width:24px; height:24px; }
+#ember-area ~ .game-footer { left:max(6px,env(safe-area-inset-left)); }
+#ember-area ~ .game-footer button { padding:5px; gap:0; font-size:0; min-width:38px; }
+#ember-area ~ .game-footer svg { width:23px; height:23px; }
 #ember-pane {
-  position:absolute; inset:0; margin:auto; width:min(99%,420px); height:fit-content; max-height:100%;
-  background:linear-gradient(160deg,#1e3152fa,#0f1027fa); color:#ffedbc; border:1.5px solid #e6b363;
-  border-radius:20px; padding:12px; box-shadow:0 6px 24px #030413ba; overflow:auto;
-  text-align:center; overscroll-behavior:contain; touch-action:pan-y;
+  position:absolute; inset:0; margin:auto; width:min(96%,430px); height:fit-content; max-height:100%;
+  background:linear-gradient(160deg,#142d37fa,#07111bfa); color:#ffedbc; border:1px solid #dfb56d;
+  border-radius:16px; padding:12px; box-shadow:0 0 0 100vmax #0407159e; overflow:auto;
+  text-align:center; overscroll-behavior:contain; touch-action:pan-y; z-index:1;
 }
-#ember-title { margin:0 0 8px; font-size:1.27rem; }
-#ember-pane p { color:#96f6db; margin:4px 0 10px; font-size:.87rem; }
-#ember-relics { display:grid; gap:7px; }
-#ember-relics button {
-  display:flex; align-items:center; gap:10px; text-align:left; padding:10px; color:#f8f7ff;
-  background:#ffffff0d; border:1px solid #827899; font-size:.97rem; line-height:1.3;
+#ember-title { margin:0 0 11px; font:bold 1.18rem system-ui; }
+#ember-pane > div { display:grid; gap:7px; }
+#ember-pane button {
+  display:flex; align-items:center; gap:11px; text-align:left; padding:10px; color:#f7f6eb;
+  background:linear-gradient(105deg,#32494d80,#15374390); border:1px solid #537071;
+  font-size:1rem; line-height:1.23; border-radius:9px;
 }
-#ember-relics button:disabled { opacity:1; }
-#ember-relics svg {
-  width:34px; height:34px; flex:none; fill:none; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round;
+#ember-pane button[data-evolution=true] { background:#57401caa; border-color:#ffce67; }
+#ember-pane strong { color:#ffdb97; }
+#ember-pane small { display:block; margin-top:3px; font-size:.86rem; font-weight:500; }
+#ember-pane em { display:block; margin-top:4px; font:600 .77rem system-ui; color:#8ef3c8; }
+.ember-art {
+  display:block; flex:none; width:56px; height:56px; background:url("skills.webp") 0 / 400% 300%;
+  border-radius:8px; border:1px solid #ffdba14d;
 }
-#ember-relics small { display:block; margin-top:3px; font-size:.85rem; font-weight:500; }
-#ember-pane[data-mode=pack] strong { font-size:.9rem; }
-@media (max-width:460px) {
-  #ember-area ~ .game-footer .game-footer-help { font-size:0; gap:0; }
-  #ember-area ~ .game-footer button { padding-inline:6px; font-size:.84rem; }
-}
-@media (max-width:376px) {
-  #ember-area ~ .game-topbar .task-title { font-size:.68rem; }
-  #ember-area ~ .game-footer #ember-wait span { display:none; }
-  #ember-area ~ .game-footer #ember-flare { padding-inline:9px; }
-}
-@media (orientation:landscape) and (max-height:600px) {
-  #game .board #ember-area {
-    inset:max(4px,env(safe-area-inset-top)) calc(164px + env(safe-area-inset-right))
-      max(4px,env(safe-area-inset-bottom)) calc(121px + env(safe-area-inset-left));
-  }
-  #game #ember-area ~ .game-topbar { grid-template-columns:1fr 149px; }
-  #ember-area ~ .game-topbar .task-title { font-size:.68rem; }
-  #ember-area ~ .game-footer .game-footer-actions { display:grid; grid-template-columns:1fr 1fr; width:144px; justify-self:end; }
-  #ember-area ~ .game-footer .game-footer-help { padding-inline:4px; font-size:.77rem; gap:2px; }
-  #ember-area ~ .game-footer #ember-flare { grid-column:1 / -1; }
-  #ember-area ~ .game-footer #ember-wait span { display:none; }
-  #ember-pane { padding:8px; }
-  #ember-title { font-size:1.1rem; margin-bottom:5px; }
-  #ember-relics { gap:5px; }
-  #ember-relics button { padding:7px; gap:7px; font-size:.93rem; }
-  #ember-relics small { margin-top:2px; font-size:.8rem; }
+#ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-tasks { visibility:hidden; }
+@media (orientation:landscape) and (max-height:520px) {
+  #ember-pane { width:min(96%,820px); padding:9px; }
+  #ember-pane > div { grid-template-columns:repeat(3,1fr); }
+  #ember-pane button { display:block; padding:8px; text-align:center; font-size:.9rem; }
+  #ember-title { font-size:1rem; margin-bottom:6px; }
+  #ember-pane small { font-size:.8rem; }
+  #ember-pane em { font-size:.72rem; }
+  .ember-art { margin:0 auto 6px; width:43px; height:43px; }
 }

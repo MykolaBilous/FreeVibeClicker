@@ -1,280 +1,423 @@
-import {seededRandom} from '../../random.js';
 import {sizeRange} from '../../shared/campaign.js';
+import {seededRandom} from '../../random.js';
 
-export const baseSeed=712498;
-export const generator=1;
+export const generator=2;
+export const baseSeed=407733;
 export const range=sizeRange([3,4,5,6,7,8,9,10],8);
-export const width=7;
-const cells=Array.from({length:width*width},(_,i)=>i);
-const spawn=cells.length-4;
-const integer=(n,min,max)=>Number.isSafeInteger(n) && n>=min && n<=max;
-export const x=i=>i%width;
-export const y=i=>Math.floor(i/width);
-const distance=(a,b)=>Math.abs(x(a)-x(b))+Math.abs(y(a)-y(b));
-const radius=(a,b)=>Math.max(Math.abs(x(a)-x(b)),Math.abs(y(a)-y(b)));
-const neighbors=cells.map(i=>[i-width,i+1,i-1,i+width].filter(j=>cells.includes(j) && distance(i,j)===1));
-const health={knight:3,bat:2,witch:2,brute:5};
-export const relics=['fang','sun','wick','torch','leech','plate','rose','storm','chain','glass','crown','feather'];
-const has=(s,id)=>s.relics.includes(id);
-export const capacity=s=>has(s,'wick') ? 3 : 4;
-export const power=s=>2+Number(has(s,'fang'))+2*has(s,'glass');
-export const fire=s=>3+2*has(s,'torch');
-export const inReach=(s,cell)=>has(s,'sun') || radius(s.pos,cell)<=2;
-export const progress=s=>[s.floor-1+Number(s.won),s.size];
-export const lost=s=>s.hp===0;
-export const cost=s=>s.wounds+s.hints;
-export const limit=s=>s.size-1;
-export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=s.size*2 ? 2 : 1;
-export const danger=(s,i)=>s.enemies.some(e=>e.aim.includes(i));
-
-// The same short flood fill checks new walls, steers pursuers and finds the
-// first step when the player taps a distant destination.
-function distances(target,blocked) {
-  const steps=Array(cells.length).fill(Infinity);
-  steps[target]=0;
-  const queue=[target];
-  for(const i of queue) for(const j of neighbors[i]){
-    if(steps[j]!==Infinity || blocked.includes(j)) continue;
-    steps[j]=steps[i]+1;
-    queue.push(j);
-  }
-  return steps;
+export const waveTime=15*60;
+export const edge=1040;
+export const enemyLimit=132;
+export const gemLimit=180;
+export const weapons=['bolt','sickle','nova','chain'];
+export const runes=['ruby','boots','magnet','sand'];
+export const skills=[...weapons,...runes,'life','shield'];
+export const partner=id=>runes[weapons.indexOf(id)];
+export const evolved=(s,id)=>s.skills[id]===3 && s.skills[partner(id)]>0;
+export const wave=s=>Math.min(s.size,1+Math.floor(s.tick/waveTime));
+export const lost=s=>s.hp<=0;
+export const progress=s=>[s.won ? s.size+1 : Math.min(s.size,Math.floor(s.tick/waveTime)),s.size+1];
+export const cost=s=>s.hits+s.hints;
+export const limit=s=>s.size+2;
+export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=limit(s)*2 ? 2 : 1;
+export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+export const experience=level=>6+(level-1)*3;
+const tau=2*Math.PI;
+const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
+const bound=n=>clamp(n,-edge,edge);
+const speed={bone:.74,bat:1.39,wolf:1.06,witch:.75,iron:.57,boss:.91};
+const health={bone:11,bat:8,wolf:22,witch:24,iron:58};
+export const radius={bone:12,bat:10,wolf:14,witch:13,iron:17,boss:31};
+function random(s){
+  // Store just one word so a resumed wave deals exactly the same items.
+  s.random=(Math.imul(1664525,s.random)+1013904223)>>>0;
+  return s.random/4294967296;
 }
-export function stepTo(s,target) {
-  if(target===s.pos || !cells.includes(target) || s.walls.includes(target)) return;
-  const steps=distances(target,s.key>=0 ? [...s.walls,s.gate] : s.walls);
-  return neighbors[s.pos].find(i=>steps[i]<steps[s.pos]);
+function spawn(s,kind,angle,r){
+  const hp=kind==='boss' ? 420+35*s.size**2 : Math.ceil(health[kind]*(1+s.tick/9800));
+  const x=s.x+r*Math.cos(angle),y=s.y+r*Math.sin(angle);
+  // At the edge of the forest, reflect the spawn to the inward side.
+  s.enemies.push({id:++s.serial,kind,hp,max:hp,
+    x:Math.abs(x)>edge+54 ? 2*s.x-x : x,y:Math.abs(y)>edge+54 ? 2*s.y-y : y,
+    face:x>s.x ? -1 : 1,hit:0,cut:0,cast:30+Math.floor(random(s)*70),rush:0,dx:0,dy:0});
 }
 
-function enter(s) {
-  const random=seededRandom((s.seed+Math.imul(s.floor,0x9e3779b1))>>>0);
-  const last=s.floor===s.size;
-  const gate=last ? -1 : 1+random(5);
-  const free=cells.filter(i=>i!==spawn && i!==gate && i!==spawn-width);
-  const take=condition=>{
-    const choices=free.filter(condition);
-    const item=choices[random(choices.length)];
-    free.splice(free.indexOf(item),1);
-    return item;
-  };
-  const key=last ? -1 : take(i=>y(i)>=1 && y(i)<=3 && (gate>3 ? x(i)<2 : x(i)>4));
-  const chest=take(i=>s.floor===1 ? i===spawn-2*width : y(i)>=3 && distance(i,spawn)>=2);
-  const potion=take(i=>y(i)>0 && y(i)<5 && distance(i,chest)>1);
-  const enemies=[];
-  function spawnEnemy(kind,pos,hp){
-    enemies.push({kind,pos,hp,max:hp,aim:[],attacks:0});
+export function create(size,seed){
+  const s={size,seed,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
+    hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
+    skills:Object.fromEntries(skills.map(id=>[id,Number(id==='bolt')])),
+    enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
+    next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
+  const shift=random(s)*tau;
+  for(let i=0;i<14;i++) spawn(s,i%4===2?'bat':'bone',shift+i*2.4,105+i*9);
+  for(let i=0;i<12;i++){
+    const a=shift+i*2.4,r=177+Math.sqrt(i/11)*804;
+    s.items.push({kind:i%2 ? 'shrine' : 'chest',x:r*Math.cos(a),y:r*Math.sin(a)});
   }
-  if(last) spawnEnemy('king',take(i=>y(i)===0 && x(i)===3),4+2*s.size);
-  const count=last ? Math.floor((s.size-2)/2) : Math.min(5,2+Math.floor((s.floor-1)/2)+Number(s.size>=7));
-  const kinds=s.floor===1 ? ['bat','knight'] : ['witch','knight','bat','brute'];
-  for(let i=0;i<count;i++){
-    const kind=kinds[(i+s.seed+s.floor)%kinds.length];
-    const pos=take(i=>distance(i,spawn)>=4 && y(i)<5);
-    spawnEnemy(kind,pos,health[kind]+Number(s.size>=6 && kind!=='bat'));
-  }
-  const walls=[];
-  // Keep the floor connected even with a locked gate. No key or treasure
-  // can end up behind a door that itself needs the key.
-  const countWalls=7+random(4);
-  while(free.length && walls.length<countWalls){
-    const next=take(()=>true);
-    const blocked=[gate,next,...walls];
-    const steps=distances(spawn,blocked);
-    if(cells.every(i=>blocked.includes(i) || steps[i]<Infinity) &&
-        (last || neighbors[gate].some(i=>steps[i]<Infinity))) walls.push(next);
-  }
-  Object.assign(s,{gate,key,chest,potion,enemies,walls,pos:spawn,
-    shield:has(s,'plate') ? 2 : 0,theme:(s.seed+s.floor-1)%3});
-}
-
-export function create(size,seed) {
-  const s={size,seed,generator,floor:1,moves:0,hints:0,wounds:0,kills:0,
-    hp:7,maxHp:7,charge:2,relics:[],offer:[],won:false};
-  enter(s);
   return s;
 }
 
-function treasure(s) {
-  const random=seededRandom(s.seed^Math.imul(s.floor,0x85ebca6b));
-  const choices=relics.filter(id=>!has(s,id));
-  for(let i=0;i<3;i++) s.offer.push(choices.splice(random(choices.length),1)[0]);
+// Non-interactive scenery never enters a save or a collision test.
+export function scenery(seed){
+  const rand=seededRandom(seed);
+  const rocks=[];
+  for(let y=-edge-180;y<edge+360;y+=240){
+    for(let x=-edge-180;x<edge+360;x+=240){
+      const rock={x:x+rand(180),y:y+rand(180),flip:rand(2),size:72+rand(75)};
+      if(rock.x**2+rock.y**2>145**2) rocks.push(rock);
+    }
+  }
+  return rocks;
 }
-export function choose(s,id) {
-  if(!s.offer.includes(id) || lost(s) || s.won) return false;
-  s.offer=[];
-  s.relics.push(id);
-  if(id==='glass') s.maxHp-=2;
-  if(id==='rose') { s.maxHp+=3; s.hp+=3; }
-  if(id==='plate') s.shield=2;
-  s.hp=Math.min(s.hp,s.maxHp);
-  s.charge=Math.min(capacity(s),s.charge);
+export function start(s){
+  if(lost(s) || s.won || s.offer.length) return false;
+  s.moves=1;
   return true;
 }
 
-function ray(s,from,dir) {
-  const line=[];
-  for(let i=from;neighbors[i].includes(i+dir) && !s.walls.includes(i+dir);i+=dir) line.push(i+dir);
-  return line;
+function offer(s,source){
+  const pool=skills.filter(id=>s.skills[id]<3);
+  const take=list=>list[Math.floor(random(s)*list.length)];
+  const active=weapons.filter(id=>s.skills[id]>0);
+  const weapon=take(active.filter(id=>s.skills[id]<3)) ?? take(weapons.filter(id=>!s.skills[id]));
+  const rune=take(active.filter(id=>s.skills[id]===3 && !evolved(s,id)).map(partner));
+  const cards=[weapon,rune].filter(Boolean);
+  // A fresh weapon on the first draft makes the change immediately visible.
+  if(s.level<=2 && cards.length<3){
+    const fresh=weapons.filter(id=>!s.skills[id] && !cards.includes(id));
+    if(fresh.length) cards.push(take(fresh));
+  }
+  while(cards.length<3){
+    const options=pool.filter(id=>!cards.includes(id));
+    cards.push(take(options.length ? options : ['heal','storm','vacuum'].filter(id=>!cards.includes(id))));
+  }
+  const pivot=Math.floor(random(s)*3);
+  s.offer=cards.slice(pivot).concat(cards.slice(0,pivot));
+  s.reward=source;
 }
-function aim(s,e) {
-  const {pos,kind}=e;
-  const d=distance(pos,s.pos);
-  const close=radius(pos,s.pos)<=1;
-  if(kind==='king' && e.attacks%2===0){
-    const cross=[-width,1,-1,width].flatMap(dir=>ray(s,pos,dir));
-    if(cross.includes(s.pos)) return cross;
-  }
-  if((kind==='brute' || kind==='king') && close){
-    return cells.filter(i=>i!==pos && !s.walls.includes(i) && radius(pos,i)<=1);
-  }
-  if(kind==='witch' && !e.cooldown && (x(pos)===x(s.pos) || y(pos)===y(s.pos))){
-    const line=ray(s,pos,(s.pos-pos)/d);
-    if(line.includes(s.pos)) return line;
-  }
-  if(kind==='bat' && close || d===1) return [s.pos];
-  return [];
+function levelUp(s){
+  if(s.offer.length || s.xp<experience(s.level)) return;
+  s.xp-=experience(s.level++);
+  offer(s,'level');
 }
-export const damage=e=>e.rage ? 3 : e.kind==='king' || e.kind==='brute' ? 2 : 1;
+export function choose(s,id){
+  if(!s.offer.includes(id) || lost(s) || s.won) return false;
+  s.offer=[];
+  s.reward='';
+  if(skills.includes(id)) s.skills[id]++;
+  if(id==='life'){s.maxHp+=25;s.hp=Math.min(s.maxHp,s.hp+45);}
+  if(id==='heal') s.hp=s.maxHp;
+  if(id==='shield') s.shield=1;
+  if(id==='vacuum') for(const g of s.gems) g.pull=true;
+  if(id==='storm') s.second=1;
+  levelUp(s);
+  return true;
+}
 
-// Only the previous turn's red cells can deal damage. A newly armed
-// monster always gives the player a full action before resolving its hit.
-function enemiesAct(s,flashed) {
+function direct(a,b){
+  return Math.atan2(b.y-a.y,b.x-a.x);
+}
+function nearest(s,origin,range,skip){
+  let result,min=range*range;
   for(const e of s.enemies){
-    if(flashed && inReach(s,e.pos)){e.aim=[];continue;}
-    if(e.aim.length){
-      if(e.aim.includes(s.pos)){
-        const blocked=Math.min(s.shield,damage(e));
-        const hit=Math.min(s.hp,damage(e)-blocked);
-        s.shield-=blocked;
-        s.hp-=hit;
-        s.wounds+=hit;
+    if(e.hp<=0 || skip?.has(e)) continue;
+    const d=distance2(e,origin);
+    if(d<min){min=d;result=e;}
+  }
+  return result;
+}
+export function blades(s,visit){
+  const n=s.skills.sickle;
+  if(!n) return;
+  const angle=s.tick*(.065+.009*n)*(1+s.skills.sand*.16);
+  for(let i=0;i<=n;i++){
+    const a=angle+i*tau/(n+1);
+    visit(s.x+Math.cos(a)*63,s.y+Math.sin(a)*63,a);
+    if(evolved(s,'sickle')) visit(s.x+Math.cos(-a)*102,s.y+Math.sin(-a)*102,-a);
+  }
+}
+function strike(s,e,base,events){
+  if(e.hp<=0) return;
+  const damage=Math.round(base*(1+.23*s.skills.ruby));
+  e.hp-=damage;
+  e.hit=6;
+  if(e.hp>0 && e.kind!=='boss'){
+    e.x+=(e.x-s.x)*.025;
+    e.y+=(e.y-s.y)*.025;
+  }
+  events.push({kind:'hit',x:e.x,y:e.y,value:damage,fatal:e.hp<=0});
+}
+function burst(s,events,r){
+  events.push({kind:'nova',x:s.x,y:s.y,r});
+  for(const e of s.enemies) if(distance2(e,s)<=r*r) strike(s,e,16+6*s.skills.nova,events);
+}
+function weaponsFire(s,events){
+  const k=s.skills;
+  const rate=1+k.sand*.16;
+  if(--s.bolt<=0){
+    const target=nearest(s,s,248);
+    if(target){
+      const fire=evolved(s,'bolt');
+      const n=k.bolt+(fire?2:0);
+      const angle=direct(s,target);
+      if(!s.running) s.face=target.x>=s.x ? 1 : -1;
+      s.bolt=Math.round((26-k.bolt*2)/rate);
+      for(let i=0;i<n;i++){
+        const a=angle+(i%2?-1:1)*Math.ceil(i/2)*.17;
+        s.bolts.push({x:s.x,y:s.y,dx:Math.cos(a)*7,dy:Math.sin(a)*7,life:41,hit:[],fire});
       }
-      e.attacks++;
-      if(e.kind==='witch') e.cooldown=true;
-      e.aim=[];
-    } else {
-      e.aim=aim(s,e);
-      e.cooldown=false;
-      if(e.aim.length) continue;
-      const avoid=s.walls.concat(s.enemies.map(other=>other.pos));
-      if(s.key>=0) avoid.push(s.gate);
-      const steps=distances(s.pos,avoid);
-      let best=Infinity, next=e.pos;
-      for(const i of neighbors[e.pos]){
-        if(steps[i]<best && i!==s.pos){next=i;best=steps[i];}
-      }
-      e.pos=next;
-      e.aim=aim(s,e);
     }
+  }
+  for(let i=s.bolts.length-1;i>=0;i--){
+    const b=s.bolts[i];
+    b.x+=b.dx;b.y+=b.dy;b.life--;
+    for(const e of s.enemies){
+      if(e.hp<=0 || distance2(b,e)>(radius[e.kind]+5)**2 || b.hit.includes(e.id)) continue;
+      b.hit.push(e.id);
+      strike(s,e,12+3*k.bolt,events);
+      if(b.hit.length>=(b.fire?6:2)){b.life=0;break;}
+    }
+    if(!b.life) s.bolts.splice(i,1);
+  }
+  if(k.sickle) blades(s,(x,y)=>{
+    for(const e of s.enemies) if(!e.cut && (x-e.x)**2+(y-e.y)**2<(radius[e.kind]+15)**2){
+      strike(s,e,8+4*k.sickle,events);e.cut=13;
+    }
+  });
+  if(k.nova && --s.nova<=0){
+    burst(s,events,88+20*k.nova);
+    s.nova=Math.round((150-15*k.nova)/rate);
+    if(evolved(s,'nova')) s.second=31;
+  }
+  if(s.second && --s.second===0) burst(s,events,193);
+  if(k.chain && --s.chain<=0){
+    const struck=new Set();
+    let from=s;
+    for(let i=0;i<k.chain+1+(evolved(s,'chain')?5:0);i++){
+      const to=nearest(s,from,i ? 142 : 230,struck);
+      if(!to) break;
+      events.push({kind:'chain',x:from.x,y:from.y,tx:to.x,ty:to.y});
+      strike(s,to,16+7*k.chain,events);
+      struck.add(to);
+      from=to;
+    }
+    s.chain=struck.size ? Math.round((105-9*k.chain)/rate) : 6;
   }
 }
 
-function resolveKills(s) {
-  // An explosion can start a chain, but every enemy explodes only once.
-  let index;
-  while((index=s.enemies.findIndex(e=>e.hp<=0))!==-1){
-    const [foe]=s.enemies.splice(index,1);
+function hurt(s,damage,events){
+  if(s.guard) return;
+  s.guard=44;
+  if(s.shield){
+    s.shield=0;
+    events.push({kind:'ward',x:s.x,y:s.y,r:48});
+  } else {
+    s.hp=Math.max(0,s.hp-damage);
+    s.hits++;
+    events.push({kind:'hurt',x:s.x,y:s.y,value:damage});
+  }
+}
+function cast(s,e){
+  const angle=direct(e,s);
+  if(e.kind==='wolf'){
+    e.dx=4.5*Math.cos(angle);e.dy=4.5*Math.sin(angle);
+    e.rush=43;
+    e.cast=165;
+  }else if(e.kind==='witch'){
+    s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:2.1*Math.cos(angle),dy:2.1*Math.sin(angle),life:155});
+    e.cast=132;
+  }else if(e.kind==='boss'){
+    const rage=e.hp<=e.max/2;
+    if(e.volley){
+      const n=rage?14:10;
+      for(let i=0;i<n;i++){
+        const a=angle+i*tau/n;
+        s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:2.35*Math.cos(a),dy:2.35*Math.sin(a),life:138});
+      }
+    }else{
+      for(let i=-1;i<=1;i++){
+        s.hazards.push({kind:'mark',x:s.x+Math.sin(angle)*109*i,y:s.y-Math.cos(angle)*109*i,
+          r:rage?66:56,life:61});
+      }
+    }
+    e.volley=!e.volley;
+    e.cast=rage ? 83 : 119;
+  }
+}
+
+function reap(s){
+  for(let i=s.enemies.length-1;i>=0;i--){
+    const e=s.enemies[i];
+    if(e.hp>0) continue;
+    s.enemies.splice(i,1);
     s.kills++;
-    if(has(s,'leech')) s.hp=Math.min(s.maxHp,s.hp+1);
-    if(has(s,'crown')) s.charge=Math.min(capacity(s),s.charge+1);
-    if(has(s,'chain')) for(const e of s.enemies) if(radius(e.pos,foe.pos)<=1) e.hp-=2;
-    if(foe.kind==='king') s.won=true;
+    s.points+=e.kind==='boss'?500:10;
+    if(e.kind==='boss'){s.won=true;continue;}
+    const value=e.kind==='iron'?4:e.kind==='witch'?2:1;
+    if(s.gems.length<gemLimit) s.gems.push({x:e.x,y:e.y,value,pull:false});
+    else s.gems[s.kills%gemLimit].value+=value;
   }
 }
 
-// At half health the king calls guards once. Their first action, like
-// every other attack, is telegraphed, so a low-health fox can still evade.
-function royalGuard(s){
-  const king=s.enemies.find(e=>e.kind==='king');
-  if(!king || king.rage || king.hp*2>king.max) return;
-  king.rage=true;
-  const open=cells.filter(i=>i!==s.pos && !s.walls.includes(i) && i!==s.potion &&
-    i!==s.chest && !s.enemies.some(e=>e.pos===i));
-  open.sort((a,b)=>distance(a,king.pos)-distance(b,king.pos));
-  for(const kind of s.size>=5 ? ['bat','witch'] : ['bat']){
-    const pos=open.shift();
-    s.enemies.push({kind,pos,hp:health[kind],max:health[kind],aim:[],attacks:0});
-  }
-}
-
-// Actions are adjacent cell indices or the two explicit buttons. Invalid
-// gestures and opening the pack never spend a turn.
-export function play(s,action) {
-  if(s.won || lost(s) || s.offer.length) return;
-  const flash=action==='flare';
-  let effect='place';
-  if(flash){
-    if(s.charge<capacity(s) || !s.enemies.some(e=>inReach(s,e.pos))) return;
-    s.charge=0;
-    for(const e of s.enemies) if(inReach(s,e.pos)) e.hp-=fire(s);
-    effect='match';
-  } else if(action!=='wait'){
-    if(!neighbors[s.pos].includes(action) || s.walls.includes(action) || (action===s.gate && s.key>=0)) return;
-    const foe=s.enemies.find(e=>e.pos===action);
-    s.charge=Math.min(capacity(s),s.charge+1);
-    if(foe){
-      foe.hp-=power(s);
-      if(has(s,'storm')) for(const e of s.enemies) if(e!==foe && radius(action,e.pos)<=1) e.hp-=2;
-      effect='match';
-    } else {
-      s.pos=action;
-      if(action===s.gate){
-        s.floor++;
-        s.moves++;
-        if(has(s,'feather')) s.hp=Math.min(s.maxHp,s.hp+2);
-        enter(s);
-        return 'match';
-      }
-      if(action===s.key){s.key=-1;effect='match';}
-      if(action===s.chest){s.chest=-1;treasure(s);effect='match';}
-      if(action===s.potion && s.hp<s.maxHp){
-        s.potion=-1;
-        s.hp=Math.min(s.maxHp,s.hp+3);
-        effect='match';
+// Reuse a grid for local separation. It contains no persistent state and
+// keeps a dense mob from collapsing into a single point on the player.
+const gridWidth=96;
+const heads=new Int16Array(gridWidth*gridWidth),links=new Int16Array(enemyLimit);
+function separate(enemies){
+  heads.fill(-1);
+  for(let i=0;i<enemies.length;i++){
+    const a=enemies[i];
+    const bucket=clamp(Math.floor(a.x/40)+48,1,94)+gridWidth*clamp(Math.floor(a.y/40)+48,1,94);
+    for(let row=bucket-gridWidth;row<=bucket+gridWidth;row+=gridWidth){
+      for(let col=row-1;col<=row+1;col++){
+        for(let j=heads[col];j>=0;j=links[j]){
+          const b=enemies[j],dx=a.x-b.x,dy=a.y-b.y;
+          const r=(radius[a.kind]+radius[b.kind])*.92;
+          const d2=dx*dx+dy*dy;
+          if(d2>=r*r || d2===0) continue;
+          const factor=.35*(r/Math.sqrt(d2)-1);
+          a.x+=dx*factor;a.y+=dy*factor;
+          b.x-=dx*factor;b.y-=dy*factor;
+        }
       }
     }
+    links[i]=heads[bucket];heads[bucket]=i;
   }
-  s.moves++;
-  resolveKills(s);
-  if(!s.won) {
-    enemiesAct(s,flash);
-    if(s.floor===s.size) royalGuard(s);
+}
+function pursue(s,events){
+  for(const e of s.enemies){
+    const d2=distance2(e,s);
+    e.hit=Math.max(0,e.hit-1);
+    e.cut=Math.max(0,e.cut-1);
+    const d=Math.sqrt(d2)||1;
+    const dx=(s.x-e.x)/d,dy=(s.y-e.y)/d;
+    if(Math.abs(dx)>.1) e.face=dx>0?1:-1;
+    const kind=e.kind;
+    if((kind==='wolf' || kind==='witch' || kind==='boss') && --e.cast<=0 &&
+        d<(kind==='wolf'?135:220)) cast(s,e);
+    if(e.rush>0){
+      if(e.rush<=22){e.x+=e.dx;e.y+=e.dy;}
+      e.rush--;
+    }else{
+      const pace=speed[kind]*(1+Math.min(.56,s.tick/13500))*(kind==='witch' && d<158?0:1);
+      const weave=kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) : 0;
+      e.x+=pace*(dx+dy*weave);
+      e.y+=pace*(dy-dx*weave);
+    }
+    if(d<radius[kind]+10) hurt(s,kind==='boss'?25:kind==='iron'||e.rush?17:11,events);
   }
-  if(lost(s)){s.offer=[];return 'arrowBump';}
-  return effect;
+  if(s.tick%2===0) separate(s.enemies);
+  for(let i=s.hazards.length-1;i>=0;i--){
+    const h=s.hazards[i];
+    h.life--;
+    if(h.kind==='orb'){
+      h.x+=h.dx;h.y+=h.dy;
+      if(distance2(h,s)<17**2){hurt(s,13,events);h.life=0;}
+    }else if(!h.life){
+      if(distance2(h,s)<h.r**2) hurt(s,26,events);
+      events.push({kind:'blast',x:h.x,y:h.y,r:h.r});
+    }
+    if(!h.life) s.hazards.splice(i,1);
+  }
 }
 
-export function hint(s) {
-  if(s.won || lost(s) || s.offer.length) return;
-  const adjacent=s.enemies.filter(e=>distance(s.pos,e.pos)===1);
-  const targets=s.enemies.filter(e=>inReach(s,e.pos));
-  if(s.charge===capacity(s) && targets.length) return 'flare';
-  const safe=neighbors[s.pos].filter(i=>!s.walls.includes(i) &&
-    (i!==s.gate || s.key<0) && !danger(s,i) && !s.enemies.some(e=>e.pos===i));
-  const threat=s.enemies.filter(e=>e.aim.includes(s.pos));
-  if(threat.length===1 && adjacent.includes(threat[0]) && threat[0].hp<=power(s)) return threat[0].pos;
-  if(!threat.length && adjacent.length) return adjacent[0].pos;
-  const target=[s.hp<=3 ? s.potion : -1,s.chest,s.key,s.gate,s.enemies.find(e=>e.kind==='king')?.pos]
-    .find(i=>i>=0 && i!==s.pos);
-  const next=stepTo(s,target);
-  if(!threat.length || safe.includes(next)) return next;
-  return safe[0] ?? adjacent[0]?.pos ?? next;
+function collect(s,events){
+  const pull=132+s.skills.magnet*45;
+  for(let i=s.gems.length-1;i>=0;i--){
+    const g=s.gems[i];
+    const d2=distance2(g,s);
+    if(d2<17**2){
+      s.xp+=g.value;
+      s.gems.splice(i,1);
+      events.push({kind:'xp',x:g.x,y:g.y});
+    } else if(g.pull || d2<pull*pull){
+      g.pull=true;
+      const v=Math.max(5,Math.sqrt(d2)*.1)/Math.sqrt(d2);
+      g.x+=(s.x-g.x)*v;g.y+=(s.y-g.y)*v;
+    }
+  }
+  for(let i=0;i<s.items.length;i++){
+    const item=s.items[i];
+    if(distance2(s,item)>32**2) continue;
+    s.items.splice(i,1);
+    if(item.kind==='chest') offer(s,'chest');
+    else {
+      for(const g of s.gems) g.pull=true;
+      s.hp=Math.min(s.maxHp,s.hp+35);
+      events.push({kind:'ward',x:s.x,y:s.y,r:150});
+    }
+    break;
+  }
+  levelUp(s);
 }
 
-export function canResume(s) {
-  const cell=i=>cells.includes(i);
-  const unique=list=>new Set(list).size===list.length;
-  return s.generator===generator && range.allows(s.size) && integer(s.seed,0,0xffffffff) &&
-    integer(s.floor,1,s.size) && cell(s.pos) && integer(s.theme,0,2) &&
-    [s.moves,s.hints,s.kills,s.wounds].every(n=>integer(n,0,Number.MAX_SAFE_INTEGER)) &&
-    integer(s.maxHp,5,10) && integer(s.hp,1,s.maxHp) && integer(s.shield,0,2) && !s.won &&
-    Array.isArray(s.relics) && Array.isArray(s.offer) && [0,3].includes(s.offer.length) &&
-    [...s.relics,...s.offer].every(id=>relics.includes(id)) && unique([...s.relics,...s.offer]) &&
-    integer(s.charge,0,capacity(s)) && Array.isArray(s.walls) && s.walls.every(cell) &&
-    [s.gate,s.key,s.potion,s.chest].every(i=>i===-1 || cell(i) && !s.walls.includes(i)) &&
-    Array.isArray(s.enemies) && s.enemies.every(e=>e && cell(e.pos) && Array.isArray(e.aim) &&
-      e.aim.every(cell) && integer(e.attacks,0,s.moves) && (Object.hasOwn(health,e.kind) || e.kind==='king') &&
-      integer(e.max,1,20) && integer(e.hp,1,e.max)) &&
-    (s.floor===s.size ? s.enemies.some(e=>e.kind==='king') : s.gate!==-1) &&
-    unique([s.pos,...s.walls,...s.enemies.map(e=>e.pos)]);
+function horde(s){
+  if(s.tick>=s.size*waveTime && !s.boss){
+    s.boss=true;
+    spawn(s,'boss',random(s)*tau,195);
+  }
+  // A dense flank once per wave gives piercing and area attacks a target.
+  // Keep the other side open so the hunter can circle back for crystals.
+  if(!s.boss && s.tick%waveTime===480){
+    const angle=random(s)*tau;
+    const count=14+wave(s)*2;
+    for(let i=0;i<count && s.enemies.length<enemyLimit-1;i++){
+      const a=angle+((i>>1)-(count/4))*0.099+(i%2)*.046;
+      spawn(s,'bone',a,286+30*(i%2)+random(s)*14);
+    }
+  }
+  if(--s.next>0) return;
+  for(let i=s.enemies.length-1;i>=0;i--){
+    const e=s.enemies[i];
+    if(e.kind!=='boss' && distance2(e,s)>580**2) s.enemies.splice(i,1);
+  }
+  const n=wave(s);
+  const size=s.tick%waveTime<80 ? 6 : 3;
+  const start=random(s)*tau;
+  for(let i=0;i<size && s.enemies.length<enemyLimit-1;i++){
+    const v=random(s);
+    const kind=v<.45 ? 'bone' : v<.69 ? 'bat' : v<.83 || s.tick<360 ? 'wolf' :
+      v<.93 || n===1 ? 'witch' : 'iron';
+    spawn(s,kind,start+i*.47,310+random(s)*70);
+  }
+  s.next=Math.max(22,59-5*n-(s.size-3)*2)+(s.boss?14:0);
+}
+
+export function step(s,dx,dy,events=[]){
+  if(!s.moves || s.offer.length || s.won || lost(s)) return;
+  s.tick++;
+  const length=Math.hypot(dx,dy);
+  s.running=length>.06;
+  if(s.running){
+    const rate=(2.23+s.skills.boots*.31)/Math.max(1,length);
+    s.x=bound(s.x+dx*rate);
+    s.y=bound(s.y+dy*rate);
+    if(Math.abs(dx)>.1) s.face=dx>0 ? 1 : -1;
+  }
+  if(s.guard) s.guard--;
+  if(s.skills.shield && s.tick%(900-150*s.skills.shield)===0) s.shield=1;
+  horde(s);
+  weaponsFire(s,events);
+  reap(s);
+  if(s.won) return;
+  pursue(s,events);
+  if(!lost(s)) collect(s,events);
+}
+
+export function canResume(s){
+  const finite=Number.isFinite;
+  const point=p=>p && finite(p.x) && finite(p.y);
+  const count=n=>Number.isSafeInteger(n) && n>=0;
+  return s?.generator===generator && range.allows(s.size) && point(s) && Math.abs(s.x)<=edge && Math.abs(s.y)<=edge &&
+    [s.seed,s.random,s.tick,s.level,s.hints,s.hits,s.xp,s.points,s.kills,s.serial,s.guard,s.shield].every(count) &&
+    s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
+    [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) &&
+    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && s.skills.bolt>0 &&
+    Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
+    s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || ['heal','vacuum','storm'].includes(id)) &&
+    [s.enemies,s.gems,s.items,s.hazards,s.bolts].every(list=>Array.isArray(list) && list.every(point)) &&
+    s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
+    s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast)) &&
+    s.boss===s.enemies.some(e=>e.kind==='boss') &&
+    s.bolts.every(b=>Array.isArray(b.hit) && finite(b.dx) && finite(b.dy) && b.life>0) &&
+    s.hazards.every(h=>h.life>0 && (h.kind==='mark' ? h.r>0 : finite(h.dx) && finite(h.dy)));
 }

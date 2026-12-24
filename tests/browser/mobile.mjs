@@ -134,7 +134,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.deepEqual(await results(), []);
   await tap('#show-all');
   assert.equal((await results()).length, 14);
-  for (const [query,id] of [['роуглайк','ember'],['airships','skyfleet'],['переливання','nectar']]) {
+  for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar']]) {
     await page.fill('#search',query);
     assert.deepEqual(await results(),[id]);
   }
@@ -2716,7 +2716,7 @@ async function tapReef(page,state,action){
 }
 
 for (const locale of ['uk-UA','en-US']) {
-  test('Ember, Skyfleet and Nectar show illustrated controls in both orientations · '+locale,async t=>{
+  test('Ember Watch, Last Legion and Nectar show illustrated controls in both orientations · '+locale,async t=>{
     const portrait={width:320,height:568}, landscape={width:568,height:320};
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,
       deviceScaleFactor:2,reducedMotion:'reduce'});
@@ -2742,16 +2742,11 @@ for (const locale of ['uk-UA','en-US']) {
       assert.equal(state.seed,0);
       for(const viewport of [portrait,landscape]){
         await page.setViewportSize(viewport);
-        if(id==='ember'){
-          const unobstructed=await page.locator('#ember-board').evaluate(canvas=>{
-            const board=canvas.getBoundingClientRect();
-            return [...document.querySelectorAll('.game-footer button')].every(button=>{
-              const r=button.getBoundingClientRect();
-              return r.right<=board.left || r.left>=board.right || r.top>=board.bottom || r.bottom<=board.top;
-            });
-          });
-          assert.ok(unobstructed,'Ember controls must leave the dungeon visible');
-        }
+        const playable=await page.locator('#'+id+'-board').evaluate(canvas=>{
+          const r=canvas.getBoundingClientRect();
+          return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===canvas;
+        });
+        assert.ok(playable,'The middle of the '+id+' board must accept touches');
         await page.tap('#controls-help');
         const dialog=page.locator('#controls-dialog[open]');
         const tabs=dialog.getByRole('tab');
@@ -2759,7 +2754,7 @@ for (const locale of ['uk-UA','en-US']) {
         assert.ok(count>=2,id);
         if(!uk) assert.doesNotMatch(await dialog.innerText(),/[а-яіїєґ]/i,id);
         const example=dialog.locator('#guide-panel-0 .guide-example');
-        assert.ok(await example.locator('svg').isVisible(),id);
+        assert.ok(await example.locator(':scope > svg').isVisible(),id);
         assert.ok(await example.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight &&
           el.querySelector('figcaption').textContent.trim().length>0),id);
         for(let i=1;i<=count;i++){
@@ -2800,22 +2795,35 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   };
   const read=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')),id);
   await open('ember');
-  await page.keyboard.press('ArrowUp');
-  // A tap opening the chest must not also select a newly displayed relic.
-  const dungeon=await page.locator('#ember-board').boundingBox();
-  await page.touchscreen.tap(dungeon.x+dungeon.width/2,dungeon.y+dungeon.height/2+45);
-  await page.waitForSelector('#ember-choice-0');
-  const choices=(await read('ember')).boards[1].offer;
+  const arena=page.locator('#ember-board');
+  const {x,y,width,height}=await arena.boundingBox();
+  await page.touchscreen.tap(x+width/2,y+height/2);
+  await page.waitForSelector('#ember-board[data-phase="offer"]',{timeout:10000});
+  const draft=(await read('ember')).boards[1];
+  assert.ok(draft.kills>0 && draft.level>1);
+  const choices=draft.offer;
   assert.equal(new Set(choices).size,3);
   await page.tap('#pause');
   await page.tap('#leave');
   await open('ember');
   assert.deepEqual((await read('ember')).boards[1].offer,choices);
   await page.tap('#ember-choice-1');
-  assert.deepEqual((await read('ember')).boards[1].relics,[choices[1]]);
-  await page.tap('#ember-wait');
-  assert.equal((await read('ember')).boards[1].moves,3);
+  await page.waitForSelector('#ember-board[data-phase="run"]');
+  const client=await page.context().newCDPSession(page);
+  const touch=(type,dx=0)=>client.send('Input.dispatchTouchEvent',{
+    type,touchPoints:type==='touchEnd'?[]:[{x:x+width*.35+dx,y:y+height*.68,id:1}]
+  });
+  await touch('touchStart');
+  await touch('touchMove',80);
+  await page.waitForSelector('#ember-board[data-stick="true"]');
+  await page.waitForTimeout(230);
+  await touch('touchEnd');
+  await page.waitForSelector('#ember-board[data-stick="false"]');
+  await client.detach();
   await page.tap('#pause');
+  const hunter=(await read('ember')).boards[1];
+  assert.equal(hunter.skills[choices[1]],draft.skills[choices[1]]+1);
+  assert.ok(hunter.x>draft.x && hunter.tick>draft.tick);
   await page.tap('#leave');
 
   await open('skyfleet');
@@ -2823,14 +2831,15 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   assert.equal(await sky.getAttribute('data-phase'),'ready');
   const skyBox=await sky.boundingBox();
   await page.touchscreen.tap(skyBox.x+skyBox.width*.16,skyBox.y+skyBox.height*.65);
-  await page.waitForSelector('#skyfleet-board[data-phase="flight"][data-lane="0"]');
-  await page.waitForSelector('#skyfleet-board[data-ships="4"]',{timeout:10000});
+  await page.waitForSelector('#skyfleet-board[data-phase="battle"]');
+  await page.waitForSelector('#skyfleet-board[data-archers="28"]',{timeout:10000});
+  assert.ok(Number(await sky.getAttribute('data-aim'))<30);
   await page.tap('#pause');
-  const inFlight=(await read('skyfleet')).boards[1];
-  assert.ok(inFlight.tick>0);
+  const legion=(await read('skyfleet')).boards[1];
+  assert.ok(legion.tick>0 && legion.x<.3 && legion.archers===28);
   await page.tap('#leave');
   await open('skyfleet');
-  assert.ok((await read('skyfleet')).boards[1].tick>=inFlight.tick);
+  assert.ok((await read('skyfleet')).boards[1].tick>=legion.tick);
   await page.tap('#pause');
   await page.tap('#leave');
 
@@ -2896,7 +2905,7 @@ test('All games start record runs without configuration or builder saves',async 
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');
-    const moving=['starpaws','color-bastion','orbit','skyfleet'].includes(id);
+    const moving=['starpaws','color-bastion','orbit','ember','skyfleet'].includes(id);
     assert.equal(await page.isVisible('#record-ready'),moving,id);
     await page.tap('#pause');
     await page.tap('#leave');

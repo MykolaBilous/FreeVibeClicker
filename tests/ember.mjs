@@ -1,155 +1,162 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,campaignLength,campaignStage,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
-import {layout} from '../app/src/main/assets/games/ember/art.js';
-import {relicInfo} from '../app/src/main/assets/games/ember/markup.js';
 import * as ember from '../app/src/main/assets/games/ember/model.js';
 
 const saved=s=>JSON.parse(JSON.stringify(s));
-assert.deepEqual(Object.keys(relicInfo).sort(),[...ember.relics].sort());
-const seen=new Set();
 for(let level=1;level<=campaignLength;level++){
   const s=campaignBoard(ember,level);
   assert.equal(ember.range.allows(campaignStage(level,ember.range)),level<=lastOpenLevel);
   assert.deepEqual(ember.create(s.size,s.seed),s);
   assert.deepEqual(saved(s),s);
-  assert.deepEqual(ember.progress(s),[0,s.size]);
-  assert.equal(ember.stepTo(s,s.chest),s.pos-ember.width);
-  if(level>lastOpenLevel) continue;
-  // Play the full campaign with one consistent strategy. Revalidate every
-  // checkpoint, especially before a relic selection and during boss attacks.
-  while(!s.won && s.moves<300){
-    assert.ok(ember.canResume(s),'invalid save in level '+level);
-    if(s.offer.length){
-      assert.equal(new Set([...s.relics,...s.offer]).size,s.relics.length+3);
-      assert.deepEqual(saved(s),s);
-      const copy=saved(s);
-      assert.equal(ember.choose(s,'unknown'),false);
-      assert.equal(ember.play(s,'wait'),undefined);
-      assert.deepEqual(s,copy);
-      assert.ok(ember.choose(s,s.offer[0]));
-    }
-    for(const e of s.enemies) seen.add(e.kind);
-    const before=s.moves;
-    assert.ok(ember.play(s,ember.hint(s)));
-    assert.equal(s.moves,before+1);
+  assert.deepEqual(ember.progress(s),[0,s.size+1]);
+  assert.equal(ember.canResume(s),level<=lastOpenLevel);
+  assert.ok(s.enemies.length>=10 && s.items.some(i=>i.kind==='shrine') && s.items.some(i=>i.kind==='chest'));
+  const idle=saved(s);
+  ember.step(s,1,0);
+  assert.deepEqual(s,idle);
+  ember.start(s);
+  while(!s.offer.length && s.tick<300) ember.step(s,0,0);
+  assert.ok(s.level>1 && s.kills>0 && s.hp>0,'early auto-fire must earn the first draft');
+  assert.equal(new Set(s.offer).size,3);
+  const draft=saved(s);
+  ember.step(s,1,1);
+  assert.equal(ember.choose(s,'unknown'),false);
+  assert.deepEqual(s,draft,'the world waits for a choice');
+  const id=s.offer[0];
+  assert.ok(ember.choose(s,id));
+  assert.equal(s.skills[id],draft.skills[id]+1);
+  assert.ok(ember.choose(draft,id));
+  for(let tick=0;tick<15;tick++){
+    ember.step(s,.5,-.5);
+    ember.step(draft,.5,-.5);
   }
-  assert.deepEqual(ember.progress(s),[s.size,s.size]);
-  assert.equal(ember.lost(s),false);
-  assert.equal(ember.canResume(s),false);
-  assert.equal(ember.play(s,'wait'),undefined);
+  assert.deepEqual(s,draft,'saving must preserve movement, timers and random draws');
 }
-assert.deepEqual(seen,new Set(['bat','knight','witch','brute','king']));
 
-const enemy=(kind,pos,hp=3)=>({kind,pos,hp,max:hp,aim:[],attacks:0});
-function arena(...enemies){
-  return {...ember.create(3,0),pos:24,walls:[],enemies,gate:3,key:2,chest:0,potion:5};
+function arena(){
+  const s=ember.create(3,0);
+  ember.start(s);
+  Object.assign(s,{items:[],enemies:[],next:600});
+  return s;
 }
-const duel=arena(enemy('knight',23));
-assert.equal(ember.play(duel,'flare'),undefined);
-assert.equal(ember.play(duel,0),undefined);
-assert.equal(duel.moves,0);
-ember.play(duel,'wait');
-assert.equal(duel.hp,7);
-assert.ok(ember.danger(duel,24));
-const dodged=saved(duel);
-ember.play(dodged,25);
-assert.equal(dodged.hp,7);
-ember.play(duel,23);
-assert.equal(duel.pos,24);
-assert.equal(duel.enemies[0].hp,1);
-assert.equal(duel.hp,6);
-ember.play(duel,23);
-assert.equal(duel.kills,1);
-assert.equal(duel.hp,6);
+const walk=arena(),diagonal=arena();
+ember.step(walk,1,0);
+ember.step(diagonal,1,-1);
+assert.ok(Math.abs(walk.x-Math.hypot(diagonal.x,diagonal.y))<1e-6);
+walk.x=ember.edge;
+ember.step(walk,1,0);
+assert.equal(walk.x,ember.edge);
 
-const shot=arena(enemy('witch',21));
-ember.play(shot,'wait');
-assert.deepEqual(shot.enemies[0].aim,[22,23,24,25,26,27]);
-ember.play(shot,17);
-assert.equal(shot.hp,7);
-const blocked=arena(enemy('witch',21));
-blocked.walls=[23];
-ember.play(blocked,'wait');
-assert.equal(ember.danger(blocked,24),false);
-assert.equal(ember.play({...blocked,pos:27},28),undefined,'no horizontal wrap');
+// A flank stays clustered and leaves room to retreat on the opposite side.
+const flank=arena();
+flank.tick=479;
+ember.step(flank,0,0);
+assert.equal(flank.enemies.length,16);
+const leader=flank.enemies[0];
+assert.ok(flank.enemies.every(e=>e.kind==='bone' && e.x*leader.x+e.y*leader.y>0));
 
-const wave=arena(enemy('brute',23,5));
-ember.play(wave,'wait');
-assert.equal(wave.enemies[0].aim.length,8);
-wave.charge=4;
-assert.equal(ember.play(wave,'flare'),'match');
-assert.equal(wave.hp,7);
-assert.equal(wave.enemies[0].hp,2);
-assert.equal(wave.charge,0);
-assert.deepEqual(wave.enemies[0].aim,[]);
-const shield=arena(enemy('brute',23,5));
-shield.shield=2;
-ember.play(shield,'wait');
-ember.play(shield,'wait');
-assert.equal(shield.shield,0);
-assert.equal(shield.wounds,0);
+const shrine=arena();
+shrine.hp=48;
+shrine.gems=[{x:610,y:0,value:2,pull:false}];
+shrine.items=[{x:0,y:0,kind:'shrine'}];
+ember.step(shrine,0,0);
+assert.equal(shrine.hp,83);
+assert.equal(shrine.items.length,0);
+assert.ok(shrine.gems[0].pull);
+for(let i=0;i<60;i++) ember.step(shrine,0,0);
+assert.equal(shrine.xp,2);
+assert.equal(shrine.hp,83);
 
-const combo=arena(enemy('bat',23,2),enemy('bat',22,2),enemy('bat',21,2));
-Object.assign(combo,{relics:['leech','chain','crown'],hp:3,charge:0});
-ember.play(combo,23);
-assert.equal(combo.kills,3);
-assert.equal(combo.hp,6);
-assert.equal(combo.charge,4);
+const chest=arena();
+chest.items=[{x:0,y:0,kind:'chest'}];
+ember.step(chest,0,0);
+assert.equal(chest.level,1);
+assert.equal(chest.reward,'chest');
+assert.equal(new Set(chest.offer).size,3);
+assert.ok(ember.choose(chest,chest.offer[1]));
+assert.equal(chest.items.length,0);
 
-const sun=arena(enemy('brute',48,5));
-Object.assign(sun,{charge:3,relics:['wick','sun','torch']});
-ember.play(sun,'flare');
-assert.equal(sun.charge,0);
-assert.equal(sun.kills,1);
+const kit=arena();
+for(const id of ember.weapons){
+  const rune=ember.partner(id);
+  kit.skills[id]=3;
+  assert.equal(ember.evolved(kit,id),false);
+  kit.skills[rune]=1;
+  assert.ok(ember.evolved(kit,id));
+}
+let blades=0;
+ember.blades(kit,()=>blades++);
+assert.equal(blades,8);
+const actors=ember.create(3,0).enemies;
+kit.enemies=actors;
+const events=[];
+ember.step(kit,0,0,events);
+assert.equal(kit.bolts.length,5);
+assert.ok(kit.bolts.every(b=>b.fire));
+assert.ok(kit.second>0 && events.some(e=>e.kind==='nova') && events.some(e=>e.kind==='chain'));
 
-const door=arena();
-Object.assign(door,{pos:10,key:9,relics:['plate','feather'],hp:2});
-assert.equal(ember.play(door,3),undefined);
-ember.play(door,9);
-assert.equal(door.key,-1);
-ember.play(door,10);
-ember.play(door,3);
-assert.equal(door.floor,2);
-assert.equal(door.shield,2);
-assert.equal(door.hp,4);
-assert.deepEqual(door.relics,['plate','feather']);
-
-const boss=arena(enemy('king',23,10));
-Object.assign(boss,{floor:3,gate:-1,key:-1,charge:4,relics:['torch']});
-ember.play(boss,'flare');
-assert.ok(boss.enemies[0].rage);
-assert.equal(boss.enemies.length,2);
-assert.equal(ember.damage(boss.enemies[0]),3);
-assert.ok(ember.canResume(saved(boss)));
-boss.charge=4;
-ember.play(boss,'flare');
-assert.ok(boss.won);
-assert.deepEqual(ember.progress(boss),[3,3]);
-
-const death=ember.create(3,0xffffffff);
-ember.play(death,38);
-ember.play(death,31);
-assert.ok(ember.choose(death,death.offer[0]));
-for(let i=0;i<60 && !ember.lost(death);i++) ember.play(death,'wait');
-assert.ok(ember.lost(death));
-assert.equal(ember.play(death,38),undefined);
-assert.equal(ember.canResume(death),false);
-const restart=ember.create(death.size,death.seed);
-assert.equal(restart.hp,7);
-assert.deepEqual(restart.relics,[]);
-assert.equal(restart.floor,1);
+const damage=arena();
+damage.hazards=[{kind:'mark',x:0,y:0,r:50,life:2}];
+ember.step(damage,0,0);
+assert.equal(damage.hits,0,'telegraphs cannot deal early damage');
+const dodged=saved(damage),protectedHero=saved(damage);
+dodged.x=55;
+protectedHero.shield=1;
+for(const s of [dodged,protectedHero,damage]) ember.step(s,0,0);
+assert.equal(dodged.hp,100);
+assert.equal(protectedHero.hp,100);
+assert.equal(protectedHero.shield,0);
+assert.equal(damage.hits,1);
+damage.hazards=[{kind:'orb',x:0,y:0,dx:1,dy:0,life:99}];
+ember.step(damage,0,0);
+assert.equal(damage.hits,1,'contact protection lasts across frames');
+damage.guard=0;
+damage.hp=1;
+damage.hazards=[{kind:'orb',x:0,y:0,dx:1,dy:0,life:99}];
+ember.step(damage,0,0);
+assert.ok(ember.lost(damage));
+assert.equal(ember.canResume(damage),false);
+assert.equal(ember.start(damage),false);
+const restart=ember.create(damage.size,damage.seed);
+assert.equal(restart.level,1);
+assert.equal(restart.kills,0);
+assert.equal(restart.hp,100);
 assert.equal(ember.score(restart),3);
 restart.hints=ember.limit(restart)+1;
 assert.equal(ember.score(restart),2);
-restart.wounds=8;
+restart.hits=8;
 assert.equal(ember.score(restart),1);
-for(const invalid of [{walls:null},{enemies:[null]},{charge:5},{offer:['wick']},{relics:['unknown']},{pos:49}]){
+for(const invalid of [{generator:1},{enemies:null},{hazards:[null]},{items:[null]},{offer:['bolt']},{skills:{}},{x:Infinity}]){
   assert.equal(ember.canResume({...restart,...invalid}),false);
 }
-for(const [w,h] of [[316,376],[283,312],[356,548],[455,352]]){
-  const l=layout(w,h);
-  assert.equal(l.cell(w/2,h/2),24);
-  assert.equal(l.cell(w/2,1),undefined);
-  for(let i=0;i<49;i++) assert.equal(l.cell(l.left+(ember.x(i)+.5)*l.step,l.top+(ember.y(i)+.5)*l.step),i);
+
+// Complete short and long runs using only joystick movement and legal
+// drafts. These also exercise the actor caps and the entire boss cycle.
+for(const size of [3,8]){
+  const s=ember.create(size,0);
+  ember.start(s);
+  const attacks=new Set(),types=new Set();
+  while(!s.won && !ember.lost(s) && s.tick<11000){
+    const angle=s.tick/77;
+    ember.step(s,Math.cos(angle),Math.sin(angle));
+    if(s.tick===size*ember.waveTime){
+      assert.ok(s.boss);
+      assert.deepEqual(ember.progress(s),[size,size+1]);
+    }
+    if(s.boss) for(const h of s.hazards) attacks.add(h.kind);
+    for(const e of s.enemies) types.add(e.kind);
+    assert.ok(s.enemies.length<=ember.enemyLimit && s.gems.length<=ember.gemLimit);
+    if(!s.won && s.tick%60===0) assert.ok(ember.canResume(saved(s)));
+    while(s.offer.length){
+      assert.equal(new Set(s.offer).size,3);
+      assert.ok(ember.choose(s,s.offer[0]));
+    }
+  }
+  assert.equal(s.won,true);
+  assert.equal(ember.canResume(s),false);
+  assert.deepEqual(ember.progress(s),[size+1,size+1]);
+  assert.deepEqual(attacks,new Set(['mark','orb']));
+  assert.deepEqual(types,new Set(['bone','bat','wolf','iron','witch','boss']));
+  assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
 }
-console.log('Ember Watch campaign, saves, combat, relics, boss and touch layout passed');
+console.log('Ember Watch hordes, controls, drafts, evolutions, saves and bosses passed');

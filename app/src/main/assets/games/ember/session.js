@@ -1,237 +1,183 @@
-import {canvasSession,fit} from '../../shared/canvas-session.js';
+import {canvasSession} from '../../shared/canvas-session.js';
 import {translator} from '../../shared/locale.js';
 import {ember,label} from './catalog.js';
-import {actions,controls,relicInfo,packTitle,burst} from './markup.js';
-import {layout,painter} from './art.js';
+import {controls,choices,evolutions} from './markup.js';
+import {painter} from './art.js';
 import * as model from './model.js';
 
-const rooms=[label('Склеп','Crypt'),label('Сад','Grove'),label('Руїни','Ruins')];
-const throne=label('Трон','Throne');
-const start=label('Змахни вгору до скрині','Swipe up towards the chest');
-const chest=label('Ще крок угору до скрині','One more step up to the chest');
-const key=label('Знайди золотий ключ','Find the golden key');
-const exit=label('Брама відкрита! Іди на сходи','Gate open! Reach the stairs');
-const danger=label('Ухились або зупини атаку!','Dodge or stop the attack!');
-const pick=label('Обери реліквію','Choose a relic');
-const king=label('Король попелу · {hp} / {max}','Ash King · {hp} / {max}');
-const rage=label('Лють короля · {hp} / {max}','King’s fury · {hp} / {max}');
-const duration=label('Діє до кінця забігу','Lasts until the end of this run');
-const closePack=label('Закрий наплічник, щоб іти далі','Close your pack to continue');
-const empty=label('Знайди скриню з реліквіями.','Find a chest to collect relics.');
-const hint=label('Іди за стрілкою','Follow the arrow');
-const shut=label('Спочатку підбери ключ','Pick up the key first');
-const blocked=label('Шлях закрито','Path blocked');
-const charge=label('Крок або удар дає 1 заряд','Step or strike to gain 1 charge');
-const near=label('Підійди на 2 клітинки до ворога','Get within 2 tiles of a foe');
-const flare=label('Спалах готовий!','Flare ready!');
-const summary=label('Удар {power} · Спалах {fire} · Переможено {kills}','Strike {power} · Flare {fire} · Kills {kills}');
-const win=label('Короля попелу здолано!','Ash King defeated!');
+const ready=label('Веди пальцем, щоб почати рух','Drag to move and start hunting');
+const hunt=label('Збирай блакитні кристали','Collect blue crystals');
+const guide=label('Торкнися поля, щоб продовжити','Tap the field to continue');
+const upgrade=label('Обери підсилення','Choose an upgrade');
+const boss=label('Лісовий демон','Forest demon');
+const wave=label('Хвиля {n} / {max}','Wave {n} / {max}');
+const shrine=label('Святиня · Зцілення й тяжіння','Shrine · Healing and attraction');
+const warning=label('Наближається демон','The demon approaches');
+const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
-const t=translator(ember.resources);
 
-function element(root,name,id) {
-  const el=document.createElement(name);
-  if(id) el.id=id;
-  root.append(el);
-  return el;
-}
-
-function view({canvas,get,canInteract,change}){
-  const art=painter();
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  const bag=get('ember-pack'),wait=get('ember-wait'),flareButton=get('ember-flare');
-  const pane=element(canvas.parentElement,'section','ember-pane');
-  pane.setAttribute('aria-labelledby','ember-title');
-  const header=element(pane,'h2','ember-title');
-  const stats=element(pane,'p');
-  const list=element(pane,'div','ember-relics');
-  // A touch that opens the chest can dispatch a delayed click on the
-  // newly exposed relic. Require a separate press to accept the offer.
-  let pressed;
-  list.onpointerdown=e=>{pressed=e.target.closest('button');};
-  list.onpointercancel=()=>{pressed=null;};
-  const rows=model.relics.map((id,i)=>{
-    const item=element(list,'button','ember-choice-'+i);
-    item.type='button';
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    const path=document.createElementNS(svg.namespaceURI,'path');
-    svg.append(path);item.append(svg);
-    const words=element(item,'span'),name=element(words,'strong'),desc=element(words,'small');
-    item.onclick=event=>{
-      const accept=!event.detail || pressed===item;
-      pressed=null;
-      if(!accept) return;
-      if(!canInteract() || !model.choose(s,s.offer[i])) return;
-      animate({spark:true});
-      change('match');
-    };
-    return {item,path,name,desc};
-  });
-  let s,board,grid,frame,motion,ending,mark,message,pack,down;
-  const over=()=>s.won || model.lost(s);
-  const playing=()=>canInteract() && !s.offer.length && !pack;
+function view({canvas,get,canInteract,change,update}){
+  const t=translator(ember.resources);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const art=painter(canvas,()=>{if(s) draw();},reduced);
+  const panel=choices(canvas,t,accept);
+  const keys=new Set(),effects=[],events=[];
+  let s,stick,frame,previous,balance,ending,marked,toast,until;
+  const phase=()=>s.won?'win':model.lost(s)?'loss':s.offer.length?'offer':marked?'hint':
+    !s.moves?'ready':s.boss?'boss':'run';
   function status(){
-    if(over()) return t(s.won ? win : loss);
-    if(pack) return t(closePack);
-    if(s.offer.length) return t(duration);
-    if(message) return t(message);
-    if(mark!=null) return t(mark==='flare'?burst:hint);
-    if(model.danger(s,s.pos)) return t(danger);
-    const boss=s.enemies.find(e=>e.kind==='king');
-    if(boss) return t(boss.rage ? rage : king,boss);
-    if(!s.moves) return t(start);
-    if(s.moves===1 && s.pos-model.width===s.chest) return t(chest);
-    if(ready() && s.enemies.some(e=>model.inReach(s,e.pos))) return t(flare);
-    return t(s.key>=0 ? key : exit);
+    if(s.won || model.lost(s)) return t(s.won?win:loss);
+    if(s.offer.length) return t(upgrade);
+    if(marked) return t(guide);
+    if(!s.moves) return t(ready);
+    if(s.tick<until) return t(toast);
+    if(s.boss) return t(boss);
+    if(s.tick>=s.size*model.waveTime-150) return t(warning);
+    if(s.tick<115) return t(hunt);
+    return t(wave,{n:model.wave(s),max:s.size});
   }
-  function ready(){return s.charge===model.capacity(s);}
   function draw(){
-    if(!board) return;
-    const room=t(s.floor===s.size ? throne : rooms[s.theme])+'  '+s.floor+'/'+s.size;
-    const p=motion ? Math.min(1,ending==null ? (performance.now()-motion.time)/420 : ending*(s.won ? 2.6 : 1.25)) : 1;
-    art.draw(board.ctx,s,grid,status(),room,mark,motion,p,ending);
+    const data=canvas.dataset;
+    if(data.phase!==phase()) data.phase=phase();
+    if(data.stick!==String(!!stick)) data.stick=String(!!stick);
+    const prompt=!s.moves || marked || s.tick<until || s.tick<100 ||
+      s.tick%model.waveTime<82 || Math.abs(s.tick-s.size*model.waveTime)<135;
+    art.draw(s,effects,stick,marked,prompt && !s.offer.length && !ending ? status() : '',ending);
   }
   function stop(){
     cancelAnimationFrame(frame);
-    motion=null;
+    frame=previous=stick=null;
+    keys.clear();
   }
-  function tick(){
-    if(performance.now()-motion.time>=420) motion=null;
+  function animate(){
     draw();
-    if(motion) frame=requestAnimationFrame(tick);
-  }
-  function animate(values){
-    stop();
-    if(reduce.matches) return;
-    motion={from:s.pos,enemies:[],...values,time:performance.now()};
-    frame=requestAnimationFrame(tick);
-  }
-  function resize(){
-    down=null;
-    const w=canvas.clientWidth,h=canvas.clientHeight;
-    if(!w || !h) return;
-    grid=layout(w,h);
-    board=fit(canvas,w,h);
-    art.build(s,grid);
-    draw();
-  }
-  function showPanel(){
-    pane.hidden=!s.offer.length && !pack;
-    if(pane.hidden){pressed=null;return;}
-    pane.dataset.mode=pack?'pack':'offer';
-    header.textContent=t(pack ? packTitle : pick);
-    stats.hidden=!pack;
-    stats.textContent=t(s.relics.length ? summary : empty,{power:model.power(s),fire:model.fire(s),kills:s.kills});
-    const items=pack ? s.relics : s.offer;
-    rows.forEach(({item,path,name,desc},i)=>{
-      item.hidden=i>=items.length;
-      if(item.hidden) return;
-      item.disabled=pack || !canInteract();
-      const [color,d,title,info]=relicInfo[items[i]];
-      path.setAttribute('d',d);
-      path.setAttribute('stroke',color);
-      name.style.color=color;
-      name.textContent=t(title);desc.textContent=t(info);
-    });
+    if(frame==null && canInteract() && s.moves && !s.offer.length && !marked){
+      previous??=performance.now();
+      frame=requestAnimationFrame(tick);
+    }
   }
   function sync(){
-    if(!canInteract()) down=null;
-    if(over() && !reduce.matches){
-      cancelAnimationFrame(frame);
-      ending??=0;
-    }else if(!canInteract() || s.offer.length || reduce.matches) stop();
-    canvas.dataset.turn=s.moves;
-    canvas.dataset.phase=s.won?'won':model.lost(s)?'lost':pack?'pack':s.offer.length?'offer':'play';
-    canvas.setAttribute('aria-label',t(ember.title)+' · '+status());
-    wait.disabled=flareButton.disabled=!playing();
-    bag.disabled=!canInteract() || !!s.offer.length;
-    bag.setAttribute('aria-pressed',String(pack));
-    get('ember-count').textContent=pack?'×':s.relics.length;
-    get('hint').disabled=!playing();
-    flareButton.dataset.ready=ready();
-    flareButton.dataset.hint=mark==='flare';
-    showPanel();
-    draw();
+    const active=canInteract();
+    if(!active || s.offer.length || marked) stop();
+    get('hint').disabled=!active || !!s.offer.length || marked;
+    panel(s,active);
+    animate();
   }
-  function act(action){
-    if(!playing()) return;
-    mark=message=null;
-    const {pos:from,floor,hp,shield,key:oldKey}=s;
-    const enemies=s.enemies.map(e=>({ref:e,pos:e.pos,hp:e.hp,aim:e.aim}));
-    const effect=model.play(s,action);
-    if(!effect){
-      message=action==='flare' ? (ready() ? near : charge) : action===s.gate && s.key>=0 ? shut : blocked;
-      stop();
-      return change('arrowBump');
+  function tick(now){
+    frame=null;
+    if(!canInteract() || s.offer.length || marked) return stop();
+    const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
+    const dx=stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
+    const dy=stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
+    const before=s.tick,guard=s.guard,hits=s.hits;
+    balance+=model.clamp(now-previous,0,100)*.06;
+    previous=now;
+    events.length=0;
+    while(balance>=1){
+      balance--;
+      model.step(s,dx,dy,events);
+      art.follow(s);
+      if(s.won || model.lost(s) || s.offer.length){balance=0;break;}
     }
-    if(s.floor!==floor){
-      art.build(s,grid);
-      animate({floor:true});
-    } else animate({from,enemies,attack:enemies.some(e=>e.pos===action),target:action,
-      flash:action==='flare',spark:s.hp>hp || s.key!==oldKey,
-      hurt:s.hp<hp || s.shield<shield});
-    change(effect);
+    for(let i=effects.length-1;i>=0;i--){
+      const e=effects[i];
+      e.age+=s.tick-before;
+      if(e.age>=e.life) effects.splice(i,1);
+    }
+    for(const e of events){
+      if(e.kind==='ward' && e.r>100){toast=shrine;until=s.tick+80;}
+      if(reduced.matches && e.kind==='xp') continue;
+      e.age=0;
+      e.life=e.kind==='chain'?11:e.kind==='xp'?9:23;
+      effects.push(e);
+    }
+    if(effects.length>100) effects.splice(0,effects.length-100);
+    if(s.won || model.lost(s) || s.offer.length) change(s.offer.length?'match':undefined);
+    else if(s.hits!==hits || s.guard>guard) change('arrowBump');
+    else if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
+    else animate();
   }
-  bag.onclick=()=>{
-    if(!canInteract() || s.offer.length) return;
-    pack=!pack;
-    down=mark=message=null;
-    pane.scrollTop=0;
-    sync();
-  };
-  wait.onclick=()=>act('wait');
-  flareButton.onclick=()=>act('flare');
+  function accept(index){
+    if(!canInteract() || !s.offer.length) return;
+    const before=model.weapons.filter(id=>model.evolved(s,id));
+    if(!model.choose(s,s.offer[index])) return;
+    const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
+    if(evolution){toast=evolutions[evolution];until=s.tick+100;}
+    change('match');
+  }
+  function run(){
+    if(!s.moves || marked){
+      marked=false;
+      model.start(s);
+      change('place');
+    }else draw();
+  }
   canvas.onpointerdown=e=>{
-    if(!playing() || !board || !e.isPrimary || e.button!==0) return;
+    if(!s || !canInteract() || s.offer.length || stick || e.button!==0 || !e.isPrimary) return;
+    const rect=canvas.getBoundingClientRect();
+    stick={id:e.pointerId,x:e.clientX-rect.left,y:e.clientY-rect.top,
+      startX:e.clientX,startY:e.clientY,r:Math.min(49,Math.min(rect.width,rect.height)*.125),dx:0,dy:0};
     canvas.setPointerCapture(e.pointerId);
-    down={id:e.pointerId,start:board.point(e)};
+    run();
   };
-  canvas.onpointercancel=()=>{down=null;};
-  canvas.onpointerup=e=>{
-    if(e.pointerId!==down?.id) return;
-    const [x,y]=board.point(e);
-    const dx=x-down.start[0],dy=y-down.start[1];
-    down=null;
-    if(Math.max(Math.abs(dx),Math.abs(dy))>Math.min(24,grid.step*.48)){
-      return act(s.pos+Math.sign(Math.abs(dx)>Math.abs(dy)?dx:dy)*(Math.abs(dx)>Math.abs(dy)?1:model.width));
-    }
-    const target=grid.cell(x,y);
-    if(target==null || target===s.pos) return;
-    act(model.stepTo(s,target) ?? target);
+  canvas.onpointermove=e=>{
+    if(stick?.id!==e.pointerId || !canInteract()) return;
+    const dx=e.clientX-stick.startX,dy=e.clientY-stick.startY;
+    const len=Math.max(stick.r,Math.hypot(dx,dy));
+    stick.dx=dx/len;stick.dy=dy/len;
   };
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(stick?.id===e.pointerId){stick=null;draw();}
+  };
+  const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   function keydown(e){
-    if(!canInteract() || e.altKey || e.metaKey || e.ctrlKey) return;
+    if(!s || !canInteract() || e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
     if(s.offer.length){
-      if(['1','2','3'].includes(e.key)) rows[Number(e.key)-1].item.click();
+      if(['1','2','3'].includes(e.key)) accept(Number(e.key)-1);
       return;
     }
-    if(!playing()) return;
-    const direction={ArrowUp:-model.width,ArrowDown:model.width,ArrowLeft:-1,ArrowRight:1}[e.key];
-    const action=direction ? s.pos+direction : e.key==='f'?'flare':e.key==='.'?'wait':null;
-    if(action!=null){e.preventDefault();act(action);}
+    if(!movement.includes(e.code)) return;
+    e.preventDefault();
+    keys.add(e.code);
+    run();
   }
-  document.addEventListener('keydown',keydown);
+  const keyup=e=>keys.delete(e.code);
+  const release=()=>{keys.clear();stick=null;};
+  window.addEventListener('keydown',keydown);
+  window.addEventListener('keyup',keyup);
+  window.addEventListener('blur',release);
   return {
-    start(record){s=record;ending=mark=message=down=null;pack=false;stop();resize();},
-    sync,resize,status,
-    hint(){
-      if(!playing() || mark!=null) return false;
-      message=null;
-      mark=model.hint(s);
-      if(mark==null) return false;
-      s.hints++;
+    start(record){
+      stop();
+      s=record;
+      marked=false;
+      ending=balance=effects.length=until=0;
+      art.reset(s);
+      if(get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
     },
+    sync,status,
+    resize(){release();art.resize();draw();},
     endFrame(progress){ending=progress;draw();},
-    dispose(){stop();document.removeEventListener('keydown',keydown);board=null;}
+    hint(){
+      if(marked || s.offer.length) return false;
+      s.hints++;
+      marked=true;
+    },
+    dispose(){
+      stop();art.dispose();s=null;
+      window.removeEventListener('keydown',keydown);
+      window.removeEventListener('keyup',keyup);
+      window.removeEventListener('blur',release);
+    }
   };
 }
 
 export const createSession=context=>canvasSession(context,{
-  ...ember,model,view,controls,actions,win,loss,
+  ...ember,model,view,controls,win,loss,live:true,
   newFree:label('Новий забіг','New run'),
-  sizeLabel:label('Кількість поверхів','Number of floors'),
-  goal:label('Пройти поверхи','Clear floors'),
-  rating:label('Рани й підказки','Wounds + hints'),
-  icon:'M3 21h18V3h-6v6H9v6H3z'
+  result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
+  sizeLabel:label('Хвилі до боса','Waves before the boss'),
+  goal:label('Хвилі й бос','Waves + boss'),
+  rating:label('Удари й підказки','Hits + hints'),
+  icon:'M3 3l5 1 12 12-4 4L4 8zM12 19l7-7m-2 5 5 5'
 });

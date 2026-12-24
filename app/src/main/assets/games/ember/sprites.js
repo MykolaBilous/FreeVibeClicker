@@ -1,142 +1,74 @@
-// Every layer is drawn in a 100 x 100 artboard. The guide and the sprite
-// cache share silhouettes, highlights and outlines.
-const ink='#130f23', gold='#ffbd48', white='#fff4c6', orange='#ff7930', red='#de3754', teal='#56ffd7';
-const eyes=[[red,'M29 44l15 4-3 7-10-3zM71 44l-15 4 3 7 10-3z'],[white,'M34 48l5 2-1 2-4-1zm32 0-5 2 1 2 4-1z']];
-export const shapes={
-  fox:[
-    // Swooping tail, two boots and a hood with a scalloped hem
-    [ink,'M43 88Q-1 99 1 47Q12 61 27 55L22 39 18 12Q32 14 43 25Q50 20 62 23L82 6Q85 26 75 42L80 54 72 58 76 67 66 69 69 78 67 85Q75 95 54 94L50 86 42 94 30 94 32 88Z'],
-    ['#d94621','M38 64Q19 58 6 57Q6 92 39 84Z'],[orange,'M6 57Q16 65 27 59L38 78Q14 82 6 57Z'],
-    [white,'M5 55Q10 60 19 60L17 65 23 69 17 70 21 77Q7 73 5 55Z'],
-    ['#552539','M36 80h9l-3 10h-7zm18 1 7-2 4 11h-8z'],
-    ['#075349','M36 52 62 52Q62 67 69 78L54 86 46 80 27 86 32 72 23 74Z'],
-    ['#039477','M36 50 58 64 47 76 28 82 35 68 26 71Z'],
-    ['#54edb1','M27 82 39 72 35 79 47 76 44 79Z'],
-    ['#ffc451','M47 62 60 59 64 77 56 82 52 70Z'],
-    ['#214344','M35 30Q50 13 66 20L76 42 69 60 41 62 26 54Z'],
-    ['#2cd299','M32 30Q52 14 67 22L66 34Z'],
-    ['#eb551c','M31 44Q21 32 22 16L43 30Q52 24 62 29L79 12Q79 29 71 37L77 52 69 53 71 61Q45 71 27 55L24 48Z'],
-    ['#ff9329','M26 21 47 33 36 39ZM65 31 77 17 71 35ZM34 49Q42 26 63 30L73 46 57 57Z'],
-    ['#64303a','M27 25 39 35 32 38ZM68 30 75 23 72 34Z'],
-    [white,'M26 48Q39 45 52 55Q61 44 74 48L68 54 71 56Q50 68 29 54L36 54ZM47 34 52 29 56 34 52 40Z'],
-    [ink,'M39 44a4 5 0 1 0 8 0 4 5 0 1 0-8 0M62 43a4 5 0 1 0 8 0 4 5 0 1 0-8 0M51 51q5-3 10 0l-5 5Z'],
-    ['#fff','M41 41h3v3h-3zM64 40h3v3h-3z'],
-    ['#04ad82','M27 56Q46 65 69 59L64 66Q40 73 27 56Z'],[teal,'M29 59Q43 66 58 63L48 66Z'],
-    [gold,'M57 66l5-5 5 4-5 6Z'],
-    // Lamp and warm reflections
-    [ink,'M64 63 76 57Q83 43 91 58L99 65 95 70 95 84 99 89 70 89 74 84 73 68Z'],
-    ['#e89235','M70 63 81 57 81 52 86 52 88 58 95 64 89 65 92 83 95 86 74 86 77 82 75 65Z'],
-    ['#ff561c','M77 66h14v16H77Z'],['#ffeb63','M78 80 79 70 82 73 86 64 90 74 89 81Z'],
-    ['#fffcca','M81 81 85 72 88 81ZM74 63 82 59 91 63Z']
-  ],
-  knight:[
-    [ink,'M28 40Q19 0 49 8L73 14 70 44 77 45 74 59 84 77 73 83 71 92 54 92 51 85 44 92 24 92 26 80 15 73 9 73 7 27 17 15 23 29 23 52Z'],
-    ['#7d92b4','M12 30 17 22 20 30 19 63 12 63Z'],['#d1f6ff','M12 30 17 22 15 61 12 61Z'],
-    ['#654c78','M32 54 67 54 73 75 66 77 68 88 57 88 54 78 41 78 37 88 28 88 32 76Z'],
-    ['#acb1c4','M28 20 37 11 63 11 70 19 74 43 69 51 62 53 62 60 40 60 39 54 30 48Z'],
-    ['#fbf1dd','M32 21 40 13 59 14 63 34 58 58 42 58 40 51 32 45Z'],
-    [ink,'M29 32H73L69 48 59 53 55 46 45 46 43 52 31 46ZM45 55h3v6h-3zm8 0h3v6h-3z'],
-    ['#434e73','M22 32 27 15 48 6 69 12 75 27 79 35 22 36Z'],
-    ['#7ca6be','M26 28 32 17 47 10 38 28 58 31 26 32Z'],
-    [gold,'M46 9h9v26h-9zM27 30H75V34H27ZM7 59H25V65H7Z'],
-    [red,'M32 37l13 3-3 6-9-2Zm37 0-13 3 2 6 10-2ZM30 56Q51 68 65 56L63 64 36 69Z'],
-    ['#6b7a9c','M55 65 71 58 88 65 86 80 72 91 58 81Z',ink,3],
-    ['#3f315b','M59 68 71 63 84 68 83 78 72 86 61 79Z'],[gold,'M70 65 75 74 71 81 67 74Z']
-  ],
-  bat:[
-    [ink,'M29 44Q19 23 3 26L10 38 1 60Q18 53 22 72L29 63 35 74 45 78 50 88 54 79 69 74 72 64 79 70Q85 55 99 61L91 41 97 26Q79 24 69 46L65 38 70 14 54 27 43 28 28 14 33 38Z'],
-    ['#7435a2','M31 49Q22 30 9 30L15 38 8 54 18 53 23 64 34 57ZM69 49Q78 30 91 30L85 38 92 54 82 53 77 64 65 57Z'],
-    ['#bc79ff','M9 30Q23 27 33 48L19 37 11 50 15 38ZM91 30Q77 27 67 48L81 37 89 50 85 38Z'],
-    ['#834bce','M35 42 32 21 42 32H57L66 22 63 39Q83 69 51 78Q22 73 35 42Z'],
-    ['#ec86fe','M35 29 44 36 38 40ZM63 28 62 40 57 37ZM44 33 50 31 56 33 50 43Z'],
-    ['#332046','M32 41 51 47 68 40 66 58 55 65 44 64 33 57Z'],
-    ['#ffebe1','M40 59h6l-2 9zm14 0h6l-4 9z'],...eyes
-  ],
-  witch:[
-    [ink,'M13 87 24 66 17 61 31 55 36 43 7 41 26 28 37 8 47 5 70 13 52 17 69 29 88 40 66 44 65 58 86 83 72 80 66 92 51 85 32 95 35 84Z'],
-    ['#2064a2','M30 60 42 53 59 55 76 78 64 75 65 87 50 79 38 89 40 78 20 83Z'],
-    ['#25bdbf','M31 65 45 59 36 75 25 80ZM48 61 59 61 63 78Z'],
-    ['#445cad','M15 38 30 28 39 10 45 9 58 13 47 14 56 23 64 29 79 37Z'],
-    ['#4bcbdc','M19 38 41 27 37 18 42 11 33 30 64 32 78 37Z'],
-    [gold,'M28 30 32 25 58 23 66 29ZM42 59l6-5 6 5-6 9Z'],
-    [teal,'M34 43 44 45 43 51 35 48ZM61 43 51 45 52 51 60 48ZM82 49 89 60 84 84 78 60Z'],
-    [white,'M82 50 86 61 83 65 80 61Z']
-  ],
-  brute:[
-    [ink,'M12 32 4 8 28 23 50 15 70 21 95 9 87 36 78 43 96 54 89 80 77 77 75 93 55 93 49 81 42 93 24 93 22 77 9 78 4 55 22 44Z'],
-    ['#b55c49','M24 49 72 46 81 68 70 66 71 88 58 88 55 76 43 76 36 89 28 89 27 66 20 69Z'],
-    ['#70718c','M16 38 25 26 48 19 76 27 81 37 72 55 62 61 40 61 24 53Z'],
-    ['#b4bed1','M17 39 30 26 48 21 39 32 54 41 45 54 42 45Z'],
-    ['#fcab61','M16 32 10 16 29 29 35 42ZM85 32 90 16 71 29 64 42Z'],
-    [ink,'M24 40 49 45 75 40 65 58H33Z'],...eyes,
-    ['#685570','M5 56 25 46 36 57 26 75 18 80 8 74ZM95 56 75 46 64 57 74 75 82 80 92 74Z',ink,4],
-    ['#ff874e','M9 60 24 52 29 56 17 57 10 66ZM91 60 76 52 71 56 83 57 90 66ZM38 66H62L50 77Z']
-  ],
-  king:[
-    [ink,'M4 95 12 71 2 59 19 43 14 39 16 28 7 8 34 20 50 0 65 20 93 8 86 34 80 39 96 61 88 73 97 96 68 87 49 97 32 88Z'],
-    ['#751539','M30 32 66 33 93 91 67 82 49 93 33 84 8 91Z'],
-    ['#e53143','M11 87 40 48 34 75 40 83ZM91 89 64 49 69 78 57 82Z'],
-    ['#513661','M21 40 25 27 72 23 80 44 67 74 50 90 30 73Z'],
-    ['#30233d','M35 61 66 60 61 75 50 84 39 75Z'],
-    [ink,'M22 37H77L70 51 63 58 62 67H38L38 58 30 55Z'],
-    ['#ffc677','M15 17 35 28 50 6 64 27 86 16 76 37H23ZM7 59 23 41 33 54 21 61 15 73ZM93 59 77 41 67 54 79 61 85 73Z'],
-    ['#ce5b31','M16 19 33 36 26 36ZM84 19 67 36 75 36ZM50 10 58 25 50 40 42 25Z'],
-    [red,'M50 14 55 26 50 36 45 26ZM41 69 59 69 50 82Z'],
-    [white,'M50 17 53 26 50 30 47 26ZM37 57H63L61 62 57 59 55 64 51 59 48 65 43 59 40 63Z'],...eyes
-  ],
-  chest:[
-    [ink,'M8 33 18 18 82 18 92 35 90 80 85 87H14L9 82Z'],
-    ['#b44022','M14 34 21 23H79L86 35V80H14Z'],
-    ['#78233a','M15 38H84V60H15ZM20 65H82V72H20Z'],
-    [gold,'M13 34 21 22H80L87 34V45H78V35L74 29H26L22 35V46H13ZM13 46H87V54H13ZM13 57H23V77H77V57H87V82H13Z'],
-    [white,'M15 32 21 23H79L81 27H25L20 34ZM14 46H86V49H14Z'],
-    ['#994213','M37 42H63V61L50 70 37 61Z',ink,3],[gold,'M38 42H62V59L50 67 38 59Z'],
-    [ink,'M46 49h8l-2 6 2 5h-8l2-5Z']
-  ],
-  key:[
-    ['#ba6523','M53 46 45 25 54 10 76 6 93 21 91 42 76 55 63 54 31 89 21 83 27 77 20 69 14 75 7 69Z',ink,8],
-    [gold,'M52 42 49 27 57 13 76 10 89 22 88 39 75 51 59 50 29 84 25 80 30 75 19 65 14 70 10 66Z'],
-    [white,'M12 64 54 41 15 66ZM50 26 57 13 76 10 84 16 63 17Z'],
-    [ink,'M57 29 70 17 81 29 70 42Z'],[teal,'M62 29 70 21 76 29 70 37Z']
-  ],
-  potion:[
-    [ink,'M29 10H71V31H66L68 38Q97 51 81 80L69 91H31L19 81Q4 50 32 38L34 31H29Z'],
-    ['#bcf4ff','M39 27H61V44Q91 55 74 80L66 86H34L26 80Q8 57 39 44Z'],
-    ['#cf7d2c','M34 14H66V27H34Z'],[gold,'M32 27H68V33H32Z'],
-    [red,'M25 57Q39 48 56 55L76 54Q84 74 64 83H36Q19 76 25 57Z'],
-    [white,'M44 54H56V62H64V71H56V79H44V71H36V62H44Z']
-  ],
-  heart:[[red,'M49 92 11 56Q-6 27 18 14Q36 5 50 25Q63 5 81 14Q106 27 89 56Z',ink,5],['#ff9c86','M15 37Q19 14 41 23L30 26 24 39Z']],
-  flame:[[orange,'M47 96Q-1 83 22 35L34 49Q45 25 42 3Q93 35 82 72Q76 94 47 96Z',ink,4],[gold,'M49 93Q23 76 41 54L48 65Q60 45 55 34Q89 78 49 93Z'],[white,'M49 94Q39 82 54 68Q64 83 49 94Z']],
-  shield:[['#367dbc','M50 5 90 19 85 64 50 94 14 64 10 19Z',ink,4],['#88edea','M50 13 82 24 78 61 50 86Z'],[white,'M18 26 47 14 27 33 23 55Z']],
-  danger:[[red,'M50 8 94 87H6Z',ink,4], [white,'M43 35H57L54 60H46ZM45 66H55V77H45Z']]
-};
+import {atlas} from '../../shared/scene.js';
 
-export function svg(id){
-  return shapes[id].map(([fill,d,stroke,w])=>`<path fill="${fill}" d="${d}"${stroke ? ' stroke="'+stroke+'" stroke-width="'+w+'"' : ''}/>`).join('');
-}
+export const actors=atlas('ember','actors',4,2);
+export const foes=atlas('ember','foes',4,2);
+export const icons=atlas('ember','skills',4,3);
+export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
+  kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8};
 
-export function surface(width,height=width){
+function surface(w,h=w){
   const c=document.createElement('canvas');
-  c.width=width;c.height=height;
+  c.width=w;c.height=h;
   return c;
 }
+function makeGlow(color){
+  const layer=surface(128),ctx=layer.getContext('2d');
+  const radial=ctx.createRadialGradient(64,64,0,64,64,64);
+  radial.addColorStop(0,color+'e0');radial.addColorStop(.35,color+'6b');radial.addColorStop(1,color+'00');
+  ctx.fillStyle=radial;ctx.fillRect(0,0,128,128);
+  return layer;
+}
 
-export function spriteCache(){
-  const cache=new Map();
-  return (ctx,id,x,y,size)=>{
-    if(!cache.has(id)){
-      const c=surface(180), brush=c.getContext('2d');
-      brush.scale(1.8,1.8);
-      brush.lineJoin='round';
-      for(const [fill,data,stroke,w] of shapes[id]){
-        const path=new Path2D(data);
-        brush.fillStyle=fill;
-        brush.fill(path);
-        if(stroke){brush.strokeStyle=stroke;brush.lineWidth=w;brush.stroke(path);}
+function gem(){
+  const layer=surface(36,44),ctx=layer.getContext('2d');
+  function shape(d,fill){
+    ctx.fillStyle=fill;ctx.fill(new Path2D(d));
+  }
+  shape('M18 0 35 19 18 44 1 19Z','#06315d');
+  shape('M18 3 32 19 18 40 4 19Z','#4cdcff');
+  shape('M18 3 19 21 4 19Z','#edffff');
+  shape('M19 21 32 19 18 40Z','#0d7fcf');
+  return layer;
+}
+
+// Prepare both facing directions on load. Flipping each sprite on every
+// frame would force many canvas transform changes in the middle of a swarm.
+export function sprites(redraw){
+  const cache={gold:makeGlow('#ff8d22'),ice:makeGlow('#36d6fb'),red:makeGlow('#ff3555'),
+    green:makeGlow('#31ffc0'),shadow:makeGlow('#030910'),gem:gem()};
+  let live=true;
+  function load(url,complete){
+    const image=new Image();
+    image.onload=()=>{if(live){complete(image);redraw();}};
+    image.src=url;
+  }
+  function sheet(atlas,prefix,count,size,flip){
+    load(atlas.url,image=>{
+      for(let i=0;i<count;i++) for(let side=0;side<=(flip?1:0);side++){
+        const layer=surface(size),ctx=layer.getContext('2d');
+        ctx.imageSmoothingQuality='high';
+        if(side){ctx.translate(size,0);ctx.scale(-1,1);}
+        atlas.draw(ctx,image,i,0,0,size,size);
+        // Give characters enough separation from the blue forest. Bake
+        // the extra light into the cache, leaving ground props untouched.
+        if(prefix==='actor' || prefix==='foe' && i<5){
+          ctx.setTransform(1,0,0,1,0,0);
+          ctx.globalCompositeOperation='lighter';
+          ctx.globalAlpha=prefix==='actor' && i<4 ? .86 : .46;
+          ctx.drawImage(layer,0,0);
+        }
+        cache[prefix+i+(side?'L':'')]=layer;
       }
-      cache.set(id,c);
-    }
-    ctx.drawImage(cache.get(id),x-size/2,y-size/2,size,size);
-  };
+    });
+  }
+  sheet(actors,'actor',8,164,true);
+  sheet(foes,'foe',8,204,true);
+  sheet(icons,'skill',12,80,false);
+  load('games/ember/moor.webp',image=>{
+    const layer=surface(960),ctx=layer.getContext('2d');
+    ctx.drawImage(image,0,0,960,960);
+    ctx.fillStyle='#03122636';ctx.fillRect(0,0,960,960);
+    cache.ground=layer;
+  });
+  return {cache,dispose(){live=false;}};
 }
