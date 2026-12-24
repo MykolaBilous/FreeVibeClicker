@@ -13,6 +13,7 @@ export function canvasSession(context, game) {
   const {model,id,title,resources} = game;
   const t = translator(resources);
   const campaign = storage.read() ?? {completed:0,boards:{}};
+  model.migrate?.(campaign);
   const stars = campaignStars(campaign,model.score);
   let pendingSave;
   function save(){

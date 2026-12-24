@@ -80,13 +80,15 @@ function pip(ctx,i,x,y,w,color=ink[i%2]){
   ctx.restore();
 }
 
-// Cache one high-resolution face per distinct card, independent of rotation.
+// The two covered cards in a draw-three packet expose only their left edge.
+// Cache a narrow face with the suit below the rank so both remain legible.
 export function cardArt(id){
   const cache=new Map();
-  return function sprite(card){
-    if(cache.has(card)) return cache.get(card);
+  return function sprite(card,edge=false){
+    const key=edge ? card+52 : card;
+    if(cache.has(key)) return cache.get(key);
     const canvas=document.createElement('canvas');
-    canvas.width=200;
+    canvas.width=edge ? 100 : 200;
     canvas.height=286;
     const ctx=canvas.getContext('2d');
     ctx.scale(2,2);
@@ -94,7 +96,11 @@ export function cardArt(id){
     paper.addColorStop(0,'#ffffff');
     paper.addColorStop(1,'#faf3df');
     box(ctx,1,1,98,141,9,paper,'#bbb9ac',1.8);
-    if(card==='back'){
+    if(edge){
+      const i=suit(card);
+      text(ctx,ranks[rank(card)],22,26,45,ink[i%2],38);
+      pip(ctx,i,22,64,35);
+    }else if(card==='back'){
       const navy={klondike:'#184897',freecell:'#176694',spider:'#713584'}[id];
       box(ctx,5,5,90,133,6,navy,'#d8bd78',1.5);
       ctx.save();
@@ -142,7 +148,7 @@ export function cardArt(id){
         }
       }
     }
-    cache.set(card,canvas);
+    cache.set(key,canvas);
     return canvas;
   };
 }

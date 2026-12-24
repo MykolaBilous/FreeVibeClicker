@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
+import {nextRound,validRun} from '../app/src/main/assets/shared/record-run.js';
 import {rules,create,play,legal,hint,progress,undo,capacity,finishMoves,movable,touchMoves,
   HOME,STOCK,WASTE,CELL,DONE} from '../app/src/main/assets/games/solitaire/model.js';
 import {layout} from '../app/src/main/assets/games/solitaire/art.js';
@@ -41,6 +42,7 @@ for(const id of ['klondike','freecell','spider']){
   // Replay every open level, including stock deals, flips and completed suits.
   for(let level=1;level<=lastOpenLevel;level++){
     const s=campaignBoard(model,level), deck=decks(s);
+    if(id==='klondike') assert.equal(s.size,3);
     assert.equal(model.canResume(s),true);
     assert.deepEqual(deck,decks(model.create(s.size,0)));
     let auto=false;
@@ -51,6 +53,7 @@ for(const id of ['klondike','freecell','spider']){
         checkLayout(s,428,314);
       }
       const next=hint(s);
+      const stockBefore=s.piles[STOCK].length;
       if(next?.length===3){
         const [from,to,n]=next;
         assert.equal(touchMoves(s,from,n).get(to),n);
@@ -65,6 +68,10 @@ for(const id of ['klondike','freecell','spider']){
         assert.ok(won(test));
       }
       assert.ok(play(s,next),id+' level '+level+' move '+s.moves+' '+next);
+      if(id==='klondike' && next[0]===STOCK && stockBefore){
+        assert.equal(s.wasteCount,Math.min(3,stockBefore));
+        assert.equal(s.piles[STOCK].length,Math.max(0,stockBefore-3));
+      }
       if(s.moves===6 || won(s)){
         const saved=JSON.parse(JSON.stringify(s));
         assert.equal(model.canResume(saved),true);
@@ -78,8 +85,45 @@ for(const id of ['klondike','freecell','spider']){
   }
 }
 
-for(const [level,size] of [[1,1],[42,1],[43,3],[84,3]]){
-  assert.equal(campaignBoard(rules('klondike'),level).size,size);
+{
+  const model=rules('klondike');
+  assert.deepEqual(model.range.open,[3,1]);
+  let run;
+  for(let i=0;i<50;i++){
+    run=nextRound(model.range.record,run);
+    assert.equal(run.size,3);
+  }
+  // An upgrade must preserve both the original draw and a move using it.
+  const old=create('klondike',1,4,1);
+  assert.ok(play(old,[STOCK]));
+  assert.ok(play(old,[WASTE,HOME+3,1]));
+  const current=structuredClone(old.piles);
+  const save={boards:{1:old,2:create('klondike',1,24,2)},free:create('klondike',1,37),
+    recordRun:{...run,size:1,board:create('klondike',1,run.seed)}};
+  model.migrate(save);
+  assert.equal(save.boards[2],undefined);
+  assert.equal(save.free.size,3);
+  assert.ok(validRun(save.recordRun,model.range.record));
+  assert.equal(save.recordRun.streak,run.streak);
+  assert.equal(save.recordRun.board.size,3);
+  assert.equal(old.size,3);
+  assert.ok(model.canResume(old));
+  assert.deepEqual(old.piles,current);
+  assert.ok(play(old,[STOCK]));
+  assert.equal(old.wasteCount,3);
+  assert.ok(model.canResume(old));
+  assert.ok(undo(old));
+  assert.deepEqual(old.piles,current);
+  assert.ok(undo(old));
+  assert.equal(old.wasteCount,1);
+  assert.ok(undo(old));
+  assert.ok(play(old,[STOCK]));
+  assert.equal(old.wasteCount,3);
+  assert.ok(model.canResume(old));
+  // A deliberate builder choice after the update survives future launches.
+  save.free=create('klondike',1,17);
+  model.migrate(save);
+  assert.equal(save.free.size,1);
 }
 // Only the newest packet should fan out, and only its top card plays.
 for(const size of [1,3]){

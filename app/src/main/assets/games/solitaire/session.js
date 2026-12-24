@@ -30,8 +30,8 @@ function guide(id){
     [menuIcon('M4 5h13v17H4zM8 2h12v16M8 13h5m-2-3 3 3-3 3'),label('Колода','Stock'),
       spider ? label('Заповни порожні стовпчики й торкнися колоди. На кожен стовпчик ляже одна карта. Число показує, скільки роздач залишилось.',
         'Fill all empty columns and tap the stock. Each column gets one card. The number shows the deals left.') :
-      label('Торкнися колоди, щоб узяти 1 або 3 карти. Якщо карт менше, візьми залишок. Зі скиду бери верхню карту праворуч. Кругова стрілка повертає скид у колоду.',
-        'Draw 1 or 3 cards, or all that remain if fewer are left. Only the rightmost waste card is playable. Tap the circular arrow to recycle the waste.')];
+      label('Торкнися колоди, щоб відкрити 3 карти. Якщо лишилося менше, відкриються всі. Грай крайньою правою картою. Стрілка повертає скид у колоду. Добір по одній можна вибрати в конструкторі.',
+        'Tap the stock to draw 3 cards, or all remaining cards if fewer are left. Play the rightmost card. Tap the arrow to recycle the waste. You can choose draw-one in the builder.')];
   const rule=spider ?
     label('Можна класти на карту будь-якої масті, на один ранг старшу. Разом рухаються тільки карти однієї масті за спаданням. У порожній стовпчик можна покласти будь-яку карту.',
       'Play on a card one rank higher in any suit. Only descending runs of one suit move together. Any card can start an empty column.') :

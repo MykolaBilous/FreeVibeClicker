@@ -3260,8 +3260,8 @@ test('Solitaire touch drags move whole runs without breaking single-card moves',
     await send('touchEnd',[]);
   };
   for(const [id,size,seed,from,stack,dest,single] of [
-    ['klondike',1,3,0,6,0], // Q♣ on K♥, only the king-led run fits an empty column
-    ['klondike',1,6,4,0,4,cards.HOME+3], // A♦ alone to foundation or on 2♣ to 3♥
+    ['klondike',3,3,0,6,0], // Q♣ on K♥, only the king-led run fits an empty column
+    ['klondike',3,6,4,0,4,cards.HOME+3], // A♦ alone to foundation or on 2♣ to 3♥
     ['spider',2,0,3,9,4,3],
     ['freecell',4,8,0,6,1,cards.CELL]
   ]){
@@ -3314,6 +3314,66 @@ test('Solitaire touch drags move whole runs without breaking single-card moves',
     await page.click('#leave');
   }
   assert.deepEqual(errors,[]);
+});
+
+test('Klondike shows three waste cards from level one, in records and by default in the builder',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,
+    viewport:{width:360,height:720},deviceScaleFactor:2,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const key='free-vibe-clickers:game:klondike:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const canvas=page.locator('#klondike-board');
+  const tap=id=>page.tap('#'+id);
+  const draw=async (board,expectedStock)=>{
+    const before=await board();
+    const {x,y,width,height}=await canvas.boundingBox();
+    const {slots,w,h}=cardLayout(before,width,height);
+    const stock=slots[cards.STOCK];
+    await page.touchscreen.tap(x+stock.x+w/2,y+stock.y+h/2);
+    const after=await board();
+    assert.equal(after.piles[cards.STOCK].length,expectedStock);
+    assert.equal(after.wasteCount,3);
+    // Sample the uncovered strip of each physical card, including the
+    // two underneath the playable card. An empty well is translucent.
+    const visible=await canvas.evaluate((el,{x,y,w,h})=>{
+      const ctx=el.getContext('2d');
+      return [.2,.64,1.08].map(offset=>ctx.getImageData(
+        (x+w*offset)*el.width/el.clientWidth,(y+h/2)*el.height/el.clientHeight,1,1).data[3]);
+    },slots[cards.WASTE]);
+    assert.deepEqual(visible,[255,255,255]);
+  };
+  await page.goto(origin+'/index.html');
+  for(const mode of ['campaign','record','free']){
+    await tap('play-klondike');
+    await tap(mode+'-tab');
+    if(mode==='free') assert.equal(await page.innerText('#size-value'),'3');
+    await tap('start-mode');
+    await canvas.waitFor();
+    const board=async()=>{
+      const save=await read();
+      return mode==='campaign' ? save.boards[1] : mode==='record' ? save.recordRun.board : save.free;
+    };
+    await draw(board,21);
+    await draw(board,18);
+    await tap('pause');
+    await tap('leave');
+    if(mode==='record') await tap('confirm-exit');
+  }
+  const old=cards.create('klondike',1,4,1);
+  cards.play(old,[cards.STOCK]);
+  cards.play(old,[cards.WASTE,cards.HOME+3,1]);
+  await page.evaluate(({key,old})=>localStorage.setItem(key,JSON.stringify({
+    completed:0,boards:{1:old},preferredMode:'campaign'
+  })),{key,old});
+  await page.reload();
+  await tap('play-klondike');
+  await tap('start-mode');
+  const board=async()=>(await read()).boards[1];
+  assert.deepEqual((await board()).piles,old.piles);
+  await draw(board,20);
+  await tap('cards-undo');
+  assert.deepEqual((await board()).piles,old.piles);
 });
 
 test('Klondike never plays a different card when a covered waste card is tapped',async t=>{

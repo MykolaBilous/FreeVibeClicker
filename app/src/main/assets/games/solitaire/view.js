@@ -71,7 +71,8 @@ export function view({canvas,canInteract,change,get}){
       const first=i===WASTE ? board.wasteStart : i>=HOME ? Math.max(0,end-1) : 0;
       for(let j=first;j<end;j++){
         const r=rect(i,j);
-        card(j<s.hidden[i] ? 'back' : pile[j],r.x,r.y,j<end-1 && i<HOME ? slot.step : h);
+        if(i===WASTE && j<end-1) ctx.drawImage(sprite(pile[j],true),r.x,r.y,w/2,h);
+        else card(j<s.hidden[i] ? 'back' : pile[j],r.x,r.y,j<end-1 && i<HOME ? slot.step : h);
       }
       if(!drag && selected?.i===i) outline(rect(i,pile.length-selected.n),'#57fff0',rect(i));
       if(options.has(i)){

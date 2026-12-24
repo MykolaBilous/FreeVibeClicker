@@ -59,7 +59,7 @@ export function bindGameShell(context, options) {
   const clock=recordClock(get,t,pause,()=>recordRound(),options.resumeMoving);
   const canInteract = () => !get('game').hidden && !pause.paused && !clock.waiting && !won && !loss && !finishing;
   const endless = options.endless;
-  const recordSizes=endless ? [0] : sizes;
+  const recordSizes=endless ? [0] : range.record ?? sizes;
   if(!validRun(saveData.recordRun,recordSizes)) delete saveData.recordRun;
   let streak=0, previousBest;
   const best = () => saveData.recordBest ?? 0;

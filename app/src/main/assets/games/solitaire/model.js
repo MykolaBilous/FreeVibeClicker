@@ -119,7 +119,16 @@ export function play(s,move){
 // deals. It also checks that undo and resume use exactly the original deck.
 function replay(s,count){
   const copy=create(s.id,s.size,s.seed,s.level);
-  for(let i=0;i<count;i++) if(!play(copy,s.history[i])) return null;
+  // Only the prefix played before the update used draw-one. Undo can
+  // shorten that prefix, but a new draw must always use the current rule.
+  if(s.singleUntil){
+    copy.singleUntil=Math.min(count,s.singleUntil);
+    if(copy.singleUntil) copy.size=1;
+  }
+  for(let i=0;i<count;i++){
+    if(!play(copy,s.history[i])) return null;
+    if(i+1===copy.singleUntil) copy.size=s.size;
+  }
   copy.hints=s.hints;
   return copy;
 }
@@ -135,6 +144,8 @@ export function canResume(s,id){
      !Number.isInteger(s.level) || s.level<0 || s.level>100 ||
      !Number.isSafeInteger(s.hints) || s.hints<0 || !Array.isArray(s.history) ||
      s.history.length!==s.moves) return false;
+  if(s.singleUntil!=null && (id!=='klondike' || s.size!==3 || !Number.isInteger(s.singleUntil) ||
+     s.singleUntil<0 || s.singleUntil>s.moves)) return false;
   const copy=replay(s,s.moves);
   if(!copy || JSON.stringify(copy.piles)!==JSON.stringify(s.piles) ||
     JSON.stringify(copy.hidden)!==JSON.stringify(s.hidden)) return false;
@@ -226,11 +237,35 @@ export function hint(s){
   return best;
 }
 
+function migrateKlondike(save){
+  if(save.drawThreeDefault) return;
+  save.boards??={};
+  function upgrade(board){
+    if(board?.size!==1) return;
+    if(board.moves) board.singleUntil=board.moves;
+    board.size=3;
+  }
+  for(const [level,board] of Object.entries(save.boards)){
+    // Use the verified draw-three deal on untouched levels. Keep the
+    // original seed and all cards in place in games already underway.
+    if(board?.size===1 && !board.moves && !board.hints) delete save.boards[level];
+    else upgrade(board);
+  }
+  if(save.recordRun?.size===1) save.recordRun.size=3;
+  upgrade(save.recordRun?.board);
+  upgrade(save.free);
+  save.drawThreeDefault=true;
+}
+
 export function rules(id){
-  const range=sizeRange(id==='klondike' ? [1,3] : id==='freecell' ? [4,3,2] : [1,2,4]);
+  const range=sizeRange(id==='klondike' ? [3,1] : id==='freecell' ? [4,3,2] : [1,2,4]);
+  if(id==='klondike'){
+    range.stage=()=>3;
+    range.record=[3];
+  }
   const baseSeed={klondike:9127,freecell:5273,spider:8245}[id];
   return {
-    range,baseSeed,
+    range,baseSeed,migrate:id==='klondike' ? migrateKlondike : undefined,
     create(size,seed,level){
       const index=solvedDeals[id]?.[level-1];
       if(index) seed=(baseSeed+Math.imul(index,2654435761))>>>0;
