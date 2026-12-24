@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
+import {rules,create,play,legal,hint,progress,undo,capacity,finishMoves,movable,
+  HOME,STOCK,WASTE,CELL,DONE} from '../app/src/main/assets/games/solitaire/model.js';
+import {layout} from '../app/src/main/assets/games/solitaire/art.js';
+
+const won=s=>progress(s)[0]===progress(s)[1];
+const decks=s=>s.piles.flat().sort((a,b)=>a-b);
+function checkLayout(s,width,height){
+  const board=layout(s,width,height);
+  board.slots.forEach((slot,i)=>{
+    const {x,y,w,h}=board.rect(i);
+    assert.ok(x>=0 && y>=0 && x+w<=width && y+h<=height-30);
+    assert.equal(board.hit(x+w/2,y+h/2).i,i);
+    if(i>=HOME) return;
+    for(let n=2;n<=movable(s,i);n++){
+      const card=board.rect(i,s.piles[i].length-n);
+      assert.equal(board.hit(x+w/2,card.y+card.step/2).n,n);
+    }
+  });
+}
+
+for(const id of ['klondike','freecell','spider']){
+  const model=rules(id);
+  for(const size of model.range.open){
+    const s=model.create(size,0);
+    assert.deepEqual(s,model.create(size,0));
+    assert.notDeepEqual(s.piles,model.create(size,1).piles);
+    assert.ok(model.canResume(s));
+    assert.equal(s.piles[STOCK].length,id==='klondike' ? 24 : id==='spider' ? 50 : 0);
+    const expected=Array.from({length:id==='spider' ? 104 : 52},(_,i)=>i%(id==='spider' ? size*13 : 52));
+    assert.deepEqual(decks(s),expected.sort((a,b)=>a-b));
+    assert.deepEqual(s.piles.slice(0,s.hidden.length).map(p=>p.length),
+      id==='freecell' ? [7,7,7,7,6,6,6,6] : id==='spider' ? [6,6,6,6,5,5,5,5,5,5] : [1,2,3,4,5,6,7]);
+    assert.deepEqual(s.hidden,s.hidden.map((_,i)=>id==='freecell' ? 0 : s.piles[i].length-1));
+    assert.equal(model.canResume({...s,hints:-1}),false);
+    assert.equal(model.canResume({...s,moves:1,history:[[2,35,0]]}),false);
+    assert.equal(model.canResume({...s,piles:[]}),false);
+    for(const [hints,rating] of [[3,3],[4,2],[7,1]]) assert.equal(model.score({hints}),rating);
+  }
+  // Replay every open level, including stock deals, flips and completed suits.
+  for(let level=1;level<=lastOpenLevel;level++){
+    const s=campaignBoard(model,level), deck=decks(s);
+    assert.equal(model.canResume(s),true);
+    assert.deepEqual(deck,decks(model.create(s.size,0)));
+    let auto=false;
+    while(!won(s)){
+      if(s.moves>350) assert.fail(id+' cycle at level '+level);
+      if(level%14===1){
+        checkLayout(s,318,377);
+        checkLayout(s,428,314);
+      }
+      const next=hint(s);
+      const finish=finishMoves(s);
+      if(finish){
+        auto=true;
+        const test=structuredClone(s);
+        for(const m of finish) assert.ok(play(test,m));
+        assert.ok(won(test));
+      }
+      assert.ok(play(s,next),id+' level '+level+' move '+s.moves+' '+next);
+      if(s.moves===6 || won(s)){
+        const saved=JSON.parse(JSON.stringify(s));
+        assert.equal(model.canResume(saved),true);
+        assert.ok(undo(saved));
+        assert.ok(play(saved,next));
+        assert.deepEqual(saved,s);
+      }
+    }
+    assert.ok(id==='spider' || auto);
+    assert.deepEqual(decks(s),deck);
+  }
+}
+
+// A draw of three turns up the last card first. Recycling preserves order.
+for(const size of [1,3]){
+  const s=create('klondike',size,77);
+  const stock=s.piles[STOCK].slice();
+  assert.ok(play(s,[STOCK]));
+  assert.equal(s.piles[WASTE].at(-1),stock.at(-size));
+  while(s.piles[STOCK].length) assert.ok(play(s,[STOCK]));
+  assert.ok(play(s,[STOCK]));
+  assert.deepEqual(s.piles[STOCK],stock);
+  assert.ok(undo(s));
+  assert.equal(s.piles[WASTE].length,24);
+}
+{
+  const s=create('klondike',1,47);
+  s.hidden.fill(0);
+  s.piles[0]=[12,24]; // black king, red queen
+  s.piles[1]=[];
+  assert.ok(legal(s,[0,1,2]));
+  assert.ok(!legal(s,[0,1,1]));
+  s.piles[2]=[38];
+  assert.ok(legal(s,[0,2,1]));
+  s.piles[2]=[25];
+  assert.ok(!legal(s,[0,2,1]));
+  s.piles[2]=[0];
+  assert.ok(!legal(s,[2,HOME+1,1]));
+  assert.ok(play(s,[2,HOME,1]));
+  s.piles[2]=[14];
+  assert.ok(play(s,[HOME,2,1]));
+}
+{
+  const s=create('freecell',4,18);
+  s.piles[0]=[5,17,3,15,1,13];
+  s.piles[1]=[];
+  assert.equal(capacity(s,1),5);
+  assert.equal(capacity(s,2),10);
+  assert.ok(!legal(s,[0,1,6]));
+  assert.ok(legal(s,[0,1,5]));
+  s.piles[2]=[];
+  assert.ok(legal(s,[0,1,6]));
+  assert.ok(!legal(s,[0,CELL,2]));
+  assert.ok(play(s,[0,CELL,1]));
+  assert.ok(!legal(s,[0,CELL,1]));
+  assert.ok(play(s,[CELL,HOME+1,1]));
+  assert.ok(!legal(s,[HOME+1,CELL,1]));
+}
+{
+  const s=create('spider',2,73);
+  s.hidden.fill(0);
+  s.piles[0]=[5,17,16];
+  assert.equal(movable(s,0),2);
+  s.piles[1]=[5];
+  assert.ok(play(s,[0,1,2]));
+  s.piles[2]=[];
+  assert.ok(!legal(s,[STOCK]));
+  s.piles[2]=[12];
+  for(const i of [3,4]){
+    s.piles[i]=[1,12,11,10,9,8,7,6,5,4,3,2,1];
+    s.hidden[i]=1;
+    s.piles[STOCK][s.piles[STOCK].length-i-1]=0;
+  }
+  assert.ok(play(s,[STOCK]));
+  assert.equal(s.piles[DONE].length,26);
+  assert.deepEqual(s.hidden.slice(3,5),[0,0]);
+}
+console.log('Solitaire rules, mobile layouts, saves and 252 campaign solutions passed.');

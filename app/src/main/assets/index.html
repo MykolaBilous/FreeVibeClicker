@@ -7,7 +7,7 @@
 <title>Free Vibe Clickers</title>
 <link rel="icon" type="image/webp" href="cover.webp">
 <link rel="preload" href="freevibe-pop.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <link rel="stylesheet" href="tycoon/studio.css?v=8">
 <link rel="stylesheet" href="winter/pass.css?v=6">
 <style>.booting body{visibility:hidden}</style>
@@ -17,7 +17,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 8; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 9; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -38,6 +38,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('games/orbit/', 'art catalog formations guide model session');
   modules('games/reef/', 'art catalog model session');
   modules('games/shop/', 'art locales model session view');
+  modules('games/solitaire/', 'art catalog deals model session view');
   modules('games/starpaws/', 'art catalog markup model sectors session view');
   modules('games/sudoku/', 'art locales model session view');
   const map = document.createElement('script');

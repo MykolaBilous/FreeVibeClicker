@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
+import * as cards from '../../app/src/main/assets/games/solitaire/model.js';
+import {layout as cardLayout} from '../../app/src/main/assets/games/solitaire/art.js';
 import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
@@ -129,7 +131,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 8);
+  assert.equal((await results()).length, 11);
   await page.fill('#search', '  OrBiT ');
   assert.deepEqual(await results(), ['orbit']);
   await page.fill('#search', 'лісов');
@@ -2035,7 +2037,8 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit', 'starpaws']);
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'reef', 'grove', 'orbit', 'starpaws',
+    'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
   // Seeded free play, notes, mistakes, erase, undo, and persistence
@@ -3113,6 +3116,133 @@ for(const locale of ['uk-UA','en-US']){
   });
 }
 
+for(const locale of ['uk-UA','en-US']){
+  test('Classic solitaire touch, guides, rotation, resume and wins in '+locale,async t=>{
+    const page=await browser.newPage({locale,isMobile:true,hasTouch:true,viewport:{width:320,height:568},
+      deviceScaleFactor:2,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    const uk=locale==='uk-UA';
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    const tap=id=>page.tap('#'+id);
+    const results=()=>page.locator('.game-card:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.game));
+    await page.goto(origin+'/index.html');
+    await tap('filter');
+    await page.tap('#filters [value=cards]');
+    await page.tap('#filters .primary');
+    assert.deepEqual(await results(),['reef','klondike','spider','freecell']);
+    for(const word of ['пасіанс','солітер','Solitaire']){
+      await page.fill('#search',word);
+      assert.deepEqual((await results()).slice(-3),['klondike','spider','freecell']);
+    }
+    await page.fill('#search','');
+    for(const id of ['klondike','spider','freecell']){
+      const model=cards.rules(id);
+      const key='free-vibe-clickers:game:'+id+':v1';
+      const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+      const board=page.locator('#'+id+'-board');
+      const open=async()=>{
+        await tap('play-'+id);
+        await tap('start-mode');
+        await board.waitFor();
+      };
+      const leave=async()=>{await tap('pause');await tap('leave');};
+      await open();
+      const state=(await read()).boards[1];
+      const move=cards.hint(state);
+      assert.notEqual(move[0],cards.STOCK);
+      for(const [width,height] of [[320,568],[568,320]]){
+        await page.setViewportSize({width,height});
+        await tap('controls-help');
+        assert.ok(await page.locator('.guide-example').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        for(const tab of [1,0]){
+          await tap('guide-tab-'+tab);
+          const panel=page.locator('#guide-panel-'+tab);
+          assert.ok(await panel.isVisible());
+          assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk);
+          assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+            [...el.querySelectorAll('li')].every(row=>row.querySelector('.guide-icon svg') &&
+            parseFloat(getComputedStyle(row.querySelector('p')).fontSize)>=14)));
+          await panel.locator('li').last().scrollIntoViewIfNeeded();
+        }
+        await page.tap('#controls-dialog [data-close]');
+        const bounds=await board.boundingBox();
+        const layout=cardLayout(state,bounds.width,bounds.height);
+        const center=(i,n=1)=>{
+          const r=layout.rect(i,state.piles[i].length-n);
+          return [bounds.x+r.x+r.w/2,bounds.y+r.y+(n===1 ? r.h : r.step)/2];
+        };
+        const start=center(move[0],move[2]),end=center(move[1]);
+        if(width===320){
+          await page.touchscreen.tap(...start);
+          await page.touchscreen.tap(...end);
+        }else{
+          await page.mouse.move(...start);
+          await page.mouse.down();
+          await page.mouse.move(...end,{steps:5});
+          await page.mouse.up();
+        }
+        assert.ok(cards.play(state,move));
+        assert.deepEqual((await read()).boards[1],state);
+        await tap('cards-undo');
+        cards.undo(state);
+        assert.deepEqual((await read()).boards[1],state);
+        if(id!=='freecell'){
+          await page.touchscreen.tap(...center(cards.STOCK));
+          cards.play(state,[cards.STOCK]);
+          assert.deepEqual((await read()).boards[1],state);
+          await tap('cards-undo');
+          cards.undo(state);
+        }
+      }
+      await tap('hint');
+      state.hints++;
+      const bounds=await board.boundingBox();
+      const target=cardLayout(state,bounds.width,bounds.height).rect(move[1]);
+      await page.touchscreen.tap(bounds.x+target.x+target.w/2,bounds.y+target.y+target.h/2);
+      cards.play(state,move);
+      await leave();
+      await open();
+      assert.deepEqual((await read()).boards[1],state);
+      await leave();
+      // Restore a real late-game position and win through the game UI.
+      while(id==='spider' ? cards.progress(state)[0]<7 : !cards.finishMoves(state)){
+        assert.ok(state.moves<350 && cards.play(state,cards.hint(state)));
+      }
+      await page.evaluate(({key,state})=>{
+        const saved=JSON.parse(localStorage.getItem(key));
+        saved.boards[1]=state;
+        localStorage.setItem(key,JSON.stringify(saved));
+      },{key,state});
+      await page.reload();
+      await open();
+      if(id==='spider'){
+        const next=cards.hint(state);
+        await tap('hint');
+        const goal=cardLayout(state,bounds.width,bounds.height).rect(next[1]);
+        await page.touchscreen.tap(bounds.x+goal.x+goal.w/2,bounds.y+goal.y+goal.h/2);
+      }else await tap('cards-finish');
+      await page.waitForSelector('#overlay.is-victory');
+      assert.equal((await read()).completed,1);
+      assert.equal((await read()).stars[1],3);
+      await tap('resume');
+      await leave();
+      await page.setViewportSize({width:320,height:568});
+      await tap('play-'+id);
+      await tap('free-tab');
+      await tap('free-size');
+      const size=model.range.open.at(-1);
+      await page.tap('#size-grid [value="'+size+'"]');
+      await page.fill('#seed-input','73');
+      await tap('start-mode');
+      assert.deepEqual((await read()).free,model.create(size,73));
+      await leave();
+    }
+    assert.deepEqual(errors,[]);
+  });
+}
+
 test('Reef ends a stranded one-card deal on the last draw or play',async t=>{
   const draw='draw';
   for(const free of [false,true]){
@@ -3359,7 +3489,7 @@ test('Orbit reports the score and preserves the best result on replay',async t=>
   assert.equal(saved.boards[1].points,0);
 });
 
-test('Desktop Play opens all eight games when an older victory module is cached',async t=>{
+test('Desktop Play opens every game when an older victory module is cached',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:1366,height:768}});
   t.after(()=>page.close());
   page.setDefaultTimeout(6000);
@@ -3375,7 +3505,7 @@ test('Desktop Play opens all eight games when an older victory module is cached'
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),8);
+  assert.equal(await cards.count(),11);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');
@@ -3440,6 +3570,14 @@ test('WebView update isolates old modules and recovers incomplete Orbit and Reef
     }
   });
   await page.goto(host+prefix+'index.html?lang=uk-UA');
+  for(const id of ['klondike','spider','freecell']){
+    await page.tap('#play-'+id);
+    await page.tap('#start-mode');
+    await page.tap('#hint');
+    assert.equal(await page.innerText('#rating-count'),'1 / 3');
+    await page.tap('#pause');
+    await page.tap('#leave');
+  }
   for(const id of ['orbit','reef']){
     await page.tap('[data-game='+id+'] button');
     await page.tap('#start-mode');

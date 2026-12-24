@@ -171,6 +171,12 @@ public final class MainActivity extends Activity {
                     case "/games/orbit/guide.js":
                     case "/games/orbit/model.js":
                     case "/games/orbit/session.js":
+                    case "/games/solitaire/art.js":
+                    case "/games/solitaire/catalog.js":
+                    case "/games/solitaire/deals.js":
+                    case "/games/solitaire/model.js":
+                    case "/games/solitaire/session.js":
+                    case "/games/solitaire/view.js":
                     case "/games/sudoku/art.js":
                     case "/games/sudoku/locales.js":
                     case "/games/sudoku/model.js":

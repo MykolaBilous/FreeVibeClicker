@@ -912,6 +912,51 @@ dialog::backdrop { background: #21192f66; }
   touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
 .play-area canvas { width:100%; height:100%; display:block; touch-action:none; }
+/* Solitaire uses the full width for up to ten columns. In landscape the
+   controls occupy a single rail to leave room for long runs. */
+.board:has(#klondike-board) { --felt:#147962; --edge:#053e37; }
+.board:has(#freecell-board) { --felt:#216d96; --edge:#0b304d; }
+.board:has(#spider-board) { --felt:#644489; --edge:#291942; }
+.board:has(#cards-undo) {
+  background:repeating-linear-gradient(44deg,#fff0 0 2px,#ffffff04 2px 3px),
+    radial-gradient(ellipse at 50% 42%,var(--felt),var(--edge));
+  color:#fffbec;
+}
+.board:has(#cards-undo) .play-area { inset:calc(125px + env(safe-area-inset-top)) 1px calc(66px + env(safe-area-inset-bottom)); }
+.board:has(#cards-undo) :is(.level-readout,.level-tasks,.icon-button,.game-footer button,.level-tasks-toggle) {
+  background:#02182766; border:1px solid #e6fbe454; color:#fff9e7; box-shadow:none;
+}
+.board:has(#cards-undo) .level-tasks-toggle { border:0; min-height:34px; padding:6px 8px; }
+.board:has(#cards-undo) .level-tasks ul { padding:6px; gap:4px; }
+.board:has(#cards-undo) .level-tasks .task-count { color:#feefbd; }
+.board:has(#cards-undo) .task-mark { background:#fff2c722; color:#ffdf7d; }
+.board:has(#cards-undo) .level-readout { min-width:103px; text-align:center; }
+.board:has(#cards-undo) #hint { background:#ffdb85; color:#442c18; border-color:#fff6b8; }
+.board:has(#cards-undo) :is(.game-footer,.game-footer-actions) { gap:5px; }
+.board:has(#cards-undo) .game-footer button { padding-inline:8px; font-size:.84rem; }
+.board:has(#cards-undo) #cards-finish { background:#ffdb85; color:#382416; }
+.board:has(#cards-undo) #overlay { color:#221c35; }
+@media (max-width:400px) {
+  .board:has(#cards-undo) .task-title { font-size:.7rem; }
+  .board:has(#cards-finish:not([hidden])) .game-footer-help { font-size:0; gap:0; }
+}
+@media (orientation:landscape) {
+  .board:has(#cards-undo) .play-area { inset:max(3px,env(safe-area-inset-top)) max(2px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) calc(138px + env(safe-area-inset-left)); }
+  .board:has(#cards-undo) .game-topbar { width:124px; grid-template-columns:1fr; }
+  .board:has(#cards-undo) .hud { justify-items:stretch; }
+  .board:has(#cards-undo) .hud-actions > button { flex:1; }
+  .board:has(#cards-undo) .level-tasks .task-title { font-size:.68rem; }
+  .board:has(#cards-undo) .game-footer { width:124px; grid-template-areas:'actions' 'help'; grid-template-columns:1fr; }
+  .board:has(#cards-undo) .game-footer-help,.board:has(#cards-undo) #cards-undo { width:100%; }
+  .board:has(#cards-undo) .game-footer-actions:has(#cards-finish:not([hidden])) button { flex:1; font-size:0; gap:0; }
+}
+@media (orientation:landscape) and (max-height:385px) {
+  .board:has(#cards-undo) .level-tasks-toggle { min-height:28px; padding:3px 6px; font-size:.67rem; }
+  .board:has(#cards-undo) .level-tasks :is(.task-title,progress) { display:none; }
+  .board:has(#cards-undo) .level-task { justify-content:space-between; }
+  .board:has(#cards-undo) .game-footer button { min-height:42px; }
+  .board:has(#cards-undo) .level-readout { padding:3px; font-size:.74rem; }
+}
 .board:has(#starpaws-board) {
   background:radial-gradient(ellipse at 45% 105%,var(--paws-dawn) 8%,transparent 68%),
     linear-gradient(#10163d,var(--paws-night) 65%);

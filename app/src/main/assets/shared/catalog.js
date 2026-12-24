@@ -68,7 +68,8 @@ function createCard(game, launch, onFavorite) {
   const button = card.querySelector('button');
   button.onclick = () => launch(game, button);
   const translate = localize(card, game.resources);
-  const keywords = [game.title, game.resources?.[game.title]].filter(Boolean).map(name => name.toLowerCase());
+  const keywords = [game.title, game.resources?.[game.title], ...(game.keywords ?? [])]
+    .filter(Boolean).map(name => name.toLowerCase());
   return {game, card, title, favorite, keywords, translate};
 }
 

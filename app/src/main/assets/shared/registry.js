@@ -1,4 +1,5 @@
 import {reef} from '../games/reef/catalog.js';
+import {cardGames} from '../games/solitaire/catalog.js';
 import {grove} from '../games/grove/catalog.js';
 import {orbit} from '../games/orbit/catalog.js';
 import {starpaws} from '../games/starpaws/catalog.js';
@@ -27,3 +28,4 @@ games.push({
   resources:bastionEnglish, load:()=>import('../games/bastion/session.js')
 });
 games.push({...reef,genre:'cards'},{...grove,genre:'puzzle'},{...orbit,genre:'arcade'},starpaws);
+games.push(...cardGames);
