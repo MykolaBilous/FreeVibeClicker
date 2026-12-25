@@ -2896,11 +2896,13 @@ for(const locale of ['uk-UA','en-US']){
     };
     await page.goto(origin+'/index.html');
     const s=legionModel.create(8,31,1);
-    while(!s.clear && s.tick<1000 && s.archers){
-      if(s.tick%25===0) legionModel.steer(s,legionModel.hint(s));
+    // Save while the last ranks are still marching, shortly before wave 2.
+    while(s.tick<s.duration-100 && s.archers){
+      if(!s.tick) legionModel.steer(s,.105);
+      if(s.archers>16) legionModel.steer(s,.5);
       legionModel.step(s,[]);
     }
-    assert.ok(s.clear && !s.passed && legionModel.canResume(s));
+    assert.ok(s.units.length && !s.passed && s.archers===28 && legionModel.canResume(s));
     await page.evaluate(([ember,legion,board])=>{
       localStorage.setItem(ember,JSON.stringify({completed:0,boards:{},
         collection:{progress:{fang:6,spur:12,heart:1},equipped:[]}}));
@@ -2951,14 +2953,17 @@ for(const locale of ['uk-UA','en-US']){
     };
     // Keep one finger down across the wave boundary, steer to one barrel and back.
     await touch('touchStart',.5);
-    await page.clock.runFor(850);
+    await page.clock.runFor(1850);
     assert.equal(await field.getAttribute('data-phase'),'battle');
     assert.equal(await field.getAttribute('data-wave'),'2');
     assert.equal(await page.locator('#legion-upgrade').count(),0);
     await move(side);
-    await page.clock.runFor(1650);
+    await page.clock.runFor(2100);
+    assert.equal(await field.getAttribute('data-lane'),side<.5 ? '-1' : '1');
+    assert.equal(await field.getAttribute('data-armament'),side<.5 ? 'power' : 'speed');
     await move(.5);
     await page.clock.runFor(320);
+    assert.equal(await field.getAttribute('data-lane'),'0');
     assert.equal(await field.getAttribute('data-aim'),'50');
     await touch('touchEnd');
     await client.detach();
@@ -2974,10 +2979,63 @@ for(const locale of ['uk-UA','en-US']){
     await page.tap('#pause');
     const resumed=(await read('skyfleet')).boards[1];
     assert.deepEqual(resumed.weapon,next.weapon);
+    assert.equal(resumed.armament,next.armament);
     assert.ok(resumed.tick>next.tick);
     assert.deepEqual(errors,[]);
   });
 }
+
+test('Last Legion completes a fresh campaign battle on one uninterrupted touch',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-skyfleet');
+  await page.tap('#start-mode');
+  const field=page.locator('#skyfleet-board');
+  await field.waitFor();
+  await page.clock.runFor(90);
+  await field.evaluate(el=>el.addEventListener('pointermove',e=>{window.legionTouchX=e.clientX;}));
+  const client=await page.context().newCDPSession(page);
+  const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,
+    touchPoints:type==='touchEnd' ? [] : [{x,y:450,id:1}]});
+  // One 180 ms slide each way. Pick up troops, alternate the Scorpion
+  // and Ballista, then aim at the right shield ahead of the warlord.
+  const left=81,center=180,right=279;
+  let finger=left,elapsed=0;
+  await touch('touchStart',left);
+  for(const [ms,target] of [[1700,center],[5600,left],[7850,center],[11200,left],[13150,center],
+    [16300,left],[18500,center],[21500,left],[23400,center],[26700,left],[29100,center],
+    [31900,right],[34000,center]]){
+    await page.clock.runFor(ms-elapsed);
+    assert.equal(await field.getAttribute('data-phase'),'battle');
+    if(ms===1700) assert.equal(await field.getAttribute('data-archers'),'28');
+    if(ms===7850) assert.equal(await field.getAttribute('data-armament'),'power');
+    if(ms===18500) assert.equal(await field.getAttribute('data-armament'),'pierce');
+    for(let step=1;step<=5;step++){
+      const x=finger+(target-finger)*step/5;
+      await touch('touchMove',x);
+      await page.waitForFunction(px=>Math.abs(window.legionTouchX-px)<1,x,{polling:10});
+      await page.clock.runFor(36);
+    }
+    finger=target;
+    elapsed=ms+180;
+  }
+  await page.clock.runFor(37000-elapsed);
+  assert.equal(await field.getAttribute('data-phase'),'boss');
+  await page.clock.runFor(6500);
+  await touch('touchEnd');
+  await client.detach();
+  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:skyfleet:v1')));
+  assert.equal(save.completed,1);
+  assert.equal(save.stars[1],3);
+  assert.deepEqual(errors,[]);
+});
 
 test('Ember Watch keeps a held stick through a draft and accepts a second finger for the dash',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},isMobile:true,hasTouch:true});

@@ -3,6 +3,7 @@ import {atlas} from '../../shared/scene.js';
 export const actors=atlas('skyfleet','actors',4,2);
 export const siege=atlas('skyfleet','siege',4,2);
 export const gear=atlas('skyfleet','gear',4,1);
+export const hornPath='M3 4 6 3Q6 17 15 10L14 7 18 3Q19 9 23 13L20 17 18 15Q1 26 3 4Z';
 
 function tile(w,h,paint){
   const surface=document.createElement('canvas');
@@ -35,22 +36,88 @@ function stamp(sheet,image,index){
   });
 }
 
-function portal(color){
-  return tile(256,256,c=>{
-    glow(c,[color+'20',color+'55',color+'00'],128);
-    c.strokeStyle=color;
-    for(const r of [88,105,109]){
-      c.lineWidth=r===88 ? 4 : 1.5;
-      c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();
+function horn(){
+  return tile(96,96,c=>{
+    c.scale(4,4);c.translate(-12,-12);
+    const body=new Path2D(hornPath);
+    const brass=c.createLinearGradient(0,4,0,20);
+    brass.addColorStop(0,'#ffecaf');brass.addColorStop(.45,'#ffa937');
+    brass.addColorStop(.65,'#fff9ad');brass.addColorStop(1,'#bc4c0c');
+    c.lineWidth=1.6;c.lineJoin='round';c.strokeStyle='#542500';c.stroke(body);
+    c.fillStyle=brass;c.fill(body);
+    c.strokeStyle='#ffd87b';c.lineWidth=.65;c.stroke(body);
+    c.lineWidth=1.25;c.strokeStyle='#7c2f12';c.stroke(new Path2D('M12 11L15 17M6 9L3 10'));
+    c.strokeStyle='#fff8c9';c.stroke(new Path2D('M16 6Q17 11 21 14M4 6L4 4'));
+  });
+}
+
+// The warlord cell has a 256 px design grid. Isolate articulated parts once.
+// The nearer greave supplies both legs, as the rear foot lies behind the blade.
+function warlord(img){
+  function layer(path){
+    return tile(256,256,c=>{
+      c.translate(-128,-128);
+      c.clip(new Path2D(path));
+      siege.draw(c,img,2,0,0,256,256);
+    });
+  }
+  return {
+    torso:layer('M39 52L75 49V0H218V66L250 84L237 130L219 141L194 152L179 144L186 159L153 178L145 182L145 205L108 205L107 178L73 154L81 134L88 128L83 114L66 121L51 102L42 87Z'),
+    leg:layer('M150 169L173 152L187 161L193 200L207 243L158 247L147 182Z'),
+    arm:layer('M12 77L46 68L52 96L65 112L51 133L56 154L36 151L25 163L6 149Z'),
+    blade:layer('M21 162L29 148L50 148L58 156L51 160L72 186L99 208L88 252H26L8 188L23 176L29 170Z'),
+    fist:layer('M186 141L208 128L237 111L250 134L246 208L202 216L190 200L192 184L215 168L203 151Z')
+  };
+}
+
+// Repeating stone meander inlaid in the two brass dividers.
+function border(){
+  return tile(32,120,c=>{
+    const brass=c.createLinearGradient(-16,0,16,0);
+    for(const [x,color] of [[0,'#5a270c'],[.11,'#ffdc84'],[.22,'#a54e15'],[.72,'#c67828'],[.87,'#ffe796'],[1,'#73320b']]){
+      brass.addColorStop(x,color);
     }
-    c.fillStyle='#fff0be';
-    for(let i=0;i<32;i++){
-      c.rotate(Math.PI/16);
-      c.fillRect(-1,92,2,8);
-      if(i%4===0){
-        c.beginPath();
-        c.moveTo(0,120);c.lineTo(-5,107);c.lineTo(0,94);c.lineTo(5,107);c.fill();
-      }
+    c.fillStyle=brass;c.fillRect(-16,-60,32,120);
+    c.fillStyle='#6f3d20';c.fillRect(-10,-60,20,120);
+    c.strokeStyle='#ffce7b';c.lineWidth=3;
+    for(const y of [-60,0]){
+      c.save();c.translate(0,y);
+      c.stroke(new Path2D('M-6 0V22H6V8H0V16M6 60V38H-6V52H0V44M-8 30H8'));
+      c.restore();
+    }
+  });
+}
+
+function artillery(kind){
+  return tile(144,144,c=>{
+    const heavy=kind==='power',repeat=kind==='speed';
+    const color=heavy ? '#ffc341' : repeat ? '#56e5ff' : '#ff5530';
+    c.lineJoin=c.lineCap='round';
+    function stroke(d,color,width){
+      c.strokeStyle=color;c.lineWidth=width;c.stroke(new Path2D(d));
+    }
+    glow(c,['#14080292','#28181050','#14090200'],68);
+    stroke('M-35 27L35 27M0 -28L0 57','#361805',18);
+    stroke('M-35 27L35 27M0 -28L0 57','#b9511b',9);
+    for(const x of [-39,39]){
+      c.fillStyle='#1f1111';c.fillRect(x-8,7,16,39);
+      c.fillStyle='#c06e2d';c.fillRect(x-5,10,10,32);
+      c.fillStyle='#ffc453';c.fillRect(x-5,18,10,7);
+    }
+    stroke('M-61 -4L0 33L61 -4','#382823',4);
+    const arm='M-61 -4Q-38 -37 0 -25Q38 -37 61 -4';
+    stroke(arm,'#371804',heavy ? 24 : 18);
+    stroke(arm,'#c57025',heavy ? 16 : 10);
+    stroke(arm,'#ffe289',4);
+    for(const x of repeat ? [-9,9] : [0]){
+      c.save();c.translate(x,0);
+      stroke('M0 -49V31','#231a12',heavy ? 18 : 12);
+      stroke('M0 -49V31',color,heavy ? 10 : 6);
+      const head=new Path2D('M0 -71L-13 -38L0 -43L13 -38Z');
+      c.lineWidth=4;c.strokeStyle='#351704';c.stroke(head);
+      c.fillStyle=color;c.fill(head);
+      c.fillStyle='#fff9df';c.fill(new Path2D('M0 -69L-10 -41L0 -45Z'));
+      c.restore();
     }
   });
 }
@@ -76,7 +143,7 @@ function arrow(flame,trailColor,head){
 // All animation frames and lighting accents are cached once per session.
 export function createArt(refresh){
   const art={
-    actors:[],siege:[],gear:[],ready:false,
+    actors:[],siege:[],gear:[],ready:false,horn:horn(),border:border(),
     shadow:tile(96,96,c=>glow(c,['#120800bb','#25100866','#25100800'],48)),
     stave:tile(24,68,c=>{
       c.fillStyle='#542007';c.fillRect(-10,-32,20,64);
@@ -98,12 +165,12 @@ export function createArt(refresh){
       c.fillStyle='#fff4cd';
       c.fill(new Path2D('M1 -39L4 -4L31 -17L7 1L37 20L4 6L0 39L-4 5L-32 26L-8 0L-34 -25L-4 -6Z'));
     }),
-    portal:portal('#ffcd7f'),curse:portal('#ff5845'),ward:portal('#81c5ee'),
-    sigil:portal('#aa51eb'),
+    dust:tile(80,80,c=>glow(c,['#75401cd4','#b36a36a8','#ddbb7d66','#f6e3aa00'],40)),
     violet:tile(96,96,c=>glow(c,['#fff4ff','#ca68fbce','#7720e942','#42048b00'],48)),
     azure:tile(96,96,c=>glow(c,['#ddffff','#4feaffbc','#2582ef58','#0246b800'],48)),
-    arrow:arrow(false),torch:arrow(true),
-    heavy:arrow(false,'#ffb916','#82210e'), lance:arrow(false,'#31c3fc','#024b8c')
+    artillery:{power:artillery('power'),speed:artillery('speed'),pierce:artillery('pierce')},
+    arrow:arrow(false),torch:arrow(true),bolt:arrow(false,'#00d9ff','#124369'),
+    heavy:arrow(false,'#ffb916','#82210e'), lance:arrow(false,'#ff5829','#771821')
   };
   let remaining=4;
   const load=(url,onload)=>{
@@ -117,6 +184,7 @@ export function createArt(refresh){
   for(const [sheet,key] of [[actors,'actors'],[siege,'siege']]){
     load(sheet.url,img=>{
       for(let i=0;i<8;i++) art[key].push(stamp(sheet,img,i));
+      if(sheet===siege) art.warlord=warlord(img);
     });
   }
   load(gear.url,img=>{

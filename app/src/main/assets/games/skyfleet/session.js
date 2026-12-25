@@ -5,30 +5,35 @@ import {controls,weaponNames} from './guide.js';
 import {painter} from './view.js';
 import * as model from './model.js';
 
-const ready=label('Торкнися мосту для оборони','Tap the bridge to defend');
+const ready=label('Візьми +12 і веди в центр','Get +12, then drag to center');
 const resume=label('Торкнися мосту, щоб продовжити','Tap the bridge to resume');
-const steer=label('Наведи приціл на орду','Aim at the horde');
+const steer=label('Стримуй орду в центрі','Hold the center');
+const returnToCenter=label('Повернись у центр!','Return to the center!');
 const wave=label('Хвиля {n}','Wave {n}');
 const incoming=label('Ближній бій!','Melee!');
 const boss=label('Полководець','Warlord');
-const cleared=label('Хвилю відбито!','Wave cleared!');
-const aimWeapon=label('Зброя · Розбий бочку','Weapon · Break a barrel');
+const sides=label('Розбий бочку','Break a barrel');
+const aimWeapon=label('Обери зброю','Pick a weapon');
 const casting=label('Зірви виклик!','Stop the ritual!');
-const target=label('Розбий варту полководця','Break the warlord’s guard');
-const warning=label('Вийди з кола!','Leave the circle!');
-const rage=label('Друга хвиля варти','Guard reinforcements');
+const target=label('Цілься в полководця','Aim at the warlord');
+const guards=label('Добий варту!','Clear guards!');
+const warning=label('Замах! Тримай центр!','Melee! Hold the center!');
+const win=label('Міст утримано!','Bridge secured!');
+const loss=label('Легіон поліг','Legion fallen');
 const spoils={
-  power:label('Сила · Ранг {n}','Power · Rank {n}'),
-  speed:label('Темп · Ранг {n}','Speed · Rank {n}'),
-  pierce:label('Пробиття · Ранг {n}','Piercing · Rank {n}'),
-  dodge:label('Вчасне ухилення · Залп ×2','Perfect dodge · Volley ×2'),
-  summon:label('Нова варта!','Guards summoned!'),
-  fire:label('Вогняні стріли · шкода ×3','Fire arrows · damage ×3'),
-  double:label('Подвійний залп · темп ×2','Double volley · speed ×2'),
-  shield:label('Щит на один удар','Shield for one hit'),
-  block:label('Щит поглинув удар','Shield blocked a hit')
+  power:label('Скорпіон · Ранг {n}','Scorpion · Rank {n}'),
+  speed:label('Самостріл · Ранг {n}','Repeater · Rank {n}'),
+  pierce:label('Баліста · Ранг {n}','Ballista · Rank {n}'),
+  join:label('Лучники · +{n}','Archers · +{n}'),
+  summon:label('Підмога орді!','More undead!'),
+  fire:label('Вогонь · Шкода ×3','Fire · Damage ×3'),
+  double:label('Залп · Темп ×2','Volley · Speed ×2'),
+  shield:label('Щит · Один удар','Shield · One hit'),
+  block:label('Щит спрацював','Hit blocked'),
+  horn:label('Сурма · Відсіч','Horn · Knockback'),
+  rage:label('Полководець · Лють','Warlord · Enraged')
 };
-const duration={fall:25,spark:11,burst:54,strike:34,slash:16,damage:43,arrival:33,rage:48,miss:18,summon:36,dodge:32};
+const duration={fall:25,spark:11,burst:54,blast:19,strike:34,slash:16,damage:43,arrival:33,rage:48,miss:18,summon:36,horn:40};
 
 function view({canvas,get,canInteract,change,update}){
   const t=translator(skyfleet.resources);
@@ -37,38 +42,54 @@ function view({canvas,get,canInteract,change,update}){
   let s,guide,drag,frame,previous,notice,until,ending=0,balance=0;
   const keys=new Set();
   const effects=[],events=[];
-  let locale=language,names=weaponNames.map(name=>t(name));
+  function translateNames(){
+    return Object.fromEntries(Object.entries(weaponNames).map(([id,name])=>[id,t(name)]));
+  }
+  let locale=language,names=translateNames();
   const phase=()=>guide!=null ? 'hint' : !s.moves ? 'ready' :
     !s.archers ? 'loss' : s.passed===s.size ? 'win' : model.fighting(s) ? 'boss' : 'battle';
-  function status(){
+  function instruction(){
     if(guide!=null) return resume;
     if(!s.moves) return ready;
-    if(model.fighting(s) && model.threatened(s,s.x)) return warning;
-    if(s.tick<until) return notice;
-    if(model.fighting(s)){
-      if(effects.some(e=>e.kind==='rage')) return rage;
-      return target;
+    if(!s.archers || s.passed===s.size) return '';
+    if(model.fighting(s) && s.boss.attack>0) return warning;
+    const side=model.lane(s.x);
+    if(side && (s.melee || !s.gifts.some(g=>!g.taken && model.lane(g.x)===side))) return returnToCenter;
+    return '';
+  }
+  function banner(){
+    if(guide!=null || !s.archers || s.passed===s.size) return '';
+    if(!s.moves) return t(sides);
+    if(model.fighting(s) && s.units.length && s.waveAge<100) return t(guards);
+    if(s.tick<until) return t(spoils[notice.kind],{n:notice.rank ?? notice.value});
+    if(s.melee) return t(incoming);
+    if(s.waveAge<72){
+      if(model.fighting(s)) return t(boss);
+      if(s.gifts.some(g=>!g.taken && model.weaponBarrel(g))) return t(aimWeapon);
+      return t(wave,{n:s.passed+1});
     }
-    if(s.melee) return incoming;
-    if(s.gifts.some(g=>!g.taken && model.weaponBarrel(g))) return aimWeapon;
-    return s.units.some(u=>u.cast>0) ? casting : steer;
+    return s.units.some(u=>u.cast>0) ? t(casting) : '';
+  }
+  function status(){
+    if(!s.archers) return loss;
+    if(s.passed===s.size) return win;
+    return instruction() || banner() || (model.fighting(s) ? target : steer);
   }
   function draw(){
     if(!s) return;
-    if(language!==locale){locale=language;names=weaponNames.map(name=>t(name));}
+    if(language!==locale){locale=language;names=translateNames();}
     const data=canvas.dataset;
-    if(data.phase!==phase()) data.phase=phase();
+    const current=phase(),side=String(model.lane(s.x));
+    if(data.phase!==current) data.phase=current;
+    if(data.lane!==side) data.lane=side;
+    if(data.armament!==s.armament) data.armament=s.armament;
     const x=String(Math.round(s.x*100));
     if(data.aim!==x) data.aim=x;
     if(data.archers!==String(s.archers)) data.archers=s.archers;
     const n=Math.min(s.size,s.passed+1);
     if(data.wave!==String(n)) data.wave=n;
     if(data.melee!==String(s.melee)) data.melee=s.melee;
-    const message=guide!=null || !s.moves || (model.fighting(s) && model.threatened(s,s.x)) ? t(status()) : '';
-    const call=message ? null : status();
-    const bonus=message ? '' : call!==steer && call!==target ? t(call) :
-      s.clear ? t(cleared) : s.waveAge<72 ? t(model.fighting(s) ? boss : wave,{n}) : '';
-    scene.draw(s,effects,guide,message,ending,bonus,names);
+    scene.draw(s,effects,guide,t(instruction()),ending,banner(),names);
   }
   function stop(){
     cancelAnimationFrame(frame);
@@ -89,7 +110,7 @@ function view({canvas,get,canInteract,change,update}){
     if(!canInteract() || guide!=null) return stop();
     balance+=model.clamp(now-previous,0,100)*.06;
     previous=now;
-    const last=s.tick,passed=s.passed,hits=s.hits,threat=model.threatened(s,s.x);
+    const last=s.tick,passed=s.passed,hits=s.hits,previousCue=instruction();
     const move=pressed('ArrowRight','KeyD')-pressed('ArrowLeft','KeyA');
     events.length=0;
     while(balance>=1){
@@ -105,20 +126,18 @@ function view({canvas,get,canInteract,change,update}){
     effects.length=active;
     let reward=false;
     for(const e of events){
-      if(e.kind==='warning') continue;
       if(spoils[e.kind]){
-        notice=t(spoils[e.kind],{n:e.rank});
+        notice=e;
         until=s.tick+(e.rank ? 94 : 68);
-        if(e.kind!=='summon') reward=true;
+        if(e.kind!=='summon' && e.kind!=='rage') reward=true;
       }
       if(reduced.matches && ['spark','fall','arrival'].includes(e.kind)) continue;
       e.age=0;
       e.life=e.rank ? 39 : duration[e.kind] ?? 45;
       effects.push(e);
     }
-    if(passed!==s.passed) until=0;
     if(passed!==s.passed || hits!==s.hits) change(hits===s.hits ? 'match' : 'place');
-    else if(reward || threat!==model.threatened(s,s.x) || Math.floor(last/60)!==Math.floor(s.tick/60)){
+    else if(reward || previousCue!==instruction() || Math.floor(last/60)!==Math.floor(s.tick/60)){
       update(reward ? 'match' : undefined);
     }else sync();
   }
@@ -187,9 +206,8 @@ export const createSession=context=>canvasSession(context,{
   newFree:label('Нова битва','New battle'),
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Кількість хвиль','Number of waves'),
-  goal:label('Відбити хвилі','Repel waves'),
+  goal:label('Хвилі й фінал','Waves and finale'),
   rating:label('Зірки','Stars'),
   icon:'M12 2 3 6v5q0 6 9 11 9-5 9-11V6ZM8 12l3 3 5-6',
-  win:label('Міст утримано!','Bridge secured!'),
-  loss:label('Легіон поліг','Legion fallen')
+  win,loss
 });

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as game from '../app/src/main/assets/games/skyfleet/model.js';
+import {survey} from './support/legion-balance.mjs';
 
 const snapshot=s=>JSON.parse(JSON.stringify(s));
 const finished=s=>!s.archers || s.passed===s.size;
 function advance(s,ticks){
-  const effects=[];
-  for(let i=0;i<ticks;i++) game.step(s,effects);
-  return effects;
+  const events=[];
+  for(let i=0;i<ticks;i++) game.step(s,events);
+  return events;
 }
 function isolated(x,d=.52,hp=1,kind=0){
   const s=game.create(8,31);
@@ -15,94 +16,144 @@ function isolated(x,d=.52,hp=1,kind=0){
   s.units=[{id:1,x,d,hp,max:hp,kind,wind:0}];
   return s;
 }
-function pilot(s,idle=false){
-  const effects=[];
-  const duration=[];
-  let last=0,upgradedOn=-1;
-  for(let i=0;i<16000 && !finished(s);i++){
-    if(s.tick%24===0) game.steer(s,idle ? .5 : game.hint(s));
-    effects.length=0;
-    const wave=s.passed;
-    game.step(s,effects);
-    assert.equal(s.tick,i+1,'Combat continues without a reward screen');
-    assert.ok(s.arrows.length<=440 && s.archers<=game.maxArchers);
-    for(const event of effects){
-      if(!game.perks.includes(event.kind)) continue;
-      assert.notEqual(upgradedOn,wave,'Only one weapon from each pair');
-      assert.equal(s.weapon[event.kind],event.rank);
-      assert.ok(event.rank<=game.maxRank);
-      upgradedOn=wave;
-    }
-    if(wave!==s.passed){
-      duration.push(s.tick-last);
-      last=s.tick;
-    }
-    if((s.tick%500===0 || wave!==s.passed) && !finished(s)) assert.ok(game.canResume(s));
-  }
-  assert.ok(finished(s),'Unfinished battle '+s.level);
-  if(!idle){
-    assert.ok(s.boss.turn>=1 && s.boss.stage===2,'No instant boss kill');
-    assert.equal(duration.length,s.size);
-    assert.ok(duration.slice(0,-1).every(n=>n>=42));
-    assert.ok(upgradedOn>=1);
-  }
-  return game.score(s);
+function aim(s,x,ticks){
+  game.steer(s,x);
+  return advance(s,ticks);
 }
-
 const first=campaignBoard(game,1);
 const ready=snapshot(first);
 advance(first,180);
 assert.deepEqual(first,ready);
-assert.equal(game.hint(first),.18);
+assert.equal(game.hint(first),first.gifts[0].x);
 assert.equal(first.archers,16);
-assert.equal(first.units.length,30);
-game.steer(first,.025);
-advance(first,128);
-assert.equal(first.archers,28,'Aiming at the parapet also captures the blue banner');
-assert.ok(first.kills>0);
-assert.ok(first.units[0].d<ready.units[0].d,'The enemy advances on the archers');
-assert.deepEqual(game.progress(first),[0,8]);
+assert.ok(first.units.every(u=>game.lane(u.x)===0));
+assert.equal(first.units.length,game.waveStats(first).count);
+assert.deepEqual(first.gifts.map(g=>game.lane(g.x)),[-1,1]);
+assert.equal(first.gifts[0].value,12);
+const opening=aim(first,.025,118);
+assert.equal(first.archers,28);
+assert.equal(first.kills,0,'The initial move to a barrel should not fire a free centre volley');
+assert.equal(opening.filter(e=>e.kind==='join').length,1);
+assert.ok(first.units[0].d<ready.units[0].d);
 assert.ok(game.canResume(first));
-assert.ok(!game.canResume({...first,archers:49}));
-assert.ok(!game.canResume({...first,units:[{}]}));
-assert.ok(!game.canResume({...first,boss:{}}));
-assert.ok(!game.canResume({...first,weapon:{speed:8}}));
-assert.ok(!game.canResume({...first,arrows:[{x:-1}]}));
-
-const combo=snapshot(ready);
-game.steer(combo,.82);
-assert.ok(advance(combo,76).some(e=>e.kind==='fire'));
-game.steer(combo,.18);
-advance(combo,140);
-assert.equal(combo.archers,28);
-assert.ok(combo.fire>240);
-const replay=snapshot(combo);
-assert.ok(game.canResume(replay));
-assert.deepEqual(advance(combo,100),advance(replay,100));
-assert.deepEqual(combo,replay);
-
-// A small automatic correction reaches either wall. Pointing at the
-// middle cannot clear the parapets, even with a full legion.
-for(const x of [.023,.977]){
-  for(const aim of [x,x<.5 ? .18 : .82,.5]){
-    const s=isolated(x);
-    s.archers=48;
-    s.x=aim;
-    game.steer(s,aim);
-    advance(s,58);
-    assert.equal(s.kills,aim===.5 ? 0 : 1,'Edge '+x+' from '+aim);
-    const {center,half}=game.ranks(s);
-    assert.ok(center-half>0 && center+half<1);
-  }
+for(const bad of [{archers:49},{units:[{}]},{boss:{}},{weapon:{speed:8}},{arrows:[{x:-1}]},
+  {armament:'unknown'},{gifts:[{...ready.gifts[0],ttl:0}]}]){
+  assert.ok(!game.canResume({...first,...bad}));
 }
 
-// A diagonal shot crosses the whole hitbox between samples. A piercing
-// arrow may strike each enemy along the path only once.
+// A volley fired down an outside lane cannot clear the centre on its way
+// across. Likewise aiming through the centre cannot break either barrel.
+for(const x of [.025,.18,.82,.975]){
+  const s=snapshot(ready);
+  s.x=x;
+  const crate=s.gifts.find(g=>game.weaponAim(g,x));
+  const hp=s.units.map(u=>u.hp);
+  aim(s,x,27);
+  assert.ok(crate.hp>0 && crate.hp<crate.max);
+  advance(s,72);
+  assert.ok(crate.taken);
+  assert.deepEqual(s.units.map(u=>u.hp),hp);
+  assert.ok(s.gifts.some(g=>!g.taken && g.hp===g.max));
+}
+const center=snapshot(ready);
+aim(center,.5,180);
+assert.ok(center.kills>0 && center.gifts.every(g=>g.hp===g.max));
+const both=snapshot(ready);
+aim(both,.105,87);
+assert.ok(aim(both,.895,90).some(e=>e.kind==='fire'));
+assert.equal(both.archers,28);
+assert.ok(both.fire>0 && both.gifts.every(g=>g.taken));
+const saved=snapshot(both);
+assert.ok(game.canResume(saved));
+assert.deepEqual(advance(both,80),advance(saved,80));
+assert.deepEqual(both,saved);
+
+// The wave timer adds rows without wiping living enemies, pending shots or
+// melee cooldowns. No intermission after a fast clear either.
+const overlap=snapshot(ready);
+overlap.units=[{id:1,x:.5,d:.8,hp:2000,max:2000,kind:1,wind:0}];
+aim(overlap,.5,overlap.duration-1);
+const survivor=overlap.units[0];
+assert.equal(overlap.passed,0);
+overlap.cooldown=1;
+advance(overlap,1);
+assert.ok(overlap.units.includes(survivor) && survivor.hp<survivor.max);
+assert.ok(overlap.arrows.some(a=>a.wave===0));
+assert.equal(overlap.units.length,1+game.waveStats(overlap).count);
+assert.equal(overlap.waveAge,0);
+assert.equal(overlap.passed,1);
+const clear=snapshot(ready);
+clear.units=[];
+aim(clear,.5,1);
+assert.ok(clear.passed===1 && clear.units.length && clear.gifts.length===2);
+
+const choice=snapshot(first);
+aim(choice,.5,choice.duration-choice.waveAge);
+assert.equal(choice.passed,1);
+assert.deepEqual(choice.gifts.map(g=>g.kind),['power','speed']);
+for(const g of choice.gifts){
+  const s=snapshot(choice);
+  game.steer(s,g.x);
+  for(let n=0;n<50 && !s.arrows.some(a=>a.side===game.lane(g.x));n++) advance(s,1);
+  assert.ok(s.arrows.some(a=>a.side===game.lane(g.x)));
+  const copy=snapshot(s);
+  assert.ok(game.canResume(copy));
+  const events=advance(s,110);
+  assert.deepEqual(events,advance(copy,110));
+  assert.deepEqual(s,copy);
+  assert.equal(s.weapon[g.kind],1);
+  assert.equal(s.armament,g.kind);
+  assert.equal(events.filter(e=>e.rank).length,1);
+  assert.ok(s.gifts.every(gift=>gift.taken));
+  assert.ok(game.canResume(s));
+}
+const missed=snapshot(choice);
+aim(missed,.5,missed.duration);
+assert.deepEqual(missed.weapon,ready.weapon);
+assert.equal(missed.armament,'bow');
+
+// Release fixes the target lane and the issuing wave. A fast swipe or a
+// fresh pair of barrels cannot collect the previous volley.
+const target=snapshot(choice);
+target.cooldown=20;
+const crate=target.gifts[0];
+const arrow={x:crate.x,d:crate.d-.02,dx:0,dd:.038,delay:0,power:9,fire:true,pierce:2,seen:[],ttl:20,
+  armament:'power',wave:target.passed,side:-1};
+target.arrows=[{...arrow,side:0},{...arrow,side:1},{...arrow,wave:0},{...arrow}];
+aim(target,.895,1);
+assert.equal(crate.hp,crate.max-1);
+
+function wield(weapon){
+  const s=isolated(.5,.42,99);
+  s.armament=weapon;
+  s.weapon[weapon]=1;
+  s.units.unshift({...s.units[0],id:2,d:.49});
+  s.archers=6;
+  aim(s,.5,1);
+  return s;
+}
+const scorpion=wield('power'),repeater=wield('speed'),ballista=wield('pierce');
+assert.deepEqual([scorpion,repeater,ballista].map(s=>s.arrows.length),[2,6,3]);
+assert.ok(game.interval(repeater)<game.interval(ballista) && game.interval(ballista)<game.interval(scorpion));
+assert.equal(new Set(repeater.arrows.map(a=>a.delay)).size,2);
+assert.ok(advance(scorpion,20).some(e=>e.kind==='blast'));
+assert.ok(scorpion.units.every(u=>u.hp<u.max));
+ballista.units[1].kind=1;
+advance(ballista,14);
+assert.ok(ballista.units.every(u=>u.hp<u.max),'Ballista pierces a living shield bearer');
+assert.ok(ballista.arrows.some(a=>new Set(a.seen).size===2));
+const ranks=snapshot(choice);
+ranks.weapon.speed=2;
+ranks.armament='speed';
+aim(ranks,.105,140);
+assert.equal(ranks.armament,'power');
+assert.deepEqual(ranks.weapon,{power:1,speed:2,pierce:0});
+
+// Fast diagonal arrows can cross an entire hitbox between two samples.
 const mark=isolated(.26,.205,4);
 mark.cooldown=20;
-mark.arrows=[{x:.2,d:.19,dx:.12,dd:.023,delay:0,power:1,fire:false,pierce:1,seen:[],ttl:42}];
-game.steer(mark,.54);
-game.step(mark,[]);
+mark.arrows=[{...arrow,side:0,x:.2,d:.19,dx:.12,dd:.023,power:1,fire:false,pierce:1,armament:'pierce'}];
+aim(mark,.54,1);
 assert.equal(mark.units[0].hp,3);
 assert.deepEqual(mark.arrows[0].seen,[1]);
 mark.arrows[0].x=.26;
@@ -112,49 +163,12 @@ mark.units.unshift({...mark.units[0],d:.253,id:2});
 advance(mark,3);
 assert.deepEqual(mark.units.map(u=>u.hp),[2,3]);
 assert.equal(mark.arrows.length,0);
-assert.equal(mark.x,.54,'Steering does not snap to a lane');
+assert.equal(mark.x,.54);
 
-function hold(s,kind,value=0){
-  s.gifts=[{kind,value,x:.5,d:.26,hold:0}];
-  game.steer(s,.5);
-  return advance(s,game.holdTime);
-}
-const route=isolated(.05,.8,100);
-hold(route,'multiply');
-assert.equal(route.archers,32);
-hold(route,'multiply');
-assert.equal(route.archers,48);
-route.shield=true;
-hold(route,'loss',-9);
-assert.deepEqual([route.shield,route.archers,route.hits],[false,48,0]);
-hold(route,'loss',-9);
-assert.equal(route.archers,39);
-assert.equal(game.cost(route),2);
-const charge=isolated(.05,.8,100);
-hold(charge,'charge',2);
-assert.equal(charge.archers,34);
-charge.archers=game.maxArchers;
-assert.ok(hold(charge,'recruit',9).some(e=>e.kind==='double'));
-assert.equal(charge.double,180);
-
-const enhanced=isolated(.5,.8,10000);
-enhanced.weapon={power:2,speed:1,pierce:1};
-enhanced.fire=enhanced.double=480;
-game.steer(enhanced,.5);
-game.step(enhanced,[]);
-assert.equal(enhanced.cooldown,12);
-assert.ok(enhanced.arrows.every(a=>a.fire && a.power===9 && a.pierce===1));
-advance(enhanced,479);
-assert.deepEqual([enhanced.fire,enhanced.double,game.interval(enhanced)],[0,0,24]);
-
-// A flanking enemy stops at the front, closes the gap, winds up and
-// attacks repeatedly. A shield absorbs only the first hit.
-const breach=isolated(.023,.05,1000,1);
-game.steer(breach,.5);
+// Forced breaches cause repeated melee hits. An extra shield only stops one.
+const breach=isolated(.32,.05,1000,1);
 breach.shield=true;
-const blows=advance(breach,160);
-assert.equal(breach.units.length,1);
-assert.ok(breach.units[0].x>.24 && breach.units[0].d>0);
+const blows=aim(breach,.5,160);
 assert.equal(breach.melee,1);
 assert.ok(blows.filter(e=>e.kind==='slash').length>=2);
 assert.equal(breach.hits,1);
@@ -162,235 +176,141 @@ assert.equal(breach.archers,14);
 advance(breach,90);
 assert.equal(breach.archers,12);
 assert.equal(game.cost(breach),1);
-const dodge=isolated(.3,.05,120);
-game.steer(dodge,.5);
-advance(dodge,5);
-assert.ok(dodge.units[0].wind);
-game.steer(dodge,.94);
-advance(dodge,20);
-assert.equal(dodge.units[0].wind,0);
-assert.equal(dodge.hits,0);
 
-// The next wave begins automatically and brings two rolling barrels.
-const choice=snapshot(ready);
-while(!choice.passed && choice.tick<850){
-  if(choice.tick%24===0) game.steer(choice,game.hint(choice));
-  game.step(choice,[]);
-}
-assert.ok(game.canResume(choice));
-assert.equal(choice.waveAge,0);
-assert.equal(choice.passed,1);
-assert.deepEqual(choice.gifts.map(g=>g.kind),['power','speed']);
-assert.ok(choice.gifts.every(g=>game.weaponBarrel(g) && game.barrel(g) && g.life===240));
-assert.equal(choice.units.length,game.waveStats(choice).count);
-for(const target of choice.gifts){
-  const field=snapshot(choice);
-  const position=target.x<.5 ? .025 : .975;
-  assert.ok(game.weaponAim(target,position));
-  assert.ok(!game.weaponAim(target,.5));
-  game.steer(field,position);
-  advance(field,34);
-  assert.ok(field.gifts.every(g=>g.d<target.d && g.ttl===206));
-  assert.ok(field.arrows.some(a=>a.weapon===target.kind));
-  const saved=snapshot(field);
-  assert.ok(game.canResume(saved));
-  const effects=advance(field,70);
-  assert.deepEqual(effects,advance(saved,70));
-  assert.deepEqual(saved,field);
-  assert.equal(field.weapon[target.kind],1);
-  assert.equal(effects.filter(e=>game.perks.includes(e.kind)).length,1);
-  assert.ok(field.gifts.every(g=>g.taken));
-  assert.ok(game.canResume(field));
-}
+const horn=isolated(.5,.065,1000,2);
+horn.units[0].cast=90;
+horn.units[0].wind=60;
+horn.gifts=[{...ready.gifts[0],kind:'horn',hp:1}];
+horn.x=.105;
+assert.ok(aim(horn,.105,20).some(e=>e.kind==='horn'));
+assert.equal(horn.units[0].wind,0);
+assert.ok(horn.units[0].d>.23 && horn.units[0].cast>90);
+const rally=snapshot(ready);
+rally.archers=game.maxArchers;
+assert.ok(aim(rally,.105,65).some(e=>e.kind==='double'));
+assert.ok(rally.double>0 && rally.double<=180);
 
-const missed=snapshot(choice);
-missed.x=.5;
-game.steer(missed,.5);
-missed.units=[{id:1,x:.02,d:.95,kind:0,hp:500,max:500,wind:0}];
-advance(missed,239);
-assert.ok(missed.gifts.every(g=>g.ttl===1 && !g.taken && g.hp===g.max));
-assert.ok(advance(missed,1).some(e=>e.kind==='miss'));
-assert.ok(missed.gifts.every(g=>g.taken));
-assert.deepEqual(missed.weapon,ready.weapon);
-assert.ok(game.canResume(missed));
-
-// A crossing arrow counts only if it was aimed at this barrel on release.
-// Fire and power do not bypass its displayed number of required hits.
-const target=snapshot(choice);
-target.cooldown=20;
-const crate=target.gifts[0];
-crate.lock=0;
-const arrow={x:crate.x,d:crate.d-.02,dx:0,dd:.038,delay:0,power:9,fire:true,pierce:2,seen:[],ttl:20};
-target.arrows=[{...arrow},{...arrow,weapon:'speed'},{...arrow,weapon:'power'}];
-advance(target,1);
-assert.equal(crate.hp,crate.max-1);
-assert.ok(!game.canResume({...choice,gifts:[{...crate,ttl:0}]}));
-assert.ok(!game.canResume({...choice,weapon:{...choice.weapon,power:game.maxRank}}));
-
-// Both barrels are visible immediately, but arrows from the previous aim
-// cannot select one before the player has had time to move.
-const deliberate=snapshot(choice);
-deliberate.double=200;
-deliberate.x=.82;
-game.steer(deliberate,.82);
-advance(deliberate,17);
-assert.ok(deliberate.arrows.every(a=>!a.weapon));
-assert.ok(deliberate.gifts.every(g=>g.lock===game.weaponDelay-17));
-game.steer(deliberate,.18);
-advance(deliberate,85);
-assert.deepEqual(deliberate.weapon,{power:1,speed:0,pierce:0});
-
-const quiet=snapshot(ready);
-quiet.units=[];
-quiet.gifts=[];
-game.steer(quiet,.5);
-advance(quiet,20);
-assert.equal(quiet.arrows.length,0,'No firing during an empty intermission');
-assert.ok(game.canResume(quiet));
-
-// A caster can be interrupted. If ignored it calls one squad and stops.
-const caster=isolated(.18,.56,1,2);
+const caster=isolated(.5,.56,1,2);
 caster.units[0].cast=0;
-game.steer(caster,.9);
-advance(caster,1);
+caster.x=.9;
+aim(caster,.9,1);
 assert.equal(caster.units[0].cast,game.castTime);
 const interrupted=snapshot(caster);
-assert.ok(game.canResume(interrupted));
-interrupted.units.unshift({id:2,x:.95,d:.93,hp:10,max:10,kind:0,wind:0});
-game.steer(interrupted,.18);
-assert.ok(!advance(interrupted,game.castTime).some(e=>e.kind==='summon'));
-assert.equal(interrupted.kills,1);
-const calls=advance(caster,2*game.castTime);
-assert.equal(calls.filter(e=>e.kind==='summon').length,1);
+assert.ok(!aim(interrupted,.5,game.castTime).some(e=>e.kind==='summon'));
+assert.ok(interrupted.kills>=1);
+assert.equal(advance(caster,game.castTime*2).filter(e=>e.kind==='summon').length,1);
 assert.equal(caster.units.length,4);
-assert.ok(game.canResume(caster));
 
-const boss=campaignBoard(game,lastOpenLevel);
-boss.passed=boss.size-1;
-boss.units=[];
-boss.gifts=[];
-boss.archers=24;
-boss.boss.hp=Math.floor(boss.boss.max/2)+1;
-game.steer(boss,.5);
-advance(boss,75);
-assert.ok(game.guarded(boss));
-assert.ok(boss.units.length);
-assert.ok(game.threatened(boss,boss.x));
-const evade=snapshot(boss);
-assert.ok(game.canResume(evade));
-game.steer(evade,game.hint(evade));
-advance(evade,evade.boss.attack);
-assert.equal(evade.archers,24);
-assert.equal(evade.double,0);
-const late=snapshot(boss);
-advance(late,late.boss.attack-game.dodgeTime);
-game.steer(late,.94);
-advance(late,5);
-const afterPause=snapshot(late);
-assert.ok(game.canResume(afterPause));
-const dodgeEvents=advance(late,late.boss.attack);
-assert.deepEqual(dodgeEvents,advance(afterPause,afterPause.boss.attack));
-assert.ok(dodgeEvents.some(e=>e.kind==='dodge'));
-assert.equal(late.double,120);
-assert.equal(late.archers,24);
-assert.deepEqual(afterPause,late);
-const impact=advance(boss,boss.boss.attack);
-assert.equal(boss.archers,12);
-assert.ok(!game.guarded(boss));
-assert.ok(impact.some(e=>e.kind==='strike'));
-
-// An arrow crosses half health on the very tick the first telegraph appears.
-// Its radius and damage must use the original cast until the strike lands.
-const transition=campaignBoard(game,12);
-transition.passed=transition.size-1;
-transition.units=[];
-transition.gifts=[];
-transition.boss.age=72;
-transition.boss.hp=Math.floor(transition.boss.max/2)+1;
-transition.arrows=[{x:.5,d:.5,dx:0,dd:.038,delay:0,power:1,fire:false,pierce:0,seen:[],ttl:10}];
-game.steer(transition,.5);
-advance(transition,1);
-assert.equal(transition.boss.stage,2);
-assert.equal(transition.boss.attackStage,1);
-assert.equal(game.warningProgress(transition),0);
-const midCast=snapshot(transition);
-assert.ok(game.canResume(midCast));
-const duration=midCast.boss.attack;
-for(let k=1;k<duration;k++){
-  advance(midCast,1);
-  assert.ok(Math.abs(game.warningProgress(midCast)-k/duration)<1e-6);
+// The warlord follows a monotone approach. There is no ranged boss damage
+// and the swing cannot land before the last step and the complete windup.
+for(const stage of [1,2]){
+  const boss=campaignBoard(game,lastOpenLevel);
+  boss.passed=boss.size-1;
+  boss.units=[];boss.gifts=[];boss.archers=24;
+  boss.boss.stage=stage;
+  boss.boss.hp=Math.floor(boss.boss.max/stage);
+  game.steer(boss,.895);
+  assert.ok(game.bossDepth(boss)>=1);
+  while(game.bossDepth(boss)>game.reach){
+    const d=game.bossDepth(boss);
+    advance(boss,1);
+    assert.ok(game.bossDepth(boss)<d && !boss.boss.attack && !boss.hits);
+  }
+  advance(boss,1);
+  assert.equal(boss.boss.attack,boss.boss.windup);
+  const wind=boss.boss.windup;
+  advance(boss,wind-1);
+  assert.equal(boss.archers,24);
+  assert.ok(game.warningProgress(boss)>.95);
+  const again=snapshot(boss);
+  assert.ok(game.canResume(again));
+  const strike=advance(boss,1);
+  assert.ok(strike.some(e=>e.kind==='strike'));
+  assert.equal(boss.archers,stage===1 ? 20 : 18);
+  assert.deepEqual(advance(again,1),strike);
+  assert.deepEqual(again,boss);
+  advance(boss,100);
+  assert.equal(boss.boss.turn,2);
 }
-advance(midCast,1);
-assert.equal(midCast.archers,7);
-assert.equal(game.warningProgress(midCast),0);
 
-const armor=game.create(8,16);
-armor.passed=7;
-armor.units=[];
-armor.gifts=[];
-armor.cooldown=20;
-armor.arrows=[{...arrow,x:.5,d:.8,power:2,fire:false,pierce:3}];
-game.steer(armor,.5);
-advance(armor,1);
-assert.equal(armor.boss.max-armor.boss.hp,5);
-
-const legacy={generator:1,seed:15,size:8,level:4,ships:9,passed:1};
-const lastVersion={generator:2,seed:15,size:8,level:4,archers:15,passed:3};
-const old={completed:3,stars:{3:2},boards:{4:legacy},free:lastVersion,recordRun:{board:legacy,streak:4}};
+// Previous mobile saves include full-width formations, active shots,
+// and in version 3 a possible unclaimed upgrade. A conversion is idempotent.
+const running={...snapshot(first),generator:4,weapon:{power:1,speed:2,pierce:0},hits:1,
+  gifts:[{x:.18,kind:'multiply',hold:21}],clear:0};
+delete running.armament;
+const pending={...snapshot(running),generator:3,passed:1,upgrade:true,units:[],clear:52,archers:19};
+const oldBoss={...snapshot(running),passed:7,boss:{max:2500,hp:1250,age:64},gifts:[]};
+const campaign={completed:6,stars:{6:3},boards:{1:pending,2:oldBoss},free:running,recordRun:{board:running,streak:5}};
+game.migrate(campaign);
+assert.deepEqual(campaign.stars,{6:3});
+assert.equal(campaign.completed,6);
+assert.equal(campaign.recordRun.streak,5);
+assert.equal(campaign.free.gifts[0].kind,'recruit');
+assert.equal(campaign.free.units.length,running.units.length);
+assert.equal(campaign.boards[1].passed,1);
+assert.ok(campaign.boards[1].gifts.some(game.weaponBarrel));
+assert.equal(campaign.boards[1].archers,19);
+assert.equal(campaign.boards[2].boss.stage,2);
+for(const board of [campaign.free,campaign.recordRun.board,...Object.values(campaign.boards)]){
+  assert.equal(board.generator,game.generator);
+  assert.equal(board.armament,'speed');
+  assert.ok(game.canResume(board));
+  assert.equal(board.tick,first.tick);
+  assert.equal(board.hits,1);
+  assert.ok(!('upgrade' in board));
+  advance(board,1);
+  assert.equal(board.tick,first.tick+1);
+}
+const once=snapshot(campaign);
+game.migrate(campaign);
+assert.deepEqual(campaign,once);
+const old={boards:{4:{generator:1,seed:15,size:8,level:4,ships:9,passed:1}},
+  free:{generator:2,seed:15,size:8,level:4,archers:15,passed:3}};
 game.migrate(old);
-assert.equal(old.recordRun.streak,4);
-assert.equal(old.stars[3],2);
-for(const restored of [old.free,old.boards[4],old.recordRun.board]){
-  assert.deepEqual(restored,game.create(8,15,4));
-}
+assert.deepEqual(old.boards[4],game.create(8,15,4));
+assert.deepEqual(old.free,game.create(8,15,4));
 
-// A v3 save could be in combat, frozen on the old choice screen, or one
-// choice away from the boss. Resume the same run in all three modes.
-const running={...snapshot(first),generator:3,upgrade:false};
-const pending={...snapshot(running),passed:1,upgrade:true,units:[],clear:52,archers:19,hits:1};
-const finalChoice={...snapshot(pending),passed:7,weapon:{power:1,speed:1,pierce:1}};
-const previous={completed:6,stars:{6:3},boards:{1:pending},free:running,recordRun:{board:finalChoice,streak:5}};
-game.migrate(previous);
-assert.deepEqual(previous.free,first);
-assert.equal(previous.completed,6);
-assert.equal(previous.stars[6],3);
-assert.equal(previous.recordRun.streak,5);
-for(const active of [previous.boards[1],previous.recordRun.board]){
-  assert.equal(active.generator,game.generator);
-  assert.ok(!('upgrade' in active));
-  assert.ok(game.canResume(active));
-  assert.ok(active.units.length && active.gifts.some(game.weaponBarrel));
-  assert.equal(active.archers,19);
-  assert.equal(active.hits,1);
-  assert.equal(active.waveAge,0);
-  assert.equal(active.tick,first.tick);
-  advance(active,1);
-  assert.equal(active.tick,first.tick+1);
+// Independent of the finger simulations, exercise model hints, serialization,
+// escalating wave stats and liveness for the entire campaign and both modes.
+function pilot(s){
+  const events=[];
+  let took=-1;
+  for(let i=0;i<15000 && !finished(s);i++){
+    if(i%24===0) game.steer(s,game.hint(s));
+    events.length=0;
+    const wave=s.passed;
+    game.step(s,events);
+    assert.equal(s.tick,i+1);
+    assert.ok(s.arrows.length<=480 && s.archers<=game.maxArchers);
+    for(const event of events){
+      if(!event.rank) continue;
+      assert.notEqual(took,wave);
+      took=wave;
+      assert.equal(event.rank,s.weapon[event.kind]);
+      assert.ok(event.rank<=game.maxRank);
+    }
+    if((i%231===0 || wave!==s.passed) && !finished(s)){
+      assert.ok(game.canResume(s),'Cannot resume '+s.level+' at '+s.tick);
+    }
+  }
+  assert.ok(finished(s) && took>=1);
+  return game.score(s);
 }
-assert.equal(previous.boards[1].passed,1);
-assert.ok(game.fighting(previous.recordRun.board));
-assert.deepEqual(previous.recordRun.board.weapon,{power:1,speed:1,pierce:1});
-const migrated=snapshot(previous);
-game.migrate(previous);
-assert.deepEqual(previous,migrated);
-
 const routes=new Set();
 for(let level=1;level<=lastOpenLevel;level++){
   const board=campaignBoard(game,level);
-  const idle=snapshot(board);
   routes.add(JSON.stringify(board.units));
   assert.ok(game.canResume(board));
   let stats=game.waveStats(board);
   for(let passed=1;passed<board.size-1;passed++){
     const next=game.waveStats({...board,passed});
-    assert.ok(next.count>stats.count && next.count<=stats.count+6);
+    assert.ok(next.count>stats.count && next.count<=stats.count+5);
     assert.ok(next.shields>=stats.shields && next.mages>=stats.mages);
-    assert.ok(next.speed>stats.speed && next.speed<.0022);
+    assert.ok(next.speed>stats.speed && next.speed<.0033);
     stats=next;
   }
-  assert.equal(pilot(board),3,'Perfect run '+level);
-  assert.equal(pilot(idle,true),0,'No stationary victory '+level);
-  assert.ok(game.lost(idle));
+  assert.ok(pilot(board)>0,'Can finish level '+level);
+  assert.ok(board.boss.age>160 && board.boss.stage===2 && board.boss.d<.5);
   const ended=snapshot(board);
   advance(board,60);
   assert.deepEqual(board,ended);
@@ -400,9 +320,19 @@ for(const size of game.range.open){
   const free=game.create(size,0);
   assert.deepEqual(free,game.create(size,0));
   assert.notDeepEqual(free.units,game.create(size,1).units);
-  assert.equal(pilot(free),3);
+  assert.ok(pilot(free)>0);
   const record=game.recordBoard({size,seed:0xffffffff,streak:10});
   assert.ok(game.canResume(record));
-  assert.equal(pilot(record),3);
+  assert.ok(pilot(record)>0);
 }
-console.log('Last Legion waves, aiming, melee, upgrades, loot, boss, saves and scoring passed');
+const rows=survey();
+console.table(rows);
+const [front,loot,sweep,mixed]=rows;
+assert.ok(rows.every(r=>!r.stalled && !r.empty));
+assert.equal(front.rewards,0);
+assert.equal(front.wins,0);
+assert.ok(loot.rewards>84 && loot.wins===0);
+assert.ok(sweep.wins<28 && sweep.end===0);
+assert.ok(mixed.start>=24 && mixed.middle>=22 && mixed.end>=14);
+assert.ok(mixed.melee>10);
+console.log('Last Legion continuous waves, split fire, weapon types, melee, saves and mobile balance passed');
