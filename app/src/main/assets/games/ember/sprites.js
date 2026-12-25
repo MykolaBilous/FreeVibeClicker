@@ -95,11 +95,26 @@ export function sprites(redraw){
   sheet(icons,'skill',12,80,false);
   sheet(runeArt,'rune',6,80,false);
   sheet(relicArt,'relic',16,68,false);
+  // Compose each acquired emblem once, after both source atlases are ready.
+  function fusionIcon(id,[a,b]){
+    if(cache[id]) return id;
+    const first=cache[skillKey(a)],second=cache[skillKey(b)];
+    if(!first || !second) return skillKey(a);
+    const layer=surface(80),ctx=layer.getContext('2d');
+    ctx.fillStyle='#e8acff';ctx.fillRect(0,0,80,80);
+    ctx.drawImage(first,4,4,72,72);
+    ctx.beginPath();ctx.arc(55,55,24,0,Math.PI*2);
+    ctx.fillStyle='#ffe4af';ctx.fill();
+    ctx.beginPath();ctx.arc(55,55,20,0,Math.PI*2);ctx.clip();
+    ctx.drawImage(second,34,34,42,42);
+    cache[id]=layer;
+    return id;
+  }
   load('games/ember/moor.webp',image=>{
     const layer=surface(960),ctx=layer.getContext('2d');
     ctx.drawImage(image,0,0,960,960);
     ctx.fillStyle='#03122636';ctx.fillRect(0,0,960,960);
     cache.ground=layer;
   });
-  return {cache,dispose(){live=false;}};
+  return {cache,fusionIcon,dispose(){live=false;}};
 }

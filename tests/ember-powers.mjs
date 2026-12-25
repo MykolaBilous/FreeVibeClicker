@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {seededRandom} from '../app/src/main/assets/random.js';
-import {applySkill,offer,skills,weapons} from '../app/src/main/assets/games/ember/powers.js';
+import {applySkill,availableFusions,fusionDelay,offer,recipes,skills,weapons} from '../app/src/main/assets/games/ember/powers.js';
 import {names} from '../app/src/main/assets/games/ember/markup.js';
 import {skillKey} from '../app/src/main/assets/games/ember/sprites.js';
 import {resources} from '../app/src/main/assets/games/ember/catalog.js';
@@ -8,7 +8,9 @@ import * as game from '../app/src/main/assets/games/ember/model.js';
 
 const roll=seededRandom(404);
 const random=()=>roll(0x100000000)/0x100000000;
-const hero={level:2,skills:Object.fromEntries(skills.map(id=>[id,Number(id==='bolt')]))};
+const hero=game.create(3,42,1);
+game.start(hero);
+hero.level=2;
 for(const id of skills){
   assert.match(skillKey(id),/^(skill|rune)\d+$/);
   assert.match(resources[names[id]],/[A-Za-z]/);
@@ -48,6 +50,22 @@ offer(hero,'level',random);
 assert.ok(hero.offer.includes('regen'));
 assert.equal(new Set(hero.offer).size,3);
 assert.ok(applySkill(hero,'regen'));
+assert.equal(recipes.size,skills.length*(skills.length-1)/2);
+assert.deepEqual(new Set(availableFusions(hero)),new Set(recipes.keys()));
+const used=new Set();
+for(let i=0;i<skills.length/2;i++){
+  offer(hero,'level',()=>.59);
+  assert.equal(new Set(hero.offer).size,3);
+  const cards=hero.offer.filter(id=>recipes.has(id));
+  assert.equal(cards.length,1);
+  for(const id of recipes.get(cards[0])){
+    assert.ok(!used.has(id));
+    used.add(id);
+  }
+  assert.ok(game.choose(hero,cards[0]));
+  assert.ok(game.canResume(hero));
+}
+assert.deepEqual(used,new Set(skills));
 const late=new Set();
 for(let i=0;i<40;i++){
   offer(hero,'level',random);
@@ -75,6 +93,49 @@ function field(upgrades,positions=[]){
   Object.assign(s,{items:[],next:600,bolt:600});
   return s;
 }
+
+const pair=field({bolt:3,ruby:2});
+assert.deepEqual(availableFusions(pair),[]);
+pair.offer=['ruby','shield','regen'];
+pair.reward='level';
+delete pair.fusions;
+const legacy=JSON.parse(JSON.stringify(pair));
+game.migrate({boards:{1:pair}});
+assert.deepEqual(pair,{...legacy,fusions:[]});
+assert.ok(game.canResume(pair));
+assert.ok(game.choose(pair,'ruby'));
+assert.ok(game.evolved(pair,'bolt'));
+offer(pair,'level',()=>.6);
+assert.ok(!pair.offer.includes('bolt+ruby'));
+assert.equal(game.choose(pair,'bolt+ruby'),false);
+pair.bonusDraft=true;
+offer(pair,'chest',()=>.59);
+assert.ok(pair.offer.includes('bolt+ruby'));
+assert.ok(pair.offer.some(id=>weapons.includes(id) && !pair.skills[id]));
+const restored=JSON.parse(JSON.stringify(pair));
+assert.ok(game.canResume(restored));
+assert.equal(game.canResume({...pair,skills:{...pair.skills,ruby:2}}),false);
+for(const s of [pair,restored]){
+  assert.ok(game.choose(s,'bolt+ruby'));
+  assert.deepEqual(s.fusions,[{id:'bolt+ruby',cooldown:0}]);
+  assert.ok(game.evolved(s,'bolt'));
+  assert.equal(s.offer.length,3);
+  assert.ok(!s.offer.some(id=>recipes.has(id)));
+  assert.ok(game.canResume(s));
+}
+assert.deepEqual(pair,restored);
+assert.ok(game.choose(pair,pair.offer[0]));
+pair.skills.sickle=3;
+assert.ok(game.canResume(pair));
+for(const f of [null,{id:'unknown',cooldown:0},{id:'bolt+ruby',cooldown:fusionDelay+1},
+  {id:'bolt+nova',cooldown:0}]) assert.equal(game.canResume({...pair,fusions:[f]}),false);
+pair.fusions.push({id:'bolt+sickle',cooldown:0});
+assert.equal(game.canResume(pair),false);
+pair.fusions.pop();
+pair.offer=['bolt+sickle','shield','regen'];
+assert.equal(game.canResume(pair),false);
+assert.equal(game.choose(pair,'bolt+sickle'),false);
+assert.equal(pair.offer.length,3);
 
 for(const rune of [0,1]){
   const meteor=field({meteor:3,hunter:rune},[[60,0],[120,0],[155,0],[210,0]]);
@@ -104,4 +165,4 @@ game.step(support,0,0);
 assert.equal(support.hp,81+3-(14-3));
 assert.ok(game.dash(support,1,0));
 assert.equal(support.dashCooldown,game.dashRecharge-60);
-console.log('Ember Watch weighted drafts, pickups, extra weapons, runes and support skills passed');
+console.log('Ember Watch weighted drafts, fusions, pickups, extra weapons, runes and support skills passed');

@@ -2782,6 +2782,7 @@ for (const locale of ['uk-UA','en-US']) {
         const tabs=dialog.getByRole('tab');
         const count=await tabs.count();
         assert.ok(count>=2,id);
+        if(id==='ember') assert.ok(await dialog.getByRole('tab',{name:uk?'Злиття':'Fusion',exact:true}).isVisible());
         if(!uk) assert.doesNotMatch(await dialog.innerText(),/[а-яіїєґ]/i,id);
         const example=dialog.locator('#guide-panel-0 .guide-example');
         assert.ok(await example.locator(':scope > svg').isVisible(),id);
@@ -2806,6 +2807,49 @@ for (const locale of ['uk-UA','en-US']) {
       await page.tap('#pause');
       await page.tap('#leave');
     }
+    assert.deepEqual(errors,[]);
+  });
+
+  test('Ember Watch resumes a fusion offer, rotates and saves the selected item · '+locale,async t=>{
+    const portrait={width:320,height:568},landscape={width:568,height:320},uk=locale==='uk-UA';
+    const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(6000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(origin+'/index.html');
+    const key='free-vibe-clickers:game:ember:v1';
+    const board=emberModel.create(3,123,1);
+    emberModel.start(board);
+    board.skills.bolt=board.skills.ruby=3;
+    Object.assign(board,{level:8,offer:['bolt+ruby','regen','shield'],reward:'level'});
+    await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
+    await page.tap('#play-ember');
+    await page.tap('#start-mode');
+    const card=page.locator('#ember-choice-0[data-fusion=true]');
+    await card.waitFor();
+    assert.match(await card.innerText(),uk?/Арбалет.*Рубін/is:/Crossbow.*Ruby/is);
+    for(const selector of ['strong','small']){
+      const text=await card.locator(selector).innerText();
+      assert.match(text,uk?/[а-яіїєґ]/i:/[a-z]/i);
+      if(!uk) assert.doesNotMatch(text,/[а-яіїєґ]/i);
+    }
+    for(const viewport of [portrait,landscape]){
+      await page.setViewportSize(viewport);
+      assert.ok(await card.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        return rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight &&
+          el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight &&
+          el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+      }),locale+' '+viewport.width);
+    }
+    await card.tap();
+    await page.waitForSelector('#ember-board[data-phase="run"]');
+    await page.tap('#pause');
+    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+    assert.deepEqual(saved.fusions.map(f=>f.id),['bolt+ruby']);
+    assert.deepEqual(saved.offer,[]);
+    assert.ok(emberModel.canResume(saved));
     assert.deepEqual(errors,[]);
   });
 }

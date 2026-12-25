@@ -4,7 +4,8 @@ import {language,translator} from '../../shared/locale.js';
 import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
 import {ember,label} from './catalog.js';
-import {controls,choices,dashButton,evolutions,names} from './markup.js';
+import {controls,choices,dashButton,evolutions,fusionText,names} from './markup.js';
+import {recipes} from './powers.js';
 import {painter} from './art.js';
 import * as model from './model.js';
 
@@ -132,7 +133,7 @@ function view(options){
       if(e.kind==='phase'){toast=t(fury,{name:t(bossNames[e.form??'demon']),n:e.phase});until=s.tick+65;}
       if(reduced.matches && e.kind==='xp') continue;
       e.age=0;
-      e.life=e.kind==='chain'||e.kind==='frostRay'?11:e.kind==='xp'?9:23;
+      e.life=e.kind==='chain'||e.kind==='frostRay'||e.kind==='lance'?11:e.kind==='xp'?9:23;
       effects.push(e);
     }
     if(effects.length>100) effects.splice(0,effects.length-100);
@@ -145,9 +146,11 @@ function view(options){
   function accept(index){
     if(!canInteract() || !s.offer.length) return;
     const before=model.weapons.filter(id=>model.evolved(s,id));
-    if(!model.choose(s,s.offer[index],!inputX() && !inputY())) return;
+    const id=s.offer[index];
+    if(!model.choose(s,id,!inputX() && !inputY())) return;
     const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
     if(evolution){toast=evolutions[evolution];until=s.tick+100;}
+    if(recipes.has(id)){toast=fusionText(id,t).name;until=s.tick+110;}
     track();
     change('match');
   }

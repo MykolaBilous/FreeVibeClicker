@@ -3,7 +3,7 @@ import {actionIcons} from '../../shared/game-icons.js';
 import {stamp} from '../../shared/scene.js';
 import {label} from './catalog.js';
 import {actors,foes,icons,iconIndex,night,relicArt,runeArt,runeIndex} from './sprites.js';
-import {evolved,partner,runes,weapons} from './powers.js';
+import {evolved,partner,recipes,runes,unfused,weapons} from './powers.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
 const backdrop='<rect width="160" height="76" rx="12" fill="#102131"/>';
@@ -33,6 +33,16 @@ export const controls=[
       [icon(runeArt,runeIndex.meteor),label('Небесний молот + Знак мисливця','Sky hammer + Hunter’s mark'),label('Зорепад охоплює вдвічі більшу площу й завдає подвійної шкоди в центрі.','Starfall covers twice the area and deals double damage at the center.')],
       [icon(runeArt,runeIndex.frostRay),label('Крижаний промінь + Броня','Ice ray + Armor'),label('Полярне сяйво пробиває ворогів і перед тобою, і позаду.','Aurora pierces enemies both ahead of you and behind you.')]
     ]},
+  {label:label('Злиття','Fusion'),example:[guideDiagram(backdrop+stamp(icons.icon(0),25,38,40)+
+    '<path d="M49 38h14M56 31v14m58-7h18l-7-7m7 7-7 7" stroke="#ffdb99" stroke-width="4" fill="none"/>'+
+    stamp(icons.icon(4),88,38,40)+'<path d="m145 20 4 13 9 5-9 5-4 13-4-13-9-5 9-5Z" fill="#eca7ff"/>'),
+    label('Арбалет III + Рубін III = Спис полум’я','Crossbow III + Ruby III = Lance of Flame')],rows:[
+    [icon(icons,4),label('Два предмети III рангу','Two rank III items'),label('Доведи будь-які дві навички до III рангу. Підійдуть навіть дві руни. Порядок не має значення.','Raise any two skills to rank III. Even two runes work. The order does not matter.')],
+    [icon(foes,5),label('Фіолетова картка','Purple card'),label('З кожним новим рівнем або відкритою скринею маєш 60% шансу на злиття випадкової пари. Можеш пропустити його й зачекати на іншу пару.','Each level or chest has a 60% chance to offer a random eligible pair. You can skip it and wait for another pairing.')],
+    [icon(icons,0),label('Суперпредмет','Super item'),label('Одна іконка замінить дві. Обидві навички діятимуть далі, а суперпредмет атакуватиме ще й сам кожні 3 с. Кожен складник можна використати лише раз за забіг.','One icon replaces two. You keep both skills and the new item attacks on its own every 3s. Each ingredient can be used once per run.')],
+    [icon(icons,3),label('Арбалет + Блискавка','Crossbow + Lightning'),label('Спис грому пробиває стрій і б’є ще по п’яти найближчих ворогах.','Lance of Thunder pierces a line of foes and strikes the five closest enemies.')],
+    [icon(runeArt,runeIndex.armor),label('Броня + Чаша життя','Armor + Chalice of life'),label('Панцир зцілення вибухає біля цілі, знищує кулі поруч і відновлює 5 здоров’я.','Carapace of Healing blasts the target area, clears nearby orbs and restores 5 health.')]
+  ]},
   {label:label('Здобич','Loot'),example:[guideDiagram(backdrop+stamp(night.icon(0),37,48,52)+
     stamp(foes.icon(5),37,15,27)+'<path d="M72 39h22l-8-8m8 8-8 8" fill="none" stroke="#ffdb99" stroke-width="4"/>'+stamp(foes.icon(5),126,38,55)),
     label('Значок над ворогом гарантує цю нагороду.','An icon above a foe guarantees that drop.')],rows:[
@@ -102,6 +112,35 @@ const effects={
   frostRay:label('Промінь б’є у двох протилежних напрямках.','The beam fires in two opposite directions.')
 };
 const rank=['','I','II','III'];
+// A pair has the same name and effects regardless of acquisition order.
+// Each part supplies a noun, a suffix and the effect it adds to the cast.
+const parts={
+  bolt:[label('Спис','Lance'),null,label('Пробиває стрій.','Pierces a line of foes.')],
+  sickle:[label('Серп','Sickle'),label('жнив','of Harvest'),label('Ріже півколом.','Slashes a wide arc.')],
+  nova:[label('Вінець','Crown'),label('світанку','of Dawn'),label('Б’є по колу.','Hits all around you.')],
+  chain:[label('Жезл','Rod'),label('грому','of Thunder'),label('Б’є по 5 цілях.','Strikes 5 targets.')],
+  meteor:[label('Молот','Hammer'),label('комети','of the Comet'),label('Громить групу ворогів.','Smashes a group of foes.')],
+  frostRay:[label('Призма','Prism'),label('зими','of Winter'),label('4 промені сповільнюють ворогів.','4 rays slow foes.')],
+  ruby:[label('Серце','Heart'),label('полум’я','of Flame'),label('Підпалює на 2 с.','Burns foes for 2s.')],
+  boots:[label('Крила','Wings'),label('бурі','of Storms'),label('Відштовхує ворогів.','Knocks foes back.')],
+  magnet:[label('Вир','Vortex'),label('тяжіння','of Gravity'),label('Притягнуті кристали додають до 40 шкоди.','Draws in gems for up to 40 extra damage.')],
+  sand:[label('Маятник','Pendulum'),label('часу','of Time'),label('Спрацьовує вдвічі частіше.','Fires twice as often.')],
+  hunter:[label('Лук','Bow'),label('прокляття','of Curses'),label('На 2 с цілі стають на 30% вразливішими.','Foes take 30% more damage for 2s.')],
+  armor:[label('Панцир','Carapace'),label('розсіювання','of Dispersal'),label('Знищує кулі поруч.','Clears nearby orbs.')],
+  life:[label('Кубок','Chalice'),label('велета','of Giants'),label('Додає до шкоди 25% твого макс. здоров’я.','Adds 25% of your max health as damage.')],
+  shield:[label('Егіда','Aegis'),label('захисту','of Protection'),label('Дає 0,6 с невразливості.','Grants 0.6s of immunity.')],
+  regen:[label('Джерело','Spring'),label('зцілення','of Healing'),label('Відновлює 5 здоров’я.','Restores 5 health.')],
+  haste:[null,label('вітру','of Wind'),label('Скорочує зарядку ривка на 1 с.','Cuts dash cooldown by 1s.')]
+};
+const detonate=label('Вибух біля цілі.','Blasts the target area.');
+export function fusionText(id,t){
+  const [a,b]=recipes.get(id);
+  const name=t(parts[a][0])+' '+t(parts[b][1]);
+  const effect=(weapons.includes(a)?'':t(detonate)+' ')+t(parts[a][2])+' '+t(parts[b][2]);
+  return {name,effect,ingredients:t(names[a])+'\u00a0III + '+t(names[b])+'\u00a0III'};
+}
+const fusion=label('Злиття','Fusion');
+const unlockFusion=label('Відкриє шанс на злиття','Unlocks a chance to fuse');
 const upgrade=label('Рівень {n} · Обери підсилення','Level {n} · Choose a power');
 const treasure=label('Додатковий вибір','Bonus upgrade');
 const evo=label('Еволюція','Evolution');
@@ -128,6 +167,11 @@ export function dashButton(canvas,t,trigger){
     button.setAttribute('aria-label',t(seconds ? recharging : dashName,{n:seconds}));
   };
 }
+function cardIcon(image,id){
+  const rune=id in runeIndex,index=rune?runeIndex[id]:iconIndex[id],cols=rune?3:4;
+  image.classList.toggle('rune-art',rune);
+  image.style.backgroundPosition=(index%cols*100/(cols-1))+'% '+Math.floor(index/cols)*(rune?100:50)+'%';
+}
 export function choices(canvas,t,choose){
   const pane=element(canvas.parentElement,'section',{id:'ember-pane',hidden:true});
   const title=element(pane,'h2',{id:'ember-title'});
@@ -150,34 +194,49 @@ export function choices(canvas,t,choose){
   const rows=[0,1,2].map(i=>{
     const item=element(list,'button',{type:'button',id:'ember-choice-'+i});
     const image=element(item,'span',{className:'ember-art'});
+    const inset=element(image,'span',{className:'ember-art'});
     const words=element(item,'span');
+    const badge=element(words,'span',{className:'ember-fusion'});
     const name=element(words,'strong'),desc=element(words,'small'),note=element(words,'em');
     item.onclick=event=>{
       const accept=!event.detail || pressed?.button===item;
       pressed=null;
       if(accept) choose(i);
     };
-    return {item,image,name,desc,note};
+    return {item,image,inset,badge,name,desc,note};
   });
   return (s,enabled)=>{
     pane.hidden=!s.offer.length;
     if(pane.hidden){pressed=null;return;}
     title.textContent=t(s.reward==='chest'?treasure:upgrade,{n:s.level});
-    rows.forEach(({item,image,name,desc,note},i)=>{
+    const ready=unfused(s).length>0;
+    rows.forEach(({item,image,inset,badge,name,desc,note},i)=>{
       item.disabled=!enabled;
-      const id=s.offer[i],rune=id in runeIndex,icon=rune?runeIndex[id]:iconIndex[id];
+      const id=s.offer[i],ingredients=recipes.get(id);
+      item.dataset.fusion=String(!!ingredients);
+      badge.hidden=inset.hidden=!ingredients;
+      cardIcon(image,ingredients?.[0]??id);
+      if(ingredients){
+        const text=fusionText(id,t);
+        item.dataset.evolution='false';
+        cardIcon(inset,ingredients[1]);
+        badge.textContent=t(fusion);
+        name.textContent=text.name;
+        desc.textContent=text.effect;
+        note.hidden=false;
+        note.textContent=text.ingredients;
+        return;
+      }
       const w=weapons.includes(id) ? id : weapons[runes.indexOf(id)];
       const r=partner(w);
       const now=w && !evolved(s,w) && s.skills[w]+(id===w)===3 && s.skills[r]+(id===r)>0;
       item.dataset.evolution=String(!!now);
-      image.classList.toggle('rune-art',rune);
-      const cols=rune?3:4;
-      image.style.backgroundPosition=(icon%cols*100/(cols-1))+'% '+Math.floor(icon/cols)*(rune?100:50)+'%';
       name.textContent=now ? t(evolutions[w]) : t(names[id])+' '+(rank[s.skills[id]+1] ?? '');
       desc.textContent=t(now?effects[w]:info[id]);
-      note.hidden=!w;
-      if(w) note.textContent=now ? t(evo)+' · '+t(names[id]) :
-        t(pair)+' · '+t(names[id===w?r:w])+(id===r?' III':'');
+      const merge=ready && s.skills[id]===2;
+      note.hidden=!w && !merge;
+      note.textContent=now ? t(evo)+' · '+t(names[id]) : merge ? t(unlockFusion) :
+        w ? t(pair)+' · '+t(names[id===w?r:w])+(id===r?' III':'') : '';
     });
   };
 }

@@ -7,6 +7,34 @@ export const powerTimers={meteor:0,frostRay:0};
 export const blazeTime=6*60;
 export const consumables=['heal','storm','vacuum','frost','blaze'];
 
+// Use one canonical ID per pair, independent of pickup order. Keep the
+// original ranks for inherited attacks, stat bonuses and relic milestones.
+export const recipes=new Map();
+for(const [i,a] of skills.entries()){
+  for(const b of skills.slice(i+1)) recipes.set(a+'+'+b,[a,b]);
+}
+export const fusionDelay=180;
+export const unfused=s=>skills.filter(id=>s.skills[id]===3 &&
+  !s.fusions.some(f=>recipes.get(f.id).includes(id)));
+export function availableFusions(s){
+  const free=unfused(s);
+  const pairs=[];
+  for(const [i,a] of free.entries()) for(const b of free.slice(i+1)) pairs.push(a+'+'+b);
+  return pairs;
+}
+export function validFusions(s){
+  if(!Array.isArray(s.fusions) || s.fusions.length>skills.length/2) return false;
+  const used=new Set();
+  for(const f of s.fusions){
+    if(!recipes.has(f?.id) || !Number.isInteger(f.cooldown) || f.cooldown<0 || f.cooldown>fusionDelay) return false;
+    for(const id of recipes.get(f.id)){
+      if(used.has(id) || s.skills[id]!==3) return false;
+      used.add(id);
+    }
+  }
+  return true;
+}
+
 export function offer(s,source,random){
   const pool=skills.filter(id=>s.skills[id]<3);
   const draw=list=>list[Math.floor(random(s)*list.length)];
@@ -15,6 +43,8 @@ export function offer(s,source,random){
     const fresh=weapons.filter(id=>!s.skills[id]);
     if(fresh.length) cards.push(draw(fresh));
   }
+  const pairs=availableFusions(s);
+  if(pairs.length && random(s)<.6) cards.push(draw(pairs));
   // Two tickets per skill plus one for a known skill, regardless of rank.
   // Remove every ticket for a card once it appears in the current draft.
   const tickets=[...pool,...pool,...pool.filter(id=>s.skills[id])];

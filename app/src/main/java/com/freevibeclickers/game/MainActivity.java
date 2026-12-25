@@ -177,6 +177,7 @@ public final class MainActivity extends Activity {
                     case "/shared/canvas-session.js":
                     case "/games/ember/art.js":
                     case "/games/ember/catalog.js":
+                    case "/games/ember/fusion.js":
                     case "/games/ember/markup.js":
                     case "/games/ember/model.js":
                     case "/games/ember/horde.js":

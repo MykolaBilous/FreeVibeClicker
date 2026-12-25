@@ -1,6 +1,8 @@
 import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,blazeTime,consumables,evolved,extraWeapons,offer,powerTimers,skills,weapons} from './powers.js';
+import {applySkill,availableFusions,blazeTime,consumables,evolved,extraWeapons,offer,powerTimers,recipes,
+  skills,validFusions,weapons} from './powers.js';
+import {fireFusions} from './fusion.js';
 import {bossPhase,edge,enemyLimit,horde,period,populate,prepare,radius,random,speed} from './horde.js';
 export {blazeTime,evolved,partner,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
@@ -44,7 +46,7 @@ export function equip(collection,id){
 // idempotent, including restored games and the final tick before a loss.
 export function achievements(s,collection){
   const stats=s.stats;
-  const evolutions=weapons.filter(id=>evolved(s,id)).length;
+  const evolutions=weapons.filter(id=>evolved(s,id)).length+s.fusions.length;
   const values={fang:s.kills,spur:Math.floor(stats.run/60),feather:Math.floor(stats.best/60),
     lens:s.skills.bolt,hammer:stats.knights,crown:evolutions,cup:s.kills,
     lantern:stats.shrines,totem:weapons.filter(id=>s.skills[id]).length,
@@ -78,6 +80,7 @@ export function migrate(campaign){
     if(s?.generator!==generator) return;
     s.difficulty??=difficulty(s.size,stage);
     s.relics??=[];
+    s.fusions??=[];
     s.stats??={};
     if(typeof s.stats!=='object' || !s.skills || typeof s.skills!=='object') return;
     // The original maps contained exactly six of each pickup. Convert their
@@ -100,7 +103,7 @@ const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 const bound=n=>clamp(n,-edge,edge);
 export function create(size,seed,stage){
   const s={size,seed,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
-    difficulty:difficulty(size,stage),stats:runStats(),relics:[],...timers,
+    difficulty:difficulty(size,stage),stats:runStats(),relics:[],fusions:[],...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
     skills:Object.fromEntries(skills.map(id=>[id,Number(id==='bolt')])),
     enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
@@ -158,9 +161,12 @@ function levelUp(s){
 }
 export function choose(s,id,regrip=false){
   if(!s.offer.includes(id) || lost(s) || s.won) return false;
+  if(recipes.has(id)){
+    if(!availableFusions(s).includes(id)) return false;
+    s.fusions.push({id,cooldown:0});
+  }else if(!applySkill(s,id)) return false;
   s.offer=[];
   s.reward='';
-  applySkill(s,id);
   if(regrip) s.guard=Math.max(s.guard,30);
   if(has(s,'horn')) s.horn=true;
   if(s.bonusDraft){s.bonusDraft=false;offer(s,'chest',random);}
@@ -200,7 +206,7 @@ function strike(s,e,base,events){
   const execute=has(s,'fang') && e.hp<=.4*e.max;
   const crush=has(s,'hammer') && (boss || e.kind==='iron');
   const hunter=boss || e.elite ? 1+.12*s.skills.hunter : 1;
-  let damage=Math.round(base*hunter*(1+.23*s.skills.ruby)*(execute?1.35:1)*(crush?1.22:1));
+  let damage=Math.round(base*hunter*(1+.23*s.skills.ruby)*(execute?1.35:1)*(crush?1.22:1)*(e.exposed>s.tick?1.3:1));
   if(boss){
     const phase=bossPhase(e);
     const gate=Math.floor(e.max*(3-phase)/3);
@@ -228,6 +234,7 @@ function burst(s,events,r){
 function weaponsFire(s,events){
   const k=s.skills;
   const rate=1+k.sand*.16;
+  if(s.fusions.length) fireFusions(s,events,nearest,strike);
   if(--s.bolt<=0){
     const target=nearest(s,s,has(s,'lens')?344:248);
     if(target){
@@ -289,7 +296,7 @@ function hurt(s,damage,events){
     }
     return;
   }
-  if(s.guard) return;
+  if(s.guard || s.aegis>s.tick) return;
   s.guard=has(s,'feather')?62:44;
   if(s.shield){
     s.shield=0;
@@ -405,7 +412,7 @@ function pursue(s,events){
     }else{
       const ranged=kind==='witch' || kind==='archer';
       const pace=(e.elite?1.21:speed[kind])*(1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty)*
-        (ranged && d<158?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):s.frost>0?.46:1);
+        (ranged && d<158?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
       const weave=kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
         kind==='spider' ? .94*Math.sin(s.tick*.028+e.id) : 0;
       e.x+=pace*(dx+dy*weave);
@@ -573,14 +580,19 @@ export function canResume(s){
     [s.stats.run,s.stats.streak,s.stats.best,s.stats.wolves,s.stats.knights,s.stats.blocks,s.stats.gems,
       s.stats.shrines,s.stats.chests,s.stats.bosses].every(count) &&
     [s.seed,s.random,s.tick,s.level,s.hints,s.hits,s.xp,s.points,s.kills,s.serial,s.guard,s.shield].every(count) &&
+    (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain,s.meteor,s.frostRay].every(finite) &&
-    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && s.skills.bolt>0 &&
+    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && s.skills.bolt>0 && validFusions(s) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
-    s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || consumables.includes(id)) &&
+    s.offer.filter(id=>recipes.has(id)).length<=1 &&
+    s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || consumables.includes(id) ||
+      recipes.has(id) && availableFusions(s).includes(id)) &&
     [s.enemies,s.gems,s.items,s.hazards,s.bolts].every(list=>Array.isArray(list) && list.every(point)) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&
+      (e.exposed===undefined || count(e.exposed)) && (e.chilled===undefined || count(e.chilled)) &&
+      (e.burning===undefined || count(e.burning)) &&
       (!e.loot || e.loot==='shrine' || e.loot==='chest')) &&
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
     s.items.every(item=>['chest','shrine','ember'].includes(item.kind) ||

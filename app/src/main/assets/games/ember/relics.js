@@ -12,7 +12,7 @@ export const relics={
     label('Арбалет бачить ціль на 39% далі. Стріли летять довше.','Crossbow targeting range increases by 39%. Bolts fly farther.')],
   hammer:[label('Громовий молот','Thunder hammer'),label('Здолай 24 важких лицарів.','Defeat 24 heavy knights.'),
     label('+22% шкоди по лицарях і босах.','Deal 22% more damage to knights and bosses.')],
-  crown:[label('Крижана корона','Frost crown'),label('Отримай першу еволюцію.','Evolve a weapon.'),
+  crown:[label('Крижана корона','Frost crown'),label('Отримай еволюцію зброї або злиття.','Evolve a weapon or fuse two items.'),
     label('Кожні 10 секунд сповільнює звичайних ворогів на 54% на 1,8 секунди.','Every 10 seconds, slow regular enemies by 54% for 1.8 seconds.')],
   cup:[label('Багряна чаша','Crimson chalice'),label('Здолай 650 ворогів.','Defeat 650 enemies.'),
     label('Відновлюй 4 здоров’я за кожні 30 переможених ворогів.','Recover 4 health for every 30 kills.')],
@@ -30,7 +30,7 @@ export const relics={
     label('Один раз за забіг повертає до життя із 30 здоров’я.','Revive with 30 health once per run.')],
   horn:[label('Ріг варти','Watch horn'),label('Досягни 18-го рівня мисливця.','Reach hunter level 18.'),
     label('Після вибору підсилення відштовхує ворогів поблизу, крім боса й тих, що роблять ривок.','After an upgrade, push back nearby enemies except the boss and charging foes.')],
-  moon:[label('Місячний клинок','Moon blade'),label('Отримай 3 еволюції.','Evolve 3 weapons.'),
+  moon:[label('Місячний клинок','Moon blade'),label('Здійсни загалом 3 еволюції зброї чи злиття.','Reach a total of 3 weapon evolutions or fusions.'),
     label('Від початку забігу тебе прикриває додаткове лезо на ближній орбіті.','An extra blade orbits close to you from the start of the run.')],
   compass:[label('Зоряний компас','Star compass'),label('Переможи після 8 хвиль.','Win after 8 waves.'),
     label('Кожен п’ятий кристал дає подвійний досвід.','Every fifth crystal grants double experience.')]

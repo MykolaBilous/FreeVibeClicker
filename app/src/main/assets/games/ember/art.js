@@ -1,5 +1,6 @@
 import {fit} from '../../shared/canvas-session.js';
 import {sprites,skillKey} from './sprites.js';
+import {recipes} from './powers.js';
 import {blades,blazeTime,bossPhase,dashTime,edge,evolved,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
 import {language} from '../../shared/locale.js';
 
@@ -10,7 +11,8 @@ const nightArt={slug:'night0',spider:'night1',archer:'night2',boar:'night3',
 const passives=skills.filter(id=>!weapons.includes(id));
 const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58';
 export function painter(canvas,redraw,reduced){
-  const {cache,dispose}=sprites(redraw);
+  const {cache,fusionIcon,dispose}=sprites(redraw);
+  const fusedSlots=new Map();
   let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,trees=[];
   const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
   function resize(){
@@ -25,6 +27,7 @@ export function painter(canvas,redraw,reduced){
   }
   function reset(s){
     cx=s.x;cy=s.y;
+    fusedSlots.clear();
     trees=scenery(s.seed).filter(t=>s.items.every(i=>(i.x-t.x)**2+(i.y-t.y)**2>95**2));
     resize();
   }
@@ -162,13 +165,15 @@ export function painter(canvas,redraw,reduced){
           disk(x,y,62,'#8133c851','#ffe5ad',2);
           for(let i=0;i<6;i++) disk(x+62*Math.cos(i*tau/6+cycle*.038),y+62*Math.sin(i*tau/6+cycle*.038),4,'#fffdd6');
         }
-      }else if(s.frost>0) drawImage('ice',x,y,size*1.3);
+      }else if(s.frost>0 || e.chilled>s.tick) drawImage('ice',x,y,size*1.3);
       if(e.rush>0 && e.rush<=22 && !reduced.matches){
         ctx.globalAlpha=.28;
         drawImage(index+(e.face<0?'L':''),x-e.dx*4,y+dy-e.dy*4,size,height);
         ctx.globalAlpha=1;
       }
       drawImage(index+(e.face<0?'L':''),x,y+dy,size,height);
+      if(e.burning>s.tick) drawImage('flame',x-size*.26,y+size*.12,16,22);
+      if(e.exposed>s.tick) disk(x,y,12,null,'#edacff',2);
       if(e.venom>=s.tick) disk(x+size*.31,y+size*.24,3.5,'#adff4a','#325122');
       if(e.hit) drawImage('gold',x,y,size*.79);
       if(e.elite){
@@ -222,6 +227,7 @@ export function painter(canvas,redraw,reduced){
     ctx.beginPath();ctx.ellipse(x,y+19,23,8,0,0,tau);
     ctx.strokeStyle='#67ffaac4';ctx.lineWidth=1.7;ctx.stroke();
     if(s.shield) disk(x,y,35,'#5cf6fa1a','#86fdff',2);
+    if(s.aegis>s.tick) disk(x,y,40,'#b652f62e','#f3baff',3);
     if(s.guard && !reduced.matches && s.tick%9<4) ctx.globalAlpha=.55;
     drawImage('actor'+f+(s.face<0?'L':''),x,y-8,81);
     ctx.globalAlpha=1;
@@ -274,6 +280,24 @@ export function painter(canvas,redraw,reduced){
         if(!reduced.matches) for(let i=0;i<(e.fatal?9:4);i++){
           const x=e.x+Math.cos(i*2.4)*p*(19+i*2),y=e.y+Math.sin(i*2.4)*p*(24+i)-12*p;
           disk(x,y,r*2.7,color);
+        }
+      }else if(e.kind==='lance'){
+        line(e.x,e.y,e.tx,e.ty,'#b94aff66',23*r);
+        line(e.x,e.y,e.tx,e.ty,'#e5a2ff',8*r);
+        line(e.x,e.y,e.tx,e.ty,'#fff8cd',3*r);
+        drawImage('violet',e.tx,e.ty,64*r);
+      }else if(e.kind==='radiance' || e.kind==='sweep'){
+        const a=e.angle??0,half=e.kind==='sweep'?tau/4:tau/2;
+        const radius=e.r*(reduced.matches?1:1-r*r*r);
+        ctx.beginPath();ctx.arc(e.x,e.y,radius,a-half,a+half);
+        ctx.strokeStyle='#b651ff88';ctx.lineWidth=21*r;ctx.stroke();
+        ctx.strokeStyle='#ffdcff';ctx.lineWidth=4*r;ctx.stroke();
+        const count=half===tau/4?6:12;
+        if(!reduced.matches) for(let i=0;i<count;i++){
+          const b=a-half+(i+.5)*2*half/count,dx=Math.cos(b),dy=Math.sin(b);
+          const x=e.x+dx*radius,y=e.y+dy*radius;
+          line(x-dx*14*r,y-dy*14*r,x+dx*14*r,y+dy*14*r,'#ffe8a7',3*r);
+          line(x-dy*6*r,y+dx*6*r,x+dy*6*r,y-dx*6*r,'#fff',2*r);
         }
       }else if(e.kind==='frostRay'){
         line(e.x,e.y,e.tx,e.ty,'#46d5ff5a',21*r);
@@ -366,22 +390,33 @@ export function painter(canvas,redraw,reduced){
     // Keep all six weapons and ten passives clear of the mode and dash buttons.
     const slot=Math.min(34,(w-(s.endless?58:136))/weapons.length);
     const small=Math.min(24,(w-118)/passives.length);
+    // One emblem takes the first ingredient's place. The other slot closes.
+    if(fusedSlots.size!==s.fusions.length*2){
+      for(const {id} of s.fusions){
+        const [a,b]=recipes.get(id);
+        fusedSlots.set(a,id);fusedSlots.set(b,null);
+      }
+    }
     let num=0;
     for(const id of weapons){
-      if(!s.skills[id]) continue;
+      const fused=fusedSlots.get(id);
+      if(!s.skills[id] || fused===null) continue;
       const x=49+(num+.5)*slot,y=h-30,side=slot-3;
+      num++;
+      if(fused){drawImage(fusionIcon(fused,recipes.get(fused)),x,y,side);continue;}
       ctx.fillStyle=evolved(s,id)?amber:'#547370';ctx.fillRect(x-side/2,y-side/2,side,side);
       drawImage(skillKey(id),x,y,side-3);
       for(let i=0;i<s.skills[id];i++) disk(x+(i-1)*side*.26,y+side*.41,2.3,amber,'#191428');
-      num++;
     }
     num=0;
     for(const id of passives){
-      if(!s.skills[id]) continue;
+      const fused=fusedSlots.get(id);
+      if(!s.skills[id] || fused===null) continue;
       const x=8+(num+.5)*small,y=h-64;
+      num++;
+      if(fused){drawImage(fusionIcon(fused,recipes.get(fused)),x,y,small-1);continue;}
       drawImage(skillKey(id),x,y,small-3);
       for(let i=0;i<s.skills[id];i++) disk(x-5+5*i,y+small*.36,1.8,mint,'#191428');
-      num++;
     }
     for(const [i,id] of s.relics.entries()){
       const x=11+(passives.length+i+.5)*small,y=h-64,r=small*.46;

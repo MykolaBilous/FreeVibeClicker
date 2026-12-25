@@ -64,8 +64,23 @@
   border-radius:8px; border:1px solid #ffdba14d;
 }
 .ember-art.rune-art { background-image:url("runes.webp"); background-size:300% 200%; }
+#ember-pane button[data-fusion=true] {
+  background:linear-gradient(110deg,#503072,#291c42 85%); border-color:#e6aaff;
+}
+#ember-pane [data-fusion=true] strong { color:#fff2bf; }
+#ember-pane [data-fusion=true] em { color:#eacbff; text-wrap:balance; }
+#ember-pane .ember-fusion {
+  display:block; color:#edb6ff; font:800 .68rem/1.25 system-ui;
+  text-transform:uppercase; letter-spacing:.12em; margin-bottom:2px;
+}
+[data-fusion=true] > .ember-art { position:relative; border:2px solid #e8acff; }
+.ember-art > .ember-art {
+  position:absolute; width:64%; height:64%; margin:0; bottom:-9%; right:-9%;
+  border:2px solid #ffe4af; border-radius:50%;
+}
 #ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-tasks { visibility:hidden; }
 @media (orientation:landscape) and (max-height:520px) {
+  #ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-readout { visibility:hidden; }
   #ember-pane { width:min(96%,820px); padding:9px; }
   #ember-pane > div { grid-template-columns:repeat(3,1fr); }
   #ember-pane button { display:block; padding:8px; text-align:center; font-size:.9rem; }
