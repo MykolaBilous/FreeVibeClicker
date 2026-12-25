@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="games/ember/style.css?v=5">
 <link rel="stylesheet" href="games/skyfleet/style.css?v=4">
 <link rel="stylesheet" href="games/nectar/style.css?v=1">
+<link rel="stylesheet" href="games/jigsaw/style.css?v=1">
 <link rel="stylesheet" href="tycoon/studio.css?v=9">
 <link rel="stylesheet" href="winter/pass.css?v=7">
 <style>.booting body{visibility:hidden}</style>
@@ -20,7 +21,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 17; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 18; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -39,6 +40,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('games/bastion/', 'adventure art effects locales model session view');
   modules('games/ember/', 'art catalog horde markup model powers relics session sprites');
   modules('games/grove/', 'art catalog model session');
+  modules('games/jigsaw/', 'art catalog locales model session view');
   modules('games/nectar/', 'art catalog liquid model session view');
   modules('games/orbit/', 'art catalog formations guide model session');
   modules('games/reef/', 'art catalog model session');

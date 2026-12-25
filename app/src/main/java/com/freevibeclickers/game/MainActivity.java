@@ -100,6 +100,10 @@ public final class MainActivity extends Activity {
                     case "/games/ember/skills.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
+                    case "/games/jigsaw/cover.webp":
+                    case "/games/jigsaw/woodland.webp":
+                    case "/games/jigsaw/voyage.webp":
+                    case "/games/jigsaw/wonders.webp":
                     case "/games/skyfleet/cover.webp":
                     case "/games/skyfleet/actors.webp":
                     case "/games/skyfleet/bridge.webp":
@@ -143,6 +147,7 @@ public final class MainActivity extends Activity {
                     case "/winter/pass.css":
                     case "/games/ember/style.css":
                     case "/games/nectar/style.css":
+                    case "/games/jigsaw/style.css":
                     case "/games/skyfleet/style.css":
                     case "/style.css": mimeType = "text/css"; break;
                     case "/tycoon/art.js":
@@ -223,6 +228,12 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/model.js":
                     case "/games/sudoku/view.js":
                     case "/games/sudoku/session.js":
+                    case "/games/jigsaw/art.js":
+                    case "/games/jigsaw/catalog.js":
+                    case "/games/jigsaw/locales.js":
+                    case "/games/jigsaw/model.js":
+                    case "/games/jigsaw/session.js":
+                    case "/games/jigsaw/view.js":
                     case "/games/bastion/art.js":
                     case "/games/bastion/locales.js":
                     case "/games/bastion/adventure.js":

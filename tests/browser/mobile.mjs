@@ -135,8 +135,9 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 14);
-  for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar']]) {
+  assert.equal((await results()).length, 15);
+  for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar'],
+    ['пазли','jigsaw'],['jigsaw','jigsaw']]) {
     await page.fill('#search',query);
     assert.deepEqual(await results(),[id]);
   }
@@ -2156,7 +2157,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'color-bastion', 'ember', 'skyfleet', 'nectar',
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'jigsaw', 'color-bastion', 'ember', 'skyfleet', 'nectar',
     'reef', 'grove', 'orbit', 'starpaws',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
@@ -2718,7 +2719,7 @@ async function tapReef(page,state,action){
 }
 
 for (const locale of ['uk-UA','en-US']) {
-  test('Ember Watch, Last Legion and Nectar show illustrated controls in both orientations · '+locale,async t=>{
+  test('Ember Watch, Last Legion, Nectar and Jigsaw show illustrated controls in both orientations · '+locale,async t=>{
     const portrait={width:320,height:568}, landscape={width:568,height:320};
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,
       deviceScaleFactor:2,reducedMotion:'reduce'});
@@ -2728,9 +2729,10 @@ for (const locale of ['uk-UA','en-US']) {
     page.on('pageerror',e=>errors.push(e.message));
     page.on('response',r=>{if(r.status()>=400) errors.push(r.url());});
     await page.goto(origin+'/index.html');
-    for (const id of ['ember','skyfleet','nectar']) {
+    for (const id of ['ember','skyfleet','nectar','jigsaw']) {
       const card=page.locator('[data-game='+id+']');
       await page.setViewportSize(portrait);
+      if(id==='jigsaw') assert.equal(await card.locator('h2').innerText(),uk?'Пазли':'Jigsaw Puzzles');
       const cover=card.locator('img.game-cover');
       assert.ok(await cover.evaluate(async img=>{await img.decode();return img.naturalWidth>=320;}));
       assert.equal(/[а-яіїєґ]/i.test(await cover.getAttribute('alt')),uk,id);
@@ -4246,7 +4248,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),14);
+  assert.equal(await cards.count(),15);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');
@@ -4341,4 +4343,153 @@ test('WebView update isolates old modules and recovers incomplete Orbit and Reef
     await page.waitForSelector('#menu');
   }
   assert.deepEqual(errors,[]);
+});
+
+async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
+  const {layout}=await import('../../app/src/main/assets/games/jigsaw/art.js');
+  const page=await browser.newPage({locale,viewport,
+    isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  t.after(()=>assert.deepEqual(errors,[]));
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:jigsaw:v1')));
+  const ready=()=>page.waitForSelector('#jigsaw-board[aria-busy=false]');
+  const launch=async(tab='#campaign-tab')=>{
+    await page.tap('#play-jigsaw');
+    await page.tap(tab);
+    await page.tap('#start-mode');
+    await ready();
+  };
+  await page.goto(origin+'/index.html');
+  const client=await page.context().newCDPSession(page);
+  const touch=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const board=async size=>{
+    const {x,y,width,height}=await page.locator('#jigsaw-board').boundingBox();
+    const {slots,cells,arrows}=layout(width,height,size);
+    const point=p=>({x:x+p.x,y:y+p.y});
+    const tap=p=>page.touchscreen.tap(x+p.x,y+p.y);
+    return {
+      capacity:slots.length,
+      nextPage:()=>tap(arrows[1]),
+      select:()=>tap(slots[0]),
+      drop:id=>tap(cells[id]),
+      async drag(id){
+        const from=point(slots[0]),to=point(cells[id]);
+        await touch('touchStart',[from]);
+        await touch('touchMove',[{x:(from.x+to.x)/2,y:(from.y+to.y)/2}]);
+        await touch('touchMove',[to]);
+        await touch('touchEnd',[]);
+      }
+    };
+  };
+  return {page,read,launch,ready,board};
+}
+
+test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap placement',async t=>{
+  const {page,read,launch,ready,board}=await jigsawGame(t);
+  await launch();
+  const start=(await read()).boards[1];
+  assert.equal(start.tray.length,9);
+  await page.tap('#jigsaw-preview');
+  assert.equal(await page.getAttribute('#jigsaw-preview','aria-pressed'),'true');
+  await page.tap('#jigsaw-preview');
+  assert.equal(await page.getAttribute('#jigsaw-preview','aria-pressed'),'false');
+  assert.deepEqual((await read()).boards[1],start);
+  const portrait=await board(start.size);
+  await portrait.nextPage();
+  const piece=start.tray[portrait.capacity];
+  await portrait.drag(piece);
+  const saved=(await read()).boards[1];
+  assert.deepEqual(saved.tray,start.tray.filter(id=>id!==piece));
+  assert.equal(await page.innerText('#goal-count'),'1 / 9');
+  await page.click('#pause');
+  await page.tap('#leave');
+  await page.reload();
+  await launch();
+  await page.setViewportSize({width:640,height:320});
+  await page.waitForFunction(()=>{
+    const c=document.querySelector('#jigsaw-board');
+    return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
+  });
+  assert.deepEqual((await read()).boards[1],saved);
+  const landscape=await board(saved.size);
+  await page.tap('#hint');
+  assert.equal((await read()).boards[1].hints,1);
+  await landscape.drop(saved.tray[0]);
+  assert.equal(await page.innerText('#goal-count'),'2 / 9');
+  for(const id of saved.tray.slice(1)){
+    await landscape.select();
+    await landscape.drop(id);
+  }
+  await page.waitForSelector('#victory-stars');
+  assert.equal(await page.locator('#victory-stars .earned').count(),2);
+  const won=await read();
+  assert.equal(won.stars[1],2);
+  assert.equal(won.completed,1);
+  assert.equal(won.boards[1],undefined);
+  await page.tap('#resume');
+  await ready();
+  assert.notEqual((await read()).boards[2].picture,start.picture);
+  assert.equal(await page.innerText('#goal-count'),'0 / 9');
+});
+
+test('Jigsaw record mode returns misplaced pieces and ends the run at the mistake limit',async t=>{
+  const {page,read,launch,ready,board}=await jigsawGame(t,'en-US');
+  await launch('#record-tab');
+  const {size,tray}=(await read()).recordRun.board;
+  const game=await board(size);
+  const wrongCorner=tray[0]<size*size/2 ? size*size-1 : 0;
+  assert.ok(await page.isDisabled('#hint'));
+  for(let i=1;i<=size;i++){
+    await game.drag(wrongCorner);
+    if(i<size){
+      const next=(await read()).recordRun.board;
+      assert.equal(next.mistakes,i);
+      assert.deepEqual(next.tray,tray);
+    }
+  }
+  await page.waitForSelector('#loss-exit');
+  assert.equal((await read()).recordRun,undefined);
+  await page.click('#resume');
+  await ready();
+  assert.equal((await read()).recordRun.board.mistakes,0);
+});
+
+test('Jigsaw builder preserves a chosen picture and a zero seed through resume and restart',async t=>{
+  const {page,read,ready,board}=await jigsawGame(t,'en-US',{width:320,height:568});
+  // Older WebViews must still draw the frame and tray after reopening a save.
+  await page.addInitScript(()=>{CanvasRenderingContext2D.prototype.roundRect=undefined;});
+  await page.tap('#play-jigsaw');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  await page.tap('#size-grid [value="8"]');
+  await page.tap('#jigsaw-image-13 + span');
+  assert.ok(await page.isChecked('#jigsaw-image-13'));
+  assert.ok(await page.locator('#free-options').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.fill('#seed-input','0');
+  await page.tap('#start-mode');
+  await ready();
+  const initial=(await read()).free;
+  assert.equal(initial.size,8);
+  assert.equal(initial.picture,13);
+  assert.equal(initial.seed,0);
+  const game=await board(initial.size);
+  await game.select();
+  await game.drop(initial.tray[0]);
+  const saved=(await read()).free;
+  assert.deepEqual(saved.tray,initial.tray.slice(1));
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.reload();
+  await page.tap('#play-jigsaw');
+  await page.tap('#resume-free');
+  await ready();
+  assert.deepEqual((await read()).free,saved);
+  await page.tap('#pause');
+  await page.tap('#restart');
+  await page.tap('#confirm-replace');
+  await ready();
+  assert.deepEqual((await read()).free,initial);
 });

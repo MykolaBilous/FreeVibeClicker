@@ -38,7 +38,7 @@ export function canvasSession(context, game) {
     freeReadout:freeRun ? freeBest : undefined,
     markup:{
       title, sizeLabel:game.sizeLabel, resumeLabel:freeRun ? 'Продовжити' : 'Продовжити збережену гру',
-      freeRun, freeFields:game.freeDescription ? `<p id="free-description">${game.freeDescription}</p>` : '',
+      freeRun, freeFields:game.freeFields ?? (game.freeDescription ? `<p id="free-description">${game.freeDescription}</p>` : ''),
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
       actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,newFree:game.newFree,
       tasks:progressTask('goal',game.goal,game.icon)+
@@ -57,8 +57,8 @@ export function canvasSession(context, game) {
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
     seedLabel:'Сід: {seed}',createTitle:freeRun ? game.newFree : 'Створити нову гру',replaceTitle:'Створити нову гру?',
     winTitle:game.win,
-    openCampaign,openFree,hasMoves:()=>!!state.moves,
-    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
+    openCampaign,openFree,readFreeOptions:game.readFreeOptions,hasMoves:()=>!!state.moves,
+    restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed,state.options),
     hint(){
       if (view.hint()!==false) change('hint');
     }
@@ -86,7 +86,8 @@ export function canvasSession(context, game) {
       seed:state.seed,status:view.status()});
     if(!state.endless){
       shell.progress('goal',...model.progress(state));
-      shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
+      const limit=model.limit(state);
+      shell.get('rating-count').textContent = model.cost(state)+(limit==null ? '' : ' / '+limit);
     }
     view.sync();
   }
@@ -143,11 +144,11 @@ export function canvasSession(context, game) {
     start(campaign.boards[n]);
   }
 
-  function openFree(size,fresh,seed) {
+  function openFree(size,fresh,seed,options) {
     level = null;
     if (fresh || !playable(campaign.free)) {
       seed ??= freshSeed(campaign.free?.seed);
-      campaign.free=freeRun ? model.createFree(seed) : model.create(size,seed);
+      campaign.free=freeRun ? model.createFree(seed) : model.create(size,seed,undefined,options);
     }
     start(campaign.free);
   }

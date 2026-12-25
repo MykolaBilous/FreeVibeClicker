@@ -11,6 +11,7 @@ import {shopEnglish} from '../games/shop/locales.js';
 import {cubeEnglish} from '../games/arrow-cube/locales.js';
 import {coverSvg as sudokuCoverSvg} from '../games/sudoku/art.js';
 import {sudokuEnglish} from '../games/sudoku/locales.js';
+import {jigsaw} from '../games/jigsaw/catalog.js';
 import {bastionEnglish} from '../games/bastion/locales.js';
 export const games=[{id:'arrow-cube',genre:'puzzle',title:'Куб стрілок',description:'Розплутуй лінії, щоб звільнити червону стрілку.',cover:'cover.webp',alt:'Куб із чорними ламаними стрілками й червоною ціллю на сітці',resources:cubeEnglish,load:()=>import('../cube-session.js')}];
 games.push({
@@ -23,6 +24,7 @@ games.push({
   description:'Заповнюй клітинки цифрами без повторів у рядках, стовпцях і блоках.',
   coverSvg:sudokuCoverSvg, resources:sudokuEnglish, load:()=>import('../games/sudoku/session.js')
 });
+games.push(jigsaw);
 games.push({
   id:'color-bastion', genre:'arcade', title:'Кольоровий бастіон',
   description:'Обороняй бастіон: стріляй із баштової гармати кольоровими снарядами та підривай колони з трьох і більше.',
