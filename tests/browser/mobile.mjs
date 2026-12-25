@@ -2940,15 +2940,24 @@ for(const locale of ['uk-UA','en-US']){
     const side=locale==='uk-UA' ? .28 : .72;
     const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,
       touchPoints:type==='touchEnd' ? [] : [{x:x*viewport.width,y:viewport.height*.65,id:1}]});
+    // Chrome can defer a continuous pointermove to its next real frame even after
+    // CDP acknowledges the touch. Start the simulated hold when the board receives it.
+    await field.evaluate(el=>{
+      el.addEventListener('pointermove',e=>{window.legionTouchX=e.clientX;});
+    });
+    const move=async x=>{
+      await touch('touchMove',x);
+      await page.waitForFunction(px=>Math.abs(window.legionTouchX-px)<1,x*viewport.width,{polling:10});
+    };
     // Keep one finger down across the wave boundary, steer to one barrel and back.
     await touch('touchStart',.5);
     await page.clock.runFor(850);
     assert.equal(await field.getAttribute('data-phase'),'battle');
     assert.equal(await field.getAttribute('data-wave'),'2');
     assert.equal(await page.locator('#legion-upgrade').count(),0);
-    await touch('touchMove',side);
+    await move(side);
     await page.clock.runFor(1650);
-    await touch('touchMove',.5);
+    await move(.5);
     await page.clock.runFor(320);
     assert.equal(await field.getAttribute('data-aim'),'50');
     await touch('touchEnd');
