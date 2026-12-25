@@ -1,7 +1,7 @@
 import {fit} from '../../shared/canvas-session.js';
 import {createArt} from './art.js';
 import {aimRadius,barrel,bossDepth,castTime,clamp,dodgeTime,fighting,guarded,holdTime,interval,maxArchers,
-  perks,ranks as formationLayout,warningProgress,weaponAim,weaponBarrel} from './model.js';
+  perks,ranks as formationLayout,threatened,warningProgress,weaponAim,weaponBarrel} from './model.js';
 
 const ivory='#fff3cf',gold='#f8cc77',ink='#17130ff0';
 const accents=['#ffcf52','#72ecff','#ff8563'];
@@ -218,12 +218,6 @@ export function painter(canvas,reduced,refresh){
     if(power){
       image(art.embers,x-size*.32,y-size*.26,size*power);
       image(art.flare,x-size*.32,y-size*.26,size*power*.7);
-      const radius=b.radius*span;
-      const px=X(b.mark),py=near+soldier*.43;
-      image(b.attack<=dodgeTime ? art.ward : art.curse,px,py,radius*2.44,radius*1.7);
-      c.fillStyle='#b41b095d';
-      c.beginPath();c.ellipse(px,py,radius*power,radius*.7*power,0,0,Math.PI*2);c.fill();
-      c.strokeStyle=b.attack<=dodgeTime?'#fff3a8':'#ff5429';c.lineWidth=unit*2;c.stroke();
     }
     const bar=Math.min(span*.54,170*unit);
     const cx=w/2+12,cy=landscape ? 55 : 81*unit;
@@ -231,6 +225,31 @@ export function painter(canvas,reduced,refresh){
     c.fillStyle=guarded(s) ? '#157ed2' : b.stage===2 ? '#de5618' : '#981e1b';
     c.fillRect(cx-bar/2,cy-6*unit,bar*b.hp/b.max,12*unit);
     text((b.stage===2 ? 'II' : 'I')+'   '+b.hp+' / '+b.max,cx,cy,13*unit);
+  }
+  // The entire front rank can obscure the target on the ground. Keep the
+  // boundary above the archers and the blue shield, at the actual hit radius.
+  function danger(s){
+    const b=s.boss,x=X(b.mark),y=near+soldier*.43;
+    const rx=b.radius*span,ry=Math.min(rx*.74,soldier*1.05);
+    const progress=warningProgress(s),late=b.attack<=dodgeTime;
+    const rim=late ? '#ffdb55' : '#ff4731';
+    c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+    c.fillStyle=late ? '#ff4b183d' : '#ca160c30';c.fill();
+    c.lineWidth=5*unit;c.strokeStyle='#5b110cec';c.stroke();
+    c.lineWidth=2.6*unit;c.strokeStyle=rim;c.stroke();
+    if(progress){
+      c.beginPath();c.ellipse(x,y,rx,ry,0,-Math.PI/2,Math.PI*(progress*2-.5));
+      c.lineWidth=1.3*unit;c.strokeStyle='#fff9b6';c.stroke();
+    }
+    if(!threatened(s,s.x)) return;
+    const d=unit*(late ? 8 : 6);
+    for(const sign of [-1,1]){
+      if(b.mark+sign*b.radius<.025 || b.mark+sign*b.radius>.975) continue;
+      const cx=x+sign*(rx+d);
+      c.beginPath();c.moveTo(cx,y-d);c.lineTo(cx+sign*d,y);c.lineTo(cx,y+d);
+      c.lineWidth=6*unit;c.strokeStyle='#671309';c.stroke();
+      c.lineWidth=3.2*unit;c.strokeStyle=late ? ivory : rim;c.stroke();
+    }
   }
   function formation(s,effects,ending){
     const count=s.archers;
@@ -399,8 +418,10 @@ export function painter(canvas,reduced,refresh){
     const center=w/2+(landscape ? 0 : 12*unit);
     if(message){
       const cy=y-(s.moves && !landscape ? 38*unit : 0);
-      badge(center,cy,Math.min(w-85,284*unit),31*unit,'#0b3962ef');
-      text(message,center,cy,Math.min(w*.036,15*unit),ivory);
+      const alert=guide==null && fighting(s) && threatened(s,s.x);
+      const width=Math.min(w-96*unit,284*unit);
+      badge(w/2,cy,width,31*unit,alert ? '#971f13f5' : '#0b3962ef');
+      text(message,w/2,cy,Math.min(w*.036,15*unit),ivory,true,width-12*unit);
     }
     if(s.moves && !(landscape && message)){
       const step=Math.min(w*.13,46*unit);
@@ -433,6 +454,7 @@ export function painter(canvas,reduced,refresh){
     formation(s,effects,ending);
     arrows(s);
     for(const g of s.gifts) gift(g,s,names);
+    if(fighting(s) && s.boss.attack>0) danger(s);
     hud(s,guide,message,bonus);
     effectsLayer(effects,ending);
   }

@@ -66,8 +66,8 @@ export const controls=[
       'Defeat a necromancer before the violet ring fills to prevent reinforcements.')],
     [icon(2),label('Полководець','Warlord'),label('Вийди з червоного кола до удару. Втративши половину здоров’я, полководець кличе варту й атакує швидше. Його синій щит спадає після першого удару.',
       'Leave the red circle before impact. At half health the warlord calls in guards and attacks faster. His blue shield falls after his first strike.')],
-    [slide,label('Вчасне ухилення','Perfect dodge'),label('Вийди з кола в останні 0,3 с перед ударом. Лучники стрілятимуть удвічі частіше протягом 2 с.',
-      'Slip out of the circle in the last 0.3 seconds before impact to fire twice as fast for 2 seconds.')],
+    [slide,label('Вчасне ухилення','Perfect dodge'),label('За 0,3 с до удару контур стає золотим. Вийди з кола в цю мить, і лучники стрілятимуть удвічі частіше протягом 2 с.',
+      'The ring turns gold 0.3 seconds before impact. Dodge out then to fire twice as fast for 2 seconds.')],
     [actionIcons.stars,'Три зірки',label('Переможи без втрат. Один удар знижує оцінку до двох зірок, наступний — до однієї. Загибель останнього лучника означає поразку.',
       'Win without losses. One hit leaves two stars, a second leaves one. Lose your last archer and the battle ends.')]
   ]}
