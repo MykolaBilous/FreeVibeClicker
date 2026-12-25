@@ -1,8 +1,10 @@
 import {fit} from '../../shared/canvas-session.js';
 import {createArt} from './art.js';
-import {aimRadius,barrel,bossDepth,clamp,fighting,guarded,holdTime,interval,perks,ranks as formationLayout,warningProgress} from './model.js';
+import {aimRadius,barrel,bossDepth,castTime,clamp,dodgeTime,fighting,guarded,holdTime,interval,maxArchers,
+  perks,ranks as formationLayout,warningProgress,weaponAim,weaponBarrel} from './model.js';
 
 const ivory='#fff3cf',gold='#f8cc77',ink='#17130ff0';
+const accents=['#ffcf52','#72ecff','#ff8563'];
 export function painter(canvas,reduced,refresh){
   const art=createArt(()=>{backdrop();refresh();});
   let c,w,h,left,span,near,range,unit,soldier,clock,shade,aimBlue,aimFire,aimEdge,landscape,fieldHeight,fieldOffset;
@@ -67,7 +69,7 @@ export function painter(canvas,reduced,refresh){
         image(art.fire,x,y-size*.15,size*.5,size*.91*flame);
       }
     }
-    if(!s.upgrade && s.archers){
+    if(s.archers){
       // Clip the actual target window to the bridge, including the near ranks.
       const y=near-soldier*.48,far=y-range;
       c.save();
@@ -97,17 +99,34 @@ export function painter(canvas,reduced,refresh){
       for(const side of [-1,1]) image(art.embers,px+side*height*.31,py-height*.12,height*.36);
     }
   }
+  function arc(x,y,r,fraction,color,width){
+    c.beginPath();c.arc(x,y,r,-Math.PI/2,Math.PI*(fraction*2-.5));
+    c.lineWidth=width;c.strokeStyle=color;c.stroke();
+  }
   function crowd(units){
     for(const u of units){
       if(u.d>1.03) continue;
       const size=soldier*(.97-u.d*.20);
       const x=X(u.x),y=Y(u.d);
+      if(u.cast>0){
+        const progress=1-u.cast/castTime;
+        image(art.violet,x,y-size*.5,size*(1.3+progress));
+        image(art.sigil,x,y-size*.06,size*1.52,size*.65);
+      }
       if(u.wind){
         image(art.curse,x,y,size*1.1,size*.44);
         if(u.wind<18) image(art.embers,x,y-size*.65,size*.94);
       }
       const lunge=u.wind<=10 && u.wind>0 ? .18*Math.sin(u.wind*.3) : 0;
       enemy(u.kind,x,y+lunge*size,size,u.id*.86);
+      if(u.cast>0){
+        const progress=1-u.cast/castTime;
+        const cy=y-size*.60,r=size*.55;
+        arc(x,cy,r,1,'#430762c9',unit*4);
+        arc(x,cy,r,progress,'#f4b7ff',unit*2.5);
+        if(!reduced.matches) image(art.flare,x+r*Math.sin(progress*Math.PI*2),
+          cy-r*Math.cos(progress*Math.PI*2),size*.37);
+      }
       if(u.hp<u.max){
         c.fillStyle='#412538';c.fillRect(x-size*.29,y-size,size*.58,3);
         c.fillStyle='#ff5c45';c.fillRect(x-size*.29,y-size,size*.58*u.hp/u.max,2);
@@ -128,9 +147,34 @@ export function painter(canvas,reduced,refresh){
     if(kind==='double') twin(x,y,r);
     else image(art.siege[kind==='fire' ? 7 : 6],x,y,r);
   }
-  function gift(g,d){
+  function armory(g,index,x,y,aimed,name){
+    const size=clamp(soldier*1.65,46*unit,78*unit);
+    const time=g.ttl/g.life;
+    const color=accents[index],cy=y-size*.81;
+    const medallion=size*.49;
+    const labelWidth=Math.min(span*.34,Math.max(75*unit,size));
+    image(aimed ? art.azure : art.embers,x,y-size*.38,size*1.55);
+    image(aimed ? art.ward : art.portal,x,y,size*1.36,size*.5);
+    image(art.siege[3],x,y-size*.36,size*.83);
+    image(art.gear[index],x,cy,medallion);
+    arc(x,cy,medallion/2,1,'#311b18',unit*5);
+    arc(x,cy,medallion/2,time,time<.22?'#ff523c':color,unit*3);
+    if(aimed && !g.lock){
+      const lift=5*unit*Math.sin(clock*.24);
+      image(art.flare,x,cy-medallion*.66+lift,size*.37);
+    }
+    text(g.hp,x,y-size*.31,Math.max(16*unit,size*.28),ivory);
+    badge(x,y+9*unit,labelWidth,19*unit,aimed?'#026793fa':'#102440f7');
+    text(name,x,y+9*unit,13*unit,aimed?ivory:color,false,labelWidth-6);
+  }
+  function gift(g,s,names){
     if(g.taken) return;
-    const x=X(g.x),y=Y(d);
+    const x=X(g.x),d=g.d,y=Y(d);
+    if(weaponBarrel(g)){
+      const i=perks.indexOf(g.kind);
+      armory(g,i,x,y,weaponAim(g,s.x),names[i]);
+      return;
+    }
     const height=Math.min(soldier*2.04,range*.254)*(1-d*.13);
     const r=height*.48;
     if(barrel(g)){
@@ -151,8 +195,11 @@ export function painter(canvas,reduced,refresh){
         image(art.embers,x,y-height*.94,r);
         image(art.flare,x,y-height*.95,r*(.6+.2*Math.sin(clock*.18)));
       }
-      const label=g.kind==='multiply' ? '×2' : (red ? '−' : '+')+Math.abs(g.value);
-      text(label,x,y-height*.45,Math.max(unit*13,height*.236),red ? '#ffd5bc' : '#fff1ba');
+      if(!red && s.archers===maxArchers) twin(x,y-height*.45,height*.43);
+      else{
+        const label=g.kind==='multiply' ? '×2' : (red ? '−' : '+')+Math.abs(g.value);
+        text(label,x,y-height*.45,Math.max(unit*13,height*.236),red ? '#ffd5bc' : '#fff1ba');
+      }
     }
   }
 
@@ -173,10 +220,10 @@ export function painter(canvas,reduced,refresh){
       image(art.flare,x-size*.32,y-size*.26,size*power*.7);
       const radius=b.radius*span;
       const px=X(b.mark),py=near+soldier*.43;
-      image(art.curse,px,py,radius*2.44,radius*1.7);
+      image(b.attack<=dodgeTime ? art.ward : art.curse,px,py,radius*2.44,radius*1.7);
       c.fillStyle='#b41b095d';
       c.beginPath();c.ellipse(px,py,radius*power,radius*.7*power,0,0,Math.PI*2);c.fill();
-      c.strokeStyle='#ff5429';c.lineWidth=unit*2;c.stroke();
+      c.strokeStyle=b.attack<=dodgeTime?'#fff3a8':'#ff5429';c.lineWidth=unit*2;c.stroke();
     }
     const bar=Math.min(span*.54,170*unit);
     const cx=w/2+12,cy=landscape ? 55 : 81*unit;
@@ -221,7 +268,8 @@ export function painter(canvas,reduced,refresh){
       const x=X(a.x),y=Y(a.d)-soldier*.48;
       if(y+length<0) continue;
       c.save();c.translate(x,y);c.rotate(Math.atan2(a.dx*span,a.dd*range));
-      image(a.fire ? art.torch : art.arrow,0,length*.47,length*.15,length);
+      const sprite=a.fire ? art.torch : a.pierce ? art.lance : a.power>1 ? art.heavy : art.arrow;
+      image(sprite,0,length*.47,length*(.15+.012*s.weapon.power),length);
       c.restore();
       if(a.fire) image(art.embers,x,y,length*.18);
     }
@@ -231,6 +279,21 @@ export function painter(canvas,reduced,refresh){
       const age=e.age+ending*50,t=age/e.life;
       if(t>=1) continue;
       const x=X(e.x),y=Y(e.d ?? 0);
+      if(e.d!=null && (e.rank || e.kind==='fire' || e.kind==='shield' || e.kind==='double') &&
+        !reduced.matches && age<28){
+        const p=age/28;
+        c.globalAlpha=1-p*p;
+        for(let i=0;i<8;i++){
+          const side=i%2 ? -1 : 1,force=1.2+.9*Math.sin(i*7);
+          // Split staves tumble outwards, then drop under gravity.
+          c.save();
+          c.translate(x+side*soldier*(.14+force*p),y+soldier*(3*p*p-(1.2+i*.19)*p-.48));
+          c.rotate(side*(.42*i+p*8));
+          image(art.stave,0,0,soldier*.12,soldier*(.29+.018*i));
+          c.restore();
+        }
+        c.globalAlpha=1;
+      }
       if(e.kind==='fall'){
         c.globalAlpha=1-t;
         c.save();
@@ -254,7 +317,31 @@ export function painter(canvas,reduced,refresh){
       const x=X(e.x),y=Y(e.d ?? 0)-soldier*.5;
       c.globalAlpha=1-t;
       if(e.kind==='spark') image(art.flare,x,y,soldier*.78);
-      else if(e.kind==='slash'){
+      else if(e.kind==='summon' || e.kind==='dodge'){
+        const summon=e.kind==='summon';
+        const scale=soldier*(1.4+2.4*t);
+        image(summon?art.sigil:art.ward,x,y+soldier*.45,scale*1.45,scale*.64);
+        if(!reduced.matches) for(let i=-2;i<=2;i++){
+          image(summon?art.violet:art.azure,x+i*soldier*.48,y+soldier*(.4-t),soldier*.72,soldier*(1+t));
+        }
+      }else if(e.kind==='miss'){
+        image(art.shadow,x,y,soldier*1.6,soldier*.32);
+      }else if(e.rank){
+        // The crest travels to the matching slot, so an upgrade is legible even mid-volley.
+        const index=perks.indexOf(e.kind),step=Math.min(w*.13,46*unit);
+        const dest=w/2+(landscape?0:12*unit)+step*(index*1.17-.65);
+        const p=reduced.matches ? 1 : Math.min(1,t*1.28);
+        const px=x+(dest-x)*p,py=y+(h-32*unit-y)*p-90*unit*4*p*(1-p);
+        if(!reduced.matches) for(let i=0;i<9;i++){
+          const dx=Math.cos(i*2.4),dy=Math.sin(i*2.4),r=soldier*t*(1.45+.14*i);
+          image(art.flare,x+dx*r,y+dy*r+soldier*t*(t-.8),soldier*(.58-.3*t));
+        }
+        c.globalAlpha=Math.min(1,(1-t)*4);
+        const size=unit*(42-13*p);
+        image(index===1?art.azure:art.embers,px,py,size*2.4);
+        image(art.gear[index],px,py,size);
+        arc(px,py,size*.5,1,accents[index],unit*2);
+      }else if(e.kind==='slash'){
         c.strokeStyle='#ed3428';c.lineWidth=unit*5;
         c.beginPath();c.moveTo(x-soldier*.4,y-soldier*.35);
         c.quadraticCurveTo(x+soldier*.5,y,x+soldier*.45,y+soldier*.94);c.stroke();
@@ -336,7 +423,7 @@ export function painter(canvas,reduced,refresh){
       if(kind!=='shield') text(Math.ceil(s[kind]/60),x+10*unit,py+10*unit,15*unit);
     }
   }
-  function draw(s,effects,guide,message,ending,bonus){
+  function draw(s,effects,guide,message,ending,bonus,names){
     if(!c || !w || !h || !art.ready) return;
     clock=reduced.matches ? 0 : s.tick;
     ground(s);
@@ -345,9 +432,9 @@ export function painter(canvas,reduced,refresh){
     crowd(s.units);
     formation(s,effects,ending);
     arrows(s);
-    for(const g of s.gifts) gift(g,g.d);
-    effectsLayer(effects,ending);
+    for(const g of s.gifts) gift(g,s,names);
     hud(s,guide,message,bonus);
+    effectsLayer(effects,ending);
   }
   return {resize,draw,aim};
 }

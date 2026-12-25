@@ -1,6 +1,6 @@
 import {fit} from '../../shared/canvas-session.js';
 import {sprites,iconIndex} from './sprites.js';
-import {blades,bossPhase,edge,evolved,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
+import {blades,blazeTime,bossPhase,dashTime,edge,evolved,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
 import {language} from '../../shared/locale.js';
 
 const sizes={bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128};
@@ -27,7 +27,8 @@ export function painter(canvas,redraw,reduced){
     resize();
   }
   function follow(s){
-    cx+=(s.x-cx)*.11;cy+=(s.y-cy)*.11;
+    const speed=s.dashTicks ? .23 : .11;
+    cx+=(s.x-cx)*speed;cy+=(s.y-cy)*speed;
   }
   function drawImage(key,x,y,width,height=width){
     const img=cache[key];
@@ -75,6 +76,14 @@ export function painter(canvas,redraw,reduced){
       if(!visible(item.x,item.y,63)) continue;
       const chest=item.kind==='chest',x=item.x,y=item.y;
       const pulse=guide ? 1 : reduced.matches ? .5 : .5+.5*Math.sin(s.tick*.065);
+      if(item.kind==='ember'){
+        drawImage('gold',x,y,115+pulse*23);
+        disk(x,y,31,'#5814057e','#32170a',4);
+        ctx.beginPath();ctx.arc(x,y,31,-tau/4,-tau/4+tau*(item.until-s.tick)/480);
+        ctx.strokeStyle='#ffd979';ctx.lineWidth=3;ctx.stroke();
+        drawImage('flame',x,y-5*pulse,35,46);
+        continue;
+      }
       disk(x,y,32,chest?'#e783252a':'#4bffd42a',chest?'#fac25f88':'#60fcd488',1.5);
       drawImage(chest?'gold':'green',x,y,90+pulse*32);
       drawImage(chest?'foe5':'foe6',x,y-5,chest?57:67);
@@ -117,7 +126,7 @@ export function painter(canvas,redraw,reduced){
   }
   function enemies(s){
     for(const e of s.enemies){
-      const {x,y,kind}=e,size=sizes[kind];
+      const {x,y,kind}=e,size=e.elite?87:sizes[kind];
       if(!visible(x,y,size*.68)) continue;
       const cycle=reduced.matches?0:s.tick+e.id*7;
       const t=Math.sin(cycle*.18);
@@ -125,7 +134,13 @@ export function painter(canvas,redraw,reduced){
       const height=kind==='bat'?size*(.82+.18*Math.cos(cycle*.4)):size;
       const index=kind==='bone' ? 'actor'+(4+Math.floor(cycle/7)%4) : 'foe'+foeIndex[kind];
       drawImage('shadow',x,y+size*.35,size*1.22,size*.42);
-      if(kind==='boss'){
+      if(e.elite){
+        drawImage('gold',x,y,size*1.58);
+        ctx.beginPath();ctx.ellipse(x,y+21,37,12,0,0,tau);
+        ctx.strokeStyle='#ffae43';ctx.lineWidth=2;ctx.stroke();
+        drawImage('flame',x-26,y+16+t*3,13,20);
+        drawImage('flame',x+26,y+16-t*3,13,20);
+      }else if(kind==='boss'){
         drawImage('red',x,y,size*1.55);
         if(e.ward>0){
           disk(x,y,62,'#8133c851','#ffe5ad',2);
@@ -140,13 +155,43 @@ export function painter(canvas,redraw,reduced){
       drawImage(index+(e.face<0?'L':''),x,y+dy,size,height);
       if(e.venom>=s.tick) disk(x+size*.31,y+size*.24,3.5,'#adff4a','#325122');
       if(e.hit) drawImage('gold',x,y,size*.79);
-      if(e.hp<e.max && kind!=='boss') meter(x-15,y-size*.52,30,4,e.hp/e.max,'#ef5663');
+      if(e.elite){
+        meter(x-25,y-42,50,6,e.hp/e.max,amber);
+        ctx.beginPath();ctx.moveTo(x-9,y-45);ctx.lineTo(x-13,y-58);ctx.lineTo(x-5,y-53);
+        ctx.lineTo(x,y-62);ctx.lineTo(x+5,y-53);ctx.lineTo(x+13,y-58);ctx.lineTo(x+9,y-45);
+        ctx.closePath();ctx.strokeStyle='#40140a';ctx.lineWidth=3;ctx.stroke();
+        ctx.fillStyle='#ffdf6f';ctx.fill();disk(x,y-50,2.6,'#dc3524');
+      }else if(e.hp<e.max && kind!=='boss') meter(x-15,y-size*.52,30,4,e.hp/e.max,'#ef5663');
     }
   }
   function hero(s,ending){
     const {x,y}=s;
     const f=s.running && !reduced.matches ? Math.floor(s.tick/6)%4 : 1;
     const aimX=x+s.face*32;
+    if(s.dashTicks){
+      const d=(dashTime-s.dashTicks)*9;
+      if(!reduced.matches){
+        for(let i=3;i>0;i--){
+          ctx.globalAlpha=.54-.13*i;
+          drawImage('actor'+((f+i)%4)+(s.face<0?'L':''),x-s.dirX*d*i/3,y-8-s.dirY*d*i/3,79);
+        }
+        ctx.globalAlpha=1;
+        for(const i of [-2,-1,0,1,2]){
+          const offset=i*10,trail=d*(1-.11*Math.abs(i));
+          const px=x+s.dirY*offset,py=y-s.dirX*offset;
+          line(px,py,px-s.dirX*trail,py-s.dirY*trail,i%2?mint:'#b6fff3ad',i%2?2:3.5);
+        }
+      }
+      const a=Math.atan2(s.dirY,s.dirX);
+      ctx.beginPath();ctx.arc(x,y,32,a-1.4,a+1.4);ctx.lineWidth=4;ctx.strokeStyle=mint;ctx.stroke();
+    }
+    if(s.blaze){
+      drawImage('gold',x,y,120);
+      for(let i=0;i<3;i++){
+        const a=tau*i/3+(reduced.matches?0:s.tick*.076);
+        drawImage('flame',x+33*Math.cos(a),y+28*Math.sin(a),12,18);
+      }
+    }
     drawImage('green',x,y+3,104);
     drawImage('shadow',x,y+21,76,30);
     ctx.beginPath();ctx.ellipse(x,y+19,23,8,0,0,tau);
@@ -216,7 +261,7 @@ export function painter(canvas,redraw,reduced){
         ctx.strokeStyle='#47adff9e';ctx.lineWidth=8;ctx.stroke();
         ctx.strokeStyle='#e9feff';ctx.lineWidth=2;ctx.stroke();
       }else{
-        const key=e.kind==='nova'||e.kind==='rebirth'?'gold':e.kind==='ward'?'green':e.kind==='frost'?'ice':'red';
+        const key=e.kind==='blast'||e.kind==='phase'?'red':e.kind==='ward'||e.kind==='land'?'green':e.kind==='frost'?'ice':'gold';
         const color=key==='gold'?amber:key==='green'?mint:key==='ice'?'#60d7ff':red;
         const radius=e.r*(1-r*r);
         drawImage(key,e.x,e.y,radius*2.6);
@@ -235,9 +280,10 @@ export function painter(canvas,redraw,reduced){
   function pointer(s,target,guide){
     const x=(target.x-cx)*unit,y=(target.y-cy)*unit;
     const limit=Math.max(1,Math.abs(x)/(w*.5-23),Math.abs(y)/(h*.5-83));
-    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:red;
+    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':red;
     if(guide) line(w/2+(s.x-cx)*unit,h/2+(s.y-cy)*unit,w/2+x/limit,h/2+y/limit,color+'aa',3);
     if(limit===1) return;
+    if(target.kind==='ember') drawImage('flame',w/2+x/limit,h/2+y/limit-14,15,20);
     ctx.save();ctx.translate(w/2+x/limit,h/2+y/limit);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
     ctx.lineWidth=3;ctx.strokeStyle='#10182c';ctx.stroke();
@@ -247,7 +293,7 @@ export function painter(canvas,redraw,reduced){
     const center=w/2,width=Math.min(240,w-191),x=center-width/2;
     const boss=s.enemies.find(e=>e.kind==='boss');
     if(boss) pointer(s,boss,guide);
-    else for(const kind of ['chest','shrine']){
+    else for(const kind of ['chest','shrine','ember']){
       let near,distance=Infinity;
       for(const item of s.items){
         if(item.kind!==kind) continue;
@@ -265,7 +311,11 @@ export function painter(canvas,redraw,reduced){
     text(s.kills,x+width-14,19,12,'#e4d7b7',26);
     meter(x,31,width,17,s.hp/s.maxHp,'#b63043');
     text(s.hp+' / '+s.maxHp,center,39,12,'#ffede9');
-    meter(x,51,width,7,s.xp/experience(s.level),'#35c5ff');
+    meter(x,51,width,7,Math.min(1,s.xp/experience(s.level)),'#35c5ff');
+    if(s.blaze){
+      if(width>160) drawImage('flame',center+24,18,13,18);
+      meter(x,58,width,5,s.blaze/blazeTime,amber);
+    }
     if(boss){
       meter(x,68,width,16,boss.hp/boss.max,boss.ward>0?'#7443a7':'#b52549');
       for(const ratio of [1/3,2/3]) line(x+width*ratio,69,x+width*ratio,83,'#ffd398',1.4);
@@ -289,16 +339,16 @@ export function painter(canvas,redraw,reduced){
       num++;
     }
     for(const [i,id] of s.relics.entries()){
-      const x=w-22-i*31,y=h-73;
+      const x=w-83-i*31,y=h-31;
       ctx.fillStyle='#ffdc8e';ctx.fillRect(x-13,y-13,26,26);
       drawImage('relic'+relicIds.indexOf(id),x,y,24);
       if(id==='heart' && s.stats.revived) line(x-11,y+11,x+11,y-11,red,3);
     }
     if(message){
-      const lower=h<420?h-94:h-111;
-      const y=stick && Math.abs(stick.y-lower)<80 ? 107 : lower;
+      const lower=h<420?h-94:h-148;
+      const y=!s.moves && h>=500 ? 102 : stick && Math.abs(stick.y-lower)<80 ? 107 : lower;
       ctx.font='bold 14px system-ui';
-      const length=Math.min(w-18,ctx.measureText(message).width+34);
+      const length=Math.min(w-(h<420?158:18),ctx.measureText(message).width+34);
       ctx.fillStyle='#081322eb';ctx.fillRect(center-length/2,y-18,length,36);
       ctx.fillStyle='#d9ae69';ctx.fillRect(center-length/2,y-18,2,36);ctx.fillRect(center+length/2-2,y-18,2,36);
       text(message,center,y,14,light,length-12);

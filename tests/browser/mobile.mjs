@@ -11,6 +11,7 @@ import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js'
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
 import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
+import * as emberModel from '../../app/src/main/assets/games/ember/model.js';
 import {layout as nectarLayout} from '../../app/src/main/assets/games/nectar/art.js';
 import {solve as nectarSolution} from '../../app/src/main/assets/games/nectar/model.js';
 import { chromium } from 'playwright-core';
@@ -2895,11 +2896,11 @@ for(const locale of ['uk-UA','en-US']){
     };
     await page.goto(origin+'/index.html');
     const s=legionModel.create(8,31,1);
-    while(!s.upgrade && s.tick<1000 && s.archers){
+    while(!s.clear && s.tick<1000 && s.archers){
       if(s.tick%25===0) legionModel.steer(s,legionModel.hint(s));
       legionModel.step(s,[]);
     }
-    assert.ok(s.upgrade && legionModel.canResume(s));
+    assert.ok(s.clear && !s.passed && legionModel.canResume(s));
     await page.evaluate(([ember,legion,board])=>{
       localStorage.setItem(ember,JSON.stringify({completed:0,boards:{},
         collection:{progress:{fang:6,spur:12,heart:1},equipped:[]}}));
@@ -2927,28 +2928,92 @@ for(const locale of ['uk-UA','en-US']){
     assert.deepEqual((await read('ember')).boards[1].relics,['fang','heart']);
     await page.tap('#pause');
     await page.tap('#leave');
-    for(const viewport of [landscape,portrait]){
-      await page.setViewportSize(viewport);
-      await page.tap('#play-skyfleet');
-      await page.tap('#start-mode');
-      await page.waitForSelector('#skyfleet-board[data-phase=upgrade]');
-      await localized(page.locator('#legion-upgrade'));
-      for(const id of legionModel.perks) assert.ok(await page.isVisible('#legion-'+id));
-      assert.equal((await read('skyfleet')).boards[1].tick,s.tick);
-      if(viewport===landscape){
-        await page.tap('#pause');
-        await page.tap('#leave');
-      }
-    }
-    await page.tap('#legion-pierce');
-    await page.waitForSelector('#skyfleet-board[data-phase=battle][data-wave="2"]');
+    const start=new Date('2026-04-10T12:00:00Z');
+    await page.clock.install({time:start});
+    await page.clock.pauseAt(new Date(+start+1000));
+    const viewport=locale==='uk-UA' ? portrait : landscape;
+    await page.setViewportSize(viewport);
+    await page.tap('#play-skyfleet');
+    await page.tap('#start-mode');
+    const field=page.locator('#skyfleet-board');
+    const client=await page.context().newCDPSession(page);
+    const side=locale==='uk-UA' ? .28 : .72;
+    const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,
+      touchPoints:type==='touchEnd' ? [] : [{x:x*viewport.width,y:viewport.height*.65,id:1}]});
+    // Keep one finger down across the wave boundary, steer to one barrel and back.
+    await touch('touchStart',.5);
+    await page.clock.runFor(850);
+    assert.equal(await field.getAttribute('data-phase'),'battle');
+    assert.equal(await field.getAttribute('data-wave'),'2');
+    assert.equal(await page.locator('#legion-upgrade').count(),0);
+    await touch('touchMove',side);
+    await page.clock.runFor(1650);
+    await touch('touchMove',.5);
+    await page.clock.runFor(320);
+    assert.equal(await field.getAttribute('data-aim'),'50');
+    await touch('touchEnd');
+    await client.detach();
     await page.tap('#pause');
     const next=(await read('skyfleet')).boards[1];
-    assert.deepEqual(next.weapon,{power:0,speed:0,pierce:1});
-    assert.equal(next.upgrade,false);
+    assert.ok(next.tick>s.tick+110);
+    assert.deepEqual(next.weapon,{power:Number(side<.5),speed:Number(side>.5),pierce:0});
+    await page.tap('#leave');
+    await page.setViewportSize(viewport===landscape ? portrait : landscape);
+    await page.tap('#play-skyfleet');
+    await page.tap('#start-mode');
+    await page.clock.runFor(250);
+    await page.tap('#pause');
+    const resumed=(await read('skyfleet')).boards[1];
+    assert.deepEqual(resumed.weapon,next.weapon);
+    assert.ok(resumed.tick>next.tick);
     assert.deepEqual(errors,[]);
   });
 }
+
+test('Ember Watch keeps a held stick through a draft and accepts a second finger for the dash',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:ember:v1';
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
+  await page.goto(origin+'/index.html');
+  const board=emberModel.create(3,123,1);
+  emberModel.start(board);
+  board.xp=emberModel.experience(board.level);
+  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
+  await page.tap('#play-ember');
+  await page.tap('#start-mode');
+  const field=page.locator('#ember-board'),dash=page.locator('#ember-dash');
+  await field.waitFor();
+  const client=await page.context().newCDPSession(page);
+  const touch=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const stick={x:155,y:510,id:1};
+  await touch('touchStart',{...stick,x:90});
+  await touch('touchMove',stick);
+  await page.clock.runFor(100);
+  assert.equal(await field.getAttribute('data-phase'),'offer');
+  assert.ok(await dash.isHidden());
+  assert.equal(await field.getAttribute('data-stick'),'true');
+  await page.keyboard.press('1');
+  await page.clock.runFor(110);
+  assert.equal(await field.getAttribute('data-phase'),'run');
+  assert.equal(await field.getAttribute('data-stick'),'true');
+  const b=await dash.boundingBox();
+  assert.ok(b.width>=44 && b.height>=44);
+  await touch('touchStart',stick,{x:b.x+b.width/2,y:b.y+b.height/2,id:2});
+  await page.clock.runFor(250);
+  assert.equal(await field.getAttribute('data-stick'),'true');
+  assert.equal(await dash.getAttribute('data-ready'),'false');
+  await touch('touchEnd');
+  await client.detach();
+  await page.tap('#pause');
+  const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+  assert.ok(saved.dashCooldown>0 && saved.x-board.x>=100);
+  assert.deepEqual(errors,[]);
+});
 
 test('All games start record runs without configuration or builder saves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});

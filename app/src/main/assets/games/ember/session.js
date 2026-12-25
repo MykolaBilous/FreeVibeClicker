@@ -3,7 +3,7 @@ import {language,translator} from '../../shared/locale.js';
 import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
 import {ember,label} from './catalog.js';
-import {controls,choices,evolutions} from './markup.js';
+import {controls,choices,dashButton,evolutions} from './markup.js';
 import {painter} from './art.js';
 import * as model from './model.js';
 
@@ -18,6 +18,10 @@ const warning=label('Наближається демон','The demon approaches'
 const found=label('Відкрито · {name}','Unlocked · {name}');
 const reborn=label('Серце фенікса · +30','Phoenix heart · +30');
 const fury=label('Демон · Фаза {n}','Demon · Phase {n}');
+const fire=label('Жарина · 6 залпів','Ember · 6 volleys');
+const collect=label('Підбери жарину!','Grab the ember!');
+const warden=label('Здолай вартового з короною','Defeat the crowned warden');
+const dodge=label('Вогняна відповідь','Fire counter');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
 
@@ -29,8 +33,12 @@ function view(options){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const art=painter(canvas,()=>{if(s) draw();},reduced);
   const panel=choices(canvas,t,accept);
+  const dashControl=dashButton(canvas,t,triggerDash);
   const keys=new Set(),effects=[],events=[];
-  let s,stick,frame,previous,balance,ending,marked,toast,until;
+  let s,stick,frame,previous,balance,ending,marked,toast,until,lift;
+  const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
+  const inputX=()=>stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
+  const inputY=()=>stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
   function track(){
     const earned=model.achievements(s,campaign.collection);
     if(!earned.length) return false;
@@ -55,14 +63,16 @@ function view(options){
     const data=canvas.dataset;
     if(data.phase!==phase()) data.phase=phase();
     if(data.stick!==String(!!stick)) data.stick=String(!!stick);
+    dashControl(!s.offer.length && !s.won && !model.lost(s) && !marked,
+      Math.ceil(Math.max(s.dashCooldown,s.dashTicks)/60),language);
     const prompt=!s.moves || marked || s.tick<until || s.tick<100 ||
       s.tick%model.waveTime<82 || Math.abs(s.tick-s.size*model.waveTime)<135;
     art.draw(s,effects,stick,marked,prompt && !s.offer.length && !ending ? status() : '',ending);
   }
-  function stop(){
+  function stop(keepDirection=false){
     cancelAnimationFrame(frame);
-    frame=previous=stick=null;
-    keys.clear();
+    frame=previous=lift=null;
+    if(!keepDirection) release();
   }
   function animate(){
     draw();
@@ -74,7 +84,7 @@ function view(options){
   function sync(){
     if(linkLanguage!==language){linkLanguage=language;refresh();}
     const active=canInteract();
-    if(!active || s.offer.length || marked) stop();
+    if(!active || s.offer.length || marked) stop(active && !!s.offer.length);
     get('hint').disabled=!active || !!s.offer.length || marked;
     panel(s,active);
     animate();
@@ -82,9 +92,7 @@ function view(options){
   function tick(now){
     frame=null;
     if(!canInteract() || s.offer.length || marked) return stop();
-    const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
-    const dx=stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
-    const dy=stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
+    const dx=inputX(),dy=inputY();
     const before=s.tick,guard=s.guard,hits=s.hits;
     balance+=model.clamp(now-previous,0,100)*.06;
     previous=now;
@@ -100,7 +108,11 @@ function view(options){
       e.age+=s.tick-before;
       if(e.age>=e.life) effects.splice(i,1);
     }
+    if(before<360 && s.tick>=360){toast=warden;until=s.tick+115;}
     for(const e of events){
+      if(e.kind==='counter'){toast=dodge;until=s.tick+50;}
+      if(e.kind==='ember'){toast=collect;until=s.tick+110;}
+      if(e.kind==='blaze'){toast=fire;until=s.tick+95;}
       if(e.kind==='ward' && e.r>100){toast=shrine;until=s.tick+80;}
       if(e.kind==='rebirth'){toast=reborn;until=s.tick+110;}
       if(e.kind==='phase'){toast=t(fury,{n:model.bossPhase(s.enemies.find(foe=>foe.kind==='boss'))});until=s.tick+65;}
@@ -112,14 +124,14 @@ function view(options){
     if(effects.length>100) effects.splice(0,effects.length-100);
     const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
     if(s.won || model.lost(s) || s.offer.length || earned) change(s.offer.length || earned?'match':undefined);
-    else if(s.hits!==hits || s.guard>guard) change('arrowBump');
+    else if(s.hits!==hits || s.guard>guard && s.guard>10) change('arrowBump');
     else if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
     else animate();
   }
   function accept(index){
     if(!canInteract() || !s.offer.length) return;
     const before=model.weapons.filter(id=>model.evolved(s,id));
-    if(!model.choose(s,s.offer[index])) return;
+    if(!model.choose(s,s.offer[index],!inputX() && !inputY())) return;
     const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
     if(evolution){toast=evolutions[evolution];until=s.tick+100;}
     track();
@@ -132,13 +144,22 @@ function view(options){
       change('place');
     }else draw();
   }
+  function triggerDash(dx=inputX(),dy=inputY()){
+    if(!s || !canInteract() || s.offer.length || marked) return;
+    if(!s.moves) model.start(s,campaign.collection);
+    if(model.dash(s,dx,dy)) change('place');
+  }
   canvas.onpointerdown=e=>{
     if(!s || !canInteract() || s.offer.length || stick || e.button!==0 || !e.isPrimary) return;
     const rect=canvas.getBoundingClientRect();
     stick={id:e.pointerId,x:e.clientX-rect.left,y:e.clientY-rect.top,
       startX:e.clientX,startY:e.clientY,r:Math.min(49,Math.min(rect.width,rect.height)*.125),dx:0,dy:0};
     canvas.setPointerCapture(e.pointerId);
-    run();
+    const tap=lift;
+    lift=null;
+    if(tap && e.timeStamp-tap.time<230 && Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<32){
+      triggerDash(tap.dx,tap.dy);
+    }else run();
   };
   canvas.onpointermove=e=>{
     if(stick?.id!==e.pointerId || !canInteract()) return;
@@ -147,7 +168,11 @@ function view(options){
     stick.dx=dx/len;stick.dy=dy/len;
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
-    if(stick?.id===e.pointerId){stick=null;draw();}
+    if(stick?.id!==e.pointerId) return;
+    if(e.type==='pointerup' && !s.offer.length && Math.hypot(stick.dx,stick.dy)>.3){
+      lift={x:e.clientX,y:e.clientY,time:e.timeStamp,dx:stick.dx,dy:stick.dy};
+    }
+    stick=null;draw();
   };
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   function keydown(e){
@@ -156,13 +181,14 @@ function view(options){
       if(['1','2','3'].includes(e.key)) accept(Number(e.key)-1);
       return;
     }
+    if(e.code==='Space'){e.preventDefault();triggerDash();return;}
     if(!movement.includes(e.code)) return;
     e.preventDefault();
     keys.add(e.code);
     run();
   }
   const keyup=e=>keys.delete(e.code);
-  const release=()=>{keys.clear();stick=null;};
+  const release=()=>{keys.clear();stick=lift=null;};
   window.addEventListener('keydown',keydown);
   window.addEventListener('keyup',keyup);
   window.addEventListener('blur',release);

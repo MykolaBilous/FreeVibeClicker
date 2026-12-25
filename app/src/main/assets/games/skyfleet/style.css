@@ -42,46 +42,7 @@
 #skyfleet-area ~ #overlay button.primary { color:#5f2e10; background:linear-gradient(#ffe68b,#ffbc47); border-color:#ffe3a5; }
 #skyfleet-area ~ #overlay #overlay-title { color:#ffdf8d; font-family:Georgia,serif; }
 
-#legion-upgrade {
-  position:fixed; left:50%; top:52%; transform:translate(-50%,-50%);
-  width:min(344px,93vw); padding:15px;
-  background:radial-gradient(ellipse at center top,#225f99,#08284a 82%);
-  color:#fff1c2; border:2px solid #ffe18b; border-radius:16px;
-  box-shadow:inset 0 0 0 3px #143e6e, 0 4px 0 #884715,0 14px 50px #03182ec0;
-  pointer-events:auto; text-align:center;
-}
-#legion-upgrade h3 { margin:0; font:bold 1.42rem Georgia,serif; color:#ffdc73; }
-#legion-upgrade p { margin:4px 0 12px; font-size:.87rem; line-height:1.32; color:#e3f5ff; }
-#legion-upgrade > div { display:grid; gap:8px; }
-#legion-upgrade button {
-  display:grid; grid-template-columns:57px 1fr auto; align-items:center; gap:8px;
-  color:#fff0b7; text-align:start; background:linear-gradient(#205a89,#0e325a);
-  border:1px solid #e5b65d; border-radius:10px; padding:8px 7px;
-  box-shadow:inset 0 1px #c3f6ff4d;
-}
-#legion-upgrade b { display:block; font-size:1rem; }
-#legion-upgrade small { display:block; color:#e8f7ff; font-size:.88rem; line-height:1.25; margin-top:3px; font-weight:500; }
-#legion-upgrade strong { color:#96ffd5; font-size:.94rem; white-space:nowrap; }
-#legion-upgrade button:enabled:active { background:#117b9c; }
-#legion-upgrade button:focus-visible { outline-color:#94f5d8; }
-.legion-gear {
-  width:56px; aspect-ratio:1; border-radius:50%;
-  background:#031226 url("gear.webp") var(--column) 50% / 400% 100% no-repeat;
-  box-shadow:0 0 0 1px #f6ca6a;
-}
 @media (orientation:landscape) {
   #game #skyfleet-area ~ .game-topbar { grid-template-columns:minmax(0,1fr) 136px; }
   #skyfleet-area ~ .game-topbar .task-title { font-size:.7rem; }
-  #legion-upgrade { width:min(80vw,552px); padding:10px; top:55%; }
-  #legion-upgrade > div { grid-template-columns:repeat(3,1fr); gap:6px; }
-  #legion-upgrade button { display:flex; flex-direction:column; text-align:center; padding:8px 4px; gap:4px; }
-  #legion-upgrade strong { margin-top:auto; }
-  #legion-upgrade p { margin:3px 0 7px; }
-  .legion-gear { width:clamp(36px,13vh,58px); }
-}
-@media (max-height:340px) {
-  #legion-upgrade { padding:7px; top:57%; }
-  #legion-upgrade h3 { font-size:1.12rem; }
-  #legion-upgrade p { margin-bottom:4px; }
-  #legion-upgrade button { padding:6px 4px; }
 }

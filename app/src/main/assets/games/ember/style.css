@@ -28,6 +28,17 @@
 #ember-area ~ .game-footer { left:max(6px,env(safe-area-inset-left)); }
 #ember-area ~ .game-footer button { padding:5px; gap:0; font-size:0; min-width:38px; }
 #ember-area ~ .game-footer svg { width:23px; height:23px; }
+#ember-dash {
+  position:absolute; bottom:65px; right:12px; width:60px; height:60px;
+  border-radius:50%; border:2px solid #8af5d8; box-shadow:0 0 0 2px #061423, inset 0 0 0 4px #143f3c;
+  background:#0b2a31ed; padding:0; touch-action:none;
+  display:grid; place-items:center; color:#dafff3;
+}
+#ember-dash[hidden] { display:none; }
+#ember-dash span, #ember-dash svg { grid-area:1/1; }
+#ember-dash:disabled { background:#0e1a2cd6; border-color:#84a5a6; box-shadow:0 0 0 2px #061423; opacity:1; }
+#ember-dash:disabled svg { visibility:hidden; }
+#ember-dash span { font:700 1.2rem system-ui; }
 #ember-pane {
   position:absolute; inset:0; margin:auto; width:min(96%,430px); height:fit-content; max-height:100%;
   background:linear-gradient(160deg,#142d37fa,#07111bfa); color:#ffedbc; border:1px solid #dfb56d;

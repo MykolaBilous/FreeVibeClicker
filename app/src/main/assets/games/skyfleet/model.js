@@ -1,9 +1,10 @@
 import {sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 
-export const baseSeed=0xb10e5c7, generator=3;
+export const baseSeed=0xb10e5c7, generator=4;
 export const range=sizeRange([8,10,12,14,16,18,20,22,24],20);
 export const maxArchers=48, maxRank=4, holdTime=108;
+export const castTime=105, dodgeTime=18, weaponDelay=27;
 export const perks=['power','speed','pierce'];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const progress=s=>[s.passed,s.size];
@@ -11,8 +12,10 @@ export const cost=s=>s.archers ? Math.max(1,3-s.hits) : 0;
 export const limit=()=>3;
 export const lost=s=>!s.archers;
 export const score=s=>s.passed===s.size ? cost(s) : 0;
-export const fighting=s=>s.passed===s.size-1 && !s.upgrade;
-export const barrel=g=>g.kind==='fire' || g.kind==='double' || g.kind==='shield';
+export const fighting=s=>s.passed===s.size-1;
+export const weaponBarrel=g=>perks.includes(g.kind);
+export const barrel=g=>g.kind==='fire' || g.kind==='double' || g.kind==='shield' || weaponBarrel(g);
+export const weaponAim=(g,x)=>Math.abs(g.x-clamp(x,.10,.90))<=(g.aim ?? .11);
 export const volleyTicks=rank=>28-rank*4;
 export const interval=s=>volleyTicks(s.weapon.speed)/(s.double ? 2 : 1);
 export const aimRadius=d=>.115+.095*clamp(d,0,1);
@@ -21,6 +24,7 @@ export const guarded=s=>s.boss.stage===2 && !s.boss.turn;
 export const threatened=(s,x)=>s.boss.attack>0 && Math.abs(s.boss.mark-x)<s.boss.radius;
 const sight=1.03;
 const difficulty=s=>Math.min(1,(s.level-1)/83);
+const veteran=s=>clamp(s.level-44,0,40);
 
 // The same formation positions drive drawing, arrow origins and melee range.
 // Even at the parapets the outermost archer stays inside the bridge.
@@ -41,11 +45,13 @@ export function waveStats(s){
     mages:1+Math.floor(i*.72+tier*2)
   };
 }
-function unit(s,x,d,kind,hp){
-  s.units.push({id:++s.serial,x,d,kind,hp,max:hp,wind:0});
+function unit(s,x,d,kind,hp,caster=false){
+  const u={id:++s.serial,x,d,kind,hp,max:hp,wind:0};
+  if(caster) u.cast=0;
+  s.units.push(u);
 }
 const farFirst=(a,b)=>b.d-a.d;
-function summon(s){
+function guards(s){
   const b=s.boss;
   const rows=b.stage===2 ? 3 : 2;
   for(let i=0;i<rows*10;i++){
@@ -56,6 +62,52 @@ function summon(s){
   }
   s.units.sort(farFirst);
 }
+
+// A weapon barrel counts aimed hits, independent of damage buffs. Its price
+// scales with the surviving formation, with a ceiling for large armies.
+function weapons(s,random,pair){
+  const i=s.passed;
+  const kinds=perks.filter(key=>s.weapon[key]<maxRank);
+  const volleys=1.55+Math.min(1.45,.08*(i-1)+.55*difficulty(s));
+  const hp=Math.ceil(Math.min(s.archers,20+i*2)*volleys);
+  const aim=.11-veteran(s)*.0005;
+  const life=240-Math.min(90,Math.max(0,i-1)*6);
+  const lock=pair && kinds.length>1 ? weaponDelay : 0;
+  const right=i===1 ? false : !!random(2);
+  const add=(side,key)=>{
+    const edge=i===1 ? .18 : .14+random(11)*.01;
+    s.gifts.push({x:side ? 1-edge : edge,d:.395,kind:key,hp,max:hp,life,ttl:life,lock,aim});
+    kinds.splice(kinds.indexOf(key),1);
+  };
+  const pick=preferred=>kinds.includes(preferred) ? preferred : kinds[random(kinds.length)];
+  if(kinds.length) add(right,pick(i===1 ? 'power' : i===3 ? 'pierce' : null));
+  if(pair && kinds.length) add(!right,pick(i===1 ? 'speed' : null));
+  return right ? .18 : .82;
+}
+
+function supplies(s,random){
+  const i=s.passed;
+  const supply=(x,kind)=>{
+    const hp=i===0 ? 15 : 20+2*i+random(9);
+    s.gifts.push({x,d:.265,kind,hp,max:hp});
+  };
+  const banner=(x,kind,value=0)=>s.gifts.push({x,d:.26,kind,value,hold:0});
+  if(i%2===1 || i===s.size-2){
+    const other=weapons(s,random,i%4===1 || (i!==s.size-2 && i>3 && random(2)));
+    if(s.gifts.length===1){
+      if(i===s.size-2) supply(other,['fire','double','shield'][random(3)]);
+      else banner(other,'charge',2);
+    }
+    return;
+  }
+  const x=i && random(2) ? .82 : .18;
+  if(!i) banner(x,'recruit',12);
+  else if(i%8===4) banner(x,'multiply');
+  else banner(x,'recruit',5+random(6));
+  if(i%8===6) banner(1-x,'loss',-6-random(4));
+  else supply(1-x,['fire','double','shield'][(i/2)%3]);
+}
+
 function deploy(s){
   s.waveAge=0;
   s.clear=0;
@@ -69,26 +121,14 @@ function deploy(s){
     b.x=b.target=s.x>.5 ? .2 : .8;
     // Thin formations can still finish a long defence with careful dodges.
     b.hp=b.max=Math.max(1,Math.round(b.max*Math.min(1,(s.archers+3)/35)));
-    summon(s);
+    guards(s);
     return;
   }
   const random=seededRandom((s.seed+Math.imul(s.passed,0x9e3779b9))>>>0);
   const i=s.passed;
   const {count,speed,shields,mages}=waveStats(s);
   s.speed=speed;
-  const right=i===0 ? false : !!random(2);
-  const x=right ? .82 : .18;
-  const supply=(x,kind)=>{
-    const hp=i===0 ? 15 : 20+2*i+random(9);
-    s.gifts.push({x,d:.265,kind,hp,max:hp});
-  };
-  const banner=(x,kind,value=0)=>s.gifts.push({x,d:.26,kind,value,hold:0});
-  if(!i) banner(x,'recruit',12);
-  else if(i%5===2) banner(x,'multiply');
-  else if(i%4===3) banner(x,'charge',2);
-  else banner(x,'recruit',5+random(6));
-  if(i && i%4===0) banner(1-x,'loss',-6-random(4));
-  else supply(1-x,['fire','double','shield'][i%3]);
+  supplies(s,random);
 
   // Build staggered platoons with exact counts. The rear ranks enter from
   // above the screen. No next wave exists until every attacker is gone.
@@ -96,6 +136,7 @@ function deploy(s){
   const cols=pattern===0 ? 10 : pattern===1 ? 12 : 14;
   const width=pattern===0 ? .75 : .94;
   const mark=shields+mages;
+  const armor=5+Math.floor(i*(2.8+veteran(s)*.03));
   for(let j=0;j<count;j++){
     const row=Math.floor(j/cols),slot=j%cols;
     const n=Math.min(cols,count-row*cols);
@@ -106,8 +147,9 @@ function deploy(s){
     const k=Math.floor(j*mark/count);
     const special=j===Math.ceil(k*count/mark);
     const kind=special ? (k<shields ? 1 : 2) : 0;
-    const hp=kind===1 ? 5+Math.floor(i*2.8) : kind===2 ? 3+Math.floor(i*1.75) : 1+Math.floor(i*.72);
-    unit(s,clamp(px,.023,.977),d,kind,hp);
+    const hp=kind===1 ? armor : kind===2 ? 3+Math.floor(i*1.75) : 1+Math.floor(i*.72);
+    const caster=kind===2 && i>=2 && k-shields<=Math.floor(i/7);
+    unit(s,clamp(px,.023,.977),d,kind,hp,caster);
   }
   s.units.sort(farFirst);
 }
@@ -115,7 +157,7 @@ function deploy(s){
 export function create(size,seed,level=1+6*(size-8)){
   const hp=1280+Math.floor(level*26);
   const s={size,seed,level,generator,tick:0,passed:0,serial:0,x:.5,target:.5,moves:0,
-    archers:16,hits:0,points:0,kills:0,shield:false,fire:0,double:0,upgrade:false,
+    archers:16,hits:0,points:0,kills:0,shield:false,fire:0,double:0,
     weapon:{power:0,speed:0,pierce:0},
     boss:{hp,max:hp,age:0,x:.5,target:.5,attack:0,mark:0,radius:0,turn:0,stage:1}};
   deploy(s);
@@ -128,6 +170,18 @@ export function recordBoard(run){
 
 export function migrate(campaign){
   function fresh(b){
+    if(b?.generator===3 && range.allows(b.size) && canResume(b)){
+      const pending=b.upgrade;
+      delete b.upgrade;
+      b.generator=generator;
+      if(pending){
+        // A saved choice counted the previous wave but never spawned the
+        // next one. Preserve its rewards and bring the choice onto the field.
+        deploy(b);
+        if(fighting(b)) weapons(b,seededRandom(b.seed),true);
+      }
+      return b;
+    }
     const old=b?.generator===1 || b?.generator===2;
     if(!old || !range.allows(b.size) || !Number.isInteger(b.seed) || b.passed>=b.size ||
       !(b.ships ?? b.archers)) return b;
@@ -139,18 +193,10 @@ export function migrate(campaign){
 }
 
 export function steer(s,x){
-  if(lost(s) || s.upgrade || s.passed===s.size || !Number.isFinite(x)) return;
+  if(lost(s) || s.passed===s.size || !Number.isFinite(x)) return;
   x=clamp(x,.025,.975);
   if(s.target!==x || !s.moves) s.moves++;
   s.target=x;
-}
-
-export function choose(s,kind){
-  if(!s.upgrade || !perks.includes(kind) || s.weapon[kind]>=maxRank) return false;
-  s.weapon[kind]++;
-  s.upgrade=false;
-  deploy(s);
-  return true;
 }
 
 export function hint(s){
@@ -160,10 +206,16 @@ export function hint(s){
     if(!s.melee) return b.target;
   }
   const nearest=s.units.at(-1);
+  if(nearest && nearest.d<.23) return nearest.x;
+  let best;
+  for(const g of s.gifts){
+    if(!g.taken && weaponBarrel(g) && (!best || s.weapon[g.kind]<s.weapon[best.kind])) best=g;
+  }
+  if(best) return best.x;
   if(nearest && nearest.d<.29) return nearest.x;
   for(const g of s.gifts){
-    if(g.taken || g.kind==='loss') continue;
-    if(barrel(g) || s.archers<maxArchers) return g.x;
+    if(g.taken || g.kind==='loss' || (g.kind==='shield' && s.shield)) continue;
+    if(barrel(g) || s.archers<maxArchers || (!s.double && s.units.length>10)) return g.x;
   }
   return nearest?.x ?? s.boss.target;
 }
@@ -183,15 +235,35 @@ function pickup(s,g,effects){
   g.taken=true;
   if(g.kind==='loss') return hit(s,effects,-g.value);
   const old=s.archers;
-  if(g.kind==='fire' || g.kind==='double') s[g.kind]=480;
+  if(weaponBarrel(g)){
+    for(const other of s.gifts) if(weaponBarrel(other)) other.taken=true;
+    const rank=++s.weapon[g.kind];
+    s.points+=150;
+    effects.push({kind:g.kind,x:g.x,d:g.d,rank});
+    return;
+  }
+  const rally=old===maxArchers && !barrel(g);
+  if(rally) s.double=Math.max(s.double,180);
+  else if(g.kind==='fire' || g.kind==='double') s[g.kind]=480;
   else if(g.kind==='shield') s.shield=true;
   else s.archers=Math.min(maxArchers,g.kind==='multiply' ? old*2 : old+g.value);
   s.points+=100+20*(s.archers-old);
-  effects.push({kind:barrel(g) ? g.kind : 'join',x:g.x,d:g.d,value:s.archers-old});
+  effects.push({kind:rally ? 'double' : barrel(g) ? g.kind : 'join',x:g.x,d:g.d,value:s.archers-old});
 }
 function collect(s,effects){
   for(const g of s.gifts){
-    if(g.taken || barrel(g)) continue;
+    if(g.taken) continue;
+    if(weaponBarrel(g)){
+      if(g.lock) g.lock--;
+      g.ttl--;
+      g.d=.125+.27*g.ttl/g.life;
+      if(!g.ttl){
+        g.taken=true;
+        effects.push({kind:'miss',x:g.x,d:g.d});
+      }
+      continue;
+    }
+    if(barrel(g)) continue;
     if(Math.abs(s.x-g.x)<(g.kind==='loss' ? .115 : .16)) g.hold++;
     else if(g.kind==='loss') g.hold=0;
     if(g.hold>=holdTime) pickup(s,g,effects);
@@ -204,7 +276,17 @@ function march(s,effects){
   const {center,half}=ranks(s);
   let engaged=0;
   let front=false;
-  for(const u of s.units){
+  const count=s.units.length;
+  for(let i=0;i<count;i++){
+    const u=s.units[i];
+    if(u.cast===0 && u.d<=.58) u.cast=castTime;
+    else if(u.cast>0 && !--u.cast){
+      u.cast=-1;
+      const d=Math.max(.32,u.d-.075);
+      const x=clamp(u.x,.12,.88);
+      for(let n=-1;n<=1;n++) unit(s,x+n*.085,d+Math.abs(n)*.035,0,1+Math.floor(s.passed*.72));
+      effects.push({kind:'summon',x,d});
+    }
     const stop=.048+(u.id%4)*.011;
     if(u.d>stop){
       u.d=Math.max(stop,u.d-s.speed);
@@ -226,7 +308,7 @@ function march(s,effects){
       if(!s.archers) break;
     }
   }
-  if(front) s.units.sort(farFirst);
+  if(front || s.units.length>count) s.units.sort(farFirst);
   s.melee=engaged;
 }
 
@@ -237,10 +319,15 @@ function shoot(s){
   for(let i=s.units.length-1;i>=0;i--){
     const u=s.units[i];
     if(u.d>sight) break;
-    if(Math.abs(s.x-u.x)<=aimRadius(u.d)) targets.push({x:u.x,d:u.d,hp:u.hp});
+    if(Math.abs(s.x-u.x)<=aimRadius(u.d)){
+      targets.push({x:u.x,d:u.d,hp:u.hp,shield:u.kind===1,casting:u.cast>0});
+    }
   }
   for(const g of s.gifts){
-    if(!g.taken && Math.abs(g.x-s.x)<.115 && (barrel(g) || (g.kind==='charge' && g.value<18))){
+    if(g.taken) continue;
+    if(weaponBarrel(g)){
+      if(!g.lock && weaponAim(g,s.x)) targets.unshift({x:g.x,d:g.d,hp:g.hp,weapon:g.kind});
+    }else if(Math.abs(g.x-s.x)<.115 && (barrel(g) || (g.kind==='charge' && g.value<18))){
       targets.unshift({x:g.x,d:g.d,hp:g.hp ?? 18-g.value});
     }
   }
@@ -254,7 +341,7 @@ function shoot(s){
     let best,weight=Infinity;
     for(const target of targets){
       if(target.hp<=0) continue;
-      const value=target.d+Math.abs(target.x-x)*.47;
+      const value=target.weapon ? 0 : target.d+Math.abs(target.x-x)*.47-(target.casting ? .11 : 0);
       if(value<weight){best=target;weight=value;}
     }
     // Allocate a volley across several enemies rather than wasting every
@@ -262,9 +349,11 @@ function shoot(s){
     const dx=(best?.x ?? clamp(s.x+offset*.23,.01,.99))-x;
     const d=best?.d ?? .82;
     const speed=.038/Math.hypot(dx,d);
-    if(best) best.hp-=power;
-    s.arrows.push({x,d:0,dx:dx*speed,dd:d*speed,delay:(i*17)%4,fire:!!s.fire,
-      power,pierce:s.weapon.pierce,seen:[],ttl:48});
+    if(best) best.hp-=best.weapon ? 1 : best.shield ? 1+s.weapon.power : power;
+    const shot={x,d:0,dx:dx*speed,dd:d*speed,delay:(i*17)%4,fire:!!s.fire,
+      power,pierce:s.weapon.pierce,seen:[],ttl:48};
+    if(best?.weapon) shot.weapon=best.weapon;
+    s.arrows.push(shot);
   }
   s.cooldown=interval(s);
 }
@@ -296,7 +385,11 @@ function strike(s,a,effects){
   for(const g of s.gifts){
     if(g.taken || !touches(a,g.x,g.d,.077)) continue;
     if(g.hp){
-      g.hp=Math.max(0,g.hp-a.power);
+      // Stray arrows never spend the player's choice. The decision is made
+      // at release, so a fast swipe during flight cannot redirect a shot.
+      const weapon=weaponBarrel(g);
+      if(weapon && (g.lock || a.weapon!==g.kind)) continue;
+      g.hp=Math.max(0,g.hp-(weapon ? 1 : a.power));
       if(!g.hp) pickup(s,g,effects);
       else if(g.hp%6===0) effects.push({kind:'spark',x:g.x,d:g.d});
       return true;
@@ -307,7 +400,7 @@ function strike(s,a,effects){
     const b=s.boss,d=bossDepth(s);
     if(!touches(a,b.x,d,.137)) return false;
     if(guarded(s)) return true;
-    b.hp=Math.max(0,b.hp-a.power);
+    b.hp=Math.max(0,b.hp-a.power-a.pierce);
     s.points++;
     if(!b.hp){
       s.points+=500+s.archers*50;
@@ -315,7 +408,7 @@ function strike(s,a,effects){
       effects.push({kind:'burst',x:b.x,d});
     }else if(b.stage===1 && b.hp*2<=b.max){
       b.stage=2;
-      summon(s);
+      guards(s);
       effects.push({kind:'rage',x:b.x,d});
     }else if(b.hp%9===0) effects.push({kind:'spark',x:a.x,d});
     return true;
@@ -329,13 +422,19 @@ function warningTime(s){
 export function warningProgress(s){
   return s.boss.attack>0 ? clamp(1-s.boss.attack/warningTime(s),0,1) : 0;
 }
-function attack(s,effects){
+function attack(s,effects,previous){
   const b=s.boss;
   b.age++;
   b.x+=clamp(b.target-b.x,-.013,.013);
   if(b.attack>0){
+    if(b.attack===dodgeTime) b.lastStand=threatened(s,previous);
     if(b.attack===1){
       if(threatened(s,s.x)) hit(s,effects,6+3*(b.attackStage??b.stage));
+      else if(b.lastStand){
+        s.double=Math.max(s.double,120);
+        effects.push({kind:'dodge',x:s.x,d:0});
+      }
+      b.lastStand=false;
       effects.push({kind:'strike',x:b.mark,radius:b.radius});
       b.turn++;
       const inset=.16+.08*(b.turn%2);
@@ -353,18 +452,20 @@ function attack(s,effects){
 }
 
 export function step(s,effects){
-  if(!s.moves || s.upgrade || lost(s) || s.passed===s.size) return;
+  if(!s.moves || lost(s) || s.passed===s.size) return;
   s.tick++;
   s.waveAge++;
+  const previous=s.x;
   s.x+=clamp(s.target-s.x,-.026,.026);
   if(s.fire) s.fire--;
   if(s.double) s.double--;
-  if(fighting(s)) attack(s,effects);
-  else collect(s,effects);
+  if(fighting(s)) attack(s,effects,previous);
+  if(s.gifts.length) collect(s,effects);
   if(!s.archers) return;
   march(s,effects);
   if(!s.archers) return;
-  if(--s.cooldown<=0) shoot(s);
+  if(s.cooldown) s.cooldown--;
+  if(!s.cooldown && (s.units.length || fighting(s) || s.gifts.some(g=>!g.taken && g.kind!=='loss'))) shoot(s);
   let count=0;
   for(const a of s.arrows){
     if(a.delay>0){a.delay--;s.arrows[count++]=a;continue;}
@@ -377,10 +478,13 @@ export function step(s,effects){
   }
   s.arrows.length=count;
   if(s.passed===s.size || fighting(s) || s.units.length) return;
-  if(++s.clear>=52 && s.waveAge>=275){
+  if(++s.clear>=42){
+    // Give the player time to learn the first banner and choice. Later
+    // waves have no artificial minimum once the battlefield is clear.
+    if(!s.passed && s.waveAge<210 && s.gifts.some(g=>g.kind==='recruit' && !g.taken)) return;
+    if(s.passed===1 && s.gifts.some(g=>!g.taken && weaponBarrel(g))) return;
     s.passed++;
-    s.upgrade=s.passed%2===1;
-    if(!s.upgrade) deploy(s);
+    deploy(s);
     effects.push({kind:'arrival'});
   }
 }
@@ -389,21 +493,31 @@ export function canResume(s){
   const int=(n,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n) && n>=min && n<=max;
   const position=x=>Number.isFinite(x) && x>=0 && x<=1;
   const list=(arr,max,valid)=>Array.isArray(arr) && arr.length<=max && arr.every(valid);
-  const gift=g=>g && position(g.x) && position(g.d) && (barrel(g) ? int(g.max,1) && int(g.hp,0,g.max)
-    : ['recruit','multiply','charge','loss'].includes(g.kind) && int(g.value,-10,18) && int(g.hold,0,holdTime));
+  const gift=g=>{
+    if(!g || !position(g.x) || !position(g.d)) return false;
+    if(!barrel(g)) return ['recruit','multiply','charge','loss'].includes(g.kind) &&
+      int(g.value,-10,18) && int(g.hold,0,holdTime);
+    if(!int(g.max,1) || !int(g.hp,g.taken ? 0 : 1,g.max)) return false;
+    return !weaponBarrel(g) || (int(g.life,1,240) && int(g.ttl,g.taken ? 0 : 1,g.life) &&
+      int(g.lock,0,weaponDelay) && Number.isFinite(g.aim) && g.aim>=.09 && g.aim<=.11 &&
+      (g.taken || s.weapon[g.kind]<maxRank));
+  };
   const b=s.boss;
   return int(s.seed,0,0xffffffff) && int(s.level,1,100) && int(s.waveAge) && int(s.serial) && int(s.clear) &&
     int(s.passed,0,s.size-1) && int(s.archers,1,maxArchers) && int(s.tick) && int(s.melee) &&
     int(s.points) && int(s.kills) && int(s.moves) && int(s.hits) && position(s.x) && position(s.target) &&
     typeof s.shield==='boolean' && int(s.fire,0,480) && int(s.double,0,480) && int(s.cooldown,0,28) &&
-    typeof s.upgrade==='boolean' && perks.every(key=>int(s.weapon?.[key],0,maxRank)) &&
+    perks.every(key=>int(s.weapon?.[key],0,maxRank)) &&
     s.speed>0 && s.speed<.01 && list(s.gifts,2,gift) &&
     list(s.units,180,u=>u && position(u.x) && u.d>0 && u.d<3 && int(u.id,1,s.serial) &&
-      int(u.kind,0,2) && int(u.max,1) && int(u.hp,1,u.max) && int(u.wind,0,110)) &&
+      int(u.kind,0,2) && int(u.max,1) && int(u.hp,1,u.max) && int(u.wind,0,110) &&
+      (u.cast===undefined || (u.kind===2 && int(u.cast,-1,castTime)))) &&
     list(s.arrows,440,a=>a && a.x>-.025 && a.x<1.025 && a.d>=0 && a.d<sight &&
       Number.isFinite(a.dx) && a.dd>0 && Number.isFinite(a.dd) && int(a.delay,0,3) && int(a.ttl,1,48) &&
-      int(a.power,1,15) && int(a.pierce,0,maxRank) && list(a.seen,maxRank,id=>int(id,1))) &&
+      int(a.power,1,15) && int(a.pierce,0,maxRank) && list(a.seen,maxRank,id=>int(id,1)) &&
+      (a.weapon===undefined || perks.includes(a.weapon))) &&
     b && int(b.max,1) && int(b.hp,1,b.max) && int(b.age) && position(b.x) && position(b.mark) &&
     position(b.radius) && position(b.target) && int(b.turn) && int(b.stage,1,2) && int(b.attack,-90,82) &&
-    (b.attackStage===undefined || int(b.attackStage,1,2));
+    (b.attackStage===undefined || int(b.attackStage,1,2)) &&
+    (b.lastStand===undefined || typeof b.lastStand==='boolean');
 }

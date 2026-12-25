@@ -7,12 +7,18 @@ import {evolved,partner,runes,weapons} from './model.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
 const backdrop='<rect width="160" height="76" rx="12" fill="#102131"/>';
+const arrows='<path d="M13 12 24 24 13 36M25 12 36 24 25 36" stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none"/>';
+const dashIcon='<svg aria-hidden="true" width="38" height="38" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#184542"/><g color="#aeffee">'+arrows+'</g></svg>';
+const dashName=label('Ривок','Dash');
+const recharging=label('Ривок за {n} с','Dash in {n}s');
 const joystick='<g transform="translate(58 40)"><circle r="23" fill="#123e3b" stroke="#a1e9bb" stroke-width="2"/><path d="M-7 7 20-20m-12 0h12v12" fill="none" stroke="#fcda94" stroke-width="4"/><circle cx="14" cy="-14" r="7" fill="#ffdf88"/></g>';
 export const controls=[
   {label:label('Рух','Move'),example:[guideDiagram(backdrop+stamp(actors.icon(2),113,34,67)+joystick),
     label('Притисни палець і веди в бік руху. Мисливець стріляє сам.','Hold and drag to move. The hunter fires automatically.')],
     rows:[
       [actionIcons.tap,label('Біг','Run'),label('Джойстик з’явиться під пальцем. Відпусти, щоб зупинитися. На клавіатурі працюють WASD і стрілки.','The joystick appears under your finger. Release to stop. On a keyboard, use WASD or the arrow keys.')],
+      [dashIcon,dashName,label('Натисни стрілки праворуч або пробіл. Однією рукою відпусти джойстик під час бігу й одразу торкнися того ж місця. Ривок діє в напрямку бігу й заряджається 5 секунд.','Tap the chevrons on the right or press Space. With one hand, release the stick while running and immediately tap the same spot. Dash in your running direction. Recharges in 5 seconds.')],
+      [icon(icons,2),label('Вогняна відповідь','Fire counter'),label('Під час ривка тебе не можна поранити. Проскочи крізь ворога чи його атаку, щоб випустити вогняні стріли по колу.','You are invulnerable during a dash. Pass through an enemy or an attack to fire a ring of blazing bolts.')],
       [icon(icons,10),label('Кристали досвіду','Experience crystals'),label('Пробігай біля блакитних кристалів, щоб притягнути їх. Коли смуга заповниться, бій зупиниться для вибору.','Run near blue crystals to draw them in. Filling the bar pauses combat for an upgrade.')],
       [icon(foes,1),label('Прорив','Break through'),label('Веди орду по дузі та уникай зіткнень. Вовк завмирає перед ривком уздовж червоної лінії.','Lead the horde in a curve and avoid contact. Wolves stop before lunging along a red line.')]
     ]},
@@ -29,6 +35,7 @@ export const controls=[
     [icon(relicArt,0),label('Реліквії','Relics'),label('Відкрий «Реліквії» перед стартом або в меню паузи. Виконуй завдання за один забіг. Обери до двох реліквій на наступний забіг. Відкриті речі зберігаються навіть після поразки.','Open Relics before starting or from the pause menu. Complete each task in one run. Equip up to two relics for the next run. Unlocks survive defeat.')],
     [icon(foes,5),label('Скрині','Chests'),label('Золотий покажчик веде до найближчої скрині. Підійди впритул для додаткового вибору.','The gold pointer leads to the nearest chest. Get close for an extra upgrade.')],
     [icon(foes,6),label('Святині','Shrines'),label('Зелений покажчик веде до святині. Вона один раз лікує на 35 і притягує всі кристали.','Follow the green pointer. Each shrine heals 35 and attracts all crystals once.')],
+    [icon(foes,3),label('Вартовий жарини','Ember warden'),label('На непарних хвилях з’являється лицар із короною. Здолай його й підбери жарину за 8 секунд. Отримаєш ривок і 6 вогняних залпів по колу.','A crowned knight arrives on odd waves. Defeat it and collect the ember within 8 seconds. Your dash recharges and you fire six circular volleys.')],
     [icon(foes,4),label('Лісовий демон','Forest demon'),label('Після хвиль по 15 секунд настає бій з демоном. Зміни напрямок, коли бачиш кола або смугу. Шукай просвіт між променями залпу. На межі кожної третини здоров’я демон ненадовго отримує щит.','After the 15-second waves, fight the demon. Change direction when circles or a stripe appear. Dodge between the volley lines. The demon shields briefly after losing each third of its health.')],
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')],
     [actionIcons.stars,'Три зірки',label('Не перевищ ліміт влучань по тобі та підказок. Щит блокує влучання.','Stay within the limit of hits taken plus hints. A shield blocks a hit.')]
@@ -73,6 +80,27 @@ const treasure=label('Здобич зі скрині','Chest reward');
 const evo=label('Еволюція','Evolution');
 const pair=label('Пара','Pair');
 const element=(root,tag,attrs={})=>root.appendChild(Object.assign(document.createElement(tag),attrs));
+export function dashButton(canvas,t,trigger){
+  const button=element(canvas.parentElement,'button',{id:'ember-dash',type:'button'});
+  button.innerHTML=dashIcon;
+  const count=element(button,'span');
+  button.onpointerdown=e=>{
+    if(e.button!==0) return;
+    e.preventDefault();
+    trigger();
+  };
+  button.onclick=e=>{if(!e.detail) trigger();};
+  let last;
+  return (visible,seconds,language)=>{
+    if(button.hidden===visible) button.hidden=!visible;
+    if(!visible || last===language+seconds) return;
+    last=language+seconds;
+    button.dataset.ready=String(seconds===0);
+    button.disabled=seconds>0;
+    count.textContent=seconds ? String(seconds) : '';
+    button.setAttribute('aria-label',t(seconds ? recharging : dashName,{n:seconds}));
+  };
+}
 export function choices(canvas,t,choose){
   const pane=element(canvas.parentElement,'section',{id:'ember-pane',hidden:true});
   const title=element(pane,'h2',{id:'ember-title'});
@@ -80,15 +108,25 @@ export function choices(canvas,t,choose){
   const list=element(pane,'div');
   // Prevent the touch that earned an upgrade from accepting a card on release.
   let pressed;
-  list.onpointerdown=e=>{pressed=e.target.closest('button');};
-  list.onpointercancel=()=>{pressed=null;};
+  list.onpointerdown=e=>{
+    pressed={button:e.target.closest('button'),id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
+  list.onpointercancel=e=>{if(pressed?.id===e.pointerId) pressed=null;};
+  // A second thumb never generates a click in Android WebView. Accept its
+  // short tap on release, while leaving the primary stick pointer captured.
+  list.onpointerup=e=>{
+    if(e.isPrimary || pressed?.id!==e.pointerId) return;
+    const {button,x,y}=pressed;
+    pressed=null;
+    if(button && Math.hypot(x-e.clientX,y-e.clientY)<15) button.click();
+  };
   const rows=[0,1,2].map(i=>{
     const item=element(list,'button',{type:'button',id:'ember-choice-'+i});
     const image=element(item,'span',{className:'ember-art'});
     const words=element(item,'span');
     const name=element(words,'strong'),desc=element(words,'small'),note=element(words,'em');
     item.onclick=event=>{
-      const accept=!event.detail || pressed===item;
+      const accept=!event.detail || pressed?.button===item;
       pressed=null;
       if(accept) choose(i);
     };

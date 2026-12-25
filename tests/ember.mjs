@@ -194,6 +194,7 @@ for(const size of [3,8]){
 // a player who is choosing an upgrade with a charged ward.
 const legacy=ember.create(3,79);
 delete legacy.stats;delete legacy.difficulty;delete legacy.relics;
+for(const key of ['dashTicks','dashCooldown','dirX','dirY','blaze','draftDelay','banked']) delete legacy[key];
 legacy.skills.shield=2;
 Object.assign(legacy,{moves:1,shield:1,offer:['ruby','boots','sand'],reward:'level'});
 const campaign={boards:{12:legacy},free:saved(legacy),recordRun:{board:saved(legacy)}};
@@ -217,9 +218,9 @@ trophy.kills=6;
 assert.deepEqual(ember.achievements(trophy,vault),['fang']);
 assert.deepEqual(ember.achievements(trophy,vault),[]);
 assert.equal(vault.progress.cup,6);
-Object.assign(trophy,{items:[],kills:120,level:18,won:true});
-Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:1});
-Object.assign(trophy.stats,{best:900,run:720,knights:4,wolves:15,blocks:3});
+Object.assign(trophy,{items:[],kills:650,level:18,won:true});
+Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:3,magnet:1,chain:1});
+Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5});
 assert.equal(ember.achievements(trophy,vault).length,15);
 assert.deepEqual(vault.progress,ember.relicGoals);
 assert.ok(ember.equip(vault,'fang'));
@@ -308,4 +309,127 @@ compass.stats.gems=4;
 compass.gems=[{x:0,y:0,value:2}];
 ember.step(compass,0,0);
 assert.equal(compass.xp,4);
-console.log('Ember Watch hordes, controls, drafts, evolutions, legacy saves, bosses and 16 relics passed');
+const oldGoals={hammer:4,cup:120,lantern:3,totem:3,ring:15,mirror:3,moon:2};
+const profile={boards:{},collection:{progress:{...oldGoals},equipped:['cup','hammer']}};
+ember.migrate(profile);
+for(const key of Object.keys(oldGoals)) assert.ok(ember.unlocked(profile.collection,key));
+assert.deepEqual(profile.collection.equipped,['cup','hammer']);
+profile.collection.progress.moon=2;
+ember.migrate(profile);
+assert.equal(ember.unlocked(profile.collection,'moon'),false,'apply old unlock thresholds only once');
+
+// A dash commits to one direction. Crossing two hits in the same burst
+// triggers one counter without using the equipped ward or costing a star.
+const dash=arena();
+dash.shield=1;
+dash.hazards=[{kind:'orb',x:12,y:0,dx:2,dy:0,life:90},{kind:'mark',x:39,y:0,r:30,life:4}];
+assert.ok(ember.dash(dash,1,0));
+assert.equal(ember.dash(dash,-1,0),false);
+const trail=[];
+for(let i=0;i<4;i++) ember.step(dash,-1,1,trail);
+const copy=saved(dash);
+assert.ok(ember.canResume(copy));
+assert.equal(ember.canResume({...copy,dashTicks:99}),false);
+assert.equal(ember.canResume({...copy,dirX:null}),false);
+for(let i=4;i<ember.dashTime;i++){
+  ember.step(dash,-1,1,trail);ember.step(copy,-1,1);
+}
+assert.deepEqual(dash,copy,'the exact dash must survive pause and restore');
+assert.equal(dash.shield,1);
+assert.equal(dash.hits,0);
+assert.equal(dash.x,108);assert.equal(dash.y,0);
+assert.equal(trail.filter(e=>e.kind==='counter').length,1);
+assert.equal(dash.bolts.length,10);
+assert.equal(ember.dash(dash,0,1),false);
+while(dash.tick<ember.dashRecharge) ember.step(dash,0,0);
+assert.ok(ember.dash(dash,0,1));
+const atWall=arena();
+atWall.x=ember.edge;
+assert.equal(ember.dash(atWall,1,0),false);
+assert.ok(ember.dash(atWall,-1,0));
+
+const bank=arena();
+bank.items=[{kind:'chest',x:50,y:0}];
+bank.gems=[{x:0,y:0,value:ember.experience(1)}];
+ember.dash(bank,1,0);
+while(bank.dashTicks){
+  assert.equal(bank.offer.length,0);
+  ember.step(bank,0,0);
+}
+assert.equal(bank.reward,'chest');
+assert.equal(ember.dash({...bank,dashCooldown:0}),false);
+ember.choose(bank,bank.offer[0],true);
+assert.equal(bank.guard,30);
+for(let i=1;i<120;i++) ember.step(bank,0,0);
+assert.equal(bank.offer.length,0);
+ember.step(bank,0,0);
+assert.equal(bank.reward,'level');
+assert.equal(bank.xp,0);
+
+const warden=arena();
+warden.tick=359;
+ember.step(warden,0,0);
+const elite=warden.enemies.find(e=>e.elite);
+assert.equal(elite.kind,'iron');
+assert.ok(elite.hp>90);
+elite.cast=1;
+ember.step(warden,0,0);
+assert.ok(warden.hazards.some(h=>h.kind==='mark' && h.life>45));
+elite.hp=0;
+ember.step(warden,0,0);
+assert.equal(warden.items[0].kind,'ember');
+assert.equal(warden.points,100);
+const expired=saved(warden);
+expired.tick=expired.items[0].until-1;
+ember.step(expired,0,0);
+assert.equal(expired.items.length,0);
+assert.equal(expired.blaze,0);
+warden.hazards=[];
+warden.next=600;
+warden.dashCooldown=200;
+warden.x=warden.items[0].x;warden.y=warden.items[0].y;
+ember.step(warden,0,0);
+assert.equal(warden.blaze,ember.blazeTime);
+assert.equal(warden.dashCooldown,0);
+assert.ok(ember.canResume(saved(warden)));
+const blaze=[];
+for(let i=0;i<ember.blazeTime;i++) ember.step(warden,0,0,blaze);
+assert.equal(blaze.filter(e=>e.kind==='volley').length,6);
+
+// A new player can follow one visible pointer, pick the first card and
+// take 0.4s to return a thumb to the stick. No relics or dashes needed.
+for(const n of [1,2,3]){
+  const s=campaignBoard(ember,n);
+  ember.start(s);
+  let angle=0,delay=0;
+  while(!s.won && !ember.lost(s) && s.tick<90*60){
+    if(s.tick%30===0){
+      const d=c=>Math.hypot(c.x-s.x,c.y-s.y);
+      const target=s.items.filter(c=>c.kind==='chest' || s.hp<65).sort((a,b)=>d(a)-d(b))[0];
+      if(target) angle=Math.atan2(target.y-s.y,target.x-s.x);
+      else angle+=.38;
+    }
+    if(delay){delay--;ember.step(s,0,0);}
+    else ember.step(s,Math.cos(angle),Math.sin(angle));
+    if(s.offer.length){
+      ember.choose(s,s.offer[0],true);
+      delay=24;
+    }
+  }
+  assert.ok(s.won,'the opening campaign should be playable without prior unlocks');
+}
+
+// Wide circles in winged boots used to leave the demon just outside range.
+for(const n of [61,64,67,70,84]){
+  const s=campaignBoard(ember,n);
+  ember.start(s);
+  Object.assign(s,{tick:s.size*ember.waveTime-1,hp:175,maxHp:175});
+  for(const id of ember.skills) s.skills[id]=3;
+  for(let i=0;!s.won && !ember.lost(s) && i<60*60;i++){
+    const a=i*3.16/530;
+    ember.step(s,Math.cos(a),Math.sin(a));
+    if(s.offer.length) ember.choose(s,s.offer[0]);
+  }
+  assert.ok(s.won || ember.lost(s),'a wide orbit must not stall the boss fight');
+}
+console.log('Ember Watch hordes, dash, warden, banked rewards, evolutions, legacy saves, bosses and 16 relics passed');

@@ -32,11 +32,23 @@ function gem(){
   return layer;
 }
 
+function flame(){
+  const layer=surface(72,90),ctx=layer.getContext('2d');
+  for(const [path,fill] of [
+    ['M36 88C-5 79 0 47 12 25Q13 40 19 43C20 26 36 23 37 1Q56 16 53 42L64 29C74 56 64 82 36 88Z','#ff7624'],
+    ['M36 85Q8 78 16 51L23 57Q41 41 40 22Q55 40 49 57L57 48Q63 76 36 85Z','#ffdc52'],
+    ['M36 82Q19 75 34 58L38 47Q57 74 36 82Z','#fffedc']
+  ]){
+    ctx.fillStyle=fill;ctx.fill(new Path2D(path));
+  }
+  return layer;
+}
+
 // Prepare both facing directions on load. Flipping each sprite on every
 // frame would force many canvas transform changes in the middle of a swarm.
 export function sprites(redraw){
   const cache={gold:makeGlow('#ff8d22'),ice:makeGlow('#36d6fb'),red:makeGlow('#ff3555'),
-    green:makeGlow('#31ffc0'),shadow:makeGlow('#030910'),gem:gem()};
+    green:makeGlow('#31ffc0'),shadow:makeGlow('#030910'),gem:gem(),flame:flame()};
   let live=true;
   function load(url,complete){
     const image=new Image();

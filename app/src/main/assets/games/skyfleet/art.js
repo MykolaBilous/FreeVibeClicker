@@ -55,14 +55,14 @@ function portal(color){
   });
 }
 
-function arrow(flame){
+function arrow(flame,trailColor,head){
   return tile(24,150,c=>{
-    const color=flame ? '#ff8528' : '#d0e5ff';
+    const color=trailColor ?? (flame ? '#ff8528' : '#d0e5ff');
     const trail=c.createLinearGradient(0,-66,0,75);
     trail.addColorStop(0,'#fff7d6');trail.addColorStop(.22,color+'a8');trail.addColorStop(1,color+'00');
     c.fillStyle=trail;
     c.beginPath();c.moveTo(-5,-60);c.lineTo(0,75);c.lineTo(5,-60);c.fill();
-    c.fillStyle=flame ? '#ffb236' : '#39261a';
+    c.fillStyle=head ?? (flame ? '#ffb236' : '#39261a');
     c.fillRect(-1,-66,2,37);
     c.beginPath();c.moveTo(0,-74);c.lineTo(-4,-62);c.lineTo(4,-62);c.fill();
     c.fillStyle='#fffbd6';c.fillRect(-.7,-62,1.4,27);
@@ -78,6 +78,13 @@ export function createArt(refresh){
   const art={
     actors:[],siege:[],gear:[],ready:false,
     shadow:tile(96,96,c=>glow(c,['#120800bb','#25100866','#25100800'],48)),
+    stave:tile(24,68,c=>{
+      c.fillStyle='#542007';c.fillRect(-10,-32,20,64);
+      c.fillStyle='#b25a1f';c.fillRect(-8,-31,15,59);
+      c.fillStyle='#ffa943';c.fillRect(-8,-31,3,59);
+      c.fillStyle='#382f27';c.fillRect(-11,14,22,9);
+      c.fillStyle='#dec291';c.fillRect(-11,14,22,3);
+    }),
     embers:tile(96,96,c=>glow(c,['#ffefae','#ff872aae','#ff5b0030','#d62c0000'],48)),
     fire:tile(96,96,c=>{
       glow(c,['#ffd387','#f5682ab2','#f5270000'],48);
@@ -92,7 +99,11 @@ export function createArt(refresh){
       c.fill(new Path2D('M1 -39L4 -4L31 -17L7 1L37 20L4 6L0 39L-4 5L-32 26L-8 0L-34 -25L-4 -6Z'));
     }),
     portal:portal('#ffcd7f'),curse:portal('#ff5845'),ward:portal('#81c5ee'),
-    arrow:arrow(false),torch:arrow(true)
+    sigil:portal('#aa51eb'),
+    violet:tile(96,96,c=>glow(c,['#fff4ff','#ca68fbce','#7720e942','#42048b00'],48)),
+    azure:tile(96,96,c=>glow(c,['#ddffff','#4feaffbc','#2582ef58','#0246b800'],48)),
+    arrow:arrow(false),torch:arrow(true),
+    heavy:arrow(false,'#ffb916','#82210e'), lance:arrow(false,'#31c3fc','#024b8c')
   };
   let remaining=4;
   const load=(url,onload)=>{
