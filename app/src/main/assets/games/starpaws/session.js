@@ -29,7 +29,7 @@ export function createSession(context){
     saveData:data,markup,t,stars,winTitle,range,sizeText:format,
     campaignLimit:campaignLength,completedLevels:()=>data.completed,
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
-    endless:{description:endless,format,height:s=>playable(s) ? height(s) : 0},
+    endless:{description:endless,format,value:s=>playable(s) ? height(s) : 0},
     resumeMoving:render,
     winDuration:1800,
     endFrame:progress=>view.endFrame(progress),

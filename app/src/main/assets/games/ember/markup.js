@@ -54,6 +54,7 @@ export const controls=[
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')]
   ]},
   {label:label('Ніч','Night'),rows:[
+    [icon(icons,9),label('Рекордна гра','Record run'),label('Набирай очки за перемоги над ворогами. Боси приходять кожні 10 хвилин. Після бою з босом продовжуй забіг з усіма здібностями. Рекорд зберігається окремо від вільного забігу.','Earn points by defeating foes. A boss arrives every 10 minutes. Keep all your skills and continue after each boss. Your best score is separate from free runs.')],
     [icon(night,4),label('Вільний забіг','Free run'),label('Грай до поразки. Боси приходять кожні 10 хвилин. Після перемоги над босом забери скриню й продовжуй бій.','Survive as long as you can. A boss arrives every 10 minutes. Defeat it, collect the chest and keep fighting.')],
     [icon(night,1),label('Хвилі','Waves'),label('Після повільних слимаків з’являються скелети, кажани та павуки. Оминай павуків по широкій дузі, вони заходять збоку.','Slow slugs give way to skeletons, bats and spiders. Give spiders a wide berth as they swerve sideways.')],
     [icon(night,2),label('Крижаний лучник','Frost archer'),label('Лучник випускає три стріли віялом. Відійди вбік, доки він цілиться.','An archer shoots three arrows in a fan. Sidestep while it takes aim.')],
@@ -180,13 +181,15 @@ export function choices(canvas,t,choose){
   // Prevent the touch that earned an upgrade from accepting a card on release.
   let pressed;
   list.onpointerdown=e=>{
+    if(e.button!==0) return;
     pressed={button:e.target.closest('button'),id:e.pointerId,x:e.clientX,y:e.clientY};
   };
   list.onpointercancel=e=>{if(pressed?.id===e.pointerId) pressed=null;};
-  // A second thumb never generates a click in Android WebView. Accept its
-  // short tap on release, while leaving the primary stick pointer captured.
+  // WebView can suppress click for either finger when touches overlap.
+  // Resolve touch taps on release. Clearing pressed also ignores a later
+  // compatibility click if a bonus draft has already reused the button.
   list.onpointerup=e=>{
-    if(e.isPrimary || pressed?.id!==e.pointerId) return;
+    if(e.pointerType==='mouse' || pressed?.id!==e.pointerId) return;
     const {button,x,y}=pressed;
     pressed=null;
     if(button && Math.hypot(x-e.clientX,y-e.clientY)<15) button.click();
@@ -207,7 +210,8 @@ export function choices(canvas,t,choose){
   });
   return (s,enabled)=>{
     pane.hidden=!s.offer.length;
-    if(pane.hidden){pressed=null;return;}
+    pressed=null;
+    if(pane.hidden) return;
     title.textContent=t(s.reward==='chest'?treasure:upgrade,{n:s.level});
     const ready=unfused(s).length>0;
     rows.forEach(({item,image,inset,badge,name,desc,note},i)=>{

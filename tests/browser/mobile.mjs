@@ -3154,6 +3154,68 @@ test('Ember Watch keeps a held stick through a draft and accepts a second finger
   assert.deepEqual(errors,[]);
 });
 
+test('Ember Watch accepts overlapping thumbs in either order and runs from the regripped stick',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
+  await page.goto(origin+'/index.html');
+  const board=emberModel.create(3,123,1);
+  emberModel.start(board);
+  board.relics=['shoe'];
+  board.items=[{kind:'chest',x:0,y:0}];
+  emberModel.step(board,0,0);
+  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
+  await page.tap('#play-ember');
+  await page.tap('#start-mode');
+  const field=page.locator('#ember-board');
+  const client=await page.context().newCDPSession(page);
+  const touch=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const card=async id=>{
+    const b=await page.locator('#ember-choice-0').boundingBox();
+    return {x:b.x+b.width/2,y:b.y+b.height/2,id};
+  };
+  // Start on a card, then take the joystick with the other thumb before
+  // lifting the first. Chrome suppresses its usual click in this sequence.
+  const first=await card(1),stick={id:2,x:145,y:630};
+  await touch('touchStart',first);
+  await touch('touchStart',{...stick,x:70});
+  await touch('touchMove',stick);
+  await page.clock.runFor(3000);
+  await touch('touchEnd',first);
+  const bonus=await read();
+  assert.equal(bonus.skills[board.offer[0]],board.skills[board.offer[0]]+1);
+  assert.equal(bonus.offer.length,3,'The bonus choice needs a separate tap');
+  assert.equal(bonus.tick,board.tick);
+  assert.equal(await field.getAttribute('data-stick'),'true');
+  const second=await card(3);
+  await touch('touchStart',stick,second);
+  await touch('touchEnd',second);
+  assert.equal(await field.getAttribute('data-phase'),'run');
+  // Keep holding still. No pointermove should be needed to resume running.
+  await page.clock.runFor(17);
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  assert.ok((await read()).x>board.x,'The first frame already moves the hunter');
+  await page.clock.runFor(333);
+  await page.evaluate(()=>window.handleGameBack());
+  await page.waitForSelector('#tools[open]');
+  const saved=await read();
+  assert.deepEqual(saved.offer,[]);
+  assert.equal(saved.skills[bonus.offer[0]],bonus.skills[bonus.offer[0]]+1);
+  assert.ok(saved.tick>board.tick && saved.tick<=board.tick+22);
+  assert.ok(saved.x>board.x+30 && saved.y===board.y);
+  assert.equal(await field.getAttribute('data-stick'),'false','A real pause releases the stick');
+  await touch('touchEnd');
+  await client.detach();
+  assert.deepEqual(errors,[]);
+});
+
 test('Ember Watch resumes a free run through ten minutes and keeps its own best score',async t=>{
   const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -3220,6 +3282,75 @@ test('Ember Watch resumes a free run through ten minutes and keeps its own best 
   assert.deepEqual(errors,[]);
 });
 
+test('Ember Watch keeps one scored record run through a boss, a reload and defeat',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const write=save=>page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify(save)),[key,save]);
+  const resume=async()=>{
+    await page.tap('#start-mode');
+    assert.ok(await page.isVisible('#record-ready'));
+    await page.clock.runFor(3800);
+    assert.ok(await page.isHidden('#record-ready'));
+  };
+  // A save from the old round mode was in the final phase of its boss.
+  const board=emberModel.create(4,123);
+  emberModel.start(board);
+  const boss={...board.enemies[0],kind:'boss',form:'demon',x:100,y:0,hp:1,max:1100,cast:100};
+  Object.assign(board,{tick:4*emberModel.waveTime+1,level:12,points:1230,enemies:[boss],boss:true,items:[],next:600});
+  board.skills.bolt=3;
+  await write({completed:3,boards:{},preferredMode:'record',recordBest:5,
+    recordRun:{size:4,streak:3,seed:123,series:48,board}});
+  await page.tap('#play-ember');
+  assert.equal(await page.innerText('#record-best'),'1230 pts');
+  assert.equal(await page.innerText('#start-mode'),'Continue · 1230 pts');
+  assert.doesNotMatch(await page.innerText('#record-description'),/round|level/i);
+  await resume();
+  assert.equal(await page.innerText('#level-label'),'Record run');
+  assert.equal(await page.innerText('#run-score'),'Score 1730');
+  assert.equal(await page.innerText('#level-count'),'Best 1730 pts');
+  for(const selector of ['.level-tasks','#record-countdown','#overlay']) assert.ok(await page.isHidden(selector));
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.tap('#confirm-exit');
+  const saved=await read();
+  const run=saved.recordRun;
+  assert.equal(run.streak,0);
+  assert.ok(run.board.endless && run.board.tick>board.tick+30 && !run.board.won);
+  assert.equal(run.board.stats.bosses,1);
+  assert.ok(run.board.items.some(i=>i.kind==='chest'));
+  assert.equal(run.board.skills.bolt,3);
+  assert.equal(saved.recordPoints,1730);
+  assert.equal(saved.recordBest,5);
+  assert.equal(saved.records,undefined,'record mode must not depend on a prior free run');
+  assert.equal(saved.completed,3);
+  run.board.hp=1;
+  run.board.hazards=[{kind:'mark',x:0,y:0,r:60,life:2,duration:60}];
+  await write(saved);
+  await page.reload();
+  await page.tap('#play-ember');
+  assert.equal(await page.innerText('#start-mode'),'Continue · 1730 pts');
+  await resume();
+  assert.equal(await page.innerText('#game-result'),'Score 1730');
+  assert.equal(await page.innerText('#record-result'),'Best 1730 pts');
+  assert.equal((await read()).recordRun,undefined);
+  await page.tap('#resume');
+  const next=await read();
+  assert.equal(next.recordPoints,1730);
+  assert.equal(next.recordRun.board.points,0);
+  assert.ok(next.recordRun.board.endless);
+  assert.equal(next.free,undefined);
+  assert.deepEqual(errors,[]);
+});
+
 test('All games start record runs without configuration or builder saves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -3238,7 +3369,7 @@ test('All games start record runs without configuration or builder saves',async 
     if(id==='ember') assert.ok(await page.isVisible('#ember-collection'));
     assert.ok(await page.locator('#launch .mode-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.tap('#start-mode');
-    assert.equal(await page.innerText('#level-label'),id==='starpaws' ? 'Рекордна гра' : 'Раунд 1');
+    assert.equal(await page.innerText('#level-label'),['starpaws','ember'].includes(id) ? 'Рекордна гра' : 'Раунд 1');
     await page.tap('#pause');
     assert.ok(await page.isHidden('#menu-choose-level'));
     assert.ok(await page.isHidden('#new-free'));
@@ -3254,7 +3385,7 @@ test('All games start record runs without configuration or builder saves',async 
     assert.equal(saved.free,undefined);
     assert.deepEqual(saved.boards ?? {},{});
     assert.ok(saved.recordRun.board,id);
-    if(id==='ember') assert.ok(!saved.recordRun.board.endless);
+    if(id==='ember') assert.ok(saved.recordRun.board.endless);
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');

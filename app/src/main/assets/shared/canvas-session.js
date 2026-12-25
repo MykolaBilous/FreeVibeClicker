@@ -32,12 +32,19 @@ export function canvasSession(context, game) {
   const free = campaign.free;
   const freeRun = !!model.createFree;
   const freeBest = () => t('Рекорд {best}',{best:campaign.records?.endless ?? 0});
+  const record=game.endlessRecord;
+  const scoringRun=()=>record && campaign.preferredMode==='record';
   let level, state, earned;
   const shell = bindGameShell(context,{
     t,stars,range:model.range,sizeText:game.sizeText ?? String,
     freeReadout:freeRun ? freeBest : undefined,
+    endless:record && {
+      description:record.description,bestKey:'recordPoints',
+      format:points=>t(record.unit,{points}),value:board=>playable(board)?board.points:0
+    },
     markup:{
       title, sizeLabel:game.sizeLabel, resumeLabel:freeRun ? 'Продовжити' : 'Продовжити збережену гру',
+      levelDetail:record ? '<span id="run-score" hidden></span>' : '',
       freeRun, freeFields:game.freeFields ?? (game.freeDescription ? `<p id="free-description">${game.freeDescription}</p>` : ''),
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
       actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,newFree:game.newFree,
@@ -72,9 +79,22 @@ export function canvasSession(context, game) {
   });
   observer.observe(canvas);
 
+  function updateScore(){
+    shell.updateRecord(state.points);
+    const node=shell.get('run-score');
+    const text=t(record.score,{points:state.points});
+    if(node.textContent!==text) node.textContent=text;
+    return text;
+  }
+
   function render() {
     if (!state) return;
-    if(game.result && campaign.preferredMode!=='record'){
+    if(record) shell.get('run-score').hidden=!scoringRun();
+    if(scoringRun()){
+      const result=shell.get('game-result');
+      result.textContent=updateScore();
+      result.hidden=!finished(state);
+    }else if(game.result && campaign.preferredMode!=='record'){
       const key=level ? 'level-'+level : state.endless ? 'endless' : 'free-'+state.size;
       const records=campaign.records ??= {};
       records[key]=Math.max(records[key] ?? 0,state.points);
@@ -109,7 +129,9 @@ export function canvasSession(context, game) {
       feedback(effect);
       lastFeedback=now;
     }
-    if(state.endless){
+    if(scoringRun()){
+      updateScore();
+    }else if(state.endless){
       if(state.points>campaign.records.endless){
         campaign.records.endless=state.points;
         shell.get('level-count').textContent=freeBest();

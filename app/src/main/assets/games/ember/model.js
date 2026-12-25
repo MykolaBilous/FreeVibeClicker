@@ -91,12 +91,20 @@ export function migrate(campaign){
     }
     for(const [key,value] of Object.entries(runStats())) s.stats[key]??=value;
     for(const id of skills) s.skills[id]??=0;
-    s.endless=s===campaign.free;
+    s.endless=s===campaign.free || s===campaign.recordRun?.board;
     for(const [key,value] of Object.entries(timers)) s[key]??=value;
   }
   for(const [n,s] of Object.entries(campaign.boards)) restore(s,Number(n));
   restore(campaign.free);
-  restore(campaign.recordRun?.board);
+  const run=campaign.recordRun;
+  restore(run?.board);
+  // Keep the active hunter, draft and enemies from the former round mode.
+  // Zero is the shell's endless run size, not the saved board's map size.
+  if(run && range.allows(run.size)){
+    run.size=0;
+    run.streak=0;
+  }
+  if(canResume(run?.board)) campaign.recordPoints=Math.max(campaign.recordPoints??0,run.board.points);
 }
 const tau=2*Math.PI;
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
@@ -118,17 +126,27 @@ export function createFree(seed){
   return s;
 }
 
-// Non-interactive scenery never enters a save or a collision test.
-export function scenery(seed){
+export const recordBoard=run=>createFree(run.seed);
+
+// One tree per cell. A moving camera only visits the cells in view.
+export function scenery(seed,items=[]){
   const rand=seededRandom(seed);
-  const rocks=[];
-  for(let y=-edge-180;y<edge+360;y+=240){
-    for(let x=-edge-180;x<edge+360;x+=240){
-      const rock={x:x+rand(180),y:y+rand(180),flip:rand(2),size:72+rand(75)};
-      if(rock.x**2+rock.y**2>145**2) rocks.push(rock);
+  const side=240,offset=edge+side,count=Math.ceil(2*offset/side);
+  const trees=new Array(count*count);
+  for(let y=0;y<count;y++){
+    for(let x=0;x<count;x++){
+      const tree={x:x*side-offset+rand(180),y:y*side-offset+rand(180),flip:rand(2),size:72+rand(75)};
+      if(tree.x**2+tree.y**2>145**2 && items.every(item=>distance2(item,tree)>95**2)) trees[y*count+x]=tree;
     }
   }
-  return rocks;
+  const cell=n=>clamp(Math.floor((n+offset)/side),0,count-1);
+  return (left,top,right,bottom,visit)=>{
+    const x0=cell(left),x1=cell(right),y1=cell(bottom);
+    for(let y=cell(top);y<=y1;y++) for(let x=x0;x<=x1;x++){
+      const tree=trees[y*count+x];
+      if(tree) visit(tree);
+    }
+  };
 }
 export function start(s,collection){
   if(lost(s) || s.won || s.offer.length) return false;
@@ -372,13 +390,16 @@ function reap(s,events){
 
 // Reuse a grid for local separation. It contains no persistent state and
 // keeps a dense mob from collapsing into a single point on the player.
-const gridWidth=96;
+// Even the largest enemy fits one cell. Include a margin for off-map
+// spawns and charges so a crowd near the wall keeps its own buckets.
+const cellSize=64,center=Math.ceil((edge+640)/cellSize),gridWidth=2*center;
+const gridCell=p=>clamp(Math.floor(p/cellSize)+center,1,gridWidth-2);
 const heads=new Int16Array(gridWidth*gridWidth),links=new Int16Array(enemyLimit);
 function separate(enemies){
   heads.fill(-1);
   for(let i=0;i<enemies.length;i++){
     const a=enemies[i];
-    const bucket=clamp(Math.floor(a.x/40)+48,1,94)+gridWidth*clamp(Math.floor(a.y/40)+48,1,94);
+    const bucket=gridCell(a.x)+gridWidth*gridCell(a.y);
     for(let row=bucket-gridWidth;row<=bucket+gridWidth;row+=gridWidth){
       for(let col=row-1;col<=row+1;col++){
         for(let j=heads[col];j>=0;j=links[j]){

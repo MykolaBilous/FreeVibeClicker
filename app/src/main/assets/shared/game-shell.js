@@ -62,7 +62,8 @@ export function bindGameShell(context, options) {
   const recordSizes=endless ? [0] : range.record ?? sizes;
   if(!validRun(saveData.recordRun,recordSizes)) delete saveData.recordRun;
   let streak=0, previousBest;
-  const best = () => saveData.recordBest ?? 0;
+  const bestKey=endless?.bestKey ?? 'recordBest';
+  const best = () => saveData[bestKey] ?? 0;
   const bestText = () => endless ? endless.format(best()) : t('Перемог поспіль — {count}', {count:best()});
   function recordRound(reset=false) {
     mode='record';
@@ -76,7 +77,7 @@ export function bindGameShell(context, options) {
   }
   function updateRecord(value) {
     if (mode!=='record' || value<=best()) return;
-    saveData.recordBest=value;
+    saveData[bestKey]=value;
     if (endless) get('level-count').textContent=t('Рекорд {best}',{best:endless.format(value)});
   }
 
@@ -90,7 +91,7 @@ export function bindGameShell(context, options) {
     audio?.stopJingles?.();
     finale.reset();
     victory.reset();
-    tasks.reset(mode!=='campaign' || level>3,mode==='free' && markup.freeRun);
+    tasks.reset(mode!=='campaign' || level>3,markup.freeRun && (mode==='free' || mode==='record' && !!endless));
   }
 
   function progress(id,value,total) {
@@ -261,7 +262,7 @@ export function bindGameShell(context, options) {
     get('record-description').textContent=t(endless?.description ?? 'Вигравай раунди з різними завданнями. Після виходу можна продовжити серію. Поразка завершує її.');
     const run=saveData.recordRun;
     const playRecord=!run ? t('Грати') : endless
-      ? t('Продовжити · {height}',{height:endless.format(endless.height(run.board))})
+      ? t('Продовжити · {value}',{value:endless.format(endless.value(run.board))})
       : t('Продовжити · раунд {round}',{round:run.streak+1});
     get('start-mode').textContent=value==='record' ? playRecord : isFree
       ? t(options.createTitle)

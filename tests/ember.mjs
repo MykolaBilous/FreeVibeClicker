@@ -13,7 +13,7 @@ for(let level=1;level<=campaignLength;level++){
   assert.equal(ember.canResume(s),level<=lastOpenLevel);
   assert.ok(s.enemies.length>=10 && s.enemies.every(e=>e.kind==='slug' && e.hp<=7));
   assert.ok(s.items.every(i=>i.kind==='skill' && ember.skills.includes(i.skill)));
-  assert.equal(new Set(s.items.map(i=>i.skill)).size,4);
+  assert.deepEqual(new Set(s.items.map(i=>i.skill)),new Set(ember.skills));
   const idle=saved(s);
   ember.step(s,1,0);
   assert.deepEqual(s,idle);
@@ -142,7 +142,8 @@ function steer(s){
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
     const x=s.x+85*Math.cos(a),y=s.y+85*Math.sin(a);
-    let score=-.005*Math.hypot(x,y)-Math.max(0,Math.abs(x)-925)-Math.max(0,Math.abs(y)-925);
+    const safe=ember.edge-115;
+    let score=-.005*Math.hypot(x,y)-Math.max(0,Math.abs(x)-safe)-Math.max(0,Math.abs(y)-safe);
     for(const e of s.enemies){
       const d=(e.x-x)**2+(e.y-y)**2;
       if(d<110**2) score-=Math.min(50,22000/(d+1));

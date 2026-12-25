@@ -107,7 +107,8 @@ function view(options){
     const dx=inputX(),dy=inputY();
     const before=s.tick,guard=s.guard,hits=s.hits;
     balance+=model.clamp(now-previous,0,100)*.06;
-    previous=now;
+    // A queued frame may be timestamped before the card was released.
+    previous=Math.max(previous,now);
     events.length=0;
     while(balance>=1){
       balance--;
@@ -148,6 +149,12 @@ function view(options){
     const before=model.weapons.filter(id=>model.evolved(s,id));
     const id=s.offer[index];
     if(!model.choose(s,id,!inputX() && !inputY())) return;
+    if(!s.offer.length && (inputX() || inputY())){
+      // Move on the first frame after the last card. Credit that step
+      // against the next frame so the clock still runs at 60 ticks/s.
+      balance=1;
+      previous=performance.now()+1000/60;
+    }
     const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
     if(evolution){toast=evolutions[evolution];until=s.tick+100;}
     if(recipes.has(id)){toast=fusionText(id,t).name;until=s.tick+110;}
@@ -159,21 +166,29 @@ function view(options){
       marked=false;
       model.start(s,campaign.collection);
       change('place');
-    }else draw();
+    }else animate();
   }
   function triggerDash(dx=inputX(),dy=inputY()){
     if(!s || !canInteract() || s.offer.length || marked) return;
     if(!s.moves) model.start(s,campaign.collection);
     if(model.dash(s,dx,dy)) change('place');
   }
-  canvas.onpointerdown=e=>{
-    if(!s || !canInteract() || s.offer.length || stick || e.button!==0 || !e.isPrimary) return;
+  function positionStick(){
     const rect=canvas.getBoundingClientRect();
-    stick={id:e.pointerId,x:e.clientX-rect.left,y:e.clientY-rect.top,
-      startX:e.clientX,startY:e.clientY,r:Math.min(49,Math.min(rect.width,rect.height)*.125),dx:0,dy:0};
+    stick.x=stick.startX-rect.left;
+    stick.y=stick.startY-rect.top;
+    stick.r=Math.min(49,Math.min(rect.width,rect.height)*.125);
+  }
+  canvas.onpointerdown=e=>{
+    // Either thumb can take the free stick, even before the other one
+    // releases an upgrade card. The draft still freezes simulation time.
+    if(!s || !canInteract() || stick || e.button!==0) return;
+    stick={id:e.pointerId,startX:e.clientX,startY:e.clientY,dx:0,dy:0};
+    positionStick();
     canvas.setPointerCapture(e.pointerId);
     const tap=lift;
     lift=null;
+    if(s.offer.length) return draw();
     if(tap && e.timeStamp-tap.time<230 && Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<32){
       triggerDash(tap.dx,tap.dy);
     }else run();
@@ -194,18 +209,22 @@ function view(options){
   const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   function keydown(e){
     if(!s || !canInteract() || e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
-    if(s.offer.length){
+    if(movement.includes(e.code)){
+      e.preventDefault();
+      keys.add(e.code);
+      if(!s.offer.length) run();
+    }else if(s.offer.length){
       if(['1','2','3'].includes(e.key)) accept(Number(e.key)-1);
-      return;
+    }else if(e.code==='Space'){
+      e.preventDefault();
+      triggerDash();
     }
-    if(e.code==='Space'){e.preventDefault();triggerDash();return;}
-    if(!movement.includes(e.code)) return;
-    e.preventDefault();
-    keys.add(e.code);
-    run();
   }
   const keyup=e=>keys.delete(e.code);
-  const release=()=>{keys.clear();stick=lift=null;};
+  const release=()=>{
+    if(stick && canvas.hasPointerCapture(stick.id)) canvas.releasePointerCapture(stick.id);
+    keys.clear();stick=lift=null;
+  };
   window.addEventListener('keydown',keydown);
   window.addEventListener('keyup',keyup);
   window.addEventListener('blur',release);
@@ -222,7 +241,7 @@ function view(options){
       if(!s.endless && get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
     },
     sync,status,
-    resize(){release();art.resize();draw();},
+    resize(){if(stick) positionStick();art.resize();draw();},
     endFrame(progress){ending=progress;draw();},
     hint(){
       if(marked || s.offer.length) return false;
@@ -240,6 +259,10 @@ function view(options){
 
 export const createSession=context=>canvasSession(context,{
   ...ember,model,view,controls,win,loss,live:true,
+  endlessRecord:{
+    description:label('Набери якомога більше очок за один забіг. Кожні 10 хвилин приходить бос. Після перемоги бій триває з усім спорядженням до поразки.','Score as many points as you can in one run. A boss arrives every 10 minutes. Keep your gear and fight on until you fall.'),
+    score:label('Очки {points}','Score {points}'),unit:label('{points} оч.','{points} pts')
+  },
   freeDescription:label('Забіг триває до поразки. Кожні 10 хвилин приходить новий бос.','Survive as long as you can. A new boss arrives every 10 minutes.'),
   newFree:label('Новий забіг','New run'),
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),

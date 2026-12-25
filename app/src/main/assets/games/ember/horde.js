@@ -4,7 +4,7 @@ export const waveTime=15*60;
 export const bossInterval=10*60*60;
 export const period=s=>s.endless ? 2*waveTime : waveTime;
 export const wave=s=>Math.min(s.endless?Infinity:s.size,1+Math.floor(s.tick/period(s)));
-export const edge=1040;
+export const edge=3120;
 export const enemyLimit=132;
 export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91};
 const health={slug:6,bone:10,bat:9,spider:16,wolf:22,witch:24,archer:31,boar:48,iron:58};
@@ -59,6 +59,17 @@ export function populate(s,skills){
     const a=shift+i*2.4,r=350+i*208;
     const skill=pool.splice(Math.floor(random(s)*pool.length),1)[0];
     s.items.push({kind:'skill',skill,x:r*Math.cos(a),y:r*Math.sin(a)});
+  }
+  // Scatter the remaining skills without advancing the combat/draft RNG.
+  // Four on the middle ring, eight following the square forest boundary.
+  const loot={random:s.random};
+  const outer=pool.length-4;
+  for(let i=0;pool.length;i++){
+    const angle=shift+(i<4 ? (i+.5)*tau/4 : (i-4)*tau/outer);
+    const x=Math.cos(angle),y=Math.sin(angle);
+    const r=i<4 ? edge*.54 : edge*.86/Math.max(Math.abs(x),Math.abs(y));
+    const skill=pool.splice(Math.floor(random(loot)*pool.length),1)[0];
+    s.items.push({kind:'skill',skill,x:r*x,y:r*y});
   }
 }
 

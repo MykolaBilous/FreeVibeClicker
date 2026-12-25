@@ -24,7 +24,7 @@ export const english={
   "Перемог поспіль — {count}": "Rounds won in a row · {count}",
   "Вигравай раунди з різними завданнями. Після виходу можна продовжити серію. Поразка завершує її.": "Win a series of varied rounds. You can leave and continue later. Losing ends your streak.",
   "Продовжити · раунд {round}": "Continue · round {round}",
-  "Продовжити · {height}": "Continue · {height}",
+  "Продовжити · {value}": "Continue · {value}",
   "Приготуйся": "Get ready",
   "Наступний раунд за {seconds} с": "Next round in {seconds}s",
   "Грати зараз": "Play now",

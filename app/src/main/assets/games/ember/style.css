@@ -18,6 +18,8 @@
 #ember-area ~ .game-topbar:has(.level-tasks[hidden]) .level-readout {
   top:max(7px,env(safe-area-inset-top)); bottom:auto; max-width:88px; padding:4px; white-space:normal;
 }
+#ember-area ~ .game-topbar .level-readout:has(#run-score:not([hidden])) strong { font-size:.7rem; text-wrap:balance; }
+#ember-area ~ .game-topbar #run-score { font-weight:700; color:#8cf4ce; }
 #ember-area ~ .game-topbar .level-tasks:not(.is-collapsed):not(.is-folding) { margin-top:64px; }
 #ember-area ~ .game-topbar .level-tasks-toggle {
   min-height:32px; padding:6px 8px; background:#112a38; color:#ffda92; border-color:#816845;

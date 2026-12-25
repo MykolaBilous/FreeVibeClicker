@@ -13,7 +13,7 @@ const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58'
 export function painter(canvas,redraw,reduced){
   const {cache,fusionIcon,dispose}=sprites(redraw);
   const fusedSlots=new Map();
-  let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,trees=[];
+  let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees;
   const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
   function resize(){
     w=canvas.clientWidth;h=canvas.clientHeight;
@@ -28,7 +28,7 @@ export function painter(canvas,redraw,reduced){
   function reset(s){
     cx=s.x;cy=s.y;
     fusedSlots.clear();
-    trees=scenery(s.seed).filter(t=>s.items.every(i=>(i.x-t.x)**2+(i.y-t.y)**2>95**2));
+    visitTrees=scenery(s.seed,s.items);
     resize();
   }
   function follow(s){
@@ -57,6 +57,11 @@ export function painter(canvas,redraw,reduced){
     ctx.fillStyle='#040a17ec';ctx.fillRect(x,y,width,height);
     ctx.fillStyle=fill;ctx.fillRect(x+1,y+1,(width-2)*progress,height-2);
   }
+  function tree(t){
+    if(!visible(t.x,t.y,t.size*.7)) return;
+    drawImage('shadow',t.x,t.y+t.size*.24,t.size*1.4,t.size*.45);
+    drawImage(t.flip?'foe7L':'foe7',t.x,t.y,t.size);
+  }
   function terrain(){
     const side=552;
     if(!cache.ground){ctx.fillStyle='#162731';ctx.fillRect(left,top,right-left,bottom-top);}
@@ -65,11 +70,8 @@ export function painter(canvas,redraw,reduced){
         if(cache.ground) ctx.drawImage(cache.ground,x,y,side+.65,side+.65);
       }
     }
-    for(const t of trees){
-      if(!visible(t.x,t.y,t.size/2)) continue;
-      drawImage('shadow',t.x,t.y+t.size*.24,t.size*1.4,t.size*.45);
-      drawImage(t.flip?'foe7L':'foe7',t.x,t.y,t.size);
-    }
+    // Include shadows extending across the viewport from adjacent cells.
+    visitTrees(left-104,top-104,right+104,bottom+104,tree);
     if(left< -edge || right>edge || top< -edge || bottom>edge){
       ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);
       ctx.rect(-edge,-edge,2*edge,2*edge);ctx.fillStyle='#090c1bb8';ctx.fill('evenodd');
@@ -335,13 +337,16 @@ export function painter(canvas,redraw,reduced){
     ctx.globalAlpha=1;
   }
   function pointer(s,target,guide){
-    const x=(target.x-cx)*unit,y=(target.y-cy)*unit;
-    const limit=Math.max(1,Math.abs(x)/(w*.5-23),Math.abs(y)/(h*.5-83));
+    // Aim from the moving hunter even when the camera trails a dash.
+    const ox=(s.x-cx)*unit,oy=(s.y-cy)*unit;
+    const x=(target.x-s.x)*unit,y=(target.y-s.y)*unit;
+    const limit=Math.max(1,Math.abs(x)/Math.max(1,w*.5-23-Math.sign(x)*ox),
+      Math.abs(y)/Math.max(1,h*.5-83-Math.sign(y)*oy));
+    const px=w/2+ox+x/limit,py=h/2+oy+y/limit;
     const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':target.kind==='skill'?'#dca2ff':red;
-    if(guide) line(w/2+(s.x-cx)*unit,h/2+(s.y-cy)*unit,w/2+x/limit,h/2+y/limit,color+'aa',3);
+    if(guide) line(w/2+ox,h/2+oy,px,py,color+'aa',3);
     if(limit===1) return;
     if(target.kind==='skill'){
-      const px=w/2+x/limit,py=h/2+y/limit;
       disk(px,py,13,'#211338',color,1.5);
       drawImage(skillKey(target.skill),px,py,17);
       ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
@@ -349,8 +354,8 @@ export function painter(canvas,redraw,reduced){
       ctx.restore();
       return;
     }
-    if(target.kind==='ember') drawImage('flame',w/2+x/limit,h/2+y/limit-14,15,20);
-    ctx.save();ctx.translate(w/2+x/limit,h/2+y/limit);ctx.rotate(Math.atan2(y,x));
+    if(target.kind==='ember') drawImage('flame',px,py-14,15,20);
+    ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
     ctx.lineWidth=3;ctx.strokeStyle='#10182c';ctx.stroke();
     ctx.fillStyle=color;ctx.fill();ctx.restore();
