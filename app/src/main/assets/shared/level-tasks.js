@@ -106,11 +106,12 @@ export function bindLevelTasks(root) {
     setExpanded(button.getAttribute('aria-expanded') !== 'true');
   };
   return {
-    reset(autoCollapse) {
+    reset(autoCollapse,hidden=false) {
       stopPreview();
-      button.setAttribute('aria-expanded', 'true');
+      panel.hidden = hidden;
+      button.setAttribute('aria-expanded', String(!hidden));
       settle();
-      if (autoCollapse) remaining = previewDuration;
+      if (autoCollapse && !hidden) remaining = previewDuration;
     },
     setRunning,
     dispose() {

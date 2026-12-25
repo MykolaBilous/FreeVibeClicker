@@ -1,10 +1,12 @@
 import {fit} from '../../shared/canvas-session.js';
-import {sprites,iconIndex} from './sprites.js';
+import {sprites,skillKey} from './sprites.js';
 import {blades,blazeTime,bossPhase,dashTime,edge,evolved,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
 import {language} from '../../shared/locale.js';
 
-const sizes={bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128};
+const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128};
 const foeIndex={bat:0,wolf:1,witch:2,iron:3,boss:4};
+const nightArt={slug:'night0',spider:'night1',archer:'night2',boar:'night3',
+  queen:'night4',lich:'night5',roots:'night6',axe:'night7'};
 const passives=skills.filter(id=>!weapons.includes(id));
 const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58';
 export function painter(canvas,redraw,reduced){
@@ -76,6 +78,14 @@ export function painter(canvas,redraw,reduced){
       if(!visible(item.x,item.y,63)) continue;
       const chest=item.kind==='chest',x=item.x,y=item.y;
       const pulse=guide ? 1 : reduced.matches ? .5 : .5+.5*Math.sin(s.tick*.065);
+      if(item.kind==='skill'){
+        drawImage('violet',x,y,92+pulse*17);
+        disk(x,y,26,'#251332e0','#dbadff',2);
+        drawImage(skillKey(item.skill),x,y,34);
+        disk(x+17,y+17,11,'#52237d','#ffdbff',1.5);
+        text('+1',x+17,y+17,12,'#fffaff');
+        continue;
+      }
       if(item.kind==='ember'){
         drawImage('gold',x,y,115+pulse*23);
         disk(x,y,31,'#5814057e','#32170a',4);
@@ -91,15 +101,16 @@ export function painter(canvas,redraw,reduced){
     }
     for(const g of s.gems){
       if(!visible(g.x,g.y,14)) continue;
-      const r=g.value>1?17:12;
-      drawImage('ice',g.x,g.y,r*2.4);
-      drawImage('gem',g.x,g.y,r*.86,r);
+      const rich=g.value>=6,rare=g.value>1;
+      const r=rich?22:rare?17:12;
+      drawImage(rich?'gold':rare?'violet':'ice',g.x,g.y,r*2.4);
+      drawImage(rich?'rich':rare?'rare':'gem',g.x,g.y,r*.86,r);
     }
   }
   function warnings(s){
     for(const e of s.enemies){
       if(e.rush<=22 || !visible(e.x,e.y,225)) continue;
-      const boss=e.kind==='boss';
+      const boss=e.kind==='boss' || e.kind==='boar';
       const x=e.x+e.dx*22,y=e.y+e.dy*22;
       const progress=1-(e.rush-22)/(boss?43:27);
       line(e.x,e.y,x,y,'#fb133e5f',boss?76:40);
@@ -132,9 +143,14 @@ export function painter(canvas,redraw,reduced){
       const t=Math.sin(cycle*.18);
       const dy=kind==='bat' ? -9+t*5 : kind==='bone'?0:t*2;
       const height=kind==='bat'?size*(.82+.18*Math.cos(cycle*.4)):size;
-      const index=kind==='bone' ? 'actor'+(4+Math.floor(cycle/7)%4) : 'foe'+foeIndex[kind];
+      const index=kind==='bone' ? 'actor'+(4+Math.floor(cycle/7)%4) :
+        nightArt[e.form??kind] ?? 'foe'+foeIndex[kind];
       drawImage('shadow',x,y+size*.35,size*1.22,size*.42);
-      if(e.elite){
+      if(e.loot){
+        drawImage(e.loot==='chest'?'gold':'green',x,y,size*1.68);
+        ctx.beginPath();ctx.ellipse(x,y+size*.29,size*.5,9,0,0,tau);
+        ctx.strokeStyle=e.loot==='chest'?amber:mint;ctx.lineWidth=2.2;ctx.stroke();
+      }else if(e.elite){
         drawImage('gold',x,y,size*1.58);
         ctx.beginPath();ctx.ellipse(x,y+21,37,12,0,0,tau);
         ctx.strokeStyle='#ffae43';ctx.lineWidth=2;ctx.stroke();
@@ -162,6 +178,15 @@ export function painter(canvas,redraw,reduced){
         ctx.closePath();ctx.strokeStyle='#40140a';ctx.lineWidth=3;ctx.stroke();
         ctx.fillStyle='#ffdf6f';ctx.fill();disk(x,y-50,2.6,'#dc3524');
       }else if(e.hp<e.max && kind!=='boss') meter(x-15,y-size*.52,30,4,e.hp/e.max,'#ef5663');
+    }
+  }
+  // Paint the guaranteed reward over the crowd so it cannot be obscured.
+  function carriers(s){
+    for(const e of s.enemies){
+      if(!e.loot || !visible(e.x,e.y,72)) continue;
+      const y=e.y-sizes[e.kind]*.52-17,chest=e.loot==='chest';
+      disk(e.x,y,15,'#0c0a1f',chest?amber:mint,2.5);
+      drawImage(chest?'foe5':'foe6',e.x,y,27);
     }
   }
   function hero(s,ending){
@@ -250,6 +275,10 @@ export function painter(canvas,redraw,reduced){
           const x=e.x+Math.cos(i*2.4)*p*(19+i*2),y=e.y+Math.sin(i*2.4)*p*(24+i)-12*p;
           disk(x,y,r*2.7,color);
         }
+      }else if(e.kind==='frostRay'){
+        line(e.x,e.y,e.tx,e.ty,'#46d5ff5a',21*r);
+        line(e.x,e.y,e.tx,e.ty,'#a7f3ff',6*r);
+        line(e.x,e.y,e.tx,e.ty,'#ffffff',2*r);
       }else if(e.kind==='chain'){
         const dx=e.tx-e.x,dy=e.ty-e.y;
         ctx.beginPath();ctx.moveTo(e.x,e.y);
@@ -261,6 +290,10 @@ export function painter(canvas,redraw,reduced){
         ctx.strokeStyle='#47adff9e';ctx.lineWidth=8;ctx.stroke();
         ctx.strokeStyle='#e9feff';ctx.lineWidth=2;ctx.stroke();
       }else{
+        if(e.kind==='meteor' && !reduced.matches){
+          line(e.x+66*r,e.y-160*r,e.x,e.y,'#ff5d2590',16*r);
+          line(e.x+42*r,e.y-100*r,e.x,e.y,'#ffdf87',6*r);
+        }
         const key=e.kind==='blast'||e.kind==='phase'?'red':e.kind==='ward'||e.kind==='land'?'green':e.kind==='frost'?'ice':'gold';
         const color=key==='gold'?amber:key==='green'?mint:key==='ice'?'#60d7ff':red;
         const radius=e.r*(1-r*r);
@@ -280,9 +313,18 @@ export function painter(canvas,redraw,reduced){
   function pointer(s,target,guide){
     const x=(target.x-cx)*unit,y=(target.y-cy)*unit;
     const limit=Math.max(1,Math.abs(x)/(w*.5-23),Math.abs(y)/(h*.5-83));
-    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':red;
+    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':target.kind==='skill'?'#dca2ff':red;
     if(guide) line(w/2+(s.x-cx)*unit,h/2+(s.y-cy)*unit,w/2+x/limit,h/2+y/limit,color+'aa',3);
     if(limit===1) return;
+    if(target.kind==='skill'){
+      const px=w/2+x/limit,py=h/2+y/limit;
+      disk(px,py,13,'#211338',color,1.5);
+      drawImage(skillKey(target.skill),px,py,17);
+      ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
+      line(10,-9,18,0,color,2.5);line(18,0,10,9,color,2.5);
+      ctx.restore();
+      return;
+    }
     if(target.kind==='ember') drawImage('flame',w/2+x/limit,h/2+y/limit-14,15,20);
     ctx.save();ctx.translate(w/2+x/limit,h/2+y/limit);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
@@ -293,7 +335,7 @@ export function painter(canvas,redraw,reduced){
     const center=w/2,width=Math.min(240,w-191),x=center-width/2;
     const boss=s.enemies.find(e=>e.kind==='boss');
     if(boss) pointer(s,boss,guide);
-    else for(const kind of ['chest','shrine','ember']){
+    else for(const kind of ['chest','shrine','ember','skill']){
       let near,distance=Infinity;
       for(const item of s.items){
         if(item.kind!==kind) continue;
@@ -303,9 +345,9 @@ export function painter(canvas,redraw,reduced){
       if(near) pointer(s,near,guide);
     }
     ctx.fillStyle='#070d1be3';ctx.fillRect(x-4,7,width+8,56);
-    const t=Math.ceil(Math.max(0,s.size*waveTime-s.tick)/60);
+    const t=s.endless ? Math.floor(s.tick/60) : Math.ceil(Math.max(0,s.size*waveTime-s.tick)/60);
     const time=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-    text(time,center,19,15,light);
+    text(time,center,19,15,light,width-84);
     text((language==='uk'?'Р. ':'Lv ')+s.level,x+18,19,12,mint,38);
     drawImage('skill9',x+width-34,19,15);
     text(s.kills,x+width-14,19,12,'#e4d7b7',26);
@@ -319,30 +361,33 @@ export function painter(canvas,redraw,reduced){
     if(boss){
       meter(x,68,width,16,boss.hp/boss.max,boss.ward>0?'#7443a7':'#b52549');
       for(const ratio of [1/3,2/3]) line(x+width*ratio,69,x+width*ratio,83,'#ffd398',1.4);
-      text(['','I','II','III'][bossPhase(boss)]+' · '+boss.hp+' / '+boss.max,center,76,12,'#fff2ca');
+      text(['','I','II','III'][bossPhase(boss)]+' · '+boss.hp+' / '+boss.max,center,76,12,'#fff2ca',width-3);
     }
+    // Keep all six weapons and ten passives clear of the mode and dash buttons.
+    const slot=Math.min(34,(w-(s.endless?58:136))/weapons.length);
+    const small=Math.min(24,(w-118)/passives.length);
     let num=0;
     for(const id of weapons){
       if(!s.skills[id]) continue;
-      const x=62+num*35,y=h-31;
-      ctx.fillStyle=evolved(s,id)?amber:'#547370';ctx.fillRect(x-15,y-15,30,30);
-      drawImage('skill'+iconIndex[id],x,y,27);
-      for(let i=0;i<s.skills[id];i++) disk(x-8+8*i,y+12,2.6,amber,'#191428');
+      const x=49+(num+.5)*slot,y=h-30,side=slot-3;
+      ctx.fillStyle=evolved(s,id)?amber:'#547370';ctx.fillRect(x-side/2,y-side/2,side,side);
+      drawImage(skillKey(id),x,y,side-3);
+      for(let i=0;i<s.skills[id];i++) disk(x+(i-1)*side*.26,y+side*.41,2.3,amber,'#191428');
       num++;
     }
     num=0;
     for(const id of passives){
       if(!s.skills[id]) continue;
-      const x=58+num*24,y=h-62;
-      drawImage('skill'+iconIndex[id],x,y,20);
-      for(let i=0;i<s.skills[id];i++) disk(x-6+6*i,y+9,1.8,mint,'#191428');
+      const x=8+(num+.5)*small,y=h-64;
+      drawImage(skillKey(id),x,y,small-3);
+      for(let i=0;i<s.skills[id];i++) disk(x-5+5*i,y+small*.36,1.8,mint,'#191428');
       num++;
     }
     for(const [i,id] of s.relics.entries()){
-      const x=w-83-i*31,y=h-31;
-      ctx.fillStyle='#ffdc8e';ctx.fillRect(x-13,y-13,26,26);
-      drawImage('relic'+relicIds.indexOf(id),x,y,24);
-      if(id==='heart' && s.stats.revived) line(x-11,y+11,x+11,y-11,red,3);
+      const x=11+(passives.length+i+.5)*small,y=h-64,r=small*.46;
+      ctx.fillStyle='#ffdc8e';ctx.fillRect(x-r,y-r,2*r,2*r);
+      drawImage('relic'+relicIds.indexOf(id),x,y,r*2-2);
+      if(id==='heart' && s.stats.revived) line(x-r,y+r,x+r,y-r,red,3);
     }
     if(message){
       const lower=h<420?h-94:h-148;
@@ -366,6 +411,7 @@ export function painter(canvas,redraw,reduced){
     hero(s,ending);
     projectiles(s);
     effects(events,ending);
+    carriers(s);
     ctx.restore();
     ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);
     if(s.guard>35 && !reduced.matches){ctx.fillStyle='#fc354421';ctx.fillRect(0,0,w,h);}

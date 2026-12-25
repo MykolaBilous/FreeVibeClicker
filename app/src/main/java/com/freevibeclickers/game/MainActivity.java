@@ -93,8 +93,10 @@ public final class MainActivity extends Activity {
                     case "/games/ember/cover.webp":
                     case "/games/ember/actors.webp":
                     case "/games/ember/foes.webp":
+                    case "/games/ember/night.webp":
                     case "/games/ember/moor.webp":
                     case "/games/ember/relics.webp":
+                    case "/games/ember/runes.webp":
                     case "/games/ember/skills.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
@@ -172,6 +174,8 @@ public final class MainActivity extends Activity {
                     case "/games/ember/catalog.js":
                     case "/games/ember/markup.js":
                     case "/games/ember/model.js":
+                    case "/games/ember/horde.js":
+                    case "/games/ember/powers.js":
                     case "/games/ember/relics.js":
                     case "/games/ember/session.js":
                     case "/games/ember/sprites.js":

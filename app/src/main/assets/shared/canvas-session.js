@@ -30,11 +30,15 @@ export function canvasSession(context, game) {
   const playable = s => s?.generator===(model.generator ?? 1) && model.range.allows(s.size) &&
     (!model.canResume || model.canResume(s)) && !finished(s);
   const free = campaign.free;
+  const freeRun = !!model.createFree;
+  const freeBest = () => t('Рекорд {best}',{best:campaign.records?.endless ?? 0});
   let level, state, earned;
   const shell = bindGameShell(context,{
     t,stars,range:model.range,sizeText:game.sizeText ?? String,
+    freeReadout:freeRun ? freeBest : undefined,
     markup:{
-      title, sizeLabel:game.sizeLabel, resumeLabel:'Продовжити збережену гру',
+      title, sizeLabel:game.sizeLabel, resumeLabel:freeRun ? 'Продовжити' : 'Продовжити збережену гру',
+      freeRun, freeFields:game.freeDescription ? `<p id="free-description">${game.freeDescription}</p>` : '',
       surface:`<div class="play-area" id="${id}-area"><canvas id="${id}-board" aria-label="${title}"></canvas></div>`,
       actions:game.actions ?? '',controls:game.controls,showResult:!!game.result,newFree:game.newFree,
       tasks:progressTask('goal',game.goal,game.icon)+
@@ -51,7 +55,7 @@ export function canvasSession(context, game) {
       start(run.board);
     },
     free:free && {size:free.size,finished:!playable(free),hasMoves:!!free.moves},
-    seedLabel:'Сід: {seed}',createTitle:'Створити нову гру',replaceTitle:'Створити нову гру?',
+    seedLabel:'Сід: {seed}',createTitle:freeRun ? game.newFree : 'Створити нову гру',replaceTitle:'Створити нову гру?',
     winTitle:game.win,
     openCampaign,openFree,hasMoves:()=>!!state.moves,
     restart:()=>level ? openCampaign(level,true) : openFree(state.size,true,state.seed),
@@ -70,17 +74,19 @@ export function canvasSession(context, game) {
 
   function render() {
     if (!state) return;
-    shell.render({won:won(state),earned,loss:lost(state) && game.loss,
-      seed:state.seed,status:view.status()});
-    shell.progress('goal',...model.progress(state));
-    shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
     if(game.result && campaign.preferredMode!=='record'){
-      const key=level ? 'level-'+level : 'free-'+state.size;
+      const key=level ? 'level-'+level : state.endless ? 'endless' : 'free-'+state.size;
       const records=campaign.records ??= {};
       records[key]=Math.max(records[key] ?? 0,state.points);
       const result=shell.get('game-result');
       result.textContent=t(game.result,{points:state.points,best:records[key]});
       result.hidden=!finished(state);
+    }
+    shell.render({won:won(state),earned,loss:lost(state) && game.loss,
+      seed:state.seed,status:view.status()});
+    if(!state.endless){
+      shell.progress('goal',...model.progress(state));
+      shell.get('rating-count').textContent = model.cost(state)+' / '+model.limit(state);
     }
     view.sync();
   }
@@ -102,8 +108,15 @@ export function canvasSession(context, game) {
       feedback(effect);
       lastFeedback=now;
     }
-    const [value,total]=model.progress(state);
-    if(shell.get('goal-progress').value!==value) shell.progress('goal',value,total);
+    if(state.endless){
+      if(state.points>campaign.records.endless){
+        campaign.records.endless=state.points;
+        shell.get('level-count').textContent=freeBest();
+      }
+    }else{
+      const [value,total]=model.progress(state);
+      if(shell.get('goal-progress').value!==value) shell.progress('goal',value,total);
+    }
     shell.announce(view.status());
     view.sync();
     pendingSave??=setTimeout(save,1000);
@@ -132,7 +145,10 @@ export function canvasSession(context, game) {
 
   function openFree(size,fresh,seed) {
     level = null;
-    if (fresh || !playable(campaign.free)) campaign.free=model.create(size,seed ?? freshSeed(campaign.free?.seed));
+    if (fresh || !playable(campaign.free)) {
+      seed ??= freshSeed(campaign.free?.seed);
+      campaign.free=freeRun ? model.createFree(seed) : model.create(size,seed);
+    }
     start(campaign.free);
   }
 

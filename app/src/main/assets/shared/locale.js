@@ -18,6 +18,7 @@ export const english={
   "Щоб дістатися сюди, пройди попередні рівні. Почни з рівня {current}!": "Finish the earlier levels to get here. Start with level {current}!",
   "Поточний рівень": "Current level",
   "Конструктор": "Builder",
+  "Вільний забіг": "Free run",
   "Рекордна гра": "Record run",
   "Особистий рекорд": "Personal best",
   "Перемог поспіль — {count}": "Rounds won in a row · {count}",

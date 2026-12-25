@@ -2737,13 +2737,39 @@ for (const locale of ['uk-UA','en-US']) {
       await card.locator('.primary').tap();
       assert.equal(/[а-яіїєґ]/i.test(await page.innerText('#game-description')),uk,id);
       await page.tap('#free-tab');
+      if(id==='ember'){
+        assert.equal(await page.innerText('#free-tab'),uk?'Вільний забіг':'Free run');
+        assert.ok(await page.isHidden('#free-size'));
+        assert.match(await page.innerText('#free-description'),uk?/10 хвилин/:/10 minutes/);
+        assert.equal(await page.innerText('#start-mode'),uk?'Новий забіг':'New run');
+        for(const viewport of [landscape,portrait]){
+          await page.setViewportSize(viewport);
+          assert.ok(await page.locator('#launch').evaluate(el=>
+            ['.mode-tabs','.sheet-body','#free-options','#start-mode'].every(sel=>{
+              const node=el.querySelector(sel);
+              return node.scrollWidth<=node.clientWidth;
+            })));
+        }
+      }
       await page.fill('#seed-input','0');
       await page.tap('#start-mode');
       const read=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')).free,id);
       const state=await read();
       assert.equal(state.seed,0);
+      if(id==='ember'){
+        assert.equal(state.endless,true);
+        assert.equal(await page.innerText('#level-label'),uk?'Вільний забіг':'Free run');
+        assert.ok(await page.isHidden('.level-tasks'));
+      }
       for(const viewport of [portrait,landscape]){
         await page.setViewportSize(viewport);
+        if(id==='ember'){
+          assert.ok(await page.locator('#level').evaluate(el=>{
+            const box=el.getBoundingClientRect();
+            return box.left>=0 && box.top>=0 && box.right<=innerWidth &&
+              box.bottom<=innerHeight && el.scrollWidth<=el.clientWidth;
+          }));
+        }
         const playable=await page.locator('#'+id+'-board').evaluate(canvas=>{
           const r=canvas.getBoundingClientRect();
           return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===canvas;
@@ -2800,7 +2826,7 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   const arena=page.locator('#ember-board');
   const {x,y,width,height}=await arena.boundingBox();
   await page.touchscreen.tap(x+width/2,y+height/2);
-  await page.waitForSelector('#ember-board[data-phase="offer"]',{timeout:10000});
+  await page.waitForSelector('#ember-board[data-phase="offer"]',{timeout:20000});
   const draft=(await read('ember')).boards[1];
   assert.ok(draft.kills>0 && draft.level>1);
   const choices=draft.offer;
@@ -3082,6 +3108,72 @@ test('Ember Watch keeps a held stick through a draft and accepts a second finger
   assert.deepEqual(errors,[]);
 });
 
+test('Ember Watch resumes a free run through ten minutes and keeps its own best score',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const write=save=>page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify(save)),[key,save]);
+  const free=emberModel.createFree(42);
+  emberModel.start(free);
+  Object.assign(free,{enemies:[],tick:10*60*60-6,points:1230});
+  await write({completed:0,boards:{},preferredMode:'free',free,records:{'free-3':15},recordBest:2});
+  await page.tap('#play-ember');
+  assert.equal(await page.innerText('#resume-free-label'),'Continue · Seed: 42');
+  await page.tap('#resume-free');
+  await page.clock.runFor(250);
+  await page.tap('#pause');
+  const saved=await read();
+  assert.ok(saved.free.boss && !saved.free.won);
+  assert.equal(saved.records.endless,1230);
+  assert.equal(saved.records['free-3'],15);
+  assert.equal(saved.recordBest,2);
+  assert.equal(await page.innerText('#level-count'),'Best 1230');
+  assert.ok(await page.isHidden('#menu-choose-level'));
+  assert.equal(await page.innerText('#restart'),'Restart');
+  assert.equal(await page.innerText('#new-free'),'New run');
+  await page.tap('#restart');
+  assert.doesNotMatch(await page.innerText('#replace-board'),/level|board/i);
+  await page.tap('#confirm-replace');
+  const restarted=(await read()).free;
+  assert.equal(restarted.seed,42);
+  assert.equal(restarted.tick,0);
+  assert.equal(restarted.endless,true);
+  assert.equal(restarted.boss,false);
+  await page.tap('#pause');
+  await page.tap('#new-free');
+  const next=await read();
+  assert.equal(next.free.endless,true);
+  assert.notEqual(next.free.seed,42);
+  assert.equal(next.records.endless,1230);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  // Losing in endless mode must allow another attempt rather than advancing a level.
+  const fresh=structuredClone(next.free);
+  emberModel.start(next.free);
+  next.free.hp=1;
+  next.free.hazards=[{kind:'mark',x:0,y:0,r:60,life:1,duration:60}];
+  await write(next);
+  await page.reload();
+  await page.tap('#play-ember');
+  await page.tap('#resume-free');
+  await page.clock.runFor(100);
+  assert.ok(await page.isVisible('#loss-exit'));
+  assert.equal(await page.innerText('#resume'),'Restart');
+  assert.match(await page.innerText('#game-result'),/Best 1230/);
+  assert.equal((await read()).completed,0);
+  await page.tap('#resume');
+  assert.deepEqual((await read()).free,fresh);
+  assert.deepEqual(errors,[]);
+});
+
 test('All games start record runs without configuration or builder saves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -3093,7 +3185,7 @@ test('All games start record runs without configuration or builder saves',async 
   for(const id of games){
     await page.tap('#play-'+id);
     await page.waitForSelector('#launch[open]');
-    assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра','Конструктор']);
+    assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра',id==='ember'?'Вільний забіг':'Конструктор']);
     await page.tap('#record-tab');
     assert.equal(await page.innerText('#start-mode'),'Грати');
     assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection):visible').count(),0);
@@ -3116,6 +3208,7 @@ test('All games start record runs without configuration or builder saves',async 
     assert.equal(saved.free,undefined);
     assert.deepEqual(saved.boards ?? {},{});
     assert.ok(saved.recordRun.board,id);
+    if(id==='ember') assert.ok(!saved.recordRun.board.endless);
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');

@@ -90,7 +90,7 @@ export function bindGameShell(context, options) {
     audio?.stopJingles?.();
     finale.reset();
     victory.reset();
-    tasks.reset(mode!=='campaign' || level>3);
+    tasks.reset(mode!=='campaign' || level>3,mode==='free' && markup.freeRun);
   }
 
   function progress(id,value,total) {
@@ -129,16 +129,17 @@ export function bindGameShell(context, options) {
         get('win-reward').hidden=false;
       }
     }
+    const freeRun = mode==='free' && markup.freeRun;
     get('new-free').hidden = mode !== 'free';
-    get('menu-choose-level').hidden=record;
-    get('restart').querySelector('span').textContent=t(record ? 'Нова спроба' : 'Почати рівень заново');
+    get('menu-choose-level').hidden=record || freeRun;
+    get('restart').querySelector('span').textContent=t(record ? 'Нова спроба' : freeRun ? 'Почати заново' : 'Почати рівень заново');
     get('seed-note').textContent = mode==='free' ? [t(options.seedLabel,{seed,size}),state.freeDetail].filter(Boolean).join(' · ') : '';
     if(record){
       const round=winRecorded ? streak : streak+1;
       get('level-label').textContent=endless ? t('Рекордна гра') : t('Раунд {round}',{round});
       get('level-count').textContent=t('Рекорд {best}',{best:endless ? endless.format(best()) : best()});
     } else {
-      get('level-label').textContent=t(mode==='campaign' ? 'Рівень' : 'Конструктор');
+      get('level-label').textContent=t(mode==='campaign' ? 'Рівень' : freeRun ? 'Вільний забіг' : 'Конструктор');
       get('level-count').textContent=mode==='campaign' ? `${level} / ${campaignLength}` : options.freeReadout?.(size) ?? sizeText(size);
     }
     announce(status);
@@ -235,10 +236,11 @@ export function bindGameShell(context, options) {
   seedInput.oninput=()=>{if (seedInput.validity.valid) showSeedError(false);};
   const replaceBoard=get('replace-board');
   function confirmReplacement(createNew,action) {
-    get('replace-title').textContent=mode==='record' ? t('Почати нову спробу?') : createNew ? t(options.replaceTitle) : t("Почати рівень заново?");
-    if(mode==='record') get('replace-note').textContent=t('Поточна спроба завершиться. Рекорд збережеться.');
+    const run = mode==='record' || (selectedMode==='free' && markup.freeRun);
+    get('replace-title').textContent=run ? t('Почати нову спробу?') : createNew ? t(options.replaceTitle) : t("Почати рівень заново?");
+    get('replace-note').textContent=t(run ? 'Поточна спроба завершиться. Рекорд збережеться.' : 'Зроблені ходи буде втрачено.');
     const confirm=get('confirm-replace');
-    confirm.textContent=createNew ? t("Створити") : t("Почати заново");
+    confirm.textContent=createNew ? t(run ? markup.newFree : "Створити") : t("Почати заново");
     confirm.onclick=()=>{
       replaceBoard.close();
       action();
@@ -253,7 +255,7 @@ export function bindGameShell(context, options) {
     get('seed-input').disabled=!isFree;
     get('resume-free').hidden=!!mode || !isFree || !free || free.finished;
     get('resume-free').disabled=!range.allows(free?.size);
-    if (free) get('resume-free-label').textContent=[t(markup.resumeLabel),sizeText(free.size),free.detail].filter(Boolean).join(' · ');
+    if (free) get('resume-free-label').textContent=[t(markup.resumeLabel),markup.freeRun ? t(options.seedLabel,saveData.free) : sizeText(free.size),free.detail].filter(Boolean).join(' · ');
     get('campaign-note').textContent=t("Пройдено {count} з {total}",{count:Math.min(completedLevels(),lastLevel),total:campaignLength});
     get('record-best').textContent=bestText();
     get('record-description').textContent=t(endless?.description ?? 'Вигравай раунди з різними завданнями. Після виходу можна продовжити серію. Поразка завершує її.');

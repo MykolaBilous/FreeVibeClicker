@@ -15,6 +15,9 @@
   padding:5px 8px; text-align:end; font-size:.7rem; color:#cdddcf;
 }
 #ember-area ~ .game-topbar .level-readout strong { font:700 .81rem system-ui; color:#ffe4ac; }
+#ember-area ~ .game-topbar:has(.level-tasks[hidden]) .level-readout {
+  top:max(7px,env(safe-area-inset-top)); bottom:auto; max-width:88px; padding:4px; white-space:normal;
+}
 #ember-area ~ .game-topbar .level-tasks:not(.is-collapsed):not(.is-folding) { margin-top:64px; }
 #ember-area ~ .game-topbar .level-tasks-toggle {
   min-height:32px; padding:6px 8px; background:#112a38; color:#ffda92; border-color:#816845;
@@ -60,6 +63,7 @@
   display:block; flex:none; width:56px; height:56px; background:url("skills.webp") 0 / 400% 300%;
   border-radius:8px; border:1px solid #ffdba14d;
 }
+.ember-art.rune-art { background-image:url("runes.webp"); background-size:300% 200%; }
 #ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-tasks { visibility:hidden; }
 @media (orientation:landscape) and (max-height:520px) {
   #ember-pane { width:min(96%,820px); padding:9px; }

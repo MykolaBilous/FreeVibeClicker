@@ -11,12 +11,15 @@ for(let level=1;level<=campaignLength;level++){
   assert.deepEqual(saved(s),s);
   assert.deepEqual(ember.progress(s),[0,s.size+1]);
   assert.equal(ember.canResume(s),level<=lastOpenLevel);
-  assert.ok(s.enemies.length>=10 && s.items.some(i=>i.kind==='shrine') && s.items.some(i=>i.kind==='chest'));
+  assert.ok(s.enemies.length>=10 && s.enemies.every(e=>e.kind==='slug' && e.hp<=7));
+  assert.ok(s.items.every(i=>i.kind==='skill' && ember.skills.includes(i.skill)));
+  assert.equal(new Set(s.items.map(i=>i.skill)).size,4);
   const idle=saved(s);
   ember.step(s,1,0);
   assert.deepEqual(s,idle);
   ember.start(s);
-  while(!s.offer.length && s.tick<300) ember.step(s,0,0);
+  while(!s.offer.length && s.tick<600) ember.step(s,0,0);
+  assert.ok(s.tick>=240 && s.tick<600,'the first upgrade should take 4–10s even when stationary');
   assert.ok(s.level>1 && s.kills>0 && s.hp>0,'early auto-fire must earn the first draft');
   assert.equal(new Set(s.offer).size,3);
   const draft=saved(s);
@@ -52,9 +55,9 @@ assert.equal(walk.x,ember.edge);
 const flank=arena();
 flank.tick=479;
 ember.step(flank,0,0);
-assert.equal(flank.enemies.length,16);
+assert.equal(flank.enemies.length,8);
 const leader=flank.enemies[0];
-assert.ok(flank.enemies.every(e=>e.kind==='bone' && e.x*leader.x+e.y*leader.y>0));
+assert.ok(flank.enemies.every(e=>e.kind==='slug' && e.x*leader.x+e.y*leader.y>0));
 
 const shrine=arena();
 shrine.hp=48;
@@ -187,8 +190,10 @@ for(const size of [3,8]){
   assert.deepEqual(ember.progress(s),[size+1,size+1]);
   assert.deepEqual(attacks,new Set(['mark','orb']));
   assert.deepEqual(phases,new Set([1,2,3]));
-  assert.deepEqual(types,new Set(['bone','bat','wolf','iron','witch','boss']));
-  assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
+  const common=['slug','bone','bat','wolf','iron','spider','boss'];
+  assert.deepEqual(types,new Set(size===3?common:[...common,'witch','archer','boar']));
+  // A short campaign can now finish without drawing the same weapon twice.
+  if(size===8) assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
 }
 // Restore every mode from the previous generator-2 save shape, including
 // a player who is choosing an upgrade with a charged ward.
@@ -220,7 +225,7 @@ assert.deepEqual(ember.achievements(trophy,vault),[]);
 assert.equal(vault.progress.cup,6);
 Object.assign(trophy,{items:[],kills:650,level:18,won:true});
 Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:3,magnet:1,chain:1});
-Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5});
+Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5,chests:4,shrines:5});
 assert.equal(ember.achievements(trophy,vault).length,15);
 assert.deepEqual(vault.progress,ember.relicGoals);
 assert.ok(ember.equip(vault,'fang'));
@@ -367,7 +372,7 @@ assert.equal(bank.reward,'level');
 assert.equal(bank.xp,0);
 
 const warden=arena();
-warden.tick=359;
+warden.tick=ember.waveTime+359;
 ember.step(warden,0,0);
 const elite=warden.enemies.find(e=>e.elite);
 assert.equal(elite.kind,'iron');
@@ -405,7 +410,7 @@ for(const n of [1,2,3]){
   while(!s.won && !ember.lost(s) && s.tick<90*60){
     if(s.tick%30===0){
       const d=c=>Math.hypot(c.x-s.x,c.y-s.y);
-      const target=s.items.filter(c=>c.kind==='chest' || s.hp<65).sort((a,b)=>d(a)-d(b))[0];
+      const target=s.items.filter(c=>c.kind==='chest' || c.kind==='skill' || s.hp<65).sort((a,b)=>d(a)-d(b))[0];
       if(target) angle=Math.atan2(target.y-s.y,target.x-s.x);
       else angle+=.38;
     }

@@ -1,9 +1,10 @@
+import {freshSeed} from '../../random.js';
 import {canvasSession} from '../../shared/canvas-session.js';
 import {language,translator} from '../../shared/locale.js';
 import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
 import {ember,label} from './catalog.js';
-import {controls,choices,dashButton,evolutions} from './markup.js';
+import {controls,choices,dashButton,evolutions,names} from './markup.js';
 import {painter} from './art.js';
 import * as model from './model.js';
 
@@ -11,13 +12,18 @@ const ready=label('Веди пальцем, щоб почати рух','Drag to
 const hunt=label('Збирай блакитні кристали','Collect blue crystals');
 const guide=label('Торкнися поля, щоб продовжити','Tap the field to continue');
 const upgrade=label('Обери підсилення','Choose an upgrade');
-const boss=label('Лісовий демон','Forest demon');
+const bossNames={demon:label('Лісовий демон','Forest demon'),queen:label('Павуча королева','Spider queen'),
+  lich:label('Крижаний ліч','Frost lich'),roots:label('Прадавній велет','Ancient colossus'),
+  axe:label('Вогняний кат','Blazing executioner')};
+const bossSlain=label('Боса здолано · Бій триває','Boss defeated · Keep fighting');
+const survive=label('До боса {time}','Boss in {time}');
+const pickup=label('{name} · Ранг {rank}','{name} · Rank {rank}');
 const wave=label('Хвиля {n} / {max}','Wave {n} / {max}');
 const shrine=label('Святиня · Зцілення й тяжіння','Shrine · Healing and attraction');
-const warning=label('Наближається демон','The demon approaches');
+const warning=label('Наближається бос','A boss approaches');
 const found=label('Відкрито · {name}','Unlocked · {name}');
 const reborn=label('Серце фенікса · +30','Phoenix heart · +30');
-const fury=label('Демон · Фаза {n}','Demon · Phase {n}');
+const fury=label('{name} · Фаза {n}','{name} · Phase {n}');
 const fire=label('Жарина · 6 залпів','Ember · 6 volleys');
 const collect=label('Підбери жарину!','Grab the ember!');
 const warden=label('Здолай вартового з короною','Defeat the crowned warden');
@@ -48,15 +54,20 @@ function view(options){
   }
   const phase=()=>s.won?'win':model.lost(s)?'loss':s.offer.length?'offer':marked?'hint':
     !s.moves?'ready':s.boss?'boss':'run';
+  const toBoss=()=>s.endless ? model.bossInterval-s.tick%model.bossInterval : s.size*model.waveTime-s.tick;
   function status(){
     if(s.won || model.lost(s)) return t(s.won?win:loss);
     if(s.offer.length) return t(upgrade);
     if(marked) return t(guide);
     if(!s.moves) return t(ready);
     if(s.tick<until) return t(toast);
-    if(s.boss) return t(boss);
-    if(s.tick>=s.size*model.waveTime-150) return t(warning);
+    if(s.boss) return t(bossNames[s.enemies.find(e=>e.kind==='boss').form??'demon']);
+    if(toBoss()<=150) return t(warning);
     if(s.tick<115) return t(hunt);
+    if(s.endless){
+      const seconds=Math.ceil(toBoss()/60);
+      return t(survive,{time:Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')});
+    }
     return t(wave,{n:model.wave(s),max:s.size});
   }
   function draw(){
@@ -66,7 +77,7 @@ function view(options){
     dashControl(!s.offer.length && !s.won && !model.lost(s) && !marked,
       Math.ceil(Math.max(s.dashCooldown,s.dashTicks)/60),language);
     const prompt=!s.moves || marked || s.tick<until || s.tick<100 ||
-      s.tick%model.waveTime<82 || Math.abs(s.tick-s.size*model.waveTime)<135;
+      s.tick%model.period(s)<82 || !s.boss && toBoss()<=150;
     art.draw(s,effects,stick,marked,prompt && !s.offer.length && !ending ? status() : '',ending);
   }
   function stop(keepDirection=false){
@@ -108,17 +119,20 @@ function view(options){
       e.age+=s.tick-before;
       if(e.age>=e.life) effects.splice(i,1);
     }
-    if(before<360 && s.tick>=360){toast=warden;until=s.tick+115;}
     for(const e of events){
+      if(e.kind==='warden'){toast=warden;until=s.tick+115;continue;}
+      if(e.kind==='arrival'){toast=bossNames[e.form];until=s.tick+125;continue;}
+      if(e.kind==='victory'){toast=bossSlain;until=s.tick+106;}
+      if(e.kind==='skill'){toast=t(pickup,{name:t(names[e.skill]),rank:s.skills[e.skill]});until=s.tick+95;}
       if(e.kind==='counter'){toast=dodge;until=s.tick+50;}
       if(e.kind==='ember'){toast=collect;until=s.tick+110;}
       if(e.kind==='blaze'){toast=fire;until=s.tick+95;}
       if(e.kind==='ward' && e.r>100){toast=shrine;until=s.tick+80;}
       if(e.kind==='rebirth'){toast=reborn;until=s.tick+110;}
-      if(e.kind==='phase'){toast=t(fury,{n:model.bossPhase(s.enemies.find(foe=>foe.kind==='boss'))});until=s.tick+65;}
+      if(e.kind==='phase'){toast=t(fury,{name:t(bossNames[e.form??'demon']),n:e.phase});until=s.tick+65;}
       if(reduced.matches && e.kind==='xp') continue;
       e.age=0;
-      e.life=e.kind==='chain'?11:e.kind==='xp'?9:23;
+      e.life=e.kind==='chain'||e.kind==='frostRay'?11:e.kind==='xp'?9:23;
       effects.push(e);
     }
     if(effects.length>100) effects.splice(0,effects.length-100);
@@ -196,10 +210,13 @@ function view(options){
     start(record){
       stop();
       s=record;
+      // Campaign stages have fixed maps, but a new attempt gets a fresh draw.
+      // Explicit free-run seeds and resumed games retain their exact sequence.
+      if(!s.moves && campaign.preferredMode!=='record' && !s.endless) s.random=freshSeed(s.random);
       marked=false;
       ending=balance=effects.length=until=0;
       art.reset(s);
-      if(get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
+      if(!s.endless && get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
     },
     sync,status,
     resize(){release();art.resize();draw();},
@@ -220,6 +237,7 @@ function view(options){
 
 export const createSession=context=>canvasSession(context,{
   ...ember,model,view,controls,win,loss,live:true,
+  freeDescription:label('Забіг триває до поразки. Кожні 10 хвилин приходить новий бос.','Survive as long as you can. A new boss arrives every 10 minutes.'),
   newFree:label('Новий забіг','New run'),
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Хвилі до боса','Waves before the boss'),

@@ -2,10 +2,14 @@ import {atlas} from '../../shared/scene.js';
 
 export const actors=atlas('ember','actors',4,2);
 export const foes=atlas('ember','foes',4,2);
+export const night=atlas('ember','night',4,2);
 export const icons=atlas('ember','skills',4,3);
+export const runeArt=atlas('ember','runes',3,2);
 export const relicArt=atlas('ember','relics',4,4);
 export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
-  kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8};
+  kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8,blaze:0};
+export const runeIndex={meteor:0,frostRay:1,hunter:2,armor:3,regen:4,haste:5,frost:1};
+export const skillKey=id=>id in runeIndex?'rune'+runeIndex[id]:'skill'+iconIndex[id];
 
 function surface(w,h=w){
   const c=document.createElement('canvas');
@@ -20,15 +24,15 @@ function makeGlow(color){
   return layer;
 }
 
-function gem(){
+function gem(body,shade){
   const layer=surface(36,44),ctx=layer.getContext('2d');
   function shape(d,fill){
     ctx.fillStyle=fill;ctx.fill(new Path2D(d));
   }
   shape('M18 0 35 19 18 44 1 19Z','#06315d');
-  shape('M18 3 32 19 18 40 4 19Z','#4cdcff');
+  shape('M18 3 32 19 18 40 4 19Z',body);
   shape('M18 3 19 21 4 19Z','#edffff');
-  shape('M19 21 32 19 18 40Z','#0d7fcf');
+  shape('M19 21 32 19 18 40Z',shade);
   return layer;
 }
 
@@ -48,7 +52,8 @@ function flame(){
 // frame would force many canvas transform changes in the middle of a swarm.
 export function sprites(redraw){
   const cache={gold:makeGlow('#ff8d22'),ice:makeGlow('#36d6fb'),red:makeGlow('#ff3555'),
-    green:makeGlow('#31ffc0'),shadow:makeGlow('#030910'),gem:gem(),flame:flame()};
+    green:makeGlow('#31ffc0'),violet:makeGlow('#c271ff'),shadow:makeGlow('#030910'),
+    gem:gem('#4cdcff','#0d7fcf'),rare:gem('#ec99ff','#a037de'),rich:gem('#ffe578','#f88c15'),flame:flame()};
   let live=true;
   function load(url,complete){
     const image=new Image();
@@ -64,7 +69,7 @@ export function sprites(redraw){
         atlas.draw(ctx,image,i,0,0,size,size);
         // Build the rim and dark keyline once for each pose. These cached
         // silhouettes preserve the new art's detail against foliage and mobs.
-        if(prefix==='actor' || prefix==='foe' && i<5){
+        if(prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
           ctx.setTransform(1,0,0,1,0,0);
           ctx.globalCompositeOperation='lighter';
           const hero=prefix==='actor' && i<4;
@@ -86,7 +91,9 @@ export function sprites(redraw){
   }
   sheet(actors,'actor',8,164,true);
   sheet(foes,'foe',8,204,true);
+  sheet(night,'night',8,204,true);
   sheet(icons,'skill',12,80,false);
+  sheet(runeArt,'rune',6,80,false);
   sheet(relicArt,'relic',16,68,false);
   load('games/ember/moor.webp',image=>{
     const layer=surface(960),ctx=layer.getContext('2d');

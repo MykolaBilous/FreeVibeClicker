@@ -37,7 +37,7 @@ export function progressTask(id,title,icon) {
           </li>`;
 }
 
-export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeFields='', levelDetail='', newFree='Нова головоломка'}) {
+export function gameMarkup({title, surface, tasks, actions, controls, showResult, sizeLabel, resumeLabel, sizeLock, freeRun, freeFields='', levelDetail='', newFree='Нова головоломка'}) {
   const campaignTitle='Зимовий ярмарок';
   const badge=(label,attrs='')=>`<span class="lock-badge" ${attrs}><i class="lock-icon" aria-hidden="true"></i><span class="sr-only">Заблоковано: </span>${label}</span>`;
   return `
@@ -95,7 +95,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
     <div class="mode-tabs" role="tablist" aria-label="Режим гри">
       <button type="button" role="tab" id="campaign-tab" value="campaign" aria-controls="campaign-options">Кампанія</button>
       <button type="button" role="tab" id="record-tab" value="record" aria-controls="record-options">Рекордна гра</button>
-      <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">Конструктор</button>
+      <button type="button" role="tab" id="free-tab" value="free" aria-controls="free-options">${freeRun ? 'Вільний забіг' : 'Конструктор'}</button>
     </div>
     <div class="sheet-body">
       <div role="tabpanel" id="campaign-options" aria-labelledby="campaign-tab">
@@ -115,7 +115,7 @@ export function gameMarkup({title, surface, tasks, actions, controls, showResult
         <p id="record-description"></p>
       </div>
       <div role="tabpanel" id="free-options" aria-labelledby="free-tab" hidden>
-        <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker">
+        <button id="free-size" class="field-row" type="button" aria-haspopup="dialog" aria-controls="size-picker" ${freeRun ? 'hidden' : ''}>
           <span>${sizeLabel}</span><strong id="size-value"></strong><i class="chevron" aria-hidden="true"></i>
         </button>
         ${freeFields}
