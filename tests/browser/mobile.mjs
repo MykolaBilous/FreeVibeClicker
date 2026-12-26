@@ -2777,6 +2777,23 @@ for (const locale of ['uk-UA','en-US']) {
           return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===canvas;
         });
         assert.ok(playable,'The middle of the '+id+' board must accept touches');
+        if(id==='jigsaw'){
+          const toggle=page.locator('#jigsaw-difficulty');
+          assert.ok(await toggle.isVisible());
+          assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+          assert.equal(/[а-яіїєґ]/i.test(await toggle.innerText()),uk);
+          const labels=await page.locator('.game-footer-actions button:visible').evaluateAll(buttons=>
+            buttons.map(button=>{
+              const caption=button.querySelector('span');
+              const box=caption?.getBoundingClientRect();
+              if(!box?.width || !box.height || box.left<0 || box.top<0 ||
+                box.right>innerWidth || box.bottom>innerHeight) return '';
+              return caption.innerText.trim();
+            }));
+          assert.equal(labels.length,6);
+          assert.ok(labels.every(Boolean),'Every puzzle tool should have a visible caption');
+          assert.equal(/[а-яіїєґ]/i.test(labels.join(' ')),uk);
+        }
         await page.tap('#controls-help');
         const dialog=page.locator('#controls-dialog[open]');
         const tabs=dialog.getByRole('tab');
@@ -4669,32 +4686,54 @@ test('Jigsaw keeps painted strokes aligned between a loose piece and the 20× vi
   assert.ok(Math.max(...errors)<2,'Painted details should line up within antialiasing tolerance');
 });
 
-test('Jigsaw rotates selected and mouse-dragged pieces with R on desktop',async t=>{
+test('Jigsaw rotates selected and mouse-dragged pieces with R only in rotation mode on desktop',async t=>{
   const {page,read,launch,board}=await jigsawGame(t,'uk-UA',{width:1280,height:800},false);
   await launch();
   const current=async()=>(await read()).boards[1];
   const start=await current();
+  assert.equal(start.rotation,false);
+  assert.ok(start.turns.every(turn=>turn===0));
+  const difficulty=page.locator('#jigsaw-difficulty');
+  assert.ok(await difficulty.isVisible());
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'false');
   const id=start.tray[0];
-  const {firstSlot,cell}=await board(start.size);
+  const {firstSlot}=await board(start.size);
+  await page.mouse.click(firstSlot.x,firstSlot.y);
+  assert.ok(await page.isDisabled('#jigsaw-rotate'));
   await page.keyboard.press('KeyR');
   assert.deepEqual(await current(),start);
-
   await page.mouse.click(firstSlot.x,firstSlot.y);
+
+  await difficulty.click();
+  const mixed=await current();
+  assert.equal(mixed.rotation,true);
+  assert.deepEqual(mixed.tray,start.tray);
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'true');
+  assert.ok(await page.isVisible('#jigsaw-rotate'));
+  await page.keyboard.press('KeyR');
+  assert.deepEqual(await current(),mixed);
+  const {firstSlot:slot,cell}=await board(start.size);
+  await page.mouse.click(slot.x,slot.y);
   await page.keyboard.down('KeyR');
   await page.keyboard.down('KeyR'); // Auto-repeat should still be a single turn.
   await page.keyboard.up('KeyR');
-  assert.equal((await current()).turns[id],1);
+  const angle=(mixed.turns[id]+1)%4;
+  assert.equal((await current()).turns[id],angle);
   await page.dispatchEvent('#jigsaw-board','keydown',{code:'KeyR',ctrlKey:true});
   await page.click('#jigsaw-preview');
   await page.keyboard.press('KeyR');
-  assert.equal((await current()).turns[id],1);
+  assert.equal((await current()).turns[id],angle);
   await page.click('#jigsaw-preview');
-  await page.mouse.move(firstSlot.x,firstSlot.y);
+  // Leave the final quarter turn for the drag, whatever angle was dealt.
+  for(let turn=angle;turn<3;turn++) await page.keyboard.press('KeyR');
+  assert.equal((await current()).turns[id],3);
+  await page.mouse.move(slot.x,slot.y);
   await page.mouse.down();
   const to=cell(id);
   await page.mouse.move(to.x,to.y,{steps:3});
   await page.dispatchEvent('#jigsaw-board','keydown',{key:'к',code:'KeyR'});
-  assert.equal((await current()).turns[id],2);
+  assert.equal((await current()).turns[id],0);
+  assert.deepEqual((await current()).tray,start.tray);
   await page.mouse.up();
   const saved=await current();
   assert.deepEqual(saved.tray,start.tray.slice(1));
@@ -4750,7 +4789,9 @@ test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap
 test('Jigsaw record mode returns misplaced pieces and ends the run at the mistake limit',async t=>{
   const {page,read,launch,ready,board}=await jigsawGame(t,'en-US');
   await launch('#record-tab');
-  const {size,tray}=(await read()).recordRun.board;
+  const {size,tray,rotation,turns}=(await read()).recordRun.board;
+  assert.equal(rotation,false);
+  assert.ok(turns.every(turn=>turn===0));
   const game=await board(size);
   const wrongCorner=tray[0]<size*size/2 ? size*size-1 : 0;
   assert.ok(await page.isDisabled('#hint'));
@@ -4787,6 +4828,8 @@ test('Jigsaw builder preserves a chosen picture and a zero seed through resume a
   const initial=(await read()).free;
   assert.equal(initial.size,8);
   assert.equal(initial.picture,13);
+  assert.equal(initial.rotation,false);
+  assert.ok(initial.turns.every(turn=>turn===0));
   assert.equal(initial.options.style,'original');
   assert.equal(initial.seed,0);
   const game=await board(initial.size);
@@ -4808,7 +4851,7 @@ test('Jigsaw builder preserves a chosen picture and a zero seed through resume a
   assert.deepEqual((await read()).free,initial);
 });
 
-test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece picture',async t=>{
+test('Jigsaw lets a phone zoom, pan and confirm reopening occupied areas of a 2500-piece picture',async t=>{
   const {pool}=await import('../../app/src/main/assets/games/jigsaw/model.js');
   const {page,read,ready,board,camera}=await jigsawGame(t);
   const free=async()=>(await read()).free;
@@ -4828,7 +4871,13 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   assert.equal(start.options.style,'painting');
   assert.equal(start.size,50);
   assert.equal(start.tray.length,2500);
-  assert.equal(new Set(start.turns).size,4);
+  assert.equal(start.rotation,false);
+  assert.ok(start.turns.every(turn=>turn===0));
+  const difficulty=page.locator('#jigsaw-difficulty');
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'false');
+  const rotate=async steps=>{
+    for(let i=0;i<steps;i++) await page.tap('#jigsaw-rotate');
+  };
   const portrait=await board(start.size);
   const fitted=await camera();
   assert.equal(fitted.zoom,1);
@@ -4863,14 +4912,28 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   assert.deepEqual(corner.zone,{x:0,y:0,size:2});
   assert.deepEqual(pool(corner).sort((a,b)=>a-b),[0,1,50,51]);
   const [first]=pool(corner);
+  await difficulty.tap();
+  const mixed=await free();
+  assert.equal(mixed.rotation,true);
+  assert.ok(mixed.turns.some(turn=>turn!==0));
+  assert.deepEqual(mixed.zone,corner.zone);
+  assert.deepEqual(mixed.tray,corner.tray);
   const focused=await camera();
   assert.ok(focused.zoom>1);
   const closeUp=await board(start.size);
   await closeUp.select();
-  await page.tap('#jigsaw-rotate');
+  const steps=mixed.turns[first]===3 ? 2 : 1;
+  await rotate(steps);
   const turned=await free();
-  assert.equal(turned.turns[first],(start.turns[first]+1)%4);
+  assert.equal(turned.turns[first],(mixed.turns[first]+steps)%4);
   assert.equal(turned.moves,0);
+  // The correct spot with the wrong orientation neither fits nor costs a mistake.
+  await closeUp.drop(first,focused);
+  assert.deepEqual(await free(),turned);
+  await rotate(4-turned.turns[first]);
+  const aligned=await free();
+  assert.equal(aligned.turns[first],0);
+  assert.deepEqual(aligned.tray,start.tray);
   await closeUp.drop(first,focused);
   const partial=await free();
   assert.equal(partial.turns[first],0);
@@ -4920,6 +4983,10 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   await page.tap('#resume-free');
   await ready();
   assert.deepEqual(await free(),restored);
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'true');
+  await difficulty.tap();
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'false');
+  assert.deepEqual(await free(),{...restored,rotation:false,turns:start.turns});
   await page.tap('#jigsaw-all');
   assert.equal((await free()).zone,null);
   if((await camera()).zoom>1) await page.tap('#jigsaw-fit');
@@ -4928,23 +4995,77 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   await landscape.drop(partial.tray[0],await camera());
   assert.deepEqual((await free()).tray,partial.tray.slice(1));
 
+  // A selected piece must stay put even if a shortcut is pressed in the dialog.
+  await difficulty.tap();
+  const beforeEdit=await free();
+  assert.equal(beforeEdit.rotation,true);
+  assert.equal(beforeEdit.turns[first],0);
+  assert.equal(beforeEdit.turns[partial.tray[0]],0);
+  assert.ok(beforeEdit.tray.some(id=>beforeEdit.turns[id]!==0));
+  await landscape.select();
   const reposition=await editSquare();
   await reposition.drop(first);
-  assert.ok(await page.isDisabled('#jigsaw-apply'));
+  assert.ok(await page.isEnabled('#jigsaw-apply'));
+  assert.match(await page.innerText('#jigsaw-note'),/\b1\b/);
+  await page.tap('#jigsaw-apply');
+  const confirm=page.locator('#jigsaw-confirm[open]');
+  assert.ok(await confirm.isVisible());
+  assert.match(await confirm.locator('#jigsaw-confirm-title').innerText(),/\b1\b/);
+  assert.match(await confirm.innerText(),/[а-яіїєґ]/i);
+  await page.keyboard.press('KeyR');
+  assert.deepEqual(await free(),beforeEdit);
+  await confirm.locator('[data-close][autofocus]').tap();
+  assert.ok(await confirm.isHidden());
+  assert.ok(await page.isVisible('#jigsaw-picker'));
+  assert.deepEqual(await free(),beforeEdit);
   const interior=20*start.size+31;
   await reposition.drop(interior);
   await page.tap('#jigsaw-apply');
-  const square=pool(await free());
+  const interiorBoard=await free();
+  const square=pool(interiorBoard);
   assert.equal(square.length,4);
   assert.ok(square.includes(interior));
-  // At least one piece is rotated. Drag the entire square without turning any.
-  assert.ok(square.some(id=>start.turns[id]!==0));
-  const region=await board(start.size);
-  for(const id of square) await region.drag(id,await camera());
+  const solveArea=async state=>{
+    const region=await board(state.size);
+    for(const id of pool(state)){
+      if(state.turns[id]){
+        await region.select();
+        await rotate(4-state.turns[id]);
+      }
+      await region.drag(id,await camera());
+    }
+  };
+  await solveArea(interiorBoard);
   const done=await free();
   assert.equal(done.zone,null);
   assert.equal(done.mistakes,0);
   assert.equal(done.tray.length,2494);
   assert.ok(square.every(id=>!done.tray.includes(id) && done.turns[id]===0));
+  assert.equal(await page.innerText('#goal-count'),'6 / 2500');
+
+  // Reopen the same, now full square. Only its four pieces should come back.
+  const reopen=await editSquare();
+  await reopen.drop(interior);
+  assert.match(await page.innerText('#jigsaw-note'),/\b4\b/);
+  await page.tap('#jigsaw-apply');
+  assert.match(await confirm.locator('#jigsaw-confirm-title').innerText(),/\b4\b/);
+  assert.deepEqual(await free(),done);
+  await confirm.locator('#jigsaw-return').tap();
+  assert.ok(await confirm.isHidden());
+  const cleared=await free();
+  assert.equal(await page.innerText('#goal-count'),'2 / 2500');
+  assert.deepEqual(new Set(pool(cleared)),new Set(square));
+  assert.deepEqual(cleared.tray.filter(id=>!square.includes(id)),done.tray);
+  assert.equal(cleared.mistakes,done.mistakes);
+  assert.equal(cleared.hints,done.hints);
+
+  await page.reload();
+  await page.tap('#play-jigsaw');
+  await page.tap('#resume-free');
+  await ready();
+  assert.deepEqual(await free(),cleared);
+  assert.equal(await difficulty.getAttribute('aria-pressed'),'true');
+  await solveArea(cleared);
+  assert.deepEqual(await free(),done);
   assert.equal(await page.innerText('#goal-count'),'6 / 2500');
 });

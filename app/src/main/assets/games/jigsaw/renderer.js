@@ -201,6 +201,25 @@ export function renderer(image,state,grid,edges,scale,style){
     ctx.restore();
   }
 
+  function turnPrompt(ctx,camera,id,message){
+    const upright=!state.turns[id];
+    const color=upright ? '#a4ffce' : '#ffe099';
+    highlight(ctx,camera,id,color,upright?'#45ca8644':'#f3841644');
+    // Keep the instruction on the opposite side of the board from the target.
+    const x=board.x+dim/2;
+    const below=camera.y+(Math.floor(id/n)+.5)*step*camera.zoom<board.y+dim/2;
+    const y=board.y+(below ? dim-26 : 26);
+    ctx.save();
+    ctx.font='bold 14px system-ui';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    const width=Math.min(dim-8,ctx.measureText(message).width+32);
+    box(ctx,x-width/2,y-17,width,34,15,'#09323e',color);
+    ctx.fillStyle=color;
+    ctx.fillText(message,x,y,width-12);
+    ctx.restore();
+  }
+
   // Recycle one tray page of small cutouts and one larger drag sprite. A
   // full sweep of the 50×50 tray never allocates a bitmap for every piece.
   const sprites=new Map(),padding=1.65;
@@ -296,7 +315,7 @@ export function renderer(image,state,grid,edges,scale,style){
     sprites.clear();
     shapes.length=0;
   }
-  return {drawBoard,drawTray,drawPiece,highlight,stamp,dispose,
+  return {drawBoard,drawTray,drawPiece,highlight,turnPrompt,stamp,dispose,
     contains:(id,dx,dy)=>overview.mask.isPointInPath(shape(id).path,dx,dy)};
 }
 

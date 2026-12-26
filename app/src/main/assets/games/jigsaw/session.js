@@ -22,8 +22,12 @@ const glass=`<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focus
 const turn=menuIcon('M19 9a8 8 0 1 0 .4 5M19 3v6h-6M9 9h6v6H9z');
 const area=menuIcon('M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z');
 const zoom=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6m-3-3v6');
-const minus=menuIcon('M5 12h14');
-const plus=menuIcon('M5 12h14M12 5v14');
+const zoomOut=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6');
+const fit=menuIcon('M3 5h18v14H3zM3 12h5m-2-2 2 2-2 2m15-2h-5m2-2-2 2 2 2');
+const toggle=menuIcon('M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6ZM8 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6Z');
+const tray=menuIcon('M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z');
+const smaller=menuIcon('M4 4l6 6M10 5v5H5m15 10-6-6m0 5v-5h5M15 3h6v6M3 15v6h6');
+const bigger=menuIcon('M10 10 3 3m0 6V3h6m5 11 7 7m0-6v6h-6M15 3h6v6M3 15v6h6');
 const accept=menuIcon('M4 12l5 5L20 6');
 const close=menuIcon('M6 6l12 12M6 18 18 6');
 const tab='M0 0h38v14c0 4 11-5 11 5s-11 1-11 5v14H24c-4 0 5 11-5 11s-1-11-5-11H0Z';
@@ -39,21 +43,25 @@ const controls=[
     [actionIcons.tap,label('Два дотики','Two taps'),
       label('Торкнися деталі в лотку, потім її місця на полі. Повторний дотик до деталі знімає вибір.',
         'Tap a piece in the tray, then its spot on the board. Tap the piece again to deselect it.')],
-    [turn,'Повернути',label('Натисни «90°» або клавішу R (К), щоб повернути вибрану деталь. R працює і під час перетягування. На своєму місці деталь вирівняється сама.',
-      'Tap 90° or press R to rotate the selected piece. R also works while dragging. The piece snaps upright in the right spot.')],
+    [toggle,'Повороти',label('Спочатку всі деталі лежать правильно. Увімкни «Повороти» біля номера рівня, щоб ускладнити гру. Якщо вимкнеш їх, деталі в лотку вирівняються.',
+      'Pieces start upright. Switch on Rotations next to the level display for a harder puzzle. Switching it off straightens the pieces in the tray.')],
+    [turn,'Повернути',label('З увімкненими поворотами вирівняй деталь перед встановленням. Натискай «Крутити» або R (К), щоб повертати її на 90°. R працює й під час перетягування.',
+      'With rotations on, turn each piece upright before placing it. Tap Rotate or press R to turn it by 90°. R also works while dragging.')],
     [menuIcon('M9 6l-6 6 6 6m6-12 6 6-6 6'),label('Лоток','Tray'),
       label('Гортай деталі стрілками або проведи пальцем уздовж лотка.',
         'Tap the arrows or swipe along the tray to see more pieces.')]
   ]},
   {label:label('Поле','Board'),rows:[
-    [zoom,label('Масштаб і рух','Zoom and pan'),label('Розведи два пальці або натисни «+». Потягни збільшене поле одним пальцем. Рамка між «−» та «+» покаже всю картинку.',
-      'Spread two fingers or tap +. Drag the enlarged board with one finger. Tap the frame between − and + to fit the picture.')],
-    [area,label('Вибір зони','Choose an area'),label('Натисни «Зона». Торкнися картинки або перетягни рамку. Щоб змінити розмір, потягни за кут або натисни «−» чи «+» біля числа.',
-      'Tap Area. Tap the picture or drag the frame. To resize it, drag a corner or tap − or + beside the number.')],
-    [accept,label('Порожній квадрат','Empty square'),label('Підтвердити можна лише порожній квадрат із зеленою рамкою. У лотку залишаться тільки його деталі.',
-      'Confirm a square when its frame is green and every spot is empty. The tray will only show pieces from that square.')],
-    [close,label('Усі деталі','All pieces'),label('Коли заповниш зону, знову побачиш всі деталі, що залишилися. Щоб вийти раніше, натисни хрестик із кількістю деталей. Складене залишиться на полі.',
-      'Finish the area to see all remaining pieces. To leave early, tap the × beside the piece count. Fitted pieces stay put.')]
+    [zoom,label('Масштаб і рух','Zoom and pan'),label('Натисни «Наблизити» чи «Віддалити» або зміни масштаб двома пальцями. Пересувай поле одним пальцем.',
+      'Tap Zoom in or Zoom out, or pinch with two fingers. Drag the board with one finger.')],
+    [fit,'Усе поле',label('Покажи всю картинку. Якщо складаєш зону, натисни «До зони», щоб наблизити її знову.',
+      'Fit the picture on the screen. Tap Fit area to zoom back into your selected area.')],
+    [area,label('Вибір зони','Choose an area'),label('Натисни «Зона» й пересунь рамку. Потягни за кут або натисни «Менше» чи «Більше». Натисни «Обрати», щоб у лотку залишилися деталі цієї зони.',
+      'Tap Area and move the frame. Drag a corner or tap Smaller or Larger. Tap Select to show just the pieces for that area.')],
+    [actionIcons.undo,label('Деталі в рамці','Fitted pieces'),label('Помаранчева рамка показує, що в зоні вже є складені деталі. Гра запитає, чи повернути їх у лоток. Можеш скасувати й пересунути рамку.',
+      'An orange frame means some pieces are already in place. The game will ask before returning them to the tray. You can cancel and move the frame.')],
+    [tray,'Усі деталі',label('Число показує, скільки деталей лишилося в зоні. Склади її або натисни «Усі деталі», щоб вийти із зони й зберегти складене.',
+      'The number shows how many pieces are left in the area. Finish it or tap All pieces to leave the area and keep your progress.')]
   ]},
   {label:'Поради',rows:[
     [preview,'Зразок',label('Подивись на цілу картинку. Торкнися поля, щоб повернутися. Це не впливає на зірки.',
@@ -77,13 +85,23 @@ const styles=[
   ['original','Оригінал',preview],['glass','Вітраж',glass]
 ];
 const actions=`
-  <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false" aria-controls="jigsaw-styles">${preview}<span>Зразок</span></button>
-  <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°" aria-keyshortcuts="R" title="90° (R)">${turn}<span>90°</span></button>
-  <button type="button" id="jigsaw-zone" aria-label="Обрати квадрат" aria-pressed="false">${area}<span>Зона</span></button>
-  <button type="button" id="jigsaw-all" aria-label="Показати всі деталі" hidden>${close}<b id="jigsaw-remaining"></b></button>
-  <button type="button" id="jigsaw-out" aria-label="Віддалити">${minus}</button>
-  <button type="button" id="jigsaw-fit" aria-label="Показати все поле">${actionIcons.recenter}</button>
-  <button type="button" id="jigsaw-in" aria-label="Наблизити">${plus}</button>
+  <button type="button" id="jigsaw-difficulty" aria-label="Повороти" aria-pressed="false">
+    <span>Повороти</span><b aria-hidden="true"></b>
+  </button>
+  <div id="jigsaw-play">
+    <button type="button" id="jigsaw-preview" aria-pressed="false" aria-controls="jigsaw-styles">${preview}<span>Зразок</span></button>
+    <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°" aria-keyshortcuts="R"><b>${turn}90°</b><span>Крутити</span></button>
+    <button type="button" id="jigsaw-zone" aria-label="Обрати квадрат" aria-controls="jigsaw-picker">${area}<span>Зона</span></button>
+    <button type="button" id="jigsaw-all" aria-label="Показати всі деталі" hidden><b>${tray}<i id="jigsaw-remaining"></i></b><span>Усі деталі</span></button>
+  </div>
+  <div id="jigsaw-resize" hidden>
+    <button type="button" id="jigsaw-smaller" aria-label="Зменшити рамку">${smaller}<span>Менше</span></button>
+    <div id="jigsaw-size"><b id="jigsaw-measure"></b><span>Рамка</span></div>
+    <button type="button" id="jigsaw-bigger" aria-label="Збільшити рамку">${bigger}<span>Більше</span></button>
+  </div>
+  <button type="button" id="jigsaw-out">${zoomOut}<span>Віддалити</span></button>
+  <button type="button" id="jigsaw-fit">${fit}<span>Усе поле</span></button>
+  <button type="button" id="jigsaw-in">${zoom}<span>Наблизити</span></button>
   <div id="jigsaw-styles" hidden>
     <div role="group" aria-label="Стиль картинки">
       ${styles.map(([name,title,icon])=>`<button type="button" id="jigsaw-${name}" aria-pressed="false">${icon}<span>${title}</span></button>`).join('')}
@@ -93,13 +111,20 @@ const actions=`
   <div id="jigsaw-picker" hidden>
     <strong id="jigsaw-note" role="status"></strong>
     <div>
-      <button type="button" id="jigsaw-cancel" aria-label="Скасувати">${close}</button>
-      <button type="button" id="jigsaw-smaller" aria-label="Зменшити квадрат">${minus}</button>
-      <b id="jigsaw-measure"></b>
-      <button type="button" id="jigsaw-bigger" aria-label="Збільшити квадрат">${plus}</button>
-      <button type="button" id="jigsaw-apply" aria-label="Підтвердити вибір">${accept}</button>
+      <button type="button" id="jigsaw-cancel">${close}<span>Скасувати</span></button>
+      <button type="button" id="jigsaw-apply">${accept}<span>Обрати</span></button>
     </div>
-  </div>`;
+  </div>
+  <dialog id="jigsaw-confirm" aria-labelledby="jigsaw-confirm-title" aria-describedby="jigsaw-confirm-info">
+    <div class="sheet">
+      <div class="sheet-heading">${actionIcons.undo}<h2 id="jigsaw-confirm-title"></h2></div>
+      <p id="jigsaw-confirm-info" class="sheet-body">Цю зону потрібно буде скласти заново. Усе за межами рамки залишиться на місці.</p>
+      <div class="sheet-footer confirm-actions">
+        <button type="button" data-close autofocus>Скасувати</button>
+        <button type="button" id="jigsaw-return">Зняти деталі</button>
+      </div>
+    </div>
+  </dialog>`;
 
 const gallery=`<fieldset id="jigsaw-format"><legend>Стиль картинки</legend>
   ${styles.map(([name,title,icon])=>`<label><input type="radio" name="artwork" value="${name}"${name==='painting'?' checked':''}><span>${icon}${title}</span></label>`).join('')}

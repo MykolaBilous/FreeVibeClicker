@@ -1,4 +1,6 @@
 .board:has(#jigsaw-board) {
+  --puzzle-sidebar:clamp(198px,25vw,244px);
+  --puzzle-tools:118px;
   background:
     radial-gradient(ellipse at 45% 36%,#43887a77,transparent 69%),
     repeating-linear-gradient(115deg,#b3ffe603 0 2px,transparent 2px 5px),
@@ -6,7 +8,7 @@
 }
 #game .board #jigsaw-area {
   inset:calc(120px + env(safe-area-inset-top)) env(safe-area-inset-right)
-    calc(66px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    calc(var(--puzzle-tools) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
 #jigsaw-area ~ .game-topbar :is(.level-readout,.level-tasks,.icon-button,#controls-help),
 #jigsaw-area ~ .game-footer button,
@@ -14,52 +16,94 @@
   color:#fffae4; background:#123f4c; border:1px solid #a5d6bc88;
   box-shadow:inset 0 1px #f6ffda22,0 3px #092a3688;
 }
-#jigsaw-area ~ .game-topbar .level-readout { min-width:103px; text-align:center; }
+#jigsaw-area ~ .game-topbar .level-readout { min-width:0; text-align:center; align-content:center; padding:3px; }
 #jigsaw-area ~ .game-topbar .level-tasks-toggle {
-  font-size:.76rem; background:#235a5e; color:#fff8dd; min-height:34px; border:0; padding:5px 9px;
+  font-size:.76rem; background:#235a5e; color:#fff8dd; min-height:31px; border:0; padding:4px 9px;
 }
 #jigsaw-area ~ .game-topbar .task-mark { color:#ffdb8a; background:#a9ffef1f; }
 #jigsaw-area ~ .game-topbar .task-count { color:#ffecad; font-size:.74rem; }
-#jigsaw-area ~ .game-topbar .level-tasks ul { padding:6px; gap:5px; }
+#jigsaw-area ~ .game-topbar .level-tasks ul { padding:5px; gap:4px; }
 #jigsaw-area ~ .game-topbar progress::-webkit-progress-bar { background:#286364; }
 #jigsaw-area ~ .game-topbar progress::-webkit-progress-value { background:#a2efc2; }
 #jigsaw-area ~ .game-topbar #hint,
-#jigsaw-area ~ .game-footer :is(#jigsaw-zone,#jigsaw-preview)[aria-pressed=true],
-#jigsaw-area ~ .game-footer #jigsaw-all {
+#jigsaw-area ~ .game-footer #jigsaw-preview[aria-pressed=true],
+#jigsaw-area ~ .game-footer #jigsaw-rotate:enabled {
   background:linear-gradient(#fff1ab,#ffc45a); color:#653913; border-color:#ffecac;
 }
 #jigsaw-area ~ .game-footer #jigsaw-preview { background:#227369; border-color:#92e1bb; }
-#game #jigsaw-area ~ .game-topbar { grid-template-columns:minmax(130px,1fr) min(52%,200px); gap:6px; }
-#jigsaw-area ~ .game-topbar .hud-actions { gap:5px; }
-#jigsaw-area ~ .game-topbar .hud-actions button { min-width:40px; width:clamp(40px,11vw,48px); }
-#jigsaw-area ~ .game-topbar #controls-help { font-size:0; display:grid; place-items:center; }
-#jigsaw-area ~ .game-topbar .level-readout { width:100%; max-width:154px; }
-#jigsaw-area ~ .game-topbar #controls-help svg { width:23px; height:23px; }
+#jigsaw-area ~ .game-footer #jigsaw-all { background:#9aeac9; color:#123f40; border-color:#c9ffe7; }
+#game #jigsaw-area ~ .game-topbar { grid-template-columns:minmax(164px,1fr) min(44%,200px); gap:6px; }
+#jigsaw-area ~ .game-topbar .hud {
+  width:min(100%,224px); grid-template-columns:minmax(0,1fr) 43%; gap:6px 4px;
+}
+#jigsaw-area ~ .game-topbar .hud-actions { grid-column:1/-1; gap:4px; width:100%; }
+#jigsaw-area ~ .game-topbar .hud-actions button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  flex:1 1 auto; min-width:42px; gap:4px; padding:3px; font-size:clamp(.66rem,2.95vw,.79rem); line-height:1.12;
+}
+#jigsaw-area ~ .game-topbar .level-readout { width:100%; font-size:clamp(.68rem,3vw,.82rem); }
+#jigsaw-area ~ .game-topbar #jigsaw-difficulty {
+  display:grid; justify-items:center; align-content:center; gap:3px; width:100%;
+  background:#123f4c; border-color:#a5d6bc88; color:#fff8dd;
+  font-size:clamp(.68rem,2.95vw,.78rem); min-height:46px; line-height:1.1; padding:3px;
+}
+#jigsaw-difficulty b {
+  display:flex; align-items:center; justify-content:space-between; gap:3px;
+  border-radius:12px; width:min(62px,100%); padding:3px 6px 3px 3px;
+  background:#38606b; color:white; font-size:.66rem;
+}
+#jigsaw-difficulty b::before {
+  content:""; display:block; width:13px; height:13px; flex:none; border-radius:50%; background:white;
+}
+#jigsaw-area ~ .game-topbar #jigsaw-difficulty[aria-pressed=true] { border-color:#89edbb; }
+#jigsaw-difficulty[aria-pressed=true] b {
+  padding:3px 3px 3px 6px; flex-direction:row-reverse; background:#8ff6b9; color:#123f32;
+}
+#jigsaw-difficulty[aria-pressed=true] b::before { background:#123f32; }
+#jigsaw-area ~ .game-topbar .hud-actions svg { width:20px; height:20px; }
+#jigsaw-area ~ .game-topbar .pause-icon { margin-block:2.5px; }
+
 #jigsaw-area ~ .game-footer { display:flex; justify-content:center; }
 #jigsaw-area ~ .game-footer .game-footer-actions {
-  display:grid; width:min(100%,510px); grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px;
+  display:grid; width:min(100%,660px); grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
 }
-#jigsaw-area ~ .game-footer button {
-  min-width:0; min-height:49px; gap:2px; padding:3px; flex-direction:column; font-size:.68rem;
+#jigsaw-play, #jigsaw-resize { display:contents; }
+#jigsaw-area ~ .game-footer button, #jigsaw-size {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-width:0; min-height:48px; gap:2px; padding:3px;
+  font-size:.8rem; font-weight:650; line-height:1.14; white-space:nowrap;
 }
-#jigsaw-area ~ .game-footer button:disabled { opacity:.64; }
-#jigsaw-area ~ .game-footer #jigsaw-all { gap:0; font-size:.77rem; }
+#jigsaw-area ~ .game-footer button:disabled { opacity:.66; }
+#jigsaw-area ~ .game-footer .menu-icon { width:21px; height:21px; }
 #jigsaw-area ~ .game-footer #jigsaw-zone { background:#27665e; border-color:#94dcc3; }
-#jigsaw-area ~ .game-footer .menu-icon { width:22px; height:22px; }
+#jigsaw-all b, #jigsaw-rotate b { display:flex; align-items:center; gap:4px; }
+#jigsaw-remaining { font-style:normal; font-variant-numeric:tabular-nums; }
+#jigsaw-size { color:#ffe39f; }
+#jigsaw-measure { font-size:1.08rem; font-variant-numeric:tabular-nums; }
+#jigsaw-area ~ .game-footer #jigsaw-resize button { color:#ffe39f; border-color:#ffe39f; }
 #jigsaw-picker, #jigsaw-styles {
   position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:5px; color:#fff6d6; touch-action:manipulation;
+  gap:6px; color:#fff6d6; touch-action:manipulation;
 }
-#jigsaw-picker > div { display:flex; gap:6px; align-items:center; }
-#jigsaw-picker #jigsaw-note { font-size:13px; text-align:center; line-height:1.12; }
-#jigsaw-picker #jigsaw-note.invalid { color:#ffb2a4; }
-#jigsaw-picker button { display:grid; place-items:center; min-width:44px; min-height:44px; padding:0; }
-#jigsaw-picker button svg { width:22px; height:22px; }
+#jigsaw-picker > div { display:flex; gap:8px; width:min(92%,360px); }
+#jigsaw-note { font-size:.9rem; text-align:center; line-height:1.24; }
+#jigsaw-picker button {
+  display:flex; gap:6px; align-items:center; justify-content:center; flex:1;
+  min-width:0; min-height:46px; padding:5px; font-size:.9rem;
+}
+#jigsaw-picker button svg { width:21px; height:21px; }
 #jigsaw-picker #jigsaw-apply { background:#87edbc; color:#133e39; }
-#jigsaw-picker #jigsaw-cancel { background:#5a4147; color:#ffe1cf; }
-#jigsaw-measure { min-width:58px; font-size:1.02rem; text-align:center; }
-#jigsaw-picker.side > div { flex-direction:column; }
-#jigsaw-picker.side #jigsaw-note { max-width:120px; overflow-wrap:anywhere; }
+#jigsaw-picker.occupied #jigsaw-apply { background:#ffb376; color:#522711; }
+#jigsaw-picker.occupied #jigsaw-note { color:#ffcb97; }
+#jigsaw-picker.side > div { flex-direction:column; max-width:160px; }
+#jigsaw-picker.side button { flex-direction:column; gap:2px; font-size:.8rem; }
+#jigsaw-picker.side #jigsaw-note { max-width:min(96%,160px); font-size:.82rem; }
+#jigsaw-confirm .sheet-heading { background:#fff0d9; color:#63341a; justify-content:start; }
+#jigsaw-confirm .sheet-heading .menu-icon { flex:none; width:30px; height:30px; }
+#jigsaw-confirm h2 { font-size:1.32rem; line-height:1.22; }
+#jigsaw-confirm p { margin:0; font-size:.98rem; line-height:1.45; }
+#jigsaw-confirm button { padding:6px; font-size:.88rem; }
+#jigsaw-confirm #jigsaw-return { background:#a83820; color:#fff; border-color:transparent; }
 
 #jigsaw-styles { gap:9px; text-align:center; }
 #jigsaw-styles > div {
@@ -127,31 +171,44 @@
   #jigsaw-format { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #jigsaw-format span { flex-direction:row; gap:6px; min-height:44px; }
   #jigsaw-area ~ .game-topbar .task-title { font-size:.67rem; }
-  #jigsaw-area ~ .game-footer button { font-size:.63rem; }
-  #jigsaw-area ~ .game-footer .game-footer-actions { gap:5px; }
+  #game #jigsaw-area ~ .game-topbar { grid-template-columns: minmax(160px,1fr) 43%; }
+  #jigsaw-area ~ .game-topbar .hud-actions button { padding-inline:2px; font-size:.625rem; }
+  #jigsaw-area ~ .game-topbar .level-tasks-toggle { font-size:.68rem; padding-inline:6px; }
+  #jigsaw-area ~ .game-footer button { font-size:.75rem; }
+}
+@media (orientation:portrait) and (min-width:560px) {
+  .board:has(#jigsaw-board) { --puzzle-tools:74px; }
+  #jigsaw-area ~ .game-footer .game-footer-actions { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  #jigsaw-area ~ .game-footer button { min-height:56px; }
+}
+@media (orientation:portrait) and (max-height:660px) {
+  .board:has(#jigsaw-board) { --puzzle-tools:108px; }
+  #jigsaw-area ~ .game-footer button, #jigsaw-size { min-height:43px; }
+  #jigsaw-picker { gap:4px; }
+  #jigsaw-note { font-size:.78rem; }
+  #jigsaw-picker button { min-height:42px; }
 }
 @media (orientation:landscape) {
   #game .board #jigsaw-area {
     inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-      calc(150px + env(safe-area-inset-left));
+      calc(var(--puzzle-sidebar) + 16px + env(safe-area-inset-left));
   }
-  #game #jigsaw-area ~ .game-topbar { width:134px; grid-template-columns:1fr; }
-  #jigsaw-area ~ .game-topbar .hud { justify-items:stretch; }
-  #jigsaw-area ~ .game-topbar .hud-actions button { width:40px; flex:1; }
-  #jigsaw-area ~ .game-topbar .task-title { font-size:.69rem; }
-  #jigsaw-area ~ .game-footer { width:134px; }
-  #jigsaw-area ~ .game-footer .game-footer-actions { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
-  #jigsaw-area ~ .game-footer button { min-height:43px; }
-  #jigsaw-area ~ .game-footer button span { display:none; }
+  #game #jigsaw-area ~ .game-topbar { width:var(--puzzle-sidebar); grid-template-columns:1fr; }
+  #jigsaw-area ~ .game-topbar .hud { width:100%; }
+  #jigsaw-area ~ .game-topbar .hud-actions button { font-size:clamp(.68rem,1.45vw,.8rem); }
+  #jigsaw-area ~ .game-topbar .task-title { font-size:.72rem; }
+  #jigsaw-area ~ .game-footer { width:var(--puzzle-sidebar); }
+  #jigsaw-area ~ .game-footer .game-footer-actions { gap:4px; }
+  #jigsaw-area ~ .game-footer button, #jigsaw-size {
+    min-height:50px; font-size:clamp(.66rem,1.35vw,.83rem); padding-inline:1px;
+  }
+  #jigsaw-picker.side button { padding-inline:1px; font-size:.72rem; }
 }
-@media (orientation:landscape) and (max-height:380px) {
+@media (orientation:landscape) and (max-height:390px) {
   #jigsaw-area ~ .game-topbar .level-tasks-toggle { min-height:28px; padding:4px 6px; font-size:.68rem; }
   #jigsaw-area ~ .game-topbar .level-tasks :is(.task-title,progress) { display:none; }
   #jigsaw-area ~ .game-topbar .level-task { justify-content:space-between; }
-  #jigsaw-area ~ .game-topbar .level-readout { padding:3px; font-size:.74rem; }
-  #jigsaw-area ~ .game-footer button { min-height:42px; }
-}
-@media (max-height:315px) {
-  #jigsaw-picker.side button { min-height:34px; }
-  #jigsaw-picker.side > div { gap:3px; }
+  #jigsaw-area ~ .game-topbar .level-readout { font-size:.74rem; }
+  #jigsaw-area ~ .game-topbar .hud-actions button { min-height:43px; }
+  #jigsaw-area ~ .game-footer button, #jigsaw-size { min-height:44px; }
 }

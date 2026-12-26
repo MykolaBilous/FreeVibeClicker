@@ -1,35 +1,54 @@
-import {translator} from '../../shared/locale.js';
+import {language,translator} from '../../shared/locale.js';
+import {showDialog} from '../../shared/dialogs.js';
 import {bindGestures} from '../../shared/gestures.js';
 import {resources,titles} from './locales.js';
 import {layout,pictures} from './art.js';
 import {renderer} from './renderer.js';
 import {cameraFor,square,drawZone} from './camera.js';
-import {edges,hint,place,pool,rotate,setZone,styleOf,validZone} from './model.js';
+import {edges,hint,place,placedInZone,pool,rotate,setRotation,setZone,styleOf} from './model.js';
 
 const t=translator(resources);
-export function view({canvas,get,canInteract,change}){
+const plurals={uk:new Intl.PluralRules('uk'),en:new Intl.PluralRules('en')};
+function zoneText(count,question=false){
+  if(!count) return t('Пересунь рамку або потягни за кут');
+  const form=plurals[language].select(count);
+  const words=question
+    ? {one:'Повернути в лоток {count} деталь?',few:'Повернути в лоток {count} деталі?',many:'Повернути в лоток {count} деталей?'}
+    : {one:'У рамці вже {count} деталь',few:'У рамці вже {count} деталі',many:'У рамці вже {count} деталей'};
+  return t(words[form] ?? words.many,{count});
+}
+
+export function view({canvas,get,canInteract,change,campaign}){
   const ctx=canvas.getContext('2d');
   const images=new Map();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const styles=['painting','vector','original','glass'];
   const tools={};
-  for(const key of ['preview','rotate','zone','all','remaining','in','out','fit',
-    'picker','note','measure','smaller','bigger','apply','cancel','styles',...styles]) tools[key]=get('jigsaw-'+key);
+  for(const key of ['difficulty','preview','rotate','zone','all','remaining','in','out','fit',
+    'play','resize','confirm','confirm-title','return','picker','note','measure','smaller','bigger','apply','cancel','styles',...styles]) tools[key]=get('jigsaw-'+key);
   const bulb=get('hint');
+  get('level').after(tools.difficulty);
+  const rotationText=tools.difficulty.querySelector('b');
+  const menuText=document.createElement('span'),hintText=document.createElement('span');
+  get('pause').append(menuText);
+  bulb.append(hintText);
+  get('replace-board').after(tools.confirm);
+  const previewText=tools.preview.querySelector('span'),fitText=tools.fit.querySelector('span');
   const rating=get('rating-task').querySelector('.task-title');
   const announcement=get('game-announcement');
   // The zone editor and the preview controls take turns replacing the tray.
   get('jigsaw-area').append(tools.picker,tools.styles);
   bulb.after(get('controls-help'));
   let state,grid,art,image,cut,failed,width,height,scale,rect,camera;
-  let page,items,available,selected,showPicture,marked,gesture,effect,request,draft,valid;
-  let lastSide,anchor;
+  let page,items,available,selected,showPicture,marked,gesture,effect,request,draft,placed;
+  let lastSide,anchor,pending;
 
   function status(){
     if(failed) return 'Не вдалося відкрити картинку. Торкнися, щоб повторити.';
     if(!art) return 'Завантаження…';
-    if(draft) return valid ? 'Пересунь квадрат' : 'Тут уже є деталі';
+    if(draft) return zoneText(placed);
     if(!state.tray.length || showPicture) return titles[state.picture];
+    if(effect?.turn) return state.turns[effect.id] ? 'Поверни деталь' : 'Тепер постав деталь';
     if(effect && !effect.ok) return 'Спробуй інше місце.';
     if(marked) return 'Торкнися підсвіченого місця.';
     return selected==null ? 'Торкнися деталі або перетягни її на поле.' : 'Торкнися місця для деталі.';
@@ -46,16 +65,25 @@ export function view({canvas,get,canInteract,change}){
   function sync(){
     const active=canInteract() && !!art;
     if(!active && gesture) gestures.clear();
+    menuText.textContent=t('Меню');
+    hintText.textContent=t('Підказка');
+    tools.difficulty.disabled=!active || !!draft;
+    tools.difficulty.setAttribute('aria-pressed',String(state.rotation));
+    tools.difficulty.title=t(state.rotation?'Вирівняти деталі в лотку':'Увімкнути випадкові повороти деталей');
+    rotationText.textContent=t(state.rotation?'Увімк.':'Вимк.');
+    tools.rotate.title=state.rotation ? t('Повернути на 90°')+' (R)' : tools.difficulty.title;
+    tools.play.hidden=!!draft;
+    tools.resize.hidden=!draft;
     tools.preview.disabled=!active || !!draft;
+    previewText.textContent=t(showPicture?'До гри':'Зразок');
     tools.preview.setAttribute('aria-pressed',String(showPicture));
     tools.styles.hidden=!showPicture;
     for(const name of styles){
       tools[name].disabled=!active;
       tools[name].setAttribute('aria-pressed',String(styleOf(state)===name));
     }
-    tools.rotate.disabled=!active || selected==null || showPicture || !!draft;
+    tools.rotate.disabled=!active || !state.rotation || selected==null || showPicture || !!draft;
     tools.zone.disabled=!active;
-    tools.zone.setAttribute('aria-pressed',String(!!draft));
     tools.zone.hidden=!!state.zone;
     tools.all.hidden=!state.zone;
     tools.all.disabled=!active;
@@ -135,6 +163,8 @@ export function view({canvas,get,canInteract,change}){
 
   function showCamera(){
     const {zoom,x,y}=camera;
+    const caption=t(zoom===1 && state.zone ? 'До зони' : 'Усе поле');
+    if(fitText.textContent!==caption) fitText.textContent=caption;
     if(canvas.dataset.zoom!==String(zoom)){
       canvas.dataset.zoom=zoom;
       tools.fit.title=Math.round(zoom*100)+'%';
@@ -162,12 +192,14 @@ export function view({canvas,get,canInteract,change}){
     art.drawBoard(ctx,camera,showPicture || won);
     if(won || showPicture) return;
     if(draft || state.zone){
-      drawZone(ctx,grid,camera,draft ?? state.zone,!!draft,valid);
+      drawZone(ctx,grid,camera,draft ?? state.zone,!!draft,draft && placed ? available : null);
     }
     if(draft) return;
     art.drawTray(ctx,items,page,selected,gesture?.moving);
     if(marked) art.highlight(ctx,camera,selected,'#f38416','#ffed4999');
-    if(effect){
+    if(effect?.turn){
+      art.turnPrompt(ctx,camera,effect.id,t(status()));
+    }else if(effect){
       const p=Math.max(0,Math.min(1,(now-effect.start)/380));
       ctx.globalAlpha=1-p;
       if(effect.ok) art.highlight(ctx,camera,effect.id,'#fffdd0','#fff79894');
@@ -203,6 +235,10 @@ export function view({canvas,get,canInteract,change}){
     if(cell==null) return sync();
     const zone=state.zone;
     const ok=place(state,selected,cell);
+    if(!ok && selected===cell && state.turns[cell]){
+      effect={turn:true,id:cell};
+      return sync();
+    }
     if(ok){
       art.stamp(selected);
       if(zone && !state.zone){
@@ -217,15 +253,17 @@ export function view({canvas,get,canInteract,change}){
   }
 
   function updateEditor(){
-    valid=validZone(state,draft);
-    const note=t(valid ? 'Пересунь квадрат' : 'Тут уже є деталі');
+    placed=placedInZone(state,draft);
+    const note=zoneText(placed);
     if(tools.note.textContent!==note) tools.note.textContent=note;
-    tools.note.classList.toggle('invalid',!valid);
+    tools.picker.classList.toggle('occupied',placed>0);
+    if(placed) tools.apply.setAttribute('aria-haspopup','dialog');
+    else tools.apply.removeAttribute('aria-haspopup');
     const measure=draft.size+'×'+draft.size;
     if(tools.measure.textContent!==measure) tools.measure.textContent=measure;
     tools.smaller.disabled=draft.size===2;
     tools.bigger.disabled=draft.size>=state.size-1;
-    tools.apply.disabled=!valid || !canInteract();
+    tools.apply.disabled=placed===null || !canInteract();
   }
 
   function positionSquare(x,y,side=draft.size){
@@ -236,8 +274,10 @@ export function view({canvas,get,canInteract,change}){
     schedule();
   }
 
-  function switchPool(zone){
-    if(!canInteract() || !setZone(state,zone)) return;
+  function switchPool(zone,count=0){
+    if(!canInteract() || !setZone(state,zone,count)) return;
+    // Stamped pieces are cut out of the cached masks at both zoom levels.
+    if(count) rebuildArt();
     gestures.clear();
     draft=effect=null;
     showPicture=false;
@@ -352,7 +392,7 @@ export function view({canvas,get,canInteract,change}){
   }
 
   const gestures=bindGestures(canvas,{
-    canInteract:()=>canInteract() && (!!art || failed),
+    canInteract:()=>canInteract() && !tools.confirm.open && (!!art || failed),
     startDrag:begin,drag:move,drop:event=>finish(event,false),tap:event=>finish(event,true),
     cancel(){if(gesture){gesture=null;schedule();}},
     pan(dx,dy){camera.pan(dx,dy);},
@@ -379,7 +419,7 @@ export function view({canvas,get,canInteract,change}){
     node.onclick=e=>{
       const accept=!e.detail || press?.pointerType==='mouse';
       press=null;
-      if(accept && canInteract() && art) action();
+      if(accept && canInteract() && art && (!tools.confirm.open || name==='return')) action();
     };
   }
   button('preview',()=>{
@@ -395,6 +435,13 @@ export function view({canvas,get,canInteract,change}){
     art.dispose();
     art=null;
     load();
+    change('place');
+  });
+  button('difficulty',()=>{
+    gestures.clear();
+    if(!setRotation(state,!state.rotation)) return;
+    campaign.rotation=state.rotation;
+    effect=null;
     change('place');
   });
   button('rotate',()=>{
@@ -414,16 +461,29 @@ export function view({canvas,get,canInteract,change}){
     gestures.clear();
     effect=null;
     showPicture=false;
-    if(draft) draft=null;
-    else {
-      const p=camera.cell(camera.center.x,camera.center.y);
-      anchor=null;
-      draft=square(state.size,lastSide,p.x,p.y);
-    }
+    const p=camera.cell(camera.center.x,camera.center.y);
+    anchor=null;
+    draft=square(state.size,lastSide,p.x,p.y);
     sync();
   });
-  button('cancel',()=>{draft=null;sync();});
-  button('apply',()=>switchPool(draft));
+  button('cancel',()=>{gestures.clear();draft=null;sync();});
+  button('apply',()=>{
+    if(!draft) return;
+    if(!placed) return switchPool(draft);
+    gestures.clear();
+    pending={draft,placed};
+    tools['confirm-title'].textContent=zoneText(placed,true);
+    showDialog(tools.confirm);
+  });
+  // A backdrop click, Escape or Android Back only closes the dialog.
+  // Accept just the frame and count that were actually shown.
+  button('return',()=>{
+    if(!tools.confirm.open || !pending) return;
+    const snapshot=pending;
+    tools.confirm.close();
+    if(snapshot.draft===draft) switchPool(draft,snapshot.placed);
+  });
+  tools.confirm.onclose=()=>{if(!tools.confirm.open) pending=null;};
   button('all',()=>switchPool(null));
   for(const [name,delta] of [['smaller',-1],['bigger',1]]){
     button(name,()=>{
@@ -431,8 +491,13 @@ export function view({canvas,get,canInteract,change}){
       positionSquare(anchor.x,anchor.y,draft.size+delta);
     });
   }
-  button('in',()=>{camera.magnify(1.6);draw();});
-  button('out',()=>{camera.magnify(1/1.6);draw();});
+  function zoomBy(factor){
+    if(draft) camera.zone(draft,camera.zoom*factor);
+    else camera.magnify(factor);
+    draw();
+  }
+  button('in',()=>zoomBy(1.6));
+  button('out',()=>zoomBy(1/1.6));
   button('fit',()=>{
     if(camera.zoom===1 && state.zone) camera.zone(state.zone);
     else camera.fit();
@@ -444,9 +509,12 @@ export function view({canvas,get,canInteract,change}){
       gestures.clear();
       art?.dispose();
       state=board;
+      // Persist the player's preference between puzzles and leave manual
+      // turns alone when resuming a board already in the same mode.
+      setRotation(state,campaign.rotation);
       lastSide=state.zone?.size ?? Math.min(5,Math.max(2,Math.floor(state.size/2)));
       cut=edges(state.size,state.seed);
-      camera=art=effect=draft=null;
+      camera=art=effect=draft=pending=null;
       page=0;
       showPicture=false;
       refreshPool();
