@@ -1,8 +1,11 @@
 package com.freevibeclickers.game;
 
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -19,19 +22,48 @@ public final class MainActivity extends Activity {
     private WebView game;
     private WinterBilling billing;
 
+    private void setWindowTheme(boolean dark) {
+        int color = dark ? 0xff101321 : 0xfff7f6f1;
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+        if (!dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        game.setBackgroundColor(color);
+    }
+
+    private final class AppTheme {
+        @JavascriptInterface
+        public boolean isSystemDark() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface
+        public void apply(boolean dark) {
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                setWindowTheme(dark);
+                // Cache the last background for the next launch, before JS reads settings.
+                getPreferences(MODE_PRIVATE).edit().putBoolean("darkBackground", dark).apply();
+            });
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        game.evaluateJavascript("window.dispatchEvent(new Event('systemthemechange'))", null);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xfff7f6f1);
-        getWindow().setNavigationBarColor(0xfff7f6f1);
-        getWindow().getDecorView().setSystemUiVisibility(
-                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                        | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         game = new WebView(this);
-        game.setBackgroundColor(0xfff7f6f1);
+        AppTheme theme = new AppTheme();
+        setWindowTheme(getPreferences(MODE_PRIVATE).getBoolean("darkBackground", theme.isSystemDark()));
+        game.addJavascriptInterface(theme, "AppTheme");
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -165,6 +197,7 @@ public final class MainActivity extends Activity {
                     case "/games/nectar/style.css":
                     case "/games/jigsaw/style.css":
                     case "/games/skyfleet/style.css":
+                    case "/theme.css":
                     case "/style.css": mimeType = "text/css"; break;
                     case "/tycoon/art.js":
                     case "/winter/model.js":
@@ -349,6 +382,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         billing.close();
+        game.removeJavascriptInterface("AppTheme");
         game.removeJavascriptInterface("WinterBilling");
         setContentView(new android.widget.FrameLayout(this));
         game.destroy();

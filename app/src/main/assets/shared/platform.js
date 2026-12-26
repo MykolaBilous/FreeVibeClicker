@@ -1,7 +1,13 @@
 // Platform boundary. Native hosts can supply equivalent adapters at bootstrap.
 export function createWebPlatform(env=globalThis) {
   const memory=new Map();
+  const scheme=env.matchMedia?.('(prefers-color-scheme: dark)');
   return {
+    theme:{
+      isDark:()=>scheme?.matches ?? false,
+      subscribe:listener=>scheme?.addEventListener('change',listener),
+      apply(){}
+    },
     languages(){const nav=env.navigator;return nav?.languages?.length?Array.from(nav.languages):nav?.language?[nav.language]:[];},
     storage:{
       read(key){if(memory.has(key))return memory.get(key);try{return JSON.parse(env.localStorage.getItem(key));}catch{return null;}},
@@ -17,6 +23,12 @@ export function createWebPlatform(env=globalThis) {
 export function createAndroidPlatform(env=globalThis){
   const adapter=createWebPlatform(env);
   const preferences=new URLSearchParams(env.location.search).get('lang');
-  return {...adapter,languages:()=>preferences?preferences.split(','):adapter.languages()};
+  // WebView's media query reflects the Activity theme, which is fixed.
+  const theme=env.AppTheme ? {
+    isDark:()=>env.AppTheme.isSystemDark(),
+    subscribe:listener=>env.addEventListener('systemthemechange',listener),
+    apply:dark=>env.AppTheme.apply(dark)
+  } : adapter.theme;
+  return {...adapter,theme,languages:()=>preferences?preferences.split(','):adapter.languages()};
 }
 export const platform=globalThis.location?.hostname==='appassets.androidplatform.net'?createAndroidPlatform():createWebPlatform();

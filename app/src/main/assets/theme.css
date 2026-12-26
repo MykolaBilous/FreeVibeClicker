@@ -1,0 +1,155 @@
+.theme-options {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 22px;
+}
+.theme-options label {
+  display: grid; justify-items: center; gap: 6px; padding: 12px 0; position: relative;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+  font-weight: 650; font-size: clamp(.8rem, 3.7vw, .95rem);
+}
+.theme-options input {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer;
+}
+.theme-options label:has(:checked) {
+  color: var(--green); background: #eef5e7; border-color: currentColor; box-shadow: inset 0 0 0 1px;
+}
+.theme-options label:has(:focus-visible) { outline: 3px solid #9973f5; outline-offset: 2px; }
+
+/* Keep the board, its HUD and the studio scene on their original palette. */
+html[data-theme=dark] {
+  --night: #101321;
+  --ink: #f4f4ff;
+  --panel: #272d44;
+  --mint: #7be4c3;
+  --selected: #193e3e;
+  --violet: #c0adff;
+  --danger: #ff9da9;
+  background: var(--night);
+}
+[data-theme=dark] :where(#menu, dialog, #overlay) {
+  color-scheme: dark;
+  --paper: #1d2236;
+  --line: #404864;
+  --muted: #bfc6df;
+  --green: #126d5c;
+  color: var(--ink);
+}
+[data-theme=dark] :where(#menu, dialog, #overlay) :is(button, input):focus-visible {
+  outline-color: var(--violet);
+}
+
+/* Library */
+[data-theme=dark] #menu {
+  --raised: 0 2px 0 #080a1480, 0 5px 12px #06081433;
+  background: radial-gradient(ellipse 95% 390px at 50% 0, #312950, transparent);
+}
+[data-theme=dark] :is(#account, #search) { color: var(--ink); }
+[data-theme=dark] :is(#search, #seed-input)::placeholder { color: var(--muted); }
+[data-theme=dark] .search-box:focus-within {
+  border-color: var(--violet); box-shadow: 0 0 0 2px #af90ff55;
+}
+[data-theme=dark] :is(#account, .profile-stats) progress,
+[data-theme=dark] :is(#account, .profile-stats) progress::-webkit-progress-bar { background: #464668; }
+[data-theme=dark] :is(#account, .profile-stats) progress::-webkit-progress-value { background: var(--violet); }
+[data-theme=dark] #pass {
+  background: linear-gradient(#533b30, #392731); border-color: #986338; color: #ffe098;
+  box-shadow: inset 0 1px #ffdc9633, var(--raised);
+}
+[data-theme=dark] .studio-scene {
+  box-shadow: inset 0 0 0 1px #aaaff855, inset 0 0 0 240px #0d103e38, var(--raised);
+}
+[data-theme=dark] :is(#winter-wallet, #profile-pass, #winter-details .snow-item, #win-reward) {
+  background: #1b304c; border-color: #39577a; color: #d4ecff;
+}
+[data-theme=dark] #winter-details .snow-item small { color: #b4d4f4; }
+[data-theme=dark] #win-reward b { color: var(--mint); }
+[data-theme=dark] #filter.is-active,
+[data-theme=dark] .profile-stats { color: #e1d8ff; background: #352d55; border-color: #8268b7; }
+[data-theme=dark] .game-card {
+  background: radial-gradient(ellipse at 50% 30%, #50437b, #242842 69%);
+  border-color: var(--line); box-shadow: var(--raised);
+}
+[data-theme=dark] .card-content { background: linear-gradient(#252b42, var(--paper)); }
+[data-theme=dark] .card-content button {
+  background: linear-gradient(#87ebcd, #56cdb1); color: #092f2e;
+  box-shadow: inset 0 1px #b8ffe8, 0 3px #267c72;
+}
+[data-theme=dark] .card-content button::before { border-left-color: #13514a; }
+[data-theme=dark] .card-content button:active:not(:disabled) { background: #4ebca3; }
+[data-theme=dark] .game-card .favorite { color: var(--ink); }
+[data-theme=dark] .game-card .favorite svg { background: #12182ddd; }
+[data-theme=dark] .favorite[aria-pressed=true],
+[data-theme=dark] .favorite input:checked + svg {
+  background: #512139; border-color: #bd597e; color: #ff92af; fill: #ff749f;
+}
+[data-theme=dark] .favorite[aria-pressed=true] svg { fill: #ff749f; }
+
+/* Preferences and shared dialogs */
+[data-theme=dark] dialog { box-shadow: 0 18px 64px #03051099; }
+[data-theme=dark] dialog::backdrop { background: #030514b5; }
+[data-theme=dark] #preferences {
+  background: radial-gradient(ellipse 110% 320px at 80% 0, #352d57, transparent), var(--night);
+}
+[data-theme=dark] :is(.preferences-tabs, .mode-tabs, .close-button, .guide-icon) { background: var(--panel); }
+[data-theme=dark] :is(.preferences-tabs, .mode-tabs) button:not([aria-selected=true]) { color: var(--muted); }
+[data-theme=dark] .preference [role=switch]:not(:checked) { background: #363e59; }
+[data-theme=dark] .preference [role=switch]:not(:checked)::before { background: var(--muted); }
+[data-theme=dark] .preference [role=switch]:checked,
+[data-theme=dark] .preference input[type=radio]:checked { border-color: var(--mint); }
+[data-theme=dark] :is(#filters, .preference-volume, #shop-extras, #paws-elements) input { accent-color: var(--mint); }
+[data-theme=dark] :is(.theme-options label, .preference):has([type=radio]:checked),
+[data-theme=dark] :is(#filters, #paws-elements) label:has(:checked) {
+  background: var(--selected); color: var(--mint); border-color: var(--mint);
+  box-shadow: inset 0 0 0 1px var(--mint);
+}
+[data-theme=dark] :is(#free-size strong, #bastion-theme) { color: var(--mint); }
+[data-theme=dark] :is(#seed-input, #bastion-arena, #paws-sector) { color: var(--ink); background: var(--night); }
+[data-theme=dark] #seed-input[aria-invalid=true] { border-color: var(--danger); }
+[data-theme=dark] :is(#seed-error, #leave) { color: var(--danger); border-color: #a95068; }
+[data-theme=dark] .guide-icon { color: var(--violet); }
+[data-theme=dark] .guide-example { background: var(--selected); color: #c4fff1; }
+[data-theme=dark] .lock-badge { color: var(--muted); }
+[data-theme=dark] #jigsaw-confirm .sheet-heading { background: #452c2e; color: #ffd6a3; }
+[data-theme=dark] #jigsaw-format span { background: var(--panel); color: var(--violet); }
+[data-theme=dark] #jigsaw-format :checked + span { background: var(--green); color: white; }
+[data-theme=dark] #jigsaw-pictures span { background-color: var(--panel); color: var(--ink); }
+[data-theme=dark] #jigsaw-pictures :checked + span,
+[data-theme=dark] :is(#jigsaw-format,#jigsaw-pictures) :focus-visible + span { outline-color: var(--violet); }
+
+/* Campaign and results */
+[data-theme=dark] #choose-level {
+  background: #203552; color: #d5eaff; border-color: #446289; box-shadow: 0 2px #10182c;
+}
+[data-theme=dark] #choose-level::before { border-color: #446289; box-shadow: inset 0 0 0 140px #0f174233; }
+[data-theme=dark] #level-map { background: var(--night); }
+[data-theme=dark] .map-header { background: var(--paper); color: var(--ink); }
+[data-theme=dark] .map-header .close-button { background: var(--panel); border-color: var(--line); }
+[data-theme=dark] :is(.winter .map-scroll, .map-scene) {
+  background-color: #61719a; background-blend-mode: multiply;
+}
+[data-theme=dark] .guide-bubble { background: var(--paper); color: var(--ink); box-shadow: 0 3px #10182c; }
+[data-theme=dark] .guide-bubble::before { border-right-color: var(--paper); }
+[data-theme=dark] #game #overlay {
+  background: #101329e8; color: var(--ink);
+}
+[data-theme=dark] #game #overlay.is-victory { background-image: radial-gradient(ellipse, #493969bf, transparent 72%); }
+[data-theme=dark] .is-victory > strong { text-shadow: 0 2px 6px #120f2a; }
+[data-theme=dark] #record-result { color: #e1d8ff; }
+[data-theme=dark] #record-countdown { background: #413465; color: #f1ebff; }
+
+/* Studio dialogs */
+[data-theme=dark] :is(#ty-panel, #ty-guide) { --ty-ink: var(--ink); --ty-teal: var(--mint); }
+[data-theme=dark] #ty-panel { background: var(--paper); }
+[data-theme=dark] #ty-panel .sheet-heading { border-color: var(--line); }
+[data-theme=dark] #ty-list :is(.ty-item, .ty-site, .ty-floor button, .ty-steps button) {
+  background: var(--panel); border-color: var(--line);
+}
+[data-theme=dark] #ty-list small,
+[data-theme=dark] #ty-list .ty-steps :is(b, svg) { color: var(--muted); }
+[data-theme=dark] #ty-list .ty-why { color: var(--danger); }
+[data-theme=dark] :is(#ty-funds, #ty-list .ty-train, #ty-list .ty-steps [aria-pressed=true]) {
+  background: #4d392e; color: #ffdf98;
+}
+[data-theme=dark] #ty-list :is(.ty-note, .ty-summary, .ty-floor, .ty-options [aria-pressed=true]) {
+  background: var(--selected); color: #cbfff1;
+}
+[data-theme=dark] #ty-list :is(.ty-check, .ty-floor small) { color: var(--mint); }

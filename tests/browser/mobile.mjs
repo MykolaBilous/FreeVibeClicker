@@ -71,6 +71,57 @@ test('FreeVibe Pop renders the Ukrainian and English alphabets without fallback 
   assert.deepEqual(fonts.map(font => [font.familyName, font.isCustomFont]), [['FreeVibe Pop', true]]);
 });
 
+test('Theme follows the device or a saved choice across the library and game dialogs', async t => {
+  const page = await browser.newPage({
+    locale:'uk-UA', viewport:{width:320,height:568}, isMobile:true, hasTouch:true,
+    colorScheme:'dark', reducedMotion:'reduce'
+  });
+  t.after(() => page.close());
+  page.setDefaultTimeout(5000);
+  const tap = selector => page.tap(selector);
+  const scheme = selector => page.locator(selector).evaluate(el => getComputedStyle(el).colorScheme);
+  const theme = value => tap(`[name=theme][value=${value}]`);
+  await page.goto(origin + '/index.html');
+  await page.waitForSelector('#play-arrow-cube');
+  assert.equal(await scheme('#menu'), 'dark');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForSelector('html[data-theme=light]');
+  await tap('#settings');
+  await tap('#ui-tab');
+  assert.ok(await page.isChecked('[name=theme][value=system]'));
+  assert.deepEqual(await page.locator('.theme-options span').allTextContents(), ['Системна','Світла','Темна']);
+  await theme('dark');
+  assert.equal(await scheme('#preferences'), 'dark');
+  await page.reload();
+  await page.waitForSelector('#play-arrow-cube');
+  assert.equal(await scheme('#search'), 'dark');
+  await tap('#play-arrow-cube');
+  await page.waitForSelector('#launch[open]');
+  assert.equal(await scheme('#launch'), 'dark');
+  await tap('#start-mode');
+  await tap('#pause');
+  assert.equal(await scheme('#tools'), 'dark');
+  assert.equal(await scheme('#overlay'), 'dark');
+  assert.equal(await scheme('.board'), 'light');
+  const boardStyle = () => page.locator('.board').evaluate(el => getComputedStyle(el).background);
+  const original = await boardStyle();
+  await tap('#game-settings');
+  await page.setViewportSize({width:568,height:320});
+  await tap('#language-tab');
+  await tap('[name=language][value=en]');
+  await tap('#ui-tab');
+  assert.deepEqual(await page.locator('.theme-options span').allTextContents(), ['System','Light','Dark']);
+  assert.ok(await page.isChecked('[name=theme][value=dark]'));
+  await theme('light');
+  await page.emulateMedia({colorScheme:'dark'});
+  assert.equal(await scheme('#tools'), 'light');
+  assert.equal(await boardStyle(), original);
+  await theme('system');
+  assert.equal(await scheme('#tools'), 'dark');
+  await tap('#preferences .primary');
+  assert.ok(await page.isVisible('#tools'));
+});
+
 test('Studio, responsive catalog, bilingual search, filters and favorites across menus', async t => {
   const page = await browser.newPage({
     locale:'uk-UA', viewport:{width:320,height:568}, isMobile:true, hasTouch:true, reducedMotion:'reduce'

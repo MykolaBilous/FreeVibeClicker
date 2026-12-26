@@ -11,7 +11,17 @@ import {createAudio} from './shared/audio.js';
 import {createWinter} from './winter/model.js';
 const get=id=>document.getElementById(id);
 migrate(platform.storage);
-const settings={music:true,musicVolume:100,sound:true,soundVolume:100,vibration:true,controls:'auto',language:'system',...platform.storage.read(settingsKey)};
+const settings={music:true,musicVolume:100,sound:true,soundVolume:100,vibration:true,controls:'auto',language:'system',theme:'system',...platform.storage.read(settingsKey)};
+function applyTheme() {
+  const dark = settings.theme === 'dark' || (settings.theme === 'system' && platform.theme.isDark());
+  const theme = dark ? 'dark' : 'light';
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#101321' : '#f7f6f1';
+  platform.theme.apply(dark);
+}
+applyTheme();
+platform.theme.subscribe(applyTheme);
 const audio=createAudio(settings);
 setLanguage(settings.language);
 document.documentElement.lang=language;
@@ -42,6 +52,7 @@ function home() {
 }
 bindPreferences(get('preferences'),settings,(name,live)=>{
   if(!live) platform.storage.write(settingsKey,settings);
+  if(name==='theme') applyTheme();
   if(name==='sound'||name==='music'||name==='musicVolume'||name==='soundVolume') {
     audio.syncSettings(live);
     if(!live && name==='soundVolume' && settings.sound && settings.soundVolume>0) audio.place();
