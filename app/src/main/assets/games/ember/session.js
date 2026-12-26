@@ -131,7 +131,8 @@ function view(options){
       if(e.kind==='shot'){attack??='shot';continue;}
       attack=spells[e.kind] ?? attack;
       notice=notices[e.kind] ?? notice;
-      if(e.kind==='hit') impact??='hit';
+      // Keep lethal hits visual only. The gem pickup already confirms the kill.
+      if(e.kind==='hit' && !e.fatal) impact??='hit';
       if(e.kind==='xp') impact='xp';
       if(e.kind==='warden'){toast=warden;until=s.tick+115;continue;}
       if(e.kind==='arrival'){toast=bossNames[e.form];until=s.tick+125;continue;}
@@ -158,7 +159,7 @@ function view(options){
         sound(attack);
         nextAttack=s.tick+(attack==='shot'?3:8);
       }
-      if(impact && s.tick>=nextImpact){sound(impact);nextImpact=s.tick+7;}
+      if(impact && s.tick>=nextImpact){sound(impact);nextImpact=s.tick+18;}
     }
     if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
     else animate();

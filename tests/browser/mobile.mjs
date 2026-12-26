@@ -2697,8 +2697,15 @@ test('Each game loads its own effects and plays them on real board actions',asyn
     }else{
       await page.tap('#'+id+'-board');
       await heard(id==='ember' ? 'shot' : 'volley');
+      if(id==='ember'){
+        // The first bolt kills a slug. Only collecting its gem should make a sound.
+        await heard('xp');
+        const clips=await page.evaluate(()=>window.clips);
+        assert.ok(!clips.some(([at])=>at===bank.hit[0]),'fatal hit played an impact');
+      }
     }
     await page.tap('#pause');
+    if(id==='ember') assert.ok((await board()).kills>0);
     assert.equal(await page.evaluate(()=>window.activeClips.size),0,id);
     await page.tap('#leave');
   }
