@@ -59,6 +59,14 @@ export function recordBoard({size,seed,series,streak}){
 
 export const lost=s=>s.record===true && s.mistakes>=s.size;
 
+// Keep the artwork selected in earlier saves, including the old two-way switch.
+export function styleOf(s){
+  if(s.style) return s.style;
+  if(s.options?.style) return s.options.style;
+  if(typeof s.glazed==='boolean') return s.glazed?'glass':'original';
+  return s.size>=16?'vector':'original';
+}
+
 export function migrate(campaign){
   campaign.boards??={};
   for(const s of [...Object.values(campaign.boards),campaign.free,campaign.recordRun?.board]){
@@ -140,7 +148,8 @@ export function canResume(s){
   if(!Array.isArray(s.tray) || !s.tray.length || s.tray.length>count) return false;
   const remaining=new Set(s.tray);
   return valid(s.seed) && s.seed<=0xffffffff && valid(s.picture) && s.picture<pictures.length &&
-    (!s.options || s.options.picture===s.picture) &&
+    (s.options?.picture===undefined || s.options.picture===s.picture) &&
+    ['original','glass','vector'].includes(styleOf(s)) &&
     remaining.size===s.tray.length && s.tray.every(id=>valid(id) && id<count) &&
     Array.isArray(s.turns) && s.turns.length===count &&
     s.turns.every((turn,id)=>turn===0 || (valid(turn) && turn<=3 && remaining.has(id))) &&

@@ -4591,6 +4591,44 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720},mobil
   return {page,read,launch,ready,board,camera};
 }
 
+test('Jigsaw draws all 42 vector scenes directly at full size and at 20×',async t=>{
+  const page=await browser.newPage();
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  const scenes=await page.evaluate(async()=>{
+    const {vector}=await import('./games/jigsaw/vector.js');
+    const {pictures}=await import('./games/jigsaw/art.js');
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=160;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    // Only the final on-screen cache may blit a bitmap, never the artwork.
+    ctx.drawImage=()=>{throw Error('Unexpected raster source in vector artwork');};
+    const results=[];
+    for(let i=0;i<pictures.length;i++){
+      const scene=vector(i,50);
+      function crop(x,y,span){
+        ctx.resetTransform();
+        ctx.clearRect(0,0,160,160);
+        ctx.scale(160/span,160/span);
+        ctx.translate(-x,-y);
+        scene.draw(ctx,x,y,span);
+        const pixels=ctx.getImageData(0,0,160,160).data;
+        const colors=new Set();
+        for(let j=0;j<pixels.length;j+=4){
+          if(pixels[j+3]===0) throw Error('Unpainted region in scene '+i);
+          colors.add(pixels[j]*65536+pixels[j+1]*256+pixels[j+2]);
+        }
+        return colors.size;
+      }
+      results.push([crop(0,0,50),crop(23.75,23.75,2.5)]);
+      scene.dispose();
+    }
+    return results;
+  });
+  assert.equal(scenes.length,42);
+  for(const [colors,closeUp] of scenes) assert.ok(colors>100 && closeUp>0);
+});
+
 test('Jigsaw rotates selected and mouse-dragged pieces with R on desktop',async t=>{
   const {page,read,launch,board}=await jigsawGame(t,'uk-UA',{width:1280,height:800},false);
   await launch();
@@ -4699,6 +4737,7 @@ test('Jigsaw builder preserves a chosen picture and a zero seed through resume a
   await page.tap('#free-tab');
   await page.tap('#free-size');
   await page.tap('#size-grid [value="8"]');
+  await page.tap('#jigsaw-format [value="original"] + span');
   await page.tap('#jigsaw-image-13 + span');
   assert.ok(await page.isChecked('#jigsaw-image-13'));
   assert.ok(await page.locator('#free-options').evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -4708,6 +4747,7 @@ test('Jigsaw builder preserves a chosen picture and a zero seed through resume a
   const initial=(await read()).free;
   assert.equal(initial.size,8);
   assert.equal(initial.picture,13);
+  assert.equal(initial.options.style,'original');
   assert.equal(initial.seed,0);
   const game=await board(initial.size);
   await game.select();
@@ -4745,6 +4785,7 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   await ready();
   const start=await free();
   assert.equal(start.picture,41);
+  assert.equal(start.options.style,'vector');
   assert.equal(start.size,50);
   assert.equal(start.tray.length,2500);
   assert.equal(new Set(start.turns).size,4);
@@ -4795,11 +4836,13 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   assert.equal(partial.turns[first],0);
   assert.deepEqual(partial.tray,start.tray.filter(id=>id!==first));
 
-  const preview=async (glazed,expected)=>{
+  const preview=async (style,expected)=>{
+    await ready();
     assert.deepEqual(await camera(),focused);
     assert.deepEqual(await free(),expected);
-    assert.equal(await page.getAttribute('#jigsaw-glass','aria-pressed'),String(glazed));
-    assert.equal(await page.getAttribute('#jigsaw-original','aria-pressed'),String(!glazed));
+    for(const name of ['vector','original','glass']){
+      assert.equal(await page.getAttribute('#jigsaw-'+name,'aria-pressed'),String(name===style));
+    }
     // Measure fine edges inside the same magnified crop. Antialiasing can
     // vary by a few pixels when Chrome recreates the canvas backing store.
     return page.locator('#jigsaw-board').evaluate(canvas=>{
@@ -4813,13 +4856,15 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
     });
   };
   await page.tap('#jigsaw-preview');
-  const glass=await preview(true,partial);
+  const vector=await preview('vector',partial);
   await page.tap('#jigsaw-original');
-  const original=await preview(false,{...partial,glazed:false});
-  assert.ok(glass>original*2,'Zoomed glass should have sharper edges than the original');
+  const original=await preview('original',{...partial,style:'original'});
   await page.tap('#jigsaw-glass');
-  const restored={...partial,glazed:true};
-  assert.ok(Math.abs(await preview(true,restored)-glass)<glass*.05,'Switching back should restore the glass detail');
+  const glass=await preview('glass',{...partial,style:'glass'});
+  assert.ok(glass>original*2,'Zoomed glass should have sharper edges than the original');
+  await page.tap('#jigsaw-vector');
+  const restored={...partial,style:'vector'};
+  assert.ok(Math.abs(await preview('vector',restored)-vector)<Math.max(1,vector*.05));
   await page.tap('#jigsaw-preview');
   assert.deepEqual(await camera(),focused);
   await page.tap('#jigsaw-fit');

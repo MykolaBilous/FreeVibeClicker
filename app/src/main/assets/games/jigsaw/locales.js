@@ -8,6 +8,7 @@ Object.assign(resources,{
   'Пазл із рудим лисеням у бірюзовому шарфику':'A jigsaw of a little red fox in a teal scarf',
   'Зразок':'Preview',
   'Стиль картинки':'Picture style',
+  'Вектор':'Vector',
   'Оригінал':'Original',
   'Вітраж':'Stained glass',
   'Торкнися поля, щоб повернутися.':'Tap the board to return.',

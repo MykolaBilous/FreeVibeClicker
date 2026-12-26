@@ -4,16 +4,17 @@ import {resources,titles} from './locales.js';
 import {layout,pictures} from './art.js';
 import {renderer} from './renderer.js';
 import {cameraFor,square,drawZone} from './camera.js';
-import {edges,hint,place,pool,rotate,setZone,validZone} from './model.js';
+import {edges,hint,place,pool,rotate,setZone,styleOf,validZone} from './model.js';
 
 const t=translator(resources);
 export function view({canvas,get,canInteract,change}){
   const ctx=canvas.getContext('2d');
   const images=new Map();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const styles=['vector','original','glass'];
   const tools={};
   for(const key of ['preview','rotate','zone','all','remaining','in','out','fit',
-    'picker','note','measure','smaller','bigger','apply','cancel','styles','original','glass']) tools[key]=get('jigsaw-'+key);
+    'picker','note','measure','smaller','bigger','apply','cancel','styles',...styles]) tools[key]=get('jigsaw-'+key);
   const bulb=get('hint');
   const rating=get('rating-task').querySelector('.task-title');
   const announcement=get('game-announcement');
@@ -23,7 +24,6 @@ export function view({canvas,get,canInteract,change}){
   let state,grid,art,image,cut,failed,width,height,scale,rect,camera;
   let page,items,available,selected,showPicture,marked,gesture,effect,request,draft,valid;
   let lastSide,anchor;
-  const glazed=()=>state.glazed ?? (state.size>=16);
 
   function status(){
     if(failed) return 'Не вдалося відкрити картинку. Торкнися, щоб повторити.';
@@ -49,9 +49,10 @@ export function view({canvas,get,canInteract,change}){
     tools.preview.disabled=!active || !!draft;
     tools.preview.setAttribute('aria-pressed',String(showPicture));
     tools.styles.hidden=!showPicture;
-    tools.original.disabled=tools.glass.disabled=!active;
-    tools.original.setAttribute('aria-pressed',String(!glazed()));
-    tools.glass.setAttribute('aria-pressed',String(glazed()));
+    for(const name of styles){
+      tools[name].disabled=!active;
+      tools[name].setAttribute('aria-pressed',String(styleOf(state)===name));
+    }
     tools.rotate.disabled=!active || selected==null || showPicture || !!draft;
     tools.zone.disabled=!active;
     tools.zone.setAttribute('aria-pressed',String(!!draft));
@@ -69,6 +70,11 @@ export function view({canvas,get,canInteract,change}){
 
   function load(){
     failed=false;
+    if(styleOf(state)==='vector'){
+      image=null;
+      resize();
+      return;
+    }
     const {url}=pictures[state.picture];
     if(!images.has(url)){
       const img=new Image();
@@ -90,7 +96,7 @@ export function view({canvas,get,canInteract,change}){
 
   function rebuildArt(){
     art?.dispose();
-    art=renderer(image,state,grid,cut,scale,glazed());
+    art=renderer(image,state,grid,cut,scale,styleOf(state));
   }
 
   function resize(){
@@ -116,7 +122,7 @@ export function view({canvas,get,canInteract,change}){
       panel.style.inset=grid.side ? '0 0 0 '+(offset.x-grid.slotW/2)+'px' :
         (offset.y-grid.slotH/2)+'px 0 0';
     }
-    if(image.naturalWidth){
+    if(!image || image.naturalWidth){
       rebuildArt();
       canvas.setAttribute('aria-busy','false');
     }
@@ -382,15 +388,15 @@ export function view({canvas,get,canInteract,change}){
     showPicture=!showPicture;
     sync();
   });
-  function chooseStyle(glass){
-    if(!showPicture || glass===glazed()) return;
+  for(const name of styles) button(name,()=>{
+    if(!showPicture || name===styleOf(state)) return;
     gestures.clear();
-    state.glazed=glass;
-    rebuildArt();
+    state.style=name;
+    art.dispose();
+    art=null;
+    load();
     change('place');
-  }
-  button('original',()=>chooseStyle(false));
-  button('glass',()=>chooseStyle(true));
+  });
   button('rotate',()=>{
     if(rotate(state,selected)) change('place');
   });

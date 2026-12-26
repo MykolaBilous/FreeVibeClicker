@@ -9,6 +9,7 @@ import {view} from './view.js';
 
 const piece='M3 5h6a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H3v-5a3 3 0 1 0 0-6Z';
 const preview=menuIcon('M3 5h18v14H3ZM3 16l6-6 6 6 3-3 3 3M16 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0');
+const vector=menuIcon('M3 21 6 9 15 4 20 9 15 18 3 21ZM3 21 10 14M9 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 4l2-2 5 5-2 2');
 const glass=`<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
   <rect x="2" y="2" width="20" height="20" rx="4" fill="#6ee7dc"/>
   <g stroke="#183d54" stroke-width="1.4">
@@ -56,8 +57,8 @@ const controls=[
   {label:'Поради',rows:[
     [preview,'Зразок',label('Подивись на цілу картинку. Торкнися поля, щоб повернутися. Це не впливає на зірки.',
       'See the complete picture. Tap the board to return. This costs no stars.')],
-    [glass,'Вітраж',label('Відкрий «Зразок» і вибери «Оригінал» або «Вітраж». Від 16×16 гра починається з вітражем. Вибір зберігається для цього пазла.',
-      'Open Preview and choose Original or Stained glass. Puzzles of 16×16 and larger start with Stained glass. Your choice is saved for this puzzle.')],
+    [vector,'Стиль картинки',label('У «Зразку» вибери «Вектор» для чітких контурів при наближенні, «Оригінал» для класичної ілюстрації або «Вітраж» для орнаментів. Складені деталі залишаться на місці.',
+      'In Preview, choose Vector for sharp lines at any zoom, Original for the classic painting or Stained glass for decorative patterns. Fitted pieces stay in place.')],
     [actionIcons.hint,'Підказка',label('Лампочка підсвітить місце для вибраної деталі або першої в лотку.',
       'The bulb highlights the spot for the selected piece or the first one in the tray.')],
     [actionIcons.stars,'Три зірки',label('Склади без підказок. До 8×8 грай без помилок. Від 9×9 можна помилитися раз на кожні 50 деталей.',
@@ -78,6 +79,7 @@ const actions=`
   <button type="button" id="jigsaw-in" aria-label="Наблизити">${plus}</button>
   <div id="jigsaw-styles" hidden>
     <div role="group" aria-label="Стиль картинки">
+      <button type="button" id="jigsaw-vector" aria-pressed="false">${vector}<span>Вектор</span></button>
       <button type="button" id="jigsaw-original" aria-pressed="false">${preview}<span>Оригінал</span></button>
       <button type="button" id="jigsaw-glass" aria-pressed="false">${glass}<span>Вітраж</span></button>
     </div>
@@ -94,11 +96,16 @@ const actions=`
     </div>
   </div>`;
 
-const gallery=`<fieldset id="jigsaw-pictures"><legend>Картинка</legend>
+const gallery=`<fieldset id="jigsaw-format"><legend>Стиль картинки</legend>
+  <label><input type="radio" name="artwork" value="vector" checked><span>Вектор</span></label>
+  <label><input type="radio" name="artwork" value="original"><span>Оригінал</span></label>
+  <label><input type="radio" name="artwork" value="glass"><span>Вітраж</span></label>
+</fieldset>
+<fieldset id="jigsaw-pictures"><legend>Картинка</legend>
   <label><input type="radio" name="picture" value="" aria-label="Навмання" checked><span>${actionIcons.swap}</span></label>
   ${pictures.map(({url,columns,col,row},i)=>`<label>
     <input type="radio" name="picture" id="jigsaw-image-${i}" value="${i}" aria-label="${titles[i]}">
-    <span style="background-image:url(${url});background-size:${columns*100}% 200%;background-position:${col*100/(columns-1)}% ${row*100}%"></span>
+    <span style="--art:url(${url});--size:${columns*100}% 200%;--pos:${col*100/(columns-1)}% ${row*100}%;--thumb:${i%7*100/6}% ${Math.floor(i/7)*20}%"></span>
   </label>`).join('')}</fieldset>`;
 
 export const createSession=context=>canvasSession(context,{
@@ -108,7 +115,8 @@ export const createSession=context=>canvasSession(context,{
   freeFields:gallery,
   readFreeOptions(){
     const value=context.root.querySelector('#jigsaw-pictures input:checked').value;
-    return value==='' ? undefined : {picture:Number(value)};
+    const style=context.root.querySelector('#jigsaw-format input:checked').value;
+    return value==='' ? {style} : {style,picture:Number(value)};
   },
   goal:label('Постав деталі','Fit the pieces'),icon:piece,
   rating:label('Помилки й підказки','Mistakes + hints'),

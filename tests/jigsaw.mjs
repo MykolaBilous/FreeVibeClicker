@@ -17,6 +17,15 @@ function checkCut(size,seed){
 
 assert.deepEqual(game.range.open,Array.from({length:48},(_,i)=>i+3));
 assert.deepEqual(game.range.record,[3,4,5,6,7,8,9,10]);
+assert.equal(game.styleOf(game.create(15,0,25)),'original');
+assert.equal(game.styleOf(game.create(16,0,26)),'vector');
+assert.equal(game.styleOf({size:50,glazed:true}),'glass');
+assert.equal(game.styleOf({size:50,glazed:false}),'original');
+const drawn=game.create(8,0,undefined,{style:'vector'});
+assert.equal(game.styleOf(drawn),'vector');
+assert.ok(game.canResume(drawn));
+assert.equal(game.styleOf({...drawn,style:'glass'}),'glass');
+assert.equal(game.canResume({...drawn,style:'unknown'}),false);
 assert.equal(pictures.length*2,lastOpenLevel);
 assert.equal(new Set(pictures.map(({url,row,col})=>[url,row,col].join('/'))).size,pictures.length);
 const stages=[], puzzles=new Set();

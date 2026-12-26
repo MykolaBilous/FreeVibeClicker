@@ -1,5 +1,6 @@
 import {pictures} from './art.js';
 import {glass} from './glass.js';
+import {vector} from './vector.js';
 
 // Trace clockwise in cell units, centered on the destination square. The
 // adjacent piece traces the same curve in reverse with the opposite sign.
@@ -48,13 +49,14 @@ function frame(ctx,{board:{x,y},dim}){
   box(ctx,x-3,y-3,dim+6,dim+6,3,'#884e27','#dda35e');
 }
 
-export function renderer(image,state,grid,edges,scale,glazed=false){
+export function renderer(image,state,grid,edges,scale,style){
   const {dim,board,step,slots,slotW,slotH}=grid;
   const {size:n}=state;
   const {columns,col,row}=pictures[state.picture];
-  const w=image.naturalWidth/columns,h=image.naturalHeight/2;
+  const w=image ? image.naturalWidth/columns : 0,h=image ? image.naturalHeight/2 : 0;
   const sx=col*w+4,sy=row*h+4,cw=(w-8)/n,ch=(h-8)/n;
-  const artwork=glazed ? glass(image,state.picture,n) : null;
+  const artwork=style==='vector' ? vector(state.picture,n) :
+    style==='glass' ? glass(image,state.picture,n) : null;
   const loose=new Uint8Array(n*n);
   for(const id of state.tray) loose[id]=1;
 
@@ -77,8 +79,10 @@ export function renderer(image,state,grid,edges,scale,glazed=false){
   function surface(pixels){
     return {base:artwork ? buffer(pixels) : null,mask:buffer(pixels)};
   }
-  const overview=surface(Math.min(1280,Math.max(w,h,18*n,dim*scale*1.6)));
-  const overviewZoom=glazed ? Math.max(1.25,overview.mask.canvas.width/(dim*scale)) : 2;
+  // Keep enough samples across the visible crop even on wide screens.
+  const vectorArt=style==='vector';
+  const overview=surface(Math.min(vectorArt?1760:1280,Math.max(w,h,18*n,dim*scale*1.6)));
+  const overviewZoom=artwork ? Math.max(1.25,overview.mask.canvas.width/(dim*scale)) : 2;
   let detail;
   const stroke=unit=>Math.min(.07,2/unit,Math.max(1.15/unit,.018));
   function cell(ctx,id){
@@ -115,7 +119,7 @@ export function renderer(image,state,grid,edges,scale,glazed=false){
     mask.clearRect(0,0,pixels,pixels);
     mask.save();
     mask.fillStyle='#ffefd1';
-    mask.globalAlpha=state.record ? .82 : glazed ? .5 : .62;
+    mask.globalAlpha=state.record ? .82 : artwork ? .5 : .62;
     mask.fillRect(0,0,pixels,pixels);
     mask.restore();
     beginSurface(mask,layer);
@@ -157,7 +161,7 @@ export function renderer(image,state,grid,edges,scale,glazed=false){
     // painting during pans, pinch gestures, drags and preview toggles.
     let layer=overview;
     if(camera.zoom>overviewZoom){
-      detail??=surface(Math.min(1440,dim*scale*1.25));
+      detail??=surface(vectorArt ? Math.min(1920,dim*scale*1.5) : Math.min(1440,dim*scale*1.25));
       layer=detail;
       // Allow rounding at the clamped right and bottom edges.
       const epsilon=1e-7;
