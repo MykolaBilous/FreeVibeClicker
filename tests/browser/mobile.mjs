@@ -4520,10 +4520,10 @@ test('WebView update isolates old modules and recovers incomplete Orbit and Reef
   assert.deepEqual(errors,[]);
 });
 
-async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
+async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720},mobile=true){
   const {layout}=await import('../../app/src/main/assets/games/jigsaw/art.js');
   const page=await browser.newPage({locale,viewport,
-    isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+    isMobile:mobile,hasTouch:mobile,deviceScaleFactor:2,reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(6000);
   const errors=[];
@@ -4532,9 +4532,10 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:jigsaw:v1')));
   const ready=()=>page.waitForSelector('#jigsaw-board[aria-busy=false]');
   const launch=async(tab='#campaign-tab')=>{
-    await page.tap('#play-jigsaw');
-    await page.tap(tab);
-    await page.tap('#start-mode');
+    const activate=selector=>mobile ? page.tap(selector) : page.click(selector);
+    await activate('#play-jigsaw');
+    await activate(tab);
+    await activate('#start-mode');
     await ready();
   };
   await page.goto(origin+'/index.html');
@@ -4561,6 +4562,7 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
     } : cells[id];
     return {
       capacity:slots.length,
+      firstSlot:point(slots[0]),cell:id=>point(cells[id]),
       nextPage:()=>tap(arrows[1]),
       select:()=>tap(slots[0]),
       drop:(id,view)=>tap(target(id,view)),
@@ -4588,6 +4590,39 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
   };
   return {page,read,launch,ready,board,camera};
 }
+
+test('Jigsaw rotates selected and mouse-dragged pieces with R on desktop',async t=>{
+  const {page,read,launch,board}=await jigsawGame(t,'uk-UA',{width:1280,height:800},false);
+  await launch();
+  const current=async()=>(await read()).boards[1];
+  const start=await current();
+  const id=start.tray[0];
+  const {firstSlot,cell}=await board(start.size);
+  await page.keyboard.press('KeyR');
+  assert.deepEqual(await current(),start);
+
+  await page.mouse.click(firstSlot.x,firstSlot.y);
+  await page.keyboard.down('KeyR');
+  await page.keyboard.down('KeyR'); // Auto-repeat should still be a single turn.
+  await page.keyboard.up('KeyR');
+  assert.equal((await current()).turns[id],1);
+  await page.dispatchEvent('#jigsaw-board','keydown',{code:'KeyR',ctrlKey:true});
+  await page.click('#jigsaw-preview');
+  await page.keyboard.press('KeyR');
+  assert.equal((await current()).turns[id],1);
+  await page.click('#jigsaw-preview');
+  await page.mouse.move(firstSlot.x,firstSlot.y);
+  await page.mouse.down();
+  const to=cell(id);
+  await page.mouse.move(to.x,to.y,{steps:3});
+  await page.dispatchEvent('#jigsaw-board','keydown',{key:'к',code:'KeyR'});
+  assert.equal((await current()).turns[id],2);
+  await page.mouse.up();
+  const saved=await current();
+  assert.deepEqual(saved.tray,start.tray.slice(1));
+  assert.equal(saved.turns[id],0);
+  assert.equal(saved.moves,1);
+});
 
 test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap placement',async t=>{
   const {page,read,launch,ready,board}=await jigsawGame(t);

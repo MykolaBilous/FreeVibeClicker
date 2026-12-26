@@ -29,8 +29,8 @@ const controls=[
     [actionIcons.tap,label('Два дотики','Two taps'),
       label('Торкнися деталі в лотку, потім її місця на полі. Повторний дотик до деталі знімає вибір.',
         'Tap a piece in the tray, then its spot on the board. Tap the piece again to deselect it.')],
-    [turn,'Повернути',label('Вибери деталь і торкнися кругової стрілки для повороту на 90°. На своєму місці деталь сама повернеться правильно.',
-      'Select a piece and tap the circular arrow to turn it 90°. It snaps upright in the right spot either way.')],
+    [turn,'Повернути',label('Натисни «90°» або клавішу R (К), щоб повернути вибрану деталь. R працює і під час перетягування. На своєму місці деталь вирівняється сама.',
+      'Tap 90° or press R to rotate the selected piece. R also works while dragging. The piece snaps upright in the right spot.')],
     [menuIcon('M9 6l-6 6 6 6m6-12 6 6-6 6'),label('Лоток','Tray'),
       label('Гортай деталі стрілками або проведи пальцем уздовж лотка.',
         'Tap the arrows or swipe along the tray to see more pieces.')]
@@ -60,7 +60,7 @@ const controls=[
 
 const actions=`
   <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false">${preview}<span>Зразок</span></button>
-  <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°">${turn}<span>90°</span></button>
+  <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°" aria-keyshortcuts="R" title="90° (R)">${turn}<span>90°</span></button>
   <button type="button" id="jigsaw-zone" aria-label="Обрати квадрат" aria-pressed="false">${area}<span>Зона</span></button>
   <button type="button" id="jigsaw-all" aria-label="Показати всі деталі" hidden>${close}<b id="jigsaw-remaining"></b></button>
   <button type="button" id="jigsaw-out" aria-label="Віддалити">${minus}</button>

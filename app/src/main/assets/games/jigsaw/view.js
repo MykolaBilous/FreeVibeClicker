@@ -376,6 +376,16 @@ export function view({canvas,get,canInteract,change}){
   button('rotate',()=>{
     if(rotate(state,selected)) change('place');
   });
+  function onKeyDown(e){
+    // KeyR also covers the Ukrainian К on the same physical key.
+    if(e.code!=='KeyR' && e.key!=='r' && e.key!=='R') return;
+    if(e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if(tools.rotate.disabled || !canInteract() || e.target.isContentEditable ||
+        e.target.matches?.('input,textarea,select')) return;
+    e.preventDefault();
+    tools.rotate.click();
+  }
+  window.addEventListener('keydown',onKeyDown);
   button('zone',()=>{
     gestures.clear();
     effect=null;
@@ -431,6 +441,7 @@ export function view({canvas,get,canInteract,change}){
     },
     resize,sync,status,
     dispose(){
+      window.removeEventListener('keydown',onKeyDown);
       gestures.dispose();
       cancelAnimationFrame(request);
       art?.dispose();
