@@ -102,6 +102,7 @@ const actions=`
   <button type="button" id="jigsaw-out">${zoomOut}<span>Віддалити</span></button>
   <button type="button" id="jigsaw-fit">${fit}<span>Усе поле</span></button>
   <button type="button" id="jigsaw-in">${zoom}<span>Наблизити</span></button>
+  <button type="button" id="jigsaw-finish" hidden>${accept}<span>${label('Закінчити рівень','Finish level')}</span></button>
   <div id="jigsaw-styles" hidden>
     <div role="group" aria-label="Стиль картинки">
       ${styles.map(([name,title,icon])=>`<button type="button" id="jigsaw-${name}" aria-pressed="false">${icon}<span>${title}</span></button>`).join('')}
@@ -137,7 +138,7 @@ const gallery=`<fieldset id="jigsaw-format"><legend>Стиль картинки<
   </label>`).join('')}</fieldset>`;
 
 export const createSession=context=>canvasSession(context,{
-  ...jigsaw,model,view,controls,
+  ...jigsaw,model,view,controls,reviewWin:true,
   actions,
   sizeLabel:label('Розмір пазла','Puzzle size'),sizeText:size=>size+' × '+size,
   freeFields:gallery,

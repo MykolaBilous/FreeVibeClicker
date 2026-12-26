@@ -4742,7 +4742,7 @@ test('Jigsaw rotates selected and mouse-dragged pieces with R only in rotation m
 });
 
 test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap placement',async t=>{
-  const {page,read,launch,ready,board}=await jigsawGame(t);
+  const {page,read,launch,ready,board,camera}=await jigsawGame(t);
   await launch();
   const start=(await read()).boards[1];
   assert.equal(start.tray.length,9);
@@ -4774,16 +4774,82 @@ test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap
     await landscape.select();
     await landscape.drop(id);
   }
-  await page.waitForSelector('#victory-stars');
-  assert.equal(await page.locator('#victory-stars .earned').count(),2);
+  const finish=page.getByRole('button',{name:'Закінчити рівень'});
+  await finish.waitFor();
+  assert.ok(await page.isHidden('#overlay'));
+  assert.ok(await page.isHidden('#jigsaw-play'));
   const won=await read();
   assert.equal(won.stars[1],2);
   assert.equal(won.completed,1);
   assert.equal(won.boards[1],undefined);
+  for(const [width,height] of [[640,320],[320,568]]){
+    await page.setViewportSize({width,height});
+    const button=await finish.boundingBox();
+    const picture=await page.locator('#jigsaw-board').boundingBox();
+    assert.ok(button.y>=picture.y+picture.height && button.y+button.height<=height);
+    assert.ok(button.x>=0 && button.x+button.width<=width);
+    await page.tap('#jigsaw-in');
+    assert.ok((await camera()).zoom>1);
+    await page.tap('#jigsaw-fit');
+    assert.equal((await camera()).zoom,1);
+    assert.ok(await page.isHidden('#overlay'));
+  }
+  await finish.tap();
+  await page.waitForSelector('#victory-stars');
+  assert.equal(await page.locator('#victory-stars .earned').count(),2);
+  assert.deepEqual(await read(),won);
   await page.tap('#resume');
   await ready();
+  assert.ok(await page.isHidden('#jigsaw-finish'));
+  assert.ok(await page.isVisible('#jigsaw-preview'));
   assert.notEqual((await read()).boards[2].picture,start.picture);
   assert.equal(await page.innerText('#goal-count'),'0 / 16');
+});
+
+test('Jigsaw shows the original after a vector win and holds the next record round until Finish',async t=>{
+  const {recordBoard}=await import('../../app/src/main/assets/games/jigsaw/model.js');
+  const {page,read,launch,board,ready,camera}=await jigsawGame(t,'en-US');
+  const run={size:3,seed:42,series:42,streak:0};
+  run.board=recordBoard(run);
+  Object.assign(run.board,{style:'vector',tray:[4],moves:8});
+  await page.evaluate(recordRun=>localStorage.setItem('free-vibe-clickers:game:jigsaw:v1',
+    JSON.stringify({recordRun,completed:0,boards:{}})),run);
+  await launch('#record-tab');
+  const game=await board(3);
+  await game.drag(4);
+  const finish=page.getByRole('button',{name:'Finish level'});
+  await finish.waitFor();
+  await ready();
+  assert.equal((await read()).recordRun.streak,1);
+  assert.ok(await page.isHidden('#overlay'));
+  assert.ok(await page.locator('#record-countdown').evaluate(node=>node.hidden));
+  // Compare the displayed image with the unstyled atlas, including the seams.
+  const original=await page.locator('#jigsaw-board').evaluate(async (canvas,index)=>{
+    const {pictures}=await import('./games/jigsaw/art.js');
+    const {url,columns,col,row}=pictures[index];
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    const w=image.width/columns,h=image.height/2;
+    const ref=document.createElement('canvas');
+    const scale=canvas.width/canvas.clientWidth;
+    const x=Number(canvas.dataset.panX)*scale,y=Number(canvas.dataset.panY)*scale;
+    const size=ref.width=ref.height=canvas.width-2*x;
+    const ctx=ref.getContext('2d');
+    ctx.drawImage(image,col*w+4,row*h+4,w-8,h-8,0,0,size,size);
+    const expected=ctx.getImageData(0,0,size,size).data;
+    const actual=canvas.getContext('2d').getImageData(x,y,size,size).data;
+    return expected.reduce((sum,v,i)=>sum+Math.abs(v-actual[i]),0)/expected.length<1;
+  },run.board.picture);
+  assert.ok(original);
+  await game.pinch();
+  const enlarged=await camera();
+  assert.ok(enlarged.zoom>1);
+  await game.pan();
+  assert.ok((await camera()).x>enlarged.x);
+  await finish.tap();
+  await page.waitForSelector('#record-countdown');
+  assert.equal((await read()).recordRun.streak,1);
 });
 
 test('Jigsaw record mode returns misplaced pieces and ends the run at the mistake limit',async t=>{
@@ -4804,6 +4870,7 @@ test('Jigsaw record mode returns misplaced pieces and ends the run at the mistak
     }
   }
   await page.waitForSelector('#loss-exit');
+  assert.ok(await page.isHidden('#jigsaw-finish'));
   assert.equal((await read()).recordRun,undefined);
   await page.click('#resume');
   await ready();

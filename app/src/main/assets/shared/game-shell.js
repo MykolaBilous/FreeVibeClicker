@@ -110,7 +110,8 @@ export function bindGameShell(context, options) {
     loss = state.loss;
     finishing = !!state.finishing;
     const ended=won || loss || finishing;
-    const ready=ended && finale.ready(!!loss,pause.paused) && !finishing;
+    // A win is recorded immediately, even while the player inspects the board.
+    const ready=ended && !state.reviewing && finale.ready(!!loss,pause.paused) && !finishing;
     const record=mode==='record';
     if(record){
       if(loss) delete saveData.recordRun;

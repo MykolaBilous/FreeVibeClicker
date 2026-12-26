@@ -56,6 +56,14 @@ export function renderer(image,state,grid,edges,scale,style){
   const {columns,col,row}=pictures[state.picture];
   const w=image ? image.naturalWidth/columns : 0,h=image ? image.naturalHeight/2 : 0;
   const sx=col*w+4,sy=row*h+4,cw=(w-8)/n,ch=(h-8)/n;
+  function drawOriginal(ctx,camera){
+    const {x,y}=board,unit=step*camera.zoom;
+    frame(ctx,grid);
+    ctx.drawImage(image,sx+(x-camera.x)/unit*cw,sy+(y-camera.y)/unit*ch,
+      n/camera.zoom*cw,n/camera.zoom*ch,x,y,dim,dim);
+  }
+  // The finished picture only needs the atlas, even for a 2,500-piece board.
+  if(!state.tray.length) return {drawBoard:drawOriginal,dispose(){}};
   const artwork=style==='vector' ? vector(state.picture,n) :
     style==='painting' ? painting(image,sx,sy,w-8,h-8,n) :
     style==='glass' ? glass(image,state.picture,n) : null;
@@ -154,11 +162,10 @@ export function renderer(image,state,grid,edges,scale,style){
     const {x,y}=board;
     const span=n/camera.zoom;
     const left=(x-camera.x)/(step*camera.zoom),top=(y-camera.y)/(step*camera.zoom);
-    frame(ctx,grid);
     if(!artwork){
-      ctx.drawImage(image,sx+left*cw,sy+top*ch,span*cw,span*ch,x,y,dim,dim);
+      drawOriginal(ctx,camera);
       if(preview) return;
-    }
+    }else frame(ctx,grid);
     // Rasterize a small margin around the viewport to reuse the same
     // painting during pans, pinch gestures, drags and preview toggles.
     let layer=overview;

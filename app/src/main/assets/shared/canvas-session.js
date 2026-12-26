@@ -34,7 +34,7 @@ export function canvasSession(context, game) {
   const freeBest = () => t('Рекорд {best}',{best:campaign.records?.endless ?? 0});
   const record=game.endlessRecord;
   const scoringRun=()=>record && campaign.preferredMode==='record';
-  let level, state, earned;
+  let level, state, earned, reviewing;
   const shell = bindGameShell(context,{
     t,stars,range:model.range,sizeText:game.sizeText ?? String,
     freeReadout:freeRun ? freeBest : undefined,
@@ -53,6 +53,7 @@ export function canvasSession(context, game) {
         <span class="task-body task-title">${game.rating}</span><span class="task-count" id="rating-count"></span></li>`
     },
     completedLevels:()=>campaign.completed,
+    winDuration:game.reviewWin ? 0 : undefined,
     endFrame:progress=>view.endFrame?.(progress),
     saveData:campaign,
     resumeMoving:game.live ? render : undefined,
@@ -71,7 +72,14 @@ export function canvasSession(context, game) {
     }
   });
   const canvas = shell.get(id+'-board');
-  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update,campaign,save});
+  const canReview=()=>reviewing && !context.pause.paused;
+  function finishReview(){
+    if(!canReview()) return;
+    reviewing=false;
+    render();
+  }
+  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update,campaign,save,
+    canReview,finishReview});
   const observer = new ResizeObserver(()=>{
     if(!state) return;
     view.resize();
@@ -102,7 +110,7 @@ export function canvasSession(context, game) {
       result.textContent=t(game.result,{points:state.points,best:records[key]});
       result.hidden=!finished(state);
     }
-    shell.render({won:won(state),earned,loss:lost(state) && game.loss,
+    shell.render({won:won(state),earned,reviewing,loss:lost(state) && game.loss,
       seed:state.seed,status:view.status()});
     if(!state.endless){
       shell.progress('goal',...model.progress(state));
@@ -147,6 +155,7 @@ export function canvasSession(context, game) {
 
   function change(effect) {
     feedback(effect);
+    reviewing=game.reviewWin && won(state);
     if (level && finished(state)) {
       if (won(state)) {
         earned = stars.finish(level,state);
@@ -177,6 +186,7 @@ export function canvasSession(context, game) {
 
   function start(record) {
     state = record;
+    reviewing=false;
     earned = 0;
     // Reset the WebView scroll offset while the long catalog still occupies
     // the document, before switching to the fixed full-screen canvas.
@@ -189,7 +199,12 @@ export function canvasSession(context, game) {
 
   window.addEventListener('pagehide',save);
   return {
-    open:shell.open,back:shell.back,save,
+    open:shell.open,save,
+    back(){
+      if(!reviewing) return shell.back();
+      finishReview();
+      return true;
+    },
     setPaused(paused){render(); if (paused) save();},
     refreshLanguage(){shell.refreshLanguage(); render();},
     dispose(){
