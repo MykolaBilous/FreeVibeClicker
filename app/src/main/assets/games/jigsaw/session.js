@@ -9,6 +9,13 @@ import {view} from './view.js';
 
 const piece='M3 5h6a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H3v-5a3 3 0 1 0 0-6Z';
 const preview=menuIcon('M3 5h18v14H3ZM3 16l6-6 6 6 3-3 3 3M16 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0');
+const turn=menuIcon('M19 9a8 8 0 1 0 .4 5M19 3v6h-6M9 9h6v6H9z');
+const area=menuIcon('M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z');
+const zoom=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6m-3-3v6');
+const minus=menuIcon('M5 12h14');
+const plus=menuIcon('M5 12h14M12 5v14');
+const accept=menuIcon('M4 12l5 5L20 6');
+const close=menuIcon('M6 6l12 12M6 18 18 6');
 const tab='M0 0h38v14c0 4 11-5 11 5s-11 1-11 5v14H24c-4 0 5 11-5 11s-1-11-5-11H0Z';
 const diagram=guideDiagram(`
   <rect x="87" y="3" width="70" height="70" rx="6" fill="#52b4aa" stroke="#194b59" stroke-width="2"/>
@@ -22,25 +29,53 @@ const controls=[
     [actionIcons.tap,label('Два дотики','Two taps'),
       label('Торкнися деталі в лотку, потім її місця на полі. Повторний дотик до деталі знімає вибір.',
         'Tap a piece in the tray, then its spot on the board. Tap the piece again to deselect it.')],
-    [menuIcon(piece),label('Краї та кути','Edges and corners'),
-      label('Прямі краї йдуть уздовж рамки. Деталі вже повернуті правильно. На своєму місці вони фіксуються.',
-        'Straight edges go along the frame. All pieces are upright and lock into place when they fit.')],
+    [turn,'Повернути',label('Вибери деталь і торкнися кругової стрілки для повороту на 90°. На своєму місці деталь сама повернеться правильно.',
+      'Select a piece and tap the circular arrow to turn it 90°. It snaps upright in the right spot either way.')],
     [menuIcon('M9 6l-6 6 6 6m6-12 6 6-6 6'),label('Лоток','Tray'),
-      label('Гортай деталі стрілками по краях лотка. Після кожного вдалого ходу лоток поповнюється.',
-        'Use the arrows at either end of the tray to see more pieces. The tray refills as you play.')]
+      label('Гортай деталі стрілками або проведи пальцем уздовж лотка.',
+        'Tap the arrows or swipe along the tray to see more pieces.')]
+  ]},
+  {label:label('Поле','Board'),rows:[
+    [zoom,label('Масштаб і рух','Zoom and pan'),label('Розведи два пальці або натисни «+». Потягни збільшене поле одним пальцем. Рамка між «−» та «+» покаже всю картинку.',
+      'Spread two fingers or tap +. Drag the enlarged board with one finger. Tap the frame between − and + to fit the picture.')],
+    [area,label('Вибір зони','Choose an area'),label('Натисни «Зона». Торкнися картинки або перетягни рамку. Щоб змінити розмір, потягни за кут або натисни «−» чи «+» біля числа.',
+      'Tap Area. Tap the picture or drag the frame. To resize it, drag a corner or tap − or + beside the number.')],
+    [accept,label('Порожній квадрат','Empty square'),label('Підтвердити можна лише порожній квадрат із зеленою рамкою. У лотку залишаться тільки його деталі.',
+      'Confirm a square when its frame is green and every spot is empty. The tray will only show pieces from that square.')],
+    [close,label('Усі деталі','All pieces'),label('Коли заповниш зону, знову побачиш всі деталі, що залишилися. Щоб вийти раніше, натисни хрестик із кількістю деталей. Складене залишиться на полі.',
+      'Finish the area to see all remaining pieces. To leave early, tap the × beside the piece count. Fitted pieces stay put.')]
   ]},
   {label:'Поради',rows:[
     [preview,'Зразок',label('Подивись на цілу картинку. Торкнися поля, щоб повернутися. Це не впливає на зірки.',
       'See the complete picture. Tap the board to return. This costs no stars.')],
     [actionIcons.hint,'Підказка',label('Лампочка підсвітить місце для вибраної деталі або першої в лотку.',
       'The bulb highlights the spot for the selected piece or the first one in the tray.')],
-    [actionIcons.stars,'Три зірки',label('У кампанії склади картинку без помилок і підказок.',
-      'Complete a campaign puzzle without mistakes or hints.')],
+    [actionIcons.stars,'Три зірки',label('Склади без підказок. До 8×8 грай без помилок. Від 9×9 можна помилитися раз на кожні 50 деталей.',
+      'Play without hints. Make no mistakes up to 8×8. From 9×9 you can make one mistake per 50 pieces.')],
     [menuIcon('M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 2v5m-4 2h8'),'Рекордна гра',
       label('Підказки вимкнено. Коли кількість помилок досягне ліміту біля зірки, серія завершиться.',
         'Hints are off. The run ends when you reach the mistake limit beside the star.')]
   ]}
 ];
+
+const actions=`
+  <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false">${preview}<span>Зразок</span></button>
+  <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°">${turn}<span>90°</span></button>
+  <button type="button" id="jigsaw-zone" aria-label="Обрати квадрат" aria-pressed="false">${area}<span>Зона</span></button>
+  <button type="button" id="jigsaw-all" aria-label="Показати всі деталі" hidden>${close}<b id="jigsaw-remaining"></b></button>
+  <button type="button" id="jigsaw-out" aria-label="Віддалити">${minus}</button>
+  <button type="button" id="jigsaw-fit" aria-label="Показати все поле">${actionIcons.recenter}</button>
+  <button type="button" id="jigsaw-in" aria-label="Наблизити">${plus}</button>
+  <div id="jigsaw-picker" hidden>
+    <strong id="jigsaw-note" role="status"></strong>
+    <div>
+      <button type="button" id="jigsaw-cancel" aria-label="Скасувати">${close}</button>
+      <button type="button" id="jigsaw-smaller" aria-label="Зменшити квадрат">${minus}</button>
+      <b id="jigsaw-measure"></b>
+      <button type="button" id="jigsaw-bigger" aria-label="Збільшити квадрат">${plus}</button>
+      <button type="button" id="jigsaw-apply" aria-label="Підтвердити вибір">${accept}</button>
+    </div>
+  </div>`;
 
 const gallery=`<fieldset id="jigsaw-pictures"><legend>Картинка</legend>
   <label><input type="radio" name="picture" value="" aria-label="Навмання" checked><span>${actionIcons.swap}</span></label>
@@ -51,7 +86,7 @@ const gallery=`<fieldset id="jigsaw-pictures"><legend>Картинка</legend>
 
 export const createSession=context=>canvasSession(context,{
   ...jigsaw,model,view,controls,
-  actions:`<button type="button" id="jigsaw-preview" aria-pressed="false">${preview}Зразок</button>`,
+  actions,
   sizeLabel:label('Розмір пазла','Puzzle size'),sizeText:size=>size+' × '+size,
   freeFields:gallery,
   readFreeOptions(){

@@ -104,6 +104,11 @@ public final class MainActivity extends Activity {
                     case "/games/jigsaw/woodland.webp":
                     case "/games/jigsaw/voyage.webp":
                     case "/games/jigsaw/wonders.webp":
+                    case "/games/jigsaw/roam.webp":
+                    case "/games/jigsaw/wonderland.webp":
+                    case "/games/jigsaw/seasons.webp":
+                    case "/games/jigsaw/explorers.webp":
+                    case "/games/jigsaw/meadow.webp":
                     case "/games/skyfleet/cover.webp":
                     case "/games/skyfleet/actors.webp":
                     case "/games/skyfleet/bridge.webp":
@@ -230,6 +235,8 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/view.js":
                     case "/games/sudoku/session.js":
                     case "/games/jigsaw/art.js":
+                    case "/games/jigsaw/camera.js":
+                    case "/games/jigsaw/renderer.js":
                     case "/games/jigsaw/catalog.js":
                     case "/games/jigsaw/locales.js":
                     case "/games/jigsaw/model.js":

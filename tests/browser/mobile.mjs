@@ -4540,18 +4540,45 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
   await page.goto(origin+'/index.html');
   const client=await page.context().newCDPSession(page);
   const touch=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const camera=()=>page.locator('#jigsaw-board').evaluate(async canvas=>{
+    await new Promise(requestAnimationFrame);
+    const {zoom,panX,panY}=canvas.dataset;
+    return {zoom:+zoom,x:+panX,y:+panY};
+  });
   const board=async size=>{
+    await page.waitForFunction(()=>{
+      const c=document.querySelector('#jigsaw-board');
+      return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
+    });
     const {x,y,width,height}=await page.locator('#jigsaw-board').boundingBox();
-    const {slots,cells,arrows}=layout(width,height,size);
+    const {slots,cells,arrows,board:origin,dim}=layout(width,height,size);
     const point=p=>({x:x+p.x,y:y+p.y});
     const tap=p=>page.touchscreen.tap(x+p.x,y+p.y);
+    const center=point({x:origin.x+dim/2,y:origin.y+dim/2});
+    const target=(id,view)=>view ? {
+      x:view.x+(cells[id].x-origin.x)*view.zoom,
+      y:view.y+(cells[id].y-origin.y)*view.zoom
+    } : cells[id];
     return {
       capacity:slots.length,
       nextPage:()=>tap(arrows[1]),
       select:()=>tap(slots[0]),
-      drop:id=>tap(cells[id]),
-      async drag(id){
-        const from=point(slots[0]),to=point(cells[id]);
+      drop:(id,view)=>tap(target(id,view)),
+      async pinch(){
+        const fingers=r=>[-1,1].map((side,id)=>({id,x:center.x+side*r*dim,y:center.y}));
+        await touch('touchStart',fingers(.12));
+        await touch('touchMove',fingers(.18));
+        await touch('touchMove',fingers(.27));
+        await touch('touchEnd',[]);
+      },
+      async pan(){
+        await touch('touchStart',[center]);
+        await touch('touchMove',[{x:center.x+16,y:center.y+14}]);
+        await touch('touchMove',[{x:center.x+38,y:center.y+30}]);
+        await touch('touchEnd',[]);
+      },
+      async drag(id,view){
+        const from=point(slots[0]),to=point(target(id,view));
         await touch('touchStart',[from]);
         await touch('touchMove',[{x:(from.x+to.x)/2,y:(from.y+to.y)/2}]);
         await touch('touchMove',[to]);
@@ -4559,7 +4586,7 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720}){
       }
     };
   };
-  return {page,read,launch,ready,board};
+  return {page,read,launch,ready,board,camera};
 }
 
 test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap placement',async t=>{
@@ -4584,10 +4611,6 @@ test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap
   await page.reload();
   await launch();
   await page.setViewportSize({width:640,height:320});
-  await page.waitForFunction(()=>{
-    const c=document.querySelector('#jigsaw-board');
-    return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
-  });
   assert.deepEqual((await read()).boards[1],saved);
   const landscape=await board(saved.size);
   await page.tap('#hint');
@@ -4607,7 +4630,7 @@ test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap
   await page.tap('#resume');
   await ready();
   assert.notEqual((await read()).boards[2].picture,start.picture);
-  assert.equal(await page.innerText('#goal-count'),'0 / 9');
+  assert.equal(await page.innerText('#goal-count'),'0 / 16');
 });
 
 test('Jigsaw record mode returns misplaced pieces and ends the run at the mistake limit',async t=>{
@@ -4667,4 +4690,109 @@ test('Jigsaw builder preserves a chosen picture and a zero seed through resume a
   await page.tap('#confirm-replace');
   await ready();
   assert.deepEqual((await read()).free,initial);
+});
+
+test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece picture',async t=>{
+  const {pool}=await import('../../app/src/main/assets/games/jigsaw/model.js');
+  const {page,read,ready,board,camera}=await jigsawGame(t);
+  const free=async()=>(await read()).free;
+  await page.tap('#play-jigsaw');
+  await page.tap('#free-tab');
+  await page.tap('#free-size');
+  assert.deepEqual(await page.locator('#size-grid button').evaluateAll(nodes=>nodes.map(n=>+n.value)),
+    Array.from({length:48},(_,i)=>i+3));
+  await page.tap('#size-grid [value="50"]');
+  assert.equal(await page.locator('#jigsaw-pictures [id^="jigsaw-image-"]').count(),42);
+  await page.tap('#jigsaw-image-41 + span');
+  await page.fill('#seed-input','0');
+  await page.tap('#start-mode');
+  await ready();
+  const start=await free();
+  assert.equal(start.picture,41);
+  assert.equal(start.size,50);
+  assert.equal(start.tray.length,2500);
+  assert.equal(new Set(start.turns).size,4);
+  const portrait=await board(start.size);
+  const fitted=await camera();
+  assert.equal(fitted.zoom,1);
+  await page.tap('#jigsaw-in');
+  const enlarged=await camera();
+  assert.ok(enlarged.zoom>1);
+  await page.tap('#jigsaw-out');
+  assert.ok((await camera()).zoom<enlarged.zoom);
+  await portrait.pinch();
+  const pinched=await camera();
+  assert.ok(pinched.zoom>1.25);
+  await portrait.pan();
+  const panned=await camera();
+  assert.equal(panned.zoom,pinched.zoom);
+  assert.ok(panned.x>pinched.x && panned.y>pinched.y);
+  await page.click('#jigsaw-fit');
+  assert.deepEqual(await camera(),fitted);
+  assert.deepEqual(await free(),start);
+
+  const editSquare=async()=>{
+    await page.tap('#jigsaw-zone');
+    for(let i=0;i<4 && await page.isEnabled('#jigsaw-smaller');i++) await page.tap('#jigsaw-smaller');
+    assert.ok(await page.isDisabled('#jigsaw-smaller'));
+    return board(start.size);
+  };
+  const edit=await editSquare();
+  await page.tap('#jigsaw-bigger');
+  await page.tap('#jigsaw-smaller');
+  await edit.drop(0);
+  await page.tap('#jigsaw-apply');
+  const corner=await free();
+  assert.deepEqual(corner.zone,{x:0,y:0,size:2});
+  assert.deepEqual(pool(corner).sort((a,b)=>a-b),[0,1,50,51]);
+  const [first]=pool(corner);
+  const focused=await camera();
+  assert.ok(focused.zoom>1);
+  const closeUp=await board(start.size);
+  await closeUp.select();
+  await page.tap('#jigsaw-rotate');
+  const turned=await free();
+  assert.equal(turned.turns[first],(start.turns[first]+1)%4);
+  assert.equal(turned.moves,0);
+  await closeUp.drop(first,focused);
+  const partial=await free();
+  assert.equal(partial.turns[first],0);
+  assert.deepEqual(partial.tray,start.tray.filter(id=>id!==first));
+  await page.tap('#jigsaw-fit');
+  assert.equal((await camera()).zoom,1);
+  assert.deepEqual((await free()).zone,corner.zone);
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.setViewportSize({width:640,height:320});
+  await page.tap('#play-jigsaw');
+  await page.tap('#resume-free');
+  await ready();
+  assert.deepEqual(await free(),partial);
+  await page.tap('#jigsaw-all');
+  assert.equal((await free()).zone,null);
+  if((await camera()).zoom>1) await page.tap('#jigsaw-fit');
+  const landscape=await board(start.size);
+  await landscape.select();
+  await landscape.drop(partial.tray[0],await camera());
+  assert.deepEqual((await free()).tray,partial.tray.slice(1));
+
+  const reposition=await editSquare();
+  await reposition.drop(first);
+  assert.ok(await page.isDisabled('#jigsaw-apply'));
+  const interior=20*start.size+31;
+  await reposition.drop(interior);
+  await page.tap('#jigsaw-apply');
+  const square=pool(await free());
+  assert.equal(square.length,4);
+  assert.ok(square.includes(interior));
+  // At least one piece is rotated. Drag the entire square without turning any.
+  assert.ok(square.some(id=>start.turns[id]!==0));
+  const region=await board(start.size);
+  for(const id of square) await region.drag(id,await camera());
+  const done=await free();
+  assert.equal(done.zone,null);
+  assert.equal(done.mistakes,0);
+  assert.equal(done.tray.length,2494);
+  assert.ok(square.every(id=>!done.tray.includes(id) && done.turns[id]===0));
+  assert.equal(await page.innerText('#goal-count'),'6 / 2500');
 });
