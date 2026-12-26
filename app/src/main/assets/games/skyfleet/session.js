@@ -35,11 +35,12 @@ const spoils={
 };
 const duration={fall:25,spark:11,burst:54,blast:19,strike:34,slash:16,damage:43,arrival:33,rage:48,miss:18,summon:36,horn:40};
 
-function view({canvas,get,canInteract,change,update}){
+function view({canvas,get,canInteract,change,update,sound}){
   const t=translator(skyfleet.resources);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const scene=painter(canvas,reduced,draw);
   let s,guide,drag,frame,previous,notice,until,ending=0,balance=0;
+  let nextVolley,nextImpact,nextSummon;
   const keys=new Set();
   const effects=[],events=[];
   function translateNames(){
@@ -124,22 +125,32 @@ function view({canvas,get,canInteract,change,update}){
       if(e.age<e.life) effects[active++]=e;
     }
     effects.length=active;
-    let reward=false;
+    let reward=false,impact;
     for(const e of events){
+      if(e.kind==='volley'){
+        if(s.tick>=nextVolley){sound('volley');nextVolley=s.tick+8;}
+        continue;
+      }
+      // One impact for a cluster of arrows, with priority for explosive bolts.
+      if(e.kind==='blast') impact='blast';
+      else if(e.kind==='spark' || e.kind==='fall') impact??='hit';
       if(spoils[e.kind]){
         notice=e;
         until=s.tick+(e.rank ? 94 : 68);
         if(e.kind!=='summon' && e.kind!=='rage') reward=true;
+        else if(s.tick>=nextSummon){sound('boss');nextSummon=s.tick+60;}
       }
       if(reduced.matches && ['spark','fall','arrival'].includes(e.kind)) continue;
       e.age=0;
       e.life=e.rank ? 39 : duration[e.kind] ?? 45;
       effects.push(e);
     }
-    if(passed!==s.passed || hits!==s.hits) change(hits===s.hits ? 'match' : 'place');
-    else if(reward || previousCue!==instruction() || Math.floor(last/60)!==Math.floor(s.tick/60)){
-      update(reward ? 'match' : undefined);
-    }else sync();
+    if(hits!==s.hits) return change('place','damage');
+    if(passed!==s.passed) return change('match',model.fighting(s) ? 'boss' : 'match');
+    if(reward) return update('match');
+    if(impact && s.tick>=nextImpact){sound(impact);nextImpact=s.tick+9;}
+    if(previousCue!==instruction() || Math.floor(last/60)!==Math.floor(s.tick/60)) update();
+    else sync();
   }
   function select(x){
     const first=!s.moves;
@@ -187,6 +198,7 @@ function view({canvas,get,canInteract,change,update}){
       guide=null;
       if(get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
       until=balance=ending=effects.length=0;
+      nextVolley=nextImpact=nextSummon=0;
       resize();
     },
     resize,sync,status,

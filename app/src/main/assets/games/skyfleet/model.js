@@ -445,7 +445,10 @@ export function step(s,effects){
   march(s,effects);
   if(!s.archers) return;
   if(s.cooldown) s.cooldown--;
-  if(!s.cooldown) shoot(s);
+  if(!s.cooldown){
+    shoot(s);
+    effects.push({kind:'volley'});
+  }
   let count=0;
   for(const a of s.arrows){
     if(a.delay>0){a.delay--;s.arrows[count++]=a;continue;}

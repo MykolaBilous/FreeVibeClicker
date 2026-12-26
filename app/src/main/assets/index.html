@@ -21,7 +21,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 26; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 27; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -34,7 +34,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('winter/', 'catalog model icons billing pass');
   modules('shared/', 'typewriter');
   modules('shared/', 'audio campaign campaign-stars canvas-session card-motion catalog control-guide countdown dialogs');
-  modules('shared/', 'game-icons game-markup game-shell gestures level-map level-tasks locale pause');
+  modules('shared/', 'game-icons game-markup game-shell game-sounds gestures level-map level-tasks locale pause');
   modules('shared/', 'platform preferences profile record-run registry scene storage victory');
   modules('games/arrow-cube/', 'locales markup stars');
   modules('games/bastion/', 'adventure art effects locales model session view');

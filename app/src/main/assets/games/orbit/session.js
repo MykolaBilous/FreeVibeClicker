@@ -31,7 +31,16 @@ function dot(ctx,x,y,r,color){
   ctx.fill();
 }
 
-function view({canvas,get,canInteract,change,update}){
+// A blast or a multiball volley can produce many impacts in one frame.
+const priority={hit:1,match:2,blast:3,shield:4,catch:5,hazard:6};
+function impactCue(event){
+  if(event.type==='catch') return model.hazards.includes(event.kind) ? 'hazard' : 'catch';
+  if(event.type==='save') return 'shield';
+  if(event.type==='hit') return 'hit';
+  return event.block.kind==='bomb' ? 'blast' : 'match';
+}
+
+function view({canvas,get,canInteract,change,update,sound}){
   let s,board,frame,previous,dragging,guide,height,floor,ending=0;
   const keys=new Set();
   const desktop=matchMedia('(hover:hover) and (pointer:fine)');
@@ -266,16 +275,20 @@ function view({canvas,get,canInteract,change,update}){
       if(effects[i].age>=1) effects.splice(i,1);
     }
     if(keys.size) keyboard(dt);
-    const start=effects.length, lives=s.lives;
+    const start=effects.length, lives=s.lives, cooldown=s.cooldown;
     const effect=model.advance(s,dt,effects);
+    let cue;
     for(let i=start;i<effects.length;i++){
       const event=effects[i];
+      const impact=impactCue(event);
+      if(!cue || priority[impact]>priority[cue]) cue=impact;
       if(event.block) repaint(event.block);
       event.age=0;
     }
     if(reduced.matches) effects.length=0;
-    if(lives!==s.lives) change(effect);
-    else if(effect!==undefined) update(effect);
+    if(!effect && s.cooldown>cooldown) sound('laser');
+    if(lives!==s.lives) change(effect,s.lives<lives ? 'arrowBump' : cue);
+    else if(effect!==undefined) update(effect,cue);
     else {draw();schedule();}
   }
   function clearInput(){
@@ -301,7 +314,7 @@ function view({canvas,get,canInteract,change,update}){
     const resume=!!guide;
     guide=null;
     const launched=model.launch(s);
-    if(launched || resume) change('place');
+    if(launched || resume) change('place',launched ? 'launch' : null);
   }
   const bindings=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
   function keyDown(e){

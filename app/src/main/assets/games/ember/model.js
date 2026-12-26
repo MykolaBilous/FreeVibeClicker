@@ -261,6 +261,7 @@ function weaponsFire(s,events){
       const angle=direct(s,target);
       if(!s.running) s.face=target.x>=s.x ? 1 : -1;
       s.bolt=Math.round((26-k.bolt*2)/rate);
+      events.push({kind:'shot'});
       for(let i=0;i<n;i++){
         const a=angle+(i%2?-1:1)*Math.ceil(i/2)*.17;
         s.bolts.push({x:s.x,y:s.y,dx:Math.cos(a)*7,dy:Math.sin(a)*7,life:has(s,'lens')?56:41,hit:[],fire});

@@ -8,6 +8,7 @@ import * as cards from '../../app/src/main/assets/games/solitaire/model.js';
 import {layout as cardLayout} from '../../app/src/main/assets/games/solitaire/art.js';
 import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
+import {gameCues} from '../../app/src/main/assets/shared/game-sounds.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
 import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
@@ -2507,6 +2508,151 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   assert.equal(await page.innerText('#level-count'), '5 / 100');
   assert.equal(await page.innerText('#bastion-theme'), 'Mountain Pass');
   assert.deepEqual(errors, []);
+});
+
+test('Game sounds decode, stay within their sprite, respect mute and stop when interrupted',async t=>{
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:720}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  await page.goto(origin+'/index.html');
+  await page.evaluate(async()=>{
+    const {createAudio}=await import('/shared/audio.js');
+    const settings={sound:true,soundVolume:70,music:false};
+    const audio=createAudio(settings);
+    const start=AudioBufferSourceNode.prototype.start;
+    const sources=[];
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(args.length===3){
+        this.disconnect();
+        sources.push({node:this,args});
+      }
+      return start.apply(this,args);
+    };
+    window.probe={audio,settings,sources};
+  });
+  await page.tap('#settings');
+  assert.deepEqual(Object.keys(gameCues).sort(),[
+    'ember','freecell','grove','klondike','nectar','orbit','reef','skyfleet','spider','starpaws'
+  ]);
+  for(const [id,bank] of Object.entries(gameCues)){
+    await page.evaluate(id=>{
+      const p=window.probe;
+      p.local=p.audio.forGame(id);
+      p.local.hint();
+    },id);
+    await page.waitForFunction(()=>window.probe.sources.length>0);
+    const result=await page.evaluate(bank=>{
+      const {audio,settings,sources,local}=window.probe;
+      const buffer=sources.pop().node.buffer;
+      const data=buffer.getChannelData(0), unit=buffer.sampleRate/1000;
+      let end=0;
+      for(const [name,[offset,duration]] of Object.entries(bank)){
+        if(offset<end || offset+duration>buffer.duration*1000) return name+' range';
+        end=offset+duration;
+        const clip=data.subarray(Math.round(offset*unit),Math.round(end*unit));
+        if(!clip.some(v=>Math.abs(v)>.04) || !clip.every(v=>Math.abs(v)<1)) return name+' PCM';
+        if(name==='hint') continue;
+        audio.stopEffects();
+        if(!local[name]()) return name+' silent';
+        const {node,args}=sources.pop();
+        if(node.buffer!==buffer || args[1]!==offset/1000 || args[2]!==duration/1000) return name+' playback';
+      }
+      audio.stopJingles();
+      settings.sound=false;
+      if(local.victory()) return 'mute';
+      settings.sound=true;
+      settings.soundVolume=0;
+      if(local.victory()) return 'volume';
+      settings.soundVolume=70;
+      audio.setBackground(true);
+      if(local.victory()) return 'background';
+      audio.setBackground(false);
+      if(audio.forGame('jigsaw')!==audio) return 'leaked into other games';
+      return 'ok';
+    },bank);
+    assert.equal(result,'ok',id+' '+result);
+  }
+});
+
+test('Each game loads its own effects and plays them on real board actions',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:720}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(7000);
+  const loaded=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',req=>{
+    const game=new URL(req.url()).pathname.match(/\/audio\/sfx-(\w+)\.ogg$/);
+    if(game) loaded.push(game[1]);
+  });
+  await page.addInitScript(()=>{
+    localStorage.setItem('free-vibe-clickers:settings:v1',JSON.stringify({music:false,sound:true}));
+    const start=AudioBufferSourceNode.prototype.start,stop=AudioBufferSourceNode.prototype.stop;
+    window.clips=[];
+    window.activeClips=new Set();
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(args.length===3){
+        this.disconnect();
+        window.clips.push(args.slice(1).map(n=>Math.round(n*1000)));
+        window.activeClips.add(this);
+        this.addEventListener('ended',()=>window.activeClips.delete(this));
+      }
+      return start.apply(this,args);
+    };
+    AudioBufferSourceNode.prototype.stop=function(...args){
+      window.activeClips.delete(this);
+      return stop.apply(this,args);
+    };
+  });
+  await page.goto(origin+'/index.html');
+  assert.deepEqual(loaded,[]);
+  for(const [id,bank] of Object.entries(gameCues)){
+    await page.evaluate(()=>window.clips.length=0);
+    await page.tap('#play-'+id);
+    await page.tap('#start-mode');
+    const heard=cue=>page.waitForFunction(([at,d])=>window.clips.some(([a,b])=>a===at && b===d),bank[cue]);
+    const board=()=>page.evaluate(id=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:'+id+':v1')).boards[1],id);
+    if(bank.deal){
+      await heard('deal');
+      const s=await board();
+      if(id==='reef') await tapReef(page,s,'draw');
+      else{
+        const b=await page.locator('#'+id+'-board').boundingBox();
+        const table=cardLayout(s,b.width,b.height);
+        for(const i of id==='freecell' ? [6,cards.CELL] : [cards.STOCK]){
+          const r=table.rect(i);
+          await page.touchscreen.tap(b.x+r.x+r.w/2,b.y+r.y+r.h/2);
+        }
+      }
+      await heard(id==='freecell' ? 'cell' : 'draw');
+      await page.tap(id==='reef' ? '#reef-undo' : '#cards-undo');
+      await heard('undo');
+    }else if(id==='nectar'){
+      const s=await board(),b=await page.locator('#nectar-board').boundingBox();
+      const bottles=nectarLayout(b.width,b.height,s.bottles.length);
+      const [from,to]=nectarSolution(s)[0];
+      for(const i of [from,to]) await page.touchscreen.tap(b.x+bottles[i].x,b.y+bottles[i].y);
+      await heard('lift');
+      await heard('place');
+    }else if(id==='grove'){
+      const s=await board(),next=groveModel.route(s)[0];
+      await page.keyboard.press(next===1?'ArrowRight':'ArrowDown');
+      await heard(groveModel.step(s,next));
+    }else if(id==='starpaws'){
+      await page.tap('#paws-pulse');
+      await heard('pulse');
+    }else if(id==='orbit'){
+      await page.tap('#orbit-fire');
+      await heard('launch');
+    }else{
+      await page.tap('#'+id+'-board');
+      await heard(id==='ember' ? 'shot' : 'volley');
+    }
+    await page.tap('#pause');
+    assert.equal(await page.evaluate(()=>window.activeClips.size),0,id);
+    await page.tap('#leave');
+  }
+  assert.deepEqual(loaded,Object.keys(gameCues));
+  assert.deepEqual(errors,[]);
 });
 
 test('Bastion renders procedural effects and respects mute, background and reduced motion', async t => {

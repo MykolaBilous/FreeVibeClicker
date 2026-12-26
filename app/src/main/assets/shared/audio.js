@@ -1,3 +1,5 @@
+import {gameCues} from './game-sounds.js';
+
 const audioUrl = name => new URL('../audio/' + name, import.meta.url).href;
 
 const BGM_TRACKS = ['bgm-1.mp3', 'bgm-2.mp3', 'bgm-3.mp3'];
@@ -35,6 +37,8 @@ export function createAudio(settings) {
   let lastShiftAt = 0;
   const buffers = new Map();
   const pendingLoads = new Map();
+  const effects = new Map();
+  let effectToken = 0;
 
   const musicScale = () => (settings.music ? clamp01(settings.musicVolume ?? 100) : 0);
   const sfxScale = () => (settings.sound ? clamp01(settings.soundVolume ?? 100) : 0);
@@ -241,7 +245,7 @@ export function createAudio(settings) {
     return 1 + (Math.random() * 2 - 1) * amount;
   }
 
-  function playSample(name, { gain = 0.7, rate = 1, jitterAmount = 0 } = {}) {
+  function playSample(name, { gain = 0.7, rate = 1, jitterAmount = 0, segment } = {}) {
     if (!canPlaySfx()) return false;
     const activeCtx = ensureContext();
     if (!activeCtx) return false;
@@ -257,11 +261,68 @@ export function createAudio(settings) {
       src.playbackRate.value = rate * jitter(jitterAmount);
       vol.gain.value = gain;
       src.connect(vol).connect(sfxBus ?? activeCtx.destination);
-      src.start();
+      if (segment) {
+        src.onended = () => effects.delete(src);
+        src.start(0, segment[0] / 1000, segment[1] / 1000);
+        effects.set(src,vol);
+      } else src.start();
       return true;
     } catch {
       return false;
     }
+  }
+
+  function stopEffects() {
+    effectToken++;
+    for (const [src,vol] of effects) {
+      try {
+        vol.gain.setTargetAtTime(0,ctx.currentTime,0.003);
+        src.stop(ctx.currentTime + 0.015);
+      } catch { /* Already stopped. */ }
+    }
+    effects.clear();
+  }
+
+  // One short audio sprite per game, decoded when its launch dialog opens.
+  // Overrides are scoped to that session. Menus and other games keep their sounds.
+  function forGame(id) {
+    const bank = gameCues[id];
+    if (!bank) return api;
+    const key = 'sfx-' + id;
+    const load = () => loadBuffer(key,key + '.ogg');
+    if (canPlaySfx() && ensureContext()) void load();
+    const local = {...api};
+    let dealing = false;
+    for (const [cue,segment] of Object.entries(bank)) {
+      const result = cue==='victory' || cue==='loss';
+      const limit = ['shot','volley','hit','xp'].includes(cue) ? 4 : 6;
+      const play = () => {
+        if (!result && effects.size>=limit) return false;
+        const played = playSample(key,{segment,gain:0.84,jitterAmount:result ? 0 : 0.035});
+        if (played && result) duckBgm(segment[1]);
+        return played;
+      };
+      let last = -Infinity;
+      local[cue] = () => {
+        if (!canPlaySfx()) return false;
+        const now = performance.now();
+        if (!result && now-last<50) return false;
+        last = now;
+        // A first touch skips the deal animation. Undo also replaces any
+        // remaining sounds of the cancelled move, including a long pour.
+        if (dealing || cue==='undo' || result) stopEffects();
+        dealing = cue==='deal';
+        if (buffers.has(key)) return play();
+        if (!ensureContext()) return false;
+        const token = effectToken;
+        // Never replay queued impacts after a slow load, pause or game change.
+        void load().then(buf => {
+          if (buf && token===effectToken && last===now && (result || performance.now()-now<180)) play();
+        });
+        return false;
+      };
+    }
+    return local;
   }
 
   // Soft rounded sine voice using natural exponential decay (tau) routed through sfxBus.
@@ -285,6 +346,7 @@ export function createAudio(settings) {
   }
 
   function stopJingles() {
+    stopEffects();
     jingleToken++;
     clearTimeout(duckTimer);
     if (jingleSource) {
@@ -324,8 +386,8 @@ export function createAudio(settings) {
     else void loadBuffer(name, name + '.mp3').then(playBuf);
   }
 
-  return {
-    unlock,
+  const api = {
+    unlock, forGame, stopEffects,
     // Game-specific procedural samples share the volume, limiter and lifecycle of other SFX.
     generated(key, render, gain = 0.6, rate = 1) {
       if (!canPlaySfx()) return false;
@@ -507,4 +569,5 @@ export function createAudio(settings) {
     },
     stopJingles
   };
+  return api;
 }

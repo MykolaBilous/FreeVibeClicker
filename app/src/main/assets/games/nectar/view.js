@@ -68,7 +68,7 @@ function notice(ctx,text,width,height){
   ctx.fillText(text,x,y);
 }
 
-export function view({canvas,get,change,canInteract}){
+export function view({canvas,get,change,canInteract,sound}){
   let s,screen,slots,width,height,drawBottle;
   let selected,target,plan,message,motion,frame,previous,ending;
   const still=document.createElement('canvas');
@@ -228,7 +228,7 @@ export function view({canvas,get,change,canInteract}){
       if(open.length) message=opened;
       else if(effect==='match') message=sealed;
       motion={kind:'pour',from,to:index,n,before,open,duration:610+n*52,elapsed:0};
-      return change(effect);
+      return change(effect,open.length ? 'unlock' : effect);
     }
     if(!s.bottles[index].length || locked(s,index) || full(s.bottles[index])){
       message=locked(s,index) ? bud : full(s.bottles[index]) ? done : pick;
@@ -237,6 +237,7 @@ export function view({canvas,get,change,canInteract}){
     }
     selected=index;
     motion={kind:'lift',from:index,duration:135,elapsed:0};
+    sound('lift');
     sync();
   };
 

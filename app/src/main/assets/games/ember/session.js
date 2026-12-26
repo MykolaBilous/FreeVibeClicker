@@ -31,9 +31,12 @@ const warden=label('Здолай вартового з короною','Defeat t
 const dodge=label('Вогняна відповідь','Fire counter');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
+const spells={chain:'chain',frostRay:'chain',lance:'chain',frost:'chain',
+  nova:'nova',meteor:'nova',radiance:'nova',sweep:'nova',volley:'nova',blast:'nova'};
+const notices={arrival:'boss',phase:'boss',warden:'boss',skill:'match',victory:'match',blaze:'match',ward:'ward'};
 
 function view(options){
-  const {canvas,get,canInteract,change,update,campaign}=options;
+  const {canvas,get,canInteract,change,update,campaign,sound}=options;
   const t=translator(ember.resources);
   const refresh=bindCollection(options,t,showDialog);
   let linkLanguage=language;
@@ -43,6 +46,7 @@ function view(options){
   const dashControl=dashButton(canvas,t,triggerDash);
   const keys=new Set(),effects=[],events=[];
   let s,stick,frame,previous,balance,ending,marked,toast,until,lift;
+  let nextAttack,nextImpact;
   const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
   const inputX=()=>stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
   const inputY=()=>stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
@@ -121,7 +125,14 @@ function view(options){
       e.age+=s.tick-before;
       if(e.age>=e.life) effects.splice(i,1);
     }
+    // A single spell may strike dozens of enemies or pull in a trail of gems.
+    let notice,attack,impact;
     for(const e of events){
+      if(e.kind==='shot'){attack??='shot';continue;}
+      attack=spells[e.kind] ?? attack;
+      notice=notices[e.kind] ?? notice;
+      if(e.kind==='hit') impact??='hit';
+      if(e.kind==='xp') impact='xp';
       if(e.kind==='warden'){toast=warden;until=s.tick+115;continue;}
       if(e.kind==='arrival'){toast=bossNames[e.form];until=s.tick+125;continue;}
       if(e.kind==='victory'){toast=bossSlain;until=s.tick+106;}
@@ -139,9 +150,17 @@ function view(options){
     }
     if(effects.length>100) effects.splice(0,effects.length-100);
     const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
-    if(s.won || model.lost(s) || s.offer.length || earned) change(s.offer.length || earned?'match':undefined);
-    else if(s.hits!==hits || s.guard>guard && s.guard>10) change('arrowBump');
-    else if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
+    if(s.won || model.lost(s) || s.offer.length || earned) return change(s.offer.length || earned?'match':undefined);
+    if(s.hits!==hits || s.guard>guard && s.guard>10) return change('arrowBump',s.hits!==hits?'arrowBump':'ward');
+    if(notice) sound(notice);
+    else {
+      if(attack && s.tick>=nextAttack){
+        sound(attack);
+        nextAttack=s.tick+(attack==='shot'?3:8);
+      }
+      if(impact && s.tick>=nextImpact){sound(impact);nextImpact=s.tick+7;}
+    }
+    if(Math.floor(before/30)!==Math.floor(s.tick/30)) update();
     else animate();
   }
   function accept(index){
@@ -171,7 +190,7 @@ function view(options){
   function triggerDash(dx=inputX(),dy=inputY()){
     if(!s || !canInteract() || s.offer.length || marked) return;
     if(!s.moves) model.start(s,campaign.collection);
-    if(model.dash(s,dx,dy)) change('place');
+    if(model.dash(s,dx,dy)) change('place','dash');
   }
   function positionStick(){
     const rect=canvas.getBoundingClientRect();
@@ -237,6 +256,7 @@ function view(options){
       if(!s.moves && campaign.preferredMode!=='record' && !s.endless) s.random=freshSeed(s.random);
       marked=false;
       ending=balance=effects.length=until=0;
+      nextAttack=nextImpact=0;
       art.reset(s);
       if(!s.endless && get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
     },

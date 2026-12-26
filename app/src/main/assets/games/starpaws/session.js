@@ -19,6 +19,7 @@ const playable=s=>s?.generator===generator && !s.won && !s.lost && s.platforms?.
 
 export function createSession(context){
   const {storage,settings,audio,haptics}=context;
+  const sound=name=>audio?.[name]?.();
   const data=storage.read() ?? {completed:0,boards:{}};
   for(const s of [...Object.values(data.boards),data.free,data.recordRun?.board]) restore(s);
   const stars=campaignStars(data,score);
@@ -46,7 +47,7 @@ export function createSession(context){
     },
     hasMoves:()=>!!state.moves,
     hint(){
-      if(hint(state)) audio?.hint?.();
+      if(hint(state)) sound('hint');
     }
   });
   const {get,canInteract}=shell;
@@ -77,18 +78,13 @@ export function createSession(context){
     save();
   }
   function effect(name){
-    if(name==='bounce') {
-      if(state.y>0) audio?.place?.();
-      return;
-    }
-    if(settings.vibration) haptics.pulse(16);
-    if(name==='spring' || name==='trampoline' || name==='flight') audio?.timeBonus?.();
-    else if(name==='break') audio?.shift?.();
-    else audio?.match?.(state.charge+1);
+    if(name==='bounce' && state.y<=0) return;
+    if(name!=='bounce' && settings.vibration) haptics.pulse(16);
+    sound(name);
   }
   function pulse(){
     if(canInteract() && usePulse(state)){
-      audio?.arrowRelease?.(false);
+      sound('pulse');
       syncPulse();
     }
   }
@@ -110,7 +106,7 @@ export function createSession(context){
     if(lastHeight!==height(state)) syncHeight();
     if(pulseReady!==(state.pulse===0)) syncPulse();
     if(state.won || state.lost){
-      if(state.won) effect('finish');
+      if(state.won && settings.vibration) haptics.pulse(16);
       if(state.level){
         delete data.boards[state.level];
         if(state.won){

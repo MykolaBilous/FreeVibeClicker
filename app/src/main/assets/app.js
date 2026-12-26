@@ -20,7 +20,10 @@ const profile = createProfile(platform.storage, games);
 const winter=createWinter(platform.storage,profile,games);
 const refreshCatalog = bindCatalog(games, profile, launch,winter,audio);
 let active=null,loading=false,launchButton;
-const pause=createPauseController(()=>active?.setPaused(pause.paused));
+const pause=createPauseController(()=>{
+  if(pause.paused) audio.stopEffects();
+  active?.setPaused(pause.paused);
+});
 const root=get('session-root');
 function home() {
   if (active) {
@@ -69,7 +72,7 @@ async function launch(game, button) {
   try {
     const module = await game.load();
     active = module.createSession({
-      root, settings, audio, pause, exit: home,
+      root, settings, audio:audio.forGame(game.id), pause, exit: home,
       description: game.description,
       storage: scopedStorage(platform.storage, game.id),
       haptics: platform.haptics,

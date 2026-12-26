@@ -78,7 +78,8 @@ export function canvasSession(context, game) {
     reviewing=false;
     render();
   }
-  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update,campaign,save,
+  const sound = cue => audio?.[cue]?.();
+  const view = game.view({canvas,get:shell.get,canInteract:shell.canInteract,change,update,sound,campaign,save,
     canReview,finishReview});
   const observer = new ResizeObserver(()=>{
     if(!state) return;
@@ -120,9 +121,9 @@ export function canvasSession(context, game) {
     view.sync();
   }
 
-  function feedback(effect) {
+  function feedback(effect,cue=effect) {
     if (effect) {
-      audio?.[effect]?.();
+      if(cue) sound(cue);
       if (settings.vibration) haptics.pulse(effect==='match' ? 22 : 8);
     }
   }
@@ -130,11 +131,11 @@ export function canvasSession(context, game) {
   // Real-time collisions can arrive on adjacent frames. Keep the canvas live
   // and checkpoint bursts together. Pause, pagehide and results save immediately.
   let lastFeedback=-Infinity;
-  function update(effect) {
-    if(finished(state)) return change(effect);
+  function update(effect,cue) {
+    if(finished(state)) return change(effect,cue);
     const now=performance.now();
     if(effect && now-lastFeedback>=80){
-      feedback(effect);
+      feedback(effect,cue);
       lastFeedback=now;
     }
     if(scoringRun()){
@@ -153,8 +154,8 @@ export function canvasSession(context, game) {
     pendingSave??=setTimeout(save,1000);
   }
 
-  function change(effect) {
-    feedback(effect);
+  function change(effect,cue) {
+    feedback(effect,cue);
     reviewing=game.reviewWin && won(state);
     if (level && finished(state)) {
       if (won(state)) {

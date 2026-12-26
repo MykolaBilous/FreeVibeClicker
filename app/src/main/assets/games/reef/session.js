@@ -45,7 +45,7 @@ const controls=[
   ]}
 ];
 
-function view({canvas,canInteract,change,get}){
+function view({canvas,canInteract,change,get,sound}){
   let s,board,slots,width,height,armed,mark,message,timer,frame,motion,ending;
   const undo=get('reef-undo');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -249,9 +249,13 @@ function view({canvas,canInteract,change,get}){
     const tool=r=>hit({...r,h:slots.labelY+10-r.y});
     message=null;
     if(tool(slots.pearl)){
-      if(s.charge<model.pearl) message=charge;
-      else {armed=!armed;mark=null;}
-      return change(message ? 'arrowBump' : 'place');
+      if(s.charge<model.pearl){
+        message=charge;
+        return change('arrowBump');
+      }
+      armed=!armed;
+      mark=null;
+      return change('place',armed ? 'pickup' : 'place');
     }
     let action='draw', from=slots.stock;
     if(!tool(from)){
@@ -267,14 +271,19 @@ function view({canvas,canInteract,change,get}){
     }
     const previous=s.top, before=s.charge;
     const effect=model.play(s,action,armed);
-    if(effect){
-      reset();
-      const reward=before<model.pearl && s.charge===model.pearl;
-      if(reward) message=earned;
-      animate({from,previous,value:s.top,flip:action==='draw',reward});
-    }else if(action==='draw') message=empty;
-    else animate({bump:action});
-    change(effect ?? 'arrowBump');
+    if(!effect){
+      if(action==='draw') message=empty;
+      else animate({bump:action});
+      return change('arrowBump');
+    }
+    reset();
+    const reward=before<model.pearl && s.charge===model.pearl;
+    if(reward) message=earned;
+    animate({from,previous,value:s.top,flip:action==='draw',reward});
+    if(action==='draw') return change(effect,'draw');
+    // A matching card keeps an armed pearl. Only a wild play spends it.
+    if(s.charge<before) return change(effect,'pearlUse');
+    change(effect,reward ? 'pearlReady' : effect);
   };
   return {
     start(record){
@@ -282,7 +291,9 @@ function view({canvas,canInteract,change,get}){
       ending=board=null;
       reset();
       resize();
-      if(!board || s.moves || reduce.matches) return;
+      if(!board || s.moves) return;
+      sound('deal');
+      if(reduce.matches) return;
       const cards=[];
       for(let row=0;row<model.depth(s);row++){
         s.piles.forEach((pile,i)=>cards.push({value:pile[row],to:slots.stack(i,row),covered:row<pile.length-1}));

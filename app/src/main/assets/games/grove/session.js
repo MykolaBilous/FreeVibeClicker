@@ -149,10 +149,13 @@ function view({canvas,canInteract,change}) {
   function move(next) {
     bumped=model.blocked(s,s.pos,next);
     if(bumped){change('arrowBump');return;}
-    const old=s.pos;
+    const old=s.pos,phase=s.phase;
     const effect=model.step(s,next);
     if(s.pos===s.exit && !s.stars.length && !s.phase && !matchMedia('(prefers-reduced-motion: reduce)').matches) from=old;
-    if(effect){hint=[];change(effect);}
+    if(effect){
+      hint=[];
+      change(effect,phase===s.phase ? effect : s.phase ? 'night' : 'day');
+    }
   }
   canvas.onpointerdown=e=>{
     if(!canInteract() || !e.isPrimary) return;

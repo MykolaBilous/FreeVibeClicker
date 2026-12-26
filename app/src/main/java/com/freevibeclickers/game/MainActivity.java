@@ -149,6 +149,16 @@ public final class MainActivity extends Activity {
                     case "/audio/shelf-place.mp3":
                     case "/audio/victory.mp3":
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
+                    case "/audio/sfx-klondike.ogg":
+                    case "/audio/sfx-spider.ogg":
+                    case "/audio/sfx-freecell.ogg":
+                    case "/audio/sfx-reef.ogg":
+                    case "/audio/sfx-nectar.ogg":
+                    case "/audio/sfx-grove.ogg":
+                    case "/audio/sfx-orbit.ogg":
+                    case "/audio/sfx-starpaws.ogg":
+                    case "/audio/sfx-ember.ogg":
+                    case "/audio/sfx-skyfleet.ogg": mimeType = "audio/ogg"; break;
                     case "/tycoon/studio.css":
                     case "/winter/pass.css":
                     case "/games/ember/style.css":
@@ -174,6 +184,7 @@ public final class MainActivity extends Activity {
                     case "/tycoon/story.js":
                     case "/app.js":
                     case "/shared/audio.js":
+                    case "/shared/game-sounds.js":
                     case "/games/shop/art.js":
                     case "/games/shop/locales.js":
                     case "/games/shop/model.js":

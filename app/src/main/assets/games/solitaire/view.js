@@ -22,7 +22,7 @@ const count=label('Добір: {n}','Draw: {n}');
 const cells=label('Вільних комірок: {n}','Free cells: {n}');
 const suits=label('Мастей: {n}','Suits: {n}');
 
-export function view({canvas,canInteract,change,get}){
+export function view({canvas,canInteract,change,get,sound}){
   const t=translator(resources);
   const undoButton=get('cards-undo'), finish=get('cards-finish');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -129,14 +129,21 @@ export function view({canvas,canInteract,change,get}){
     motion={...plan,reverse,time:performance.now()};
   }
   function act(move){
+    const [from,to]=move, hidden=s.hidden[from];
+    const recycling=from===STOCK && !s.piles[STOCK].length;
     const before=!reduce.matches && position(s), drop=drag;
     clear();
     const effect=play(s,move);
     if(!effect){
-      message=move[0]===STOCK && s.id==='spider' ? blocked : invalid;
+      message=from===STOCK && s.id==='spider' ? blocked : invalid;
       return change('arrowBump');
     }
     if(before) animate(transition(before,s,board,[move],drop));
+    // A foundation or completed Spider run takes precedence over the draw or flip.
+    if(effect==='match') return change(effect);
+    if(from===STOCK) return change(effect,recycling ? 'recycle' : 'draw');
+    if(to>=CELL) return change(effect,'cell');
+    if(s.hidden[from]!==hidden) return change(effect,'flip');
     change(effect);
   }
 
@@ -154,7 +161,7 @@ export function view({canvas,canInteract,change,get}){
     const before=!reduce.matches && position(s);
     for(const move of auto) play(s,move);
     if(before) animate(transition(before,s,board,auto));
-    change('match');
+    change('match','finish');
   };
 
   function rejected(n,to){
@@ -181,6 +188,8 @@ export function view({canvas,canInteract,change,get}){
     else if(s.piles[i].length && i<HOME){
       message=s.piles[i].length-n<s.hidden[i] ? covered : s.id==='freecell' ? alternate : group;
     }
+    if(message) sound('arrowBump');
+    else if(selected) sound('pickup');
     draw();
   }
   canvas.onpointerdown=e=>{
@@ -205,6 +214,7 @@ export function view({canvas,canInteract,change,get}){
       const grip=selected?.i===i && n<=selected.n ? selected.n : n;
       message=mark=null;
       choose(i,grip);
+      sound('pickup');
     }
     const target=board.target(x,y,options);
     const n=options.get(target) ?? selected.n;
@@ -223,6 +233,7 @@ export function view({canvas,canInteract,change,get}){
     clear();
     if(drop && !reduce.matches) animate(transition(s,s,board,[[i,i,drop.n]],drop));
     message=reason;
+    if(reason) sound('arrowBump');
     draw();
   }
   canvas.onpointerup=e=>{
@@ -251,7 +262,9 @@ export function view({canvas,canInteract,change,get}){
       sprite??=cardArt(s.id);
       clear();
       resize();
-      if(board && !s.moves && !reduce.matches) animate(deal(s,board));
+      if(!board || s.moves) return;
+      sound('deal');
+      if(!reduce.matches) animate(deal(s,board));
     },
     resize,sync,status,
     endFrame(p){
