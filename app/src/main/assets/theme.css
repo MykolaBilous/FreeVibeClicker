@@ -13,6 +13,31 @@
   color: var(--green); background: #eef5e7; border-color: currentColor; box-shadow: inset 0 0 0 1px;
 }
 .theme-options label:has(:focus-visible) { outline: 3px solid #9973f5; outline-offset: 2px; }
+@media (max-height: 720px) {
+  #preferences .sheet-body:has(#ui-panel:not([hidden])) { padding-block: 10px 6px; }
+  #preferences #ui-panel h3 { font-size: 1rem; margin-bottom: 6px; }
+  .theme-options { margin-bottom: 12px; }
+  .theme-options label { padding: 8px 0; gap: 4px; }
+  #ui-panel .preference { min-height: 48px; padding: 8px 12px; gap: 8px; }
+  #ui-panel .preference + .preference { margin-top: 6px; }
+  #ui-panel small { line-height: 1.3; margin-top: 2px; }
+}
+@media (max-height: 600px) {
+  #ui-panel .preference { min-height: 44px; padding-block: 5px; }
+  .theme-options label { padding: 6px 0; }
+}
+@media (max-height: 540px) and (min-width: 540px) {
+  #ui-panel { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px; }
+  #preferences #ui-panel h3 { margin-bottom: 0; }
+  #ui-panel :is(#controls-location, [aria-labelledby=controls-location]) { grid-column: 1 / -1; }
+  .theme-options { margin: 0; gap: 5px; }
+  .theme-options label {
+    display: flex; align-items: center; justify-content: center; min-height: 44px;
+    font-size: .8rem; border-radius: 13px;
+  }
+  .theme-options .menu-icon { width: 17px; height: 17px; }
+  #ui-panel .preference { font-size: .93rem; }
+}
 
 /* Keep the board, its HUD and the studio scene on their original palette. */
 html[data-theme=dark] {
