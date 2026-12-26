@@ -4089,6 +4089,115 @@ test('Solitaire touch drags move whole runs without breaking single-card moves',
   assert.deepEqual(errors,[]);
 });
 
+test('FreeCell accepts single cards and runs anywhere down a legal lane and just below a cell',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,
+    viewport:{width:360,height:720},deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const key='free-vibe-clickers:game:freecell:v1';
+  const s=cards.rules('freecell').create(4,0,1);
+  // Level one has an empty column, a parked card and a two-card run here.
+  for(let j=0;j<46;j++) assert.ok(cards.play(s,cards.hint(s)));
+  assert.ok(cards.legal(s,[0,5,2]) && cards.legal(s,[cards.CELL,5,1]));
+  await page.addInitScript(({key,s})=>localStorage.setItem(key,JSON.stringify({
+    completed:0,boards:{1:s}
+  })),{key,s});
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-freecell');
+  await page.tap('#start-mode');
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+  const board=page.locator('#freecell-board');
+  for(const [width,height] of [[360,720],[640,320]]){
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{
+      const c=document.querySelector('#freecell-board');
+      return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
+    });
+    const b=await board.boundingBox(), table=cardLayout(s,b.width,b.height);
+    const point=(i,n=1)=>{
+      const r=table.rect(i,s.piles[i].length-n);
+      return [b.x+r.x+r.w/2,b.y+r.y+(n===1 ? r.h : r.step)/2];
+    };
+    const empty=[point(5)[0],b.y+b.height-45];
+    const cell=[point(cards.CELL+1)[0],b.y+table.top+table.h+7];
+    for(const [move,end] of [[[0,5,2],empty],[[cards.CELL,5,1],empty],[[0,cards.CELL+1,1],cell]]){
+      await page.mouse.move(...point(move[0],move[2]));
+      await page.mouse.down();
+      await page.mouse.move(...end,{steps:4});
+      await page.mouse.up();
+      assert.deepEqual((await read()).history.at(-1),move);
+      await page.click('#cards-undo');
+      assert.deepEqual(await read(),s);
+    }
+    await page.touchscreen.tap(...point(0,2));
+    await page.touchscreen.tap(...empty);
+    assert.deepEqual((await read()).history.at(-1),[0,5,2]);
+    await page.tap('#cards-undo');
+  }
+});
+
+test('All four card games animate the deal, a move and undo, then stop on the original board',async t=>{
+  const page=await browser.newPage({locale:'en-US',isMobile:true,hasTouch:true,viewport:{width:360,height:720},
+    reducedMotion:'no-preference'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/index.html');
+  const start=new Date('2026-04-06T13:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+2000));
+  for(const id of ['freecell','spider','klondike','reef']){
+    await page.tap('#play-'+id);
+    await page.tap('#start-mode');
+    const canvas=page.locator('#'+id+'-board');
+    const sample=async ms=>{
+      await page.clock.runFor(ms);
+      return canvas.evaluateHandle(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data);
+    };
+    // Ignore small antialiasing differences when Chrome switches rasterizers.
+    const difference=async (before,ms)=>{
+      await page.clock.runFor(ms);
+      const delta=await canvas.evaluate((el,previous)=>{
+        const pixels=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+        let changed=0;
+        for(let i=0;i<pixels.length;i++){
+          if(Math.abs(previous[i]-pixels[i])>32) changed++;
+        }
+        return changed;
+      },before);
+      await before.dispose();
+      return delta;
+    };
+    const changing=async action=>{
+      assert.ok(await difference(await sample(80),96)>200,id+' '+action);
+    };
+    await changing('deal');
+    const initial=await sample(1050);
+    const key='free-vibe-clickers:game:'+id+':v1';
+    const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+    const s=await read();
+    if(id==='reef') await tapReef(page,s,'draw');
+    else{
+      const b=await canvas.boundingBox(), board=cardLayout(s,b.width,b.height);
+      for(const i of id==='freecell' ? [6,cards.CELL] : [cards.STOCK]){
+        const r=board.rect(i);
+        await page.touchscreen.tap(b.x+r.x+r.w/2,b.y+r.y+r.h/2);
+      }
+    }
+    assert.equal((await read()).moves,1);
+    await changing('move');
+    await page.clock.runFor(600);
+    await page.tap(id==='reef' ? '#reef-undo' : '#cards-undo');
+    assert.deepEqual(await read(),s);
+    await changing('undo');
+    assert.ok(await difference(initial,600)<200,id+' returns to its initial layout');
+    await page.tap('#pause');
+    await page.tap('#leave');
+  }
+  assert.deepEqual(errors,[]);
+});
+
 test('Klondike shows three waste cards from level one, in records and by default in the builder',async t=>{
   const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,
     viewport:{width:360,height:720},deviceScaleFactor:2,reducedMotion:'reduce'});

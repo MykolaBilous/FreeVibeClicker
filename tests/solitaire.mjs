@@ -202,6 +202,18 @@ for(const taken of [1,2]){
   assert.ok(legal(s,[0,1,5]));
   s.piles[2]=[];
   assert.ok(legal(s,[0,1,6]));
+  s.piles[3]=[19]; // red seven accepts the entire six-card run
+  assert.equal(touchMoves(s,0,3).get(3),6,'A grip in the middle can move the full run');
+  assert.equal(touchMoves(s,0,3).get(1),3,'A blank lane respects the chosen length');
+  assert.ok(!touchMoves(s,0,3).has(CELL),'A grip on a run never moves just one card');
+  for(const [w,h] of [[318,377],[428,314]]){
+    const board=layout(s,w,h), options=touchMoves(s,0,3);
+    const lane=i=>board.x(i)+board.w/2;
+    assert.equal(board.target(lane(1),h-40,options),1);
+    assert.equal(board.target(lane(3),h-40,options),3);
+    assert.equal(board.target(lane(0),h-40,options),undefined);
+    assert.equal(board.target(lane(0),board.top+board.h+6,touchMoves(s,0,1)),CELL);
+  }
   assert.ok(!legal(s,[0,CELL,2]));
   assert.ok(play(s,[0,CELL,1]));
   assert.ok(!legal(s,[0,CELL,1]));

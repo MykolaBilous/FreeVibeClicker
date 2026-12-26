@@ -46,7 +46,21 @@ export function layout(s,width,height){
       return {i,n};
     }
   }
-  return {slots,rect,hit,x,w,h,top,y,width,height,wasteStart};
+  // A finger can be below the lifted card. Allow the rest of a legal
+  // column as a landing zone, including a completely empty lane.
+  function target(px,py,options){
+    const direct=hit(px,py,true)?.i;
+    if(direct!=null && options.has(direct)) return direct;
+    const col=Math.round((px-left-w/2)/(w+gap));
+    if(col<0 || col>=cols || py<0 || py>height || Math.abs(px-x(col)-w/2)>w*.7) return;
+    if(py>=y-4) return options.has(col) ? col : undefined;
+    for(const i of options.keys()){
+      const r=slots[i];
+      if(i>=HOME && Math.abs(px-r.x-w/2)<=w*.55 && py<=top+1.6*h) return i;
+    }
+    if(py>=y-h*.28 && options.has(col)) return col;
+  }
+  return {slots,rect,hit,target,x,w,h,top,y,width,height,wasteStart};
 }
 
 export function box(ctx,x,y,w,h,r,fill,line,weight=1){
@@ -151,6 +165,13 @@ export function cardArt(id){
     cache.set(key,canvas);
     return canvas;
   };
+}
+
+export function paintCard(ctx,sprite,value,{x,y,w,h},step=h,edge=false){
+  const image=sprite(value,edge);
+  // Keep the index visible in tightly packed landscape columns.
+  if(value!=='back' && step<h*.35) ctx.drawImage(image,0,0,200,96,x,y,w,step+1);
+  else ctx.drawImage(image,x,y,edge ? w/2 : w,h);
 }
 
 export function background(ctx,s,board,sprite){

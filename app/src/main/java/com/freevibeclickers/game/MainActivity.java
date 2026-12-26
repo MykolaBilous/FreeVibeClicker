@@ -181,6 +181,7 @@ public final class MainActivity extends Activity {
                     case "/games/shop/session.js":
                     case "/shared/scene.js":
                     case "/shared/canvas-session.js":
+                    case "/shared/card-motion.js":
                     case "/games/ember/art.js":
                     case "/games/ember/catalog.js":
                     case "/games/ember/fusion.js":
@@ -228,6 +229,7 @@ public final class MainActivity extends Activity {
                     case "/games/solitaire/catalog.js":
                     case "/games/solitaire/deals.js":
                     case "/games/solitaire/model.js":
+                    case "/games/solitaire/motion.js":
                     case "/games/solitaire/session.js":
                     case "/games/solitaire/view.js":
                     case "/games/sudoku/art.js":

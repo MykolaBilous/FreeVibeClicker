@@ -1,4 +1,5 @@
 import {canvasSession,fit,bitmap} from '../../shared/canvas-session.js';
+import {fly,openingDeal} from '../../shared/card-motion.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {translator} from '../../shared/locale.js';
@@ -61,6 +62,7 @@ function view({canvas,canInteract,change,get}){
     return '';
   }
   function resize(){
+    if(board && width===canvas.clientWidth && height===canvas.clientHeight) return;
     width=canvas.clientWidth;
     height=canvas.clientHeight;
     if(!width || !height) return;
@@ -92,7 +94,7 @@ function view({canvas,canInteract,change,get}){
     const {stock:deck,top,pearl:bonus,labelY,statusY}=slots;
     const ready=s.charge===model.pearl;
     const blocked=!model.hasMatch(s);
-    const p=motion ? Math.min(1,ending==null ? (performance.now()-motion.start)/210 : ending*3) : 1;
+    const p=motion ? Math.min(1,ending==null ? (performance.now()-motion.start)/motion.duration : ending*3) : 1;
     const cleared=ending!=null && !model.lost(s);
     const shake=i=>motion?.bump===i ? Math.sin(4*Math.PI*p)*(1-p)*6 : 0;
     ctx.clearRect(0,0,width,height);
@@ -106,13 +108,15 @@ function view({canvas,canInteract,change,get}){
     }
     s.piles.forEach((pile,i)=>{
       const front=slots.stack(i);
-      if(!pile.length){
-        box(ctx,front.x,front.y,front.w,front.h,front.w*.1,'#03212c44','#ffebae61');
+      const count=pile.length-Number(motion?.returnTo===i);
+      if(!count || motion?.deal){
+        const r=slots.stack(i,0);
+        box(ctx,r.x,r.y,r.w,r.h,r.w*.1,'#03212c44','#ffebae61');
         return;
       }
       ctx.save();
       ctx.translate(shake(i),0);
-      pile.forEach((rank,row)=>card(rank,slots.stack(i,row),row<pile.length-1));
+      for(let row=0;row<count;row++) card(pile[row],slots.stack(i,row),row<count-1);
       if(mark===i || armed && mark===null) outline(front,'#77ffe1');
       if(mark===i){
         const r=front.w*.17,x=front.x+front.w-r,y=front.y+r;
@@ -122,12 +126,13 @@ function view({canvas,canInteract,change,get}){
       ctx.restore();
     });
 
-    if(s.stock.length){
-      for(let i=Math.min(3,s.stock.length-1);i>0;i--){
+    const left=s.stock.length-Number(motion?.returnTo==='draw');
+    if(left){
+      for(let i=Math.min(3,left-1);i>0;i--){
         box(ctx,deck.x,deck.y+i*2,deck.w,deck.h,deck.w*.1,'#013439','#e7c880');
       }
       card('stock',deck);
-      caption(ctx,s.stock.length,deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35);
+      caption(ctx,left,deck.x+deck.w/2,deck.y+deck.h/2,deck.w*.35);
       if(!cleared && (mark==='draw' || blocked && !ready)) outline(deck,'#77ffe1');
     }else{
       box(ctx,deck.x,deck.y,deck.w,deck.h,8,'#002c39a6','#ecdbac85');
@@ -184,16 +189,14 @@ function view({canvas,canInteract,change,get}){
       ctx.translate(-width/2,-top.y-top.h);
     }
     outline(top,ripple ? '#ffdc67' : '#a1ffec');
-    card(motion?.from ? motion.previous : s.top,top);
-    if(motion?.from){
-      const {from}=motion;
-      const ease=1-(1-p)**3;
-      const lerp=(a,b)=>a+(b-a)*ease;
-      const w=lerp(from.w,top.w),h=lerp(from.h,top.h);
-      const flip=motion.flip ? Math.abs(Math.cos(p*Math.PI)) : 1;
-      card(motion.flip && p<.5 ? 'stock' : s.top,{
-        x:lerp(from.x,top.x)+w*(1-flip)/2,y:lerp(from.y,top.y)-Math.sin(p*Math.PI)*14,w:w*flip,h
-      });
+    if(motion?.deal){
+      motion.deal.draw(ctx,p*motion.duration,sprite,({value,to,covered})=>card(value,to,covered));
+    }else{
+      card(motion?.previous ?? s.top,top);
+      if(motion?.from){
+        const {from,returnTo,flip,value}=motion;
+        fly(ctx,sprite(value),from,top,returnTo!=null ? 1-p : p,flip ? sprite('stock') : null);
+      }
     }
     ctx.restore();
   }
@@ -202,7 +205,7 @@ function view({canvas,canInteract,change,get}){
     motion=null;
   }
   function tick(){
-    if(performance.now()-motion.start>=210) motion=null;
+    if(reduce.matches || performance.now()-motion.start>=motion.duration) motion=null;
     draw();
     if(motion) frame=requestAnimationFrame(tick);
   }
@@ -220,7 +223,7 @@ function view({canvas,canInteract,change,get}){
   function animate(values){
     stopMotion();
     if(!reduce.matches){
-      motion={...values,start:performance.now()};
+      motion={duration:values.deal?.duration ?? 255,...values,start:performance.now()};
       frame=requestAnimationFrame(tick);
     }
   }
@@ -230,12 +233,17 @@ function view({canvas,canInteract,change,get}){
     stopMotion();
   }
   undo.onclick=()=>{
-    if(!canInteract()) return;
+    if(!canInteract() || !s.moves) return;
     reset();
-    change(model.undo(s));
+    const {action}=s.history.at(-1), value=s.top;
+    const effect=model.undo(s);
+    const flip=action==='draw';
+    animate({from:flip ? slots.stock : slots.stack(action),flip,value,returnTo:action});
+    change(effect);
   };
   canvas.onpointerdown=e=>{
     if(!canInteract() || !e.isPrimary || !board) return;
+    if(motion){stopMotion();draw();}
     const [x,y]=board.point(e);
     const hit=r=>x>=r.x-2 && x<=r.x+r.w+2 && y>=r.y-2 && y<=r.y+r.h+2;
     const tool=r=>hit({...r,h:slots.labelY+10-r.y});
@@ -263,13 +271,25 @@ function view({canvas,canInteract,change,get}){
       reset();
       const reward=before<model.pearl && s.charge===model.pearl;
       if(reward) message=earned;
-      animate({from,previous,flip:action==='draw',reward});
+      animate({from,previous,value:s.top,flip:action==='draw',reward});
     }else if(action==='draw') message=empty;
     else animate({bump:action});
     change(effect ?? 'arrowBump');
   };
   return {
-    start(record){s=record;ending=null;reset();resize();},resize,sync,status,
+    start(record){
+      s=record;
+      ending=board=null;
+      reset();
+      resize();
+      if(!board || s.moves || reduce.matches) return;
+      const cards=[];
+      for(let row=0;row<model.depth(s);row++){
+        s.piles.forEach((pile,i)=>cards.push({value:pile[row],to:slots.stack(i,row),covered:row<pile.length-1}));
+      }
+      cards.push({value:s.top,to:slots.top});
+      animate({deal:openingDeal(cards,slots.stock,'stock')});
+    },resize,sync,status,
     endFrame(progress){
       ending=progress;
       if(progress>=1/3) motion=null;

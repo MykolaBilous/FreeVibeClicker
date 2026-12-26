@@ -43,6 +43,8 @@ function guide(id){
     {label:'Ходи',example:[example,spider ? label('Перенеси 7 і 6 однієї масті на 8.','Move a suited 7 and 6 onto an 8.') :
       label('Перенеси червону 7 разом із чорною 6 на чорну 8.','Move the red 7 and black 6 together onto the black 8.')],rows:[
       [actionIcons.tap,label('Перенесення','Moving cards'),
+        free ? label('Перетягни карту або торкнися її й підсвіченого місця. Для ряду гра підбере довжину за ціллю. У порожній стовпчик тягни за першу карту ряду.',
+          'Drag a card or tap it and a highlighted destination. The run adjusts to fit the target. For an empty column, grab the first card of the run.') :
         label('Перетягни першу карту ряду або торкнися її, а потім цілі. Якщо взятися за нижню карту, гра підбере довжину ряду для вибраного місця.',
           'Drag the first card of a run, or tap it and then its destination. If you grab the bottom card, the game picks the run that fits the target.')],
       [card('8',0),label('Стовпчики','Columns'),rule],

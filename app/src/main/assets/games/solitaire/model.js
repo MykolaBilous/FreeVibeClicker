@@ -177,11 +177,13 @@ export function targets(s,from,n){
 }
 
 // A grip on the bottom card may also mean a run ending in that card.
+// FreeCell can have very narrow exposed strips. Include longer legal
+// runs containing the touched card without ever dropping part of a grip.
 // A nonempty column accepts at most one rank. If several lengths fit
 // (empty Spider or FreeCell column), keep the explicitly touched length.
 export function touchMoves(s,from,n){
   const choices=new Map();
-  const max=n===1 ? movable(s,from) : n;
+  const max=n===1 || s.id==='freecell' ? movable(s,from) : n;
   for(let count=n;count<=max;count++){
     for(const to of targets(s,from,count)){
       if(!choices.has(to)) choices.set(to,count);
