@@ -4629,6 +4629,46 @@ test('Jigsaw draws all 42 vector scenes directly at full size and at 20×',async
   for(const [colors,closeUp] of scenes) assert.ok(colors>100 && closeUp>0);
 });
 
+test('Jigsaw keeps painted strokes aligned between a loose piece and the 20× view in all 42 pictures',async t=>{
+  const page=await browser.newPage();
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  const errors=await page.evaluate(async()=>{
+    const {painting}=await import('./games/jigsaw/painting.js');
+    const {pictures}=await import('./games/jigsaw/art.js');
+    const image=new Image(),canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const errors=[];
+    for(const {url,columns,col,row} of pictures){
+      if(image.getAttribute('src')!==url){
+        image.src=url;
+        await image.decode();
+      }
+      const w=image.naturalWidth/columns,h=image.naturalHeight/2;
+      const scene=painting(image,col*w+4,row*h+4,w-8,h-8,50);
+      function crop(left,top,span){
+        canvas.width=canvas.height=span*100;
+        ctx.setTransform(100,0,0,100,-left*100,-top*100);
+        scene.draw(ctx,left,top,span);
+        return ctx.getImageData((24-left)*100,(24-top)*100,100,100).data;
+      }
+      const board=crop(23,23,2.5);
+      crop(47.5,0,2.5); // Reuse the buffers at a distant edge before cutting the piece.
+      const piece=crop(23.75,23.75,1.5);
+      let error=0;
+      for(let i=0;i<board.length;i++){
+        if(i%4===3 && (!piece[i] || !board[i])) throw Error('Unpainted region in '+url);
+        error+=Math.abs(board[i]-piece[i]);
+      }
+      errors.push(error/board.length);
+      scene.dispose();
+    }
+    return errors;
+  });
+  assert.equal(errors.length,42);
+  assert.ok(Math.max(...errors)<2,'Painted details should line up within antialiasing tolerance');
+});
+
 test('Jigsaw rotates selected and mouse-dragged pieces with R on desktop',async t=>{
   const {page,read,launch,board}=await jigsawGame(t,'uk-UA',{width:1280,height:800},false);
   await launch();
@@ -4785,7 +4825,7 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   await ready();
   const start=await free();
   assert.equal(start.picture,41);
-  assert.equal(start.options.style,'vector');
+  assert.equal(start.options.style,'painting');
   assert.equal(start.size,50);
   assert.equal(start.tray.length,2500);
   assert.equal(new Set(start.turns).size,4);
@@ -4840,7 +4880,7 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
     await ready();
     assert.deepEqual(await camera(),focused);
     assert.deepEqual(await free(),expected);
-    for(const name of ['vector','original','glass']){
+    for(const name of ['painting','vector','original','glass']){
       assert.equal(await page.getAttribute('#jigsaw-'+name,'aria-pressed'),String(name===style));
     }
     // Measure fine edges inside the same magnified crop. Antialiasing can
@@ -4856,15 +4896,18 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
     });
   };
   await page.tap('#jigsaw-preview');
-  const vector=await preview('vector',partial);
+  const painted=await preview('painting',partial);
   await page.tap('#jigsaw-original');
   const original=await preview('original',{...partial,style:'original'});
+  assert.ok(painted>original,'Painted should sharpen the fine edges in the original scene');
   await page.tap('#jigsaw-glass');
   const glass=await preview('glass',{...partial,style:'glass'});
   assert.ok(glass>original*2,'Zoomed glass should have sharper edges than the original');
   await page.tap('#jigsaw-vector');
-  const restored={...partial,style:'vector'};
-  assert.ok(Math.abs(await preview('vector',restored)-vector)<Math.max(1,vector*.05));
+  await preview('vector',{...partial,style:'vector'});
+  await page.tap('#jigsaw-painting');
+  const restored={...partial,style:'painting'};
+  assert.ok(Math.abs(await preview('painting',restored)-painted)<painted*.05);
   await page.tap('#jigsaw-preview');
   assert.deepEqual(await camera(),focused);
   await page.tap('#jigsaw-fit');

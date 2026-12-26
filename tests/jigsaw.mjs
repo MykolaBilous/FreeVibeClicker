@@ -18,7 +18,9 @@ function checkCut(size,seed){
 assert.deepEqual(game.range.open,Array.from({length:48},(_,i)=>i+3));
 assert.deepEqual(game.range.record,[3,4,5,6,7,8,9,10]);
 assert.equal(game.styleOf(game.create(15,0,25)),'original');
-assert.equal(game.styleOf(game.create(16,0,26)),'vector');
+assert.equal(game.styleOf(game.create(16,0,26)),'painting');
+assert.equal(game.styleOf({size:16}),'vector'); // earlier campaign save
+assert.equal(game.styleOf(game.create(50,0,undefined,{style:'vector'})),'vector');
 assert.equal(game.styleOf({size:50,glazed:true}),'glass');
 assert.equal(game.styleOf({size:50,glazed:false}),'original');
 const drawn=game.create(8,0,undefined,{style:'vector'});

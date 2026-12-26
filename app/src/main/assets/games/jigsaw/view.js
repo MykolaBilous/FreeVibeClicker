@@ -11,7 +11,7 @@ export function view({canvas,get,canInteract,change}){
   const ctx=canvas.getContext('2d');
   const images=new Map();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  const styles=['vector','original','glass'];
+  const styles=['painting','vector','original','glass'];
   const tools={};
   for(const key of ['preview','rotate','zone','all','remaining','in','out','fit',
     'picker','note','measure','smaller','bigger','apply','cancel','styles',...styles]) tools[key]=get('jigsaw-'+key);

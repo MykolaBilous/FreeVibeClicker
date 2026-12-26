@@ -46,6 +46,7 @@ export function create(size,seed,level,options){
   const turns=tray.map(()=>level===1 ? 0 : random(4));
   const picture=level ? (level-1)%pictures.length : options?.picture ?? random(pictures.length);
   const board={size,seed,generator,picture,tray,turns,zone:null,moves:0,mistakes:0,hints:0};
+  if(size>=16 && !options?.style) board.style='painting';
   if(options) board.options=options;
   return board;
 }
@@ -149,7 +150,7 @@ export function canResume(s){
   const remaining=new Set(s.tray);
   return valid(s.seed) && s.seed<=0xffffffff && valid(s.picture) && s.picture<pictures.length &&
     (s.options?.picture===undefined || s.options.picture===s.picture) &&
-    ['original','glass','vector'].includes(styleOf(s)) &&
+    ['original','glass','vector','painting'].includes(styleOf(s)) &&
     remaining.size===s.tray.length && s.tray.every(id=>valid(id) && id<count) &&
     Array.isArray(s.turns) && s.turns.length===count &&
     s.turns.every((turn,id)=>turn===0 || (valid(turn) && turn<=3 && remaining.has(id))) &&

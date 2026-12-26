@@ -63,7 +63,7 @@
 
 #jigsaw-styles { gap:9px; text-align:center; }
 #jigsaw-styles > div {
-  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; width:min(96%,430px);
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; width:min(96%,480px);
 }
 #jigsaw-styles button {
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
@@ -77,21 +77,25 @@
 #jigsaw-styles small { font-size:.8rem; line-height:1.25; color:#d2f6e9; }
 #jigsaw-styles.side > div { grid-template-columns:1fr; width:min(90%,152px); }
 #jigsaw-styles.side button { min-height:58px; }
-#jigsaw-styles.side small { max-width:148px; padding-inline:3px; }
-@media (max-height:620px) and (orientation:portrait) {
+#jigsaw-styles.side small { max-width:min(100%,148px); padding-inline:3px; overflow-wrap:anywhere; }
+@media (max-height:620px) {
   #jigsaw-styles { gap:5px; }
+  #jigsaw-styles > div { gap:4px; }
   #jigsaw-styles button { min-height:44px; font-size:.74rem; }
+  #jigsaw-styles.side button { min-height:50px; }
   #jigsaw-styles .menu-icon { width:20px; height:20px; }
 }
 
 #jigsaw-format {
-  display:grid; grid-template-columns:repeat(3,1fr); gap:4px;
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
   border:0; margin:12px 0 0; min-width:0; padding:6px 0 0;
 }
 #jigsaw-format span {
-  display:grid; place-items:center; min-height:44px; border-radius:12px;
-  background:#f0ecfd; color:#513588; font-size:.8rem; text-align:center;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  min-height:48px; height:100%; padding:4px; border-radius:12px;
+  background:#f0ecfd; color:#513588; font-size:.78rem; line-height:1.15; text-align:center;
 }
+#jigsaw-format .menu-icon { width:20px; height:20px; }
 #jigsaw-format :checked + span { background:#274838; color:white; }
 #jigsaw-pictures {
   display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px;
@@ -120,6 +124,8 @@
 #launch:has(#jigsaw-pictures) .field-row { order:-1; }
 #launch:has(#jigsaw-pictures) #jigsaw-pictures { margin-top:12px; }
 @media (max-width:370px) {
+  #jigsaw-format { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #jigsaw-format span { flex-direction:row; gap:6px; min-height:44px; }
   #jigsaw-area ~ .game-topbar .task-title { font-size:.67rem; }
   #jigsaw-area ~ .game-footer button { font-size:.63rem; }
   #jigsaw-area ~ .game-footer .game-footer-actions { gap:5px; }

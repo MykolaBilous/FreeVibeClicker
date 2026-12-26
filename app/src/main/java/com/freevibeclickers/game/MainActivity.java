@@ -239,6 +239,7 @@ public final class MainActivity extends Activity {
                     case "/games/jigsaw/animals.js":
                     case "/games/jigsaw/illustration.js":
                     case "/games/jigsaw/ocean.js":
+                    case "/games/jigsaw/painting.js":
                     case "/games/jigsaw/places.js":
                     case "/games/jigsaw/scenery.js":
                     case "/games/jigsaw/storybook.js":

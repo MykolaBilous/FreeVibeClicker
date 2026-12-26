@@ -9,6 +9,7 @@ import {view} from './view.js';
 
 const piece='M3 5h6a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H3v-5a3 3 0 1 0 0-6Z';
 const preview=menuIcon('M3 5h18v14H3ZM3 16l6-6 6 6 3-3 3 3M16 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0');
+const painting=menuIcon('M9 13C12 8 18 2 20 2a2 2 0 0 1 2 2c0 2-6 8-11 11M12 9l3 3M2 21c4-1 1-7 6-8a3.5 3.5 0 0 1 3 6c-2 2-6 3-9 2Z');
 const vector=menuIcon('M3 21 6 9 15 4 20 9 15 18 3 21ZM3 21 10 14M9 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 4l2-2 5 5-2 2');
 const glass=`<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
   <rect x="2" y="2" width="20" height="20" rx="4" fill="#6ee7dc"/>
@@ -57,8 +58,10 @@ const controls=[
   {label:'Поради',rows:[
     [preview,'Зразок',label('Подивись на цілу картинку. Торкнися поля, щоб повернутися. Це не впливає на зірки.',
       'See the complete picture. Tap the board to return. This costs no stars.')],
-    [vector,'Стиль картинки',label('У «Зразку» вибери «Вектор» для чітких контурів при наближенні, «Оригінал» для класичної ілюстрації або «Вітраж» для орнаментів. Складені деталі залишаться на місці.',
-      'In Preview, choose Vector for sharp lines at any zoom, Original for the classic painting or Stained glass for decorative patterns. Fitted pieces stay in place.')],
+    [painting,'Живопис',label('Наблизь картинку, щоб роздивитися мазки пензля. Вони зберігають чіткість навіть на найдрібніших деталях.',
+      'Zoom in to see the brushstrokes. They stay sharp even on the smallest pieces.')],
+    [vector,'Стиль картинки',label('У «Зразку» можна змінити «Живопис» на «Вектор» із чіткими контурами, класичний «Оригінал» або «Вітраж» з орнаментами. Складені деталі залишаться на місці.',
+      'In Preview, switch from Painted to the bold outlines of Vector, the classic Original or the patterns of Stained glass. Fitted pieces stay in place.')],
     [actionIcons.hint,'Підказка',label('Лампочка підсвітить місце для вибраної деталі або першої в лотку.',
       'The bulb highlights the spot for the selected piece or the first one in the tray.')],
     [actionIcons.stars,'Три зірки',label('Склади без підказок. До 8×8 грай без помилок. Від 9×9 можна помилитися раз на кожні 50 деталей.',
@@ -69,6 +72,10 @@ const controls=[
   ]}
 ];
 
+const styles=[
+  ['painting','Живопис',painting],['vector','Вектор',vector],
+  ['original','Оригінал',preview],['glass','Вітраж',glass]
+];
 const actions=`
   <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false" aria-controls="jigsaw-styles">${preview}<span>Зразок</span></button>
   <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°" aria-keyshortcuts="R" title="90° (R)">${turn}<span>90°</span></button>
@@ -79,9 +86,7 @@ const actions=`
   <button type="button" id="jigsaw-in" aria-label="Наблизити">${plus}</button>
   <div id="jigsaw-styles" hidden>
     <div role="group" aria-label="Стиль картинки">
-      <button type="button" id="jigsaw-vector" aria-pressed="false">${vector}<span>Вектор</span></button>
-      <button type="button" id="jigsaw-original" aria-pressed="false">${preview}<span>Оригінал</span></button>
-      <button type="button" id="jigsaw-glass" aria-pressed="false">${glass}<span>Вітраж</span></button>
+      ${styles.map(([name,title,icon])=>`<button type="button" id="jigsaw-${name}" aria-pressed="false">${icon}<span>${title}</span></button>`).join('')}
     </div>
     <small>Торкнися поля, щоб повернутися.</small>
   </div>
@@ -97,15 +102,13 @@ const actions=`
   </div>`;
 
 const gallery=`<fieldset id="jigsaw-format"><legend>Стиль картинки</legend>
-  <label><input type="radio" name="artwork" value="vector" checked><span>Вектор</span></label>
-  <label><input type="radio" name="artwork" value="original"><span>Оригінал</span></label>
-  <label><input type="radio" name="artwork" value="glass"><span>Вітраж</span></label>
+  ${styles.map(([name,title,icon])=>`<label><input type="radio" name="artwork" value="${name}"${name==='painting'?' checked':''}><span>${icon}${title}</span></label>`).join('')}
 </fieldset>
 <fieldset id="jigsaw-pictures"><legend>Картинка</legend>
   <label><input type="radio" name="picture" value="" aria-label="Навмання" checked><span>${actionIcons.swap}</span></label>
   ${pictures.map(({url,columns,col,row},i)=>`<label>
     <input type="radio" name="picture" id="jigsaw-image-${i}" value="${i}" aria-label="${titles[i]}">
-    <span style="--art:url(${url});--size:${columns*100}% 200%;--pos:${col*100/(columns-1)}% ${row*100}%;--thumb:${i%7*100/6}% ${Math.floor(i/7)*20}%"></span>
+    <span style="--art:url('${new URL('../../'+url,import.meta.url)}');--size:${columns*100}% 200%;--pos:${col*100/(columns-1)}% ${row*100}%;--thumb:${i%7*100/6}% ${Math.floor(i/7)*20}%"></span>
   </label>`).join('')}</fieldset>`;
 
 export const createSession=context=>canvasSession(context,{

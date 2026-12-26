@@ -1,6 +1,7 @@
 import {pictures} from './art.js';
 import {glass} from './glass.js';
 import {vector} from './vector.js';
+import {painting} from './painting.js';
 
 // Trace clockwise in cell units, centered on the destination square. The
 // adjacent piece traces the same curve in reverse with the opposite sign.
@@ -56,6 +57,7 @@ export function renderer(image,state,grid,edges,scale,style){
   const w=image ? image.naturalWidth/columns : 0,h=image ? image.naturalHeight/2 : 0;
   const sx=col*w+4,sy=row*h+4,cw=(w-8)/n,ch=(h-8)/n;
   const artwork=style==='vector' ? vector(state.picture,n) :
+    style==='painting' ? painting(image,sx,sy,w-8,h-8,n) :
     style==='glass' ? glass(image,state.picture,n) : null;
   const loose=new Uint8Array(n*n);
   for(const id of state.tray) loose[id]=1;
