@@ -4631,6 +4631,7 @@ test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap
   assert.equal(start.tray.length,9);
   await page.tap('#jigsaw-preview');
   assert.equal(await page.getAttribute('#jigsaw-preview','aria-pressed'),'true');
+  assert.equal(await page.getAttribute('#jigsaw-original','aria-pressed'),'true');
   await page.tap('#jigsaw-preview');
   assert.equal(await page.getAttribute('#jigsaw-preview','aria-pressed'),'false');
   assert.deepEqual((await read()).boards[1],start);
@@ -4793,6 +4794,34 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   const partial=await free();
   assert.equal(partial.turns[first],0);
   assert.deepEqual(partial.tray,start.tray.filter(id=>id!==first));
+
+  const preview=async (glazed,expected)=>{
+    assert.deepEqual(await camera(),focused);
+    assert.deepEqual(await free(),expected);
+    assert.equal(await page.getAttribute('#jigsaw-glass','aria-pressed'),String(glazed));
+    assert.equal(await page.getAttribute('#jigsaw-original','aria-pressed'),String(!glazed));
+    // Measure fine edges inside the same magnified crop. Antialiasing can
+    // vary by a few pixels when Chrome recreates the canvas backing store.
+    return page.locator('#jigsaw-board').evaluate(canvas=>{
+      const {width,height}=canvas;
+      const {data}=canvas.getContext('2d').getImageData(width/4,height/6,width/2,height/3);
+      let contrast=0;
+      for(let i=4;i<data.length-4;i+=4){
+        contrast+=Math.abs(2*data[i+1]-data[i-3]-data[i+5]);
+      }
+      return contrast;
+    });
+  };
+  await page.tap('#jigsaw-preview');
+  const glass=await preview(true,partial);
+  await page.tap('#jigsaw-original');
+  const original=await preview(false,{...partial,glazed:false});
+  assert.ok(glass>original*2,'Zoomed glass should have sharper edges than the original');
+  await page.tap('#jigsaw-glass');
+  const restored={...partial,glazed:true};
+  assert.ok(Math.abs(await preview(true,restored)-glass)<glass*.05,'Switching back should restore the glass detail');
+  await page.tap('#jigsaw-preview');
+  assert.deepEqual(await camera(),focused);
   await page.tap('#jigsaw-fit');
   assert.equal((await camera()).zoom,1);
   assert.deepEqual((await free()).zone,corner.zone);
@@ -4802,7 +4831,7 @@ test('Jigsaw lets a phone zoom, pan and work on empty squares of a 2500-piece pi
   await page.tap('#play-jigsaw');
   await page.tap('#resume-free');
   await ready();
-  assert.deepEqual(await free(),partial);
+  assert.deepEqual(await free(),restored);
   await page.tap('#jigsaw-all');
   assert.equal((await free()).zone,null);
   if((await camera()).zoom>1) await page.tap('#jigsaw-fit');

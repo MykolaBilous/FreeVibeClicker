@@ -9,6 +9,14 @@ import {view} from './view.js';
 
 const piece='M3 5h6a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H3v-5a3 3 0 1 0 0-6Z';
 const preview=menuIcon('M3 5h18v14H3ZM3 16l6-6 6 6 3-3 3 3M16 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0');
+const glass=`<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <rect x="2" y="2" width="20" height="20" rx="4" fill="#6ee7dc"/>
+  <g stroke="#183d54" stroke-width="1.4">
+    <path d="M12 2h6q4 0 4 4v6ZM12 22H6q-4 0-4-4v-6Z" fill="#b8a4ff"/>
+    <path d="M12 2 22 12 12 22 2 12Z" fill="#ff8c75"/>
+    <path d="M12 7 17 12 12 17 7 12Z" fill="#fff6a4"/>
+  </g>
+</svg>`;
 const turn=menuIcon('M19 9a8 8 0 1 0 .4 5M19 3v6h-6M9 9h6v6H9z');
 const area=menuIcon('M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z');
 const zoom=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6m-3-3v6');
@@ -48,6 +56,8 @@ const controls=[
   {label:'Поради',rows:[
     [preview,'Зразок',label('Подивись на цілу картинку. Торкнися поля, щоб повернутися. Це не впливає на зірки.',
       'See the complete picture. Tap the board to return. This costs no stars.')],
+    [glass,'Вітраж',label('Відкрий «Зразок» і вибери «Оригінал» або «Вітраж». Від 16×16 гра починається з вітражем. Вибір зберігається для цього пазла.',
+      'Open Preview and choose Original or Stained glass. Puzzles of 16×16 and larger start with Stained glass. Your choice is saved for this puzzle.')],
     [actionIcons.hint,'Підказка',label('Лампочка підсвітить місце для вибраної деталі або першої в лотку.',
       'The bulb highlights the spot for the selected piece or the first one in the tray.')],
     [actionIcons.stars,'Три зірки',label('Склади без підказок. До 8×8 грай без помилок. Від 9×9 можна помилитися раз на кожні 50 деталей.',
@@ -59,13 +69,20 @@ const controls=[
 ];
 
 const actions=`
-  <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false">${preview}<span>Зразок</span></button>
+  <button type="button" id="jigsaw-preview" aria-label="Зразок" aria-pressed="false" aria-controls="jigsaw-styles">${preview}<span>Зразок</span></button>
   <button type="button" id="jigsaw-rotate" aria-label="Повернути на 90°" aria-keyshortcuts="R" title="90° (R)">${turn}<span>90°</span></button>
   <button type="button" id="jigsaw-zone" aria-label="Обрати квадрат" aria-pressed="false">${area}<span>Зона</span></button>
   <button type="button" id="jigsaw-all" aria-label="Показати всі деталі" hidden>${close}<b id="jigsaw-remaining"></b></button>
   <button type="button" id="jigsaw-out" aria-label="Віддалити">${minus}</button>
   <button type="button" id="jigsaw-fit" aria-label="Показати все поле">${actionIcons.recenter}</button>
   <button type="button" id="jigsaw-in" aria-label="Наблизити">${plus}</button>
+  <div id="jigsaw-styles" hidden>
+    <div role="group" aria-label="Стиль картинки">
+      <button type="button" id="jigsaw-original" aria-pressed="false">${preview}<span>Оригінал</span></button>
+      <button type="button" id="jigsaw-glass" aria-pressed="false">${glass}<span>Вітраж</span></button>
+    </div>
+    <small>Торкнися поля, щоб повернутися.</small>
+  </div>
   <div id="jigsaw-picker" hidden>
     <strong id="jigsaw-note" role="status"></strong>
     <div>

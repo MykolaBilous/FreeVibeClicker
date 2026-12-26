@@ -236,6 +236,7 @@ public final class MainActivity extends Activity {
                     case "/games/sudoku/session.js":
                     case "/games/jigsaw/art.js":
                     case "/games/jigsaw/camera.js":
+                    case "/games/jigsaw/glass.js":
                     case "/games/jigsaw/renderer.js":
                     case "/games/jigsaw/catalog.js":
                     case "/games/jigsaw/locales.js":

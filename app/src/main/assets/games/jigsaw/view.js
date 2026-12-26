@@ -13,16 +13,17 @@ export function view({canvas,get,canInteract,change}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const tools={};
   for(const key of ['preview','rotate','zone','all','remaining','in','out','fit',
-    'picker','note','measure','smaller','bigger','apply','cancel']) tools[key]=get('jigsaw-'+key);
+    'picker','note','measure','smaller','bigger','apply','cancel','styles','original','glass']) tools[key]=get('jigsaw-'+key);
   const bulb=get('hint');
   const rating=get('rating-task').querySelector('.task-title');
   const announcement=get('game-announcement');
-  // Keep the editor in the space normally occupied by the tray.
-  get('jigsaw-area').append(tools.picker);
+  // The zone editor and the preview controls take turns replacing the tray.
+  get('jigsaw-area').append(tools.picker,tools.styles);
   bulb.after(get('controls-help'));
   let state,grid,art,image,cut,failed,width,height,scale,rect,camera;
   let page,items,available,selected,showPicture,marked,gesture,effect,request,draft,valid;
   let lastSide,anchor;
+  const glazed=()=>state.glazed ?? (state.size>=16);
 
   function status(){
     if(failed) return 'Не вдалося відкрити картинку. Торкнися, щоб повторити.';
@@ -47,6 +48,10 @@ export function view({canvas,get,canInteract,change}){
     if(!active && gesture) gestures.clear();
     tools.preview.disabled=!active || !!draft;
     tools.preview.setAttribute('aria-pressed',String(showPicture));
+    tools.styles.hidden=!showPicture;
+    tools.original.disabled=tools.glass.disabled=!active;
+    tools.original.setAttribute('aria-pressed',String(!glazed()));
+    tools.glass.setAttribute('aria-pressed',String(glazed()));
     tools.rotate.disabled=!active || selected==null || showPicture || !!draft;
     tools.zone.disabled=!active;
     tools.zone.setAttribute('aria-pressed',String(!!draft));
@@ -83,6 +88,11 @@ export function view({canvas,get,canInteract,change}){
     resize();
   }
 
+  function rebuildArt(){
+    art?.dispose();
+    art=renderer(image,state,grid,cut,scale,glazed());
+  }
+
   function resize(){
     if(art && width===canvas.clientWidth && height===canvas.clientHeight && scale===Math.min(devicePixelRatio,2)) return;
     gestures.clear();
@@ -101,12 +111,13 @@ export function view({canvas,get,canInteract,change}){
     camera=cameraFor(grid,state.size,camera);
     if(firstView && state.zone) camera.zone(state.zone);
     const offset=grid.slots[0];
-    tools.picker.classList.toggle('side',grid.side);
-    tools.picker.style.inset=grid.side ? '0 0 0 '+(offset.x-grid.slotW/2)+'px' :
-      (offset.y-grid.slotH/2)+'px 0 0';
+    for(const panel of [tools.picker,tools.styles]){
+      panel.classList.toggle('side',grid.side);
+      panel.style.inset=grid.side ? '0 0 0 '+(offset.x-grid.slotW/2)+'px' :
+        (offset.y-grid.slotH/2)+'px 0 0';
+    }
     if(image.naturalWidth){
-      art?.dispose();
-      art=renderer(image,state,grid,cut,scale);
+      rebuildArt();
       canvas.setAttribute('aria-busy','false');
     }
     sync();
@@ -143,13 +154,12 @@ export function view({canvas,get,canInteract,change}){
     }
     const won=!state.tray.length;
     art.drawBoard(ctx,camera,showPicture || won);
-    if(won) return;
-    if(!showPicture && (draft || state.zone)){
+    if(won || showPicture) return;
+    if(draft || state.zone){
       drawZone(ctx,grid,camera,draft ?? state.zone,!!draft,valid);
     }
     if(draft) return;
     art.drawTray(ctx,items,page,selected,gesture?.moving);
-    if(showPicture) return;
     if(marked) art.highlight(ctx,camera,selected,'#f38416','#ffed4999');
     if(effect){
       const p=Math.max(0,Math.min(1,(now-effect.start)/380));
@@ -268,7 +278,7 @@ export function view({canvas,get,canInteract,change}){
       }
       return;
     }
-    if(draft) return;
+    if(draft || showPicture) return;
     const {arrows,slots,slotW,slotH}=grid;
     const arrow=arrows.findIndex(p=>Math.abs(x-p.x)<22 && Math.abs(y-p.y)<25);
     if(arrow>=0 && items.length>slots.length){
@@ -280,7 +290,6 @@ export function view({canvas,get,canInteract,change}){
     const id=items[page*slots.length+slot];
     if(id==null) return;
     gesture={id,x,y,startX:x,startY:y,repeat:id===selected};
-    showPicture=false;
     if(id!==selected) marked=false;
     selected=id;
     sync();
@@ -373,6 +382,15 @@ export function view({canvas,get,canInteract,change}){
     showPicture=!showPicture;
     sync();
   });
+  function chooseStyle(glass){
+    if(!showPicture || glass===glazed()) return;
+    gestures.clear();
+    state.glazed=glass;
+    rebuildArt();
+    change('place');
+  }
+  button('original',()=>chooseStyle(false));
+  button('glass',()=>chooseStyle(true));
   button('rotate',()=>{
     if(rotate(state,selected)) change('place');
   });

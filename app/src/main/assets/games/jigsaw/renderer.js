@@ -1,4 +1,5 @@
 import {pictures} from './art.js';
+import {glass} from './glass.js';
 
 // Trace clockwise in cell units, centered on the destination square. The
 // adjacent piece traces the same curve in reverse with the opposite sign.
@@ -47,12 +48,13 @@ function frame(ctx,{board:{x,y},dim}){
   box(ctx,x-3,y-3,dim+6,dim+6,3,'#884e27','#dda35e');
 }
 
-export function renderer(image,state,grid,edges,scale){
+export function renderer(image,state,grid,edges,scale,glazed=false){
   const {dim,board,step,slots,slotW,slotH}=grid;
   const {size:n}=state;
   const {columns,col,row}=pictures[state.picture];
   const w=image.naturalWidth/columns,h=image.naturalHeight/2;
   const sx=col*w+4,sy=row*h+4,cw=(w-8)/n,ch=(h-8)/n;
+  const artwork=glazed ? glass(image,state.picture,n) : null;
   const loose=new Uint8Array(n*n);
   for(const id of state.tray) loose[id]=1;
 
@@ -70,68 +72,76 @@ export function renderer(image,state,grid,edges,scale){
     return shapes[key];
   }
 
-  // Read the original painting for each cut, even if a cell on the board is
-  // only a handful of screen pixels. The clip keeps the tabs inside the cut.
-  function paintPiece(ctx,id){
-    ctx.clip(shape(id).path);
-    ctx.drawImage(image,sx+(id%n-.25)*cw,sy+(Math.floor(id/n)-.25)*ch,
-      1.5*cw,1.5*ch,-.75,-.75,1.5,1.5);
+  // The painting stays intact under a removable layer of tint and seams.
+  // Raster pictures can be sampled straight from the original atlas.
+  function surface(pixels){
+    return {base:artwork ? buffer(pixels) : null,mask:buffer(pixels)};
   }
-
-  // The overview always covers the whole picture. At higher zoom, rasterize
-  // just the visible region plus a small margin so nearby pans reuse it.
-  // Coordinates within both caches are measured in cells, never screen pixels.
-  const overview=buffer(Math.min(1280,Math.max(w,h,18*n,dim*scale*1.6)));
-  let detail,region;
+  const overview=surface(Math.min(1280,Math.max(w,h,18*n,dim*scale*1.6)));
+  const overviewZoom=glazed ? Math.max(1.25,overview.mask.canvas.width/(dim*scale)) : 2;
+  let detail;
   const stroke=unit=>Math.min(.07,2/unit,Math.max(1.15/unit,.018));
   function cell(ctx,id){
     ctx.save();
     ctx.translate(id%n+.5,Math.floor(id/n)+.5);
+    const {path}=shape(id);
     if(loose[id]) ctx.strokeStyle='#6a4023a8';
     else {
-      paintPiece(ctx,id);
+      ctx.globalCompositeOperation='destination-out';
+      ctx.fill(path);
+      ctx.globalCompositeOperation='source-over';
+      ctx.clip(path);
       ctx.strokeStyle='#fffadaaa';
     }
-    ctx.stroke(shape(id).path);
+    ctx.stroke(path);
     ctx.restore();
   }
-  function beginSurface(ctx,left,top,span){
+  function beginSurface(ctx,{left,top,span}){
     const unit=ctx.canvas.width/span;
     ctx.save();
     ctx.setTransform(unit,0,0,unit,-left*unit,-top*unit);
     ctx.lineWidth=stroke(dim/span);
   }
-  function paint(ctx,left,top,span){
-    beginSurface(ctx,left,top,span);
-    ctx.fillStyle='#ffefd1';
-    ctx.fillRect(0,0,n,n);
-    ctx.globalAlpha=state.record ? .18 : .38;
-    ctx.drawImage(image,sx,sy,w-8,h-8,0,0,n,n);
-    ctx.globalAlpha=1;
+  function paint(layer,left,top,span){
+    Object.assign(layer,{left,top,span});
+    const {base,mask}=layer;
+    const pixels=mask.canvas.width;
+    if(base){
+      base.clearRect(0,0,pixels,pixels);
+      beginSurface(base,layer);
+      artwork.draw(base,left,top,span);
+      base.restore();
+    }
+    mask.clearRect(0,0,pixels,pixels);
+    mask.save();
+    mask.fillStyle='#ffefd1';
+    mask.globalAlpha=state.record ? .82 : glazed ? .5 : .62;
+    mask.fillRect(0,0,pixels,pixels);
+    mask.restore();
+    beginSurface(mask,layer);
     const x0=Math.max(0,Math.floor(left-tab)),x1=Math.min(n,Math.ceil(left+span+tab));
     const y0=Math.max(0,Math.floor(top-tab)),y1=Math.min(n,Math.ceil(top+span+tab));
     // Stamp after the dark seams so a resumed puzzle looks like a live one.
     for(let empty=1;empty>=0;empty--){
       for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
         const id=y*n+x;
-        if(loose[id]===empty) cell(ctx,id);
+        if(loose[id]===empty) cell(mask,id);
       }
     }
-    ctx.restore();
+    mask.restore();
   }
   paint(overview,0,0,n);
   function stamp(id){
     loose[id]=0;
-    beginSurface(overview,0,0,n);
-    cell(overview,id);
-    overview.restore();
-    if(!region) return;
-    const {x,y,span}=region;
     const col=id%n,row=Math.floor(id/n);
-    if(col+1+tab<x || row+1+tab<y || col-tab>x+span || row-tab>y+span) return;
-    beginSurface(detail,x,y,span);
-    cell(detail,id);
-    detail.restore();
+    for(const layer of [overview,detail]){
+      if(!layer) continue;
+      const {left,top,span,mask}=layer;
+      if(col+1+tab<left || row+1+tab<top || col-tab>left+span || row-tab>top+span) continue;
+      beginSurface(mask,layer);
+      cell(mask,id);
+      mask.restore();
+    }
   }
 
   function drawBoard(ctx,camera,preview){
@@ -139,26 +149,29 @@ export function renderer(image,state,grid,edges,scale){
     const span=n/camera.zoom;
     const left=(x-camera.x)/(step*camera.zoom),top=(y-camera.y)/(step*camera.zoom);
     frame(ctx,grid);
-    // Source rectangles restrict every blit to the fixed square inside the rim.
-    if(preview){
+    if(!artwork){
       ctx.drawImage(image,sx+left*cw,sy+top*ch,span*cw,span*ch,x,y,dim,dim);
-    }else if(camera.zoom<=2){
-      const unit=overview.canvas.width/n;
-      ctx.drawImage(overview.canvas,left*unit,top*unit,span*unit,span*unit,x,y,dim,dim);
-    }else{
-      detail??=buffer(Math.min(1440,dim*scale*1.25));
+      if(preview) return;
+    }
+    // Rasterize a small margin around the viewport to reuse the same
+    // painting during pans, pinch gestures, drags and preview toggles.
+    let layer=overview;
+    if(camera.zoom>overviewZoom){
+      detail??=surface(Math.min(1440,dim*scale*1.25));
+      layer=detail;
       // Allow rounding at the clamped right and bottom edges.
       const epsilon=1e-7;
-      if(!region || region.span>span*1.5 || left+epsilon<region.x || top+epsilon<region.y ||
-          left+span>region.x+region.span+epsilon || top+span>region.y+region.span+epsilon){
+      if(!detail.span || detail.span>span*1.5 || left+epsilon<detail.left || top+epsilon<detail.top ||
+          left+span>detail.left+detail.span+epsilon || top+span>detail.top+detail.span+epsilon){
         const extent=span*1.25;
         const start=p=>Math.min(n-extent,Math.max(0,p-span*.125));
-        region={x:start(left),y:start(top),span:extent};
-        paint(detail,region.x,region.y,extent);
+        paint(detail,start(left),start(top),extent);
       }
-      const unit=detail.canvas.width/region.span;
-      ctx.drawImage(detail.canvas,(left-region.x)*unit,(top-region.y)*unit,span*unit,span*unit,x,y,dim,dim);
     }
+    const unit=layer.mask.canvas.width/layer.span;
+    const u=(left-layer.left)*unit,v=(top-layer.top)*unit,len=span*unit;
+    if(layer.base) ctx.drawImage(layer.base.canvas,u,v,len,len,x,y,dim,dim);
+    if(!preview) ctx.drawImage(layer.mask.canvas,u,v,len,len,x,y,dim,dim);
   }
 
   function highlight(ctx,camera,id,color,fill){
@@ -202,7 +215,17 @@ export function renderer(image,state,grid,edges,scale){
     tile.translate(0,-.035);
     tile.strokeStyle='#fff8dc';
     tile.stroke(path);
-    paintPiece(tile,id);
+    tile.clip(path);
+    if(artwork){
+      // Keep one cell at exactly tile.width / padding pixels, including
+      // edge pieces whose padded bounds extend outside the artwork.
+      const x=id%n+.5,y=Math.floor(id/n)+.5;
+      tile.translate(-x,-y);
+      artwork.draw(tile,x-padding/2,y-padding/2,padding);
+    }else{
+      tile.drawImage(image,sx+(id%n-.25)*cw,sy+(Math.floor(id/n)-.25)*ch,
+        1.5*cw,1.5*ch,-.75,-.75,1.5,1.5);
+    }
     tile.restore();
   }
   function traySprite(id){
@@ -229,7 +252,13 @@ export function renderer(image,state,grid,edges,scale){
     ctx.restore();
   }
   function drawPiece(ctx,id,x,y,size){
-    lifted??=buffer(Math.min(768,Math.max(step,192)*padding*scale));
+    // A piece first lifted at fit-to-screen may be picked up again at 20×.
+    const pixels=Math.min(768,Math.ceil(Math.max(192,size)*padding*scale));
+    if(!lifted || lifted.canvas.width<pixels){
+      if(lifted) lifted.canvas.width=0;
+      lifted=buffer(pixels);
+      liftedId=null;
+    }
     if(id!==liftedId) cut(lifted,id);
     liftedId=id;
     drawSprite(ctx,lifted.canvas,id,x,y,size);
@@ -250,15 +279,19 @@ export function renderer(image,state,grid,edges,scale){
     if(pages>1) navigation(ctx,grid,page,pages);
   }
   function dispose(){
-    overview.canvas.width=0;
-    if(detail) detail.canvas.width=0;
+    artwork?.dispose();
+    for(const layer of [overview,detail]){
+      if(!layer) continue;
+      layer.mask.canvas.width=0;
+      if(layer.base) layer.base.canvas.width=0;
+    }
     if(lifted) lifted.canvas.width=0;
     for(const tile of sprites.values()) tile.canvas.width=0;
     sprites.clear();
     shapes.length=0;
   }
   return {drawBoard,drawTray,drawPiece,highlight,stamp,dispose,
-    contains:(id,dx,dy)=>overview.isPointInPath(shape(id).path,dx,dy)};
+    contains:(id,dx,dy)=>overview.mask.isPointInPath(shape(id).path,dx,dy)};
 }
 
 function navigation(ctx,{arrows,side,slots,slotW,slotH},page,pages){
