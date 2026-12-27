@@ -1,5 +1,38 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
+// The tray sits below the picture or to its right. Lift away from it, then
+// ease the piece towards the frame so the finger can stay on the screen.
+export function dragPiece({board,dim,step,side,trayStart},camera,{x,y,touch}){
+  const unit=step*camera.zoom;
+  const size=Math.max(34,touch ? Math.min(unit,dim*.4) : unit);
+  if(!touch) return {x,y,size,onBoard:camera.inside(x,y)};
+
+  const lift=size*.73+28; // half a cell, its tab and fingertip clearance
+  const half=Math.min(unit,size)/2;
+  const band=Math.min(104,dim/5);
+  function near(distance){
+    const t=clamp(1-distance/band,0,1);
+    return t*t*(3-2*t);
+  }
+  function project(p,start,image,lifted){
+    const end=start+dim;
+    // Align to outer cell centres, but keep partly visible cells reachable
+    // when zoomed and panned. The frame's far boundary is exclusive.
+    const first=Math.max(start+.5,image+half);
+    const last=Math.min(end-.5,image+dim*camera.zoom-half);
+    if(lifted && p>end) return Math.max(last,p-lift);
+    const offset=lifted
+      ? -lift+(lift-(end-last))*near(end-p)
+      : Math.min(28,band/3)*(near(end-p)-near(p-start));
+    return clamp(p+offset,first,last);
+  }
+  // The gap before the tray gives the finger extra room at the last row.
+  // A swipe in the tray must never place a piece, even if it overlaps the board.
+  const onBoard=x>=board.x && x<(side?trayStart:board.x+dim) &&
+    y>=board.y && y<(side?board.y+dim:trayStart);
+  return {x:project(x,board.x,camera.x,side),y:project(y,board.y,camera.y,!side),size,onBoard};
+}
+
 // Only the image moves. The frame and the tray always use canvas CSS pixels.
 export function cameraFor(grid,size,previous){
   const {board,dim}=grid;

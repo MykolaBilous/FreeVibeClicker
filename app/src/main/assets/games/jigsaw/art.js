@@ -27,5 +27,5 @@ export function layout(width,height,size){
   const slots=Array.from({length:rows*columns},(_,i)=>
     pos(edge+42+(i%columns+.5)*across,top+(Math.floor(i/columns)+.5)*along));
   const arrows=[edge+21,breadth-edge-21].map(u=>pos(u,top+depth/2));
-  return {side,board,dim,step,cells,slots,arrows,slotW:side?along:across,slotH:side?across:along};
+  return {side,board,dim,step,cells,slots,arrows,trayStart:top,slotW:side?along:across,slotH:side?across:along};
 }

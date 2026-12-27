@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {campaignBoard,campaignLength,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as game from '../app/src/main/assets/games/jigsaw/model.js';
 import {layout,pictures} from '../app/src/main/assets/games/jigsaw/art.js';
+import {cameraFor,dragPiece} from '../app/src/main/assets/games/jigsaw/camera.js';
 
 function fit(s,id){
   const n=(4-s.turns[id])%4;
@@ -79,6 +80,27 @@ for(const [w,h] of [[320,382],[426,320],[390,658],[702,390],[810,894]]){
     }
   }
 }
+// Even when the lifted sprite is larger than a cell, a finger inside the
+// frame can reach every corner. The tray itself never counts as a drop.
+for(const [w,h] of [[320,382],[426,320]]) for(const n of [3,7,50]){
+  const grid=layout(w,h,n),camera=cameraFor(grid,n);
+  const {board,dim,side,slots}=grid;
+  const drag=p=>dragPiece(grid,camera,{...p,touch:true});
+  assert.ok(!drag(slots[0]).onBoard);
+  const mouse=dragPiece(grid,camera,camera.center);
+  assert.deepEqual({x:mouse.x,y:mouse.y},camera.center);
+  const axis=side?'x':'y';
+  const piece=drag(camera.center);
+  assert.ok(camera.center[axis]-piece[axis]>=piece.size*.73+16);
+  for(const right of [false,true]) for(const bottom of [false,true]){
+    const p=drag({x:board.x+(right?dim-1:1),y:board.y+(bottom?dim-1:1)});
+    assert.ok(p.onBoard && camera.inside(p.x,p.y));
+    const cell=camera.cell(p.x,p.y);
+    assert.equal(Math.floor(cell.x),right?n-1:0);
+    assert.equal(Math.floor(cell.y),bottom?n-1:0);
+  }
+}
+
 for(const [seed,picture] of [[0,16],[1,36],[2026,11],[0xffffffff,40]]){
   const s=game.create(5,seed);
   const other=(seed+1)>>>0;

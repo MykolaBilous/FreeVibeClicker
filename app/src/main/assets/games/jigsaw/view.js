@@ -4,7 +4,7 @@ import {bindGestures} from '../../shared/gestures.js';
 import {resources,titles} from './locales.js';
 import {layout,pictures} from './art.js';
 import {renderer} from './renderer.js';
-import {cameraFor,square,drawZone} from './camera.js';
+import {cameraFor,dragPiece,square,drawZone} from './camera.js';
 import {edges,hint,place,placedInZone,pool,rotate,setRotation,setZone,styleOf} from './model.js';
 
 const t=translator(resources);
@@ -221,13 +221,18 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
       else effect=null;
     }
     if(gesture?.moving){
-      const {x,y}=gesture;
-      const cell=target(x,y,true);
+      const {x,y,size,cell}=dragTarget(gesture);
       if(cell!=null) art.highlight(ctx,camera,cell,'#fffdd0','#fdfaed70');
       ctx.globalAlpha=.91;
-      art.drawPiece(ctx,selected,x,y,Math.max(34,grid.step*camera.zoom));
+      art.drawPiece(ctx,selected,x,y,size,gesture.touch);
       ctx.globalAlpha=1;
     }
+  }
+
+  function dragTarget(g){
+    const piece=dragPiece(grid,camera,g);
+    piece.cell=piece.onBoard ? target(piece.x,piece.y,true) : null;
+    return piece;
   }
 
   // Project back into cell coordinates, then test just the target and its
@@ -355,7 +360,7 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
     if(slot<0) return;
     const id=items[page*slots.length+slot];
     if(id==null) return;
-    gesture={id,x,y,startX:x,startY:y,repeat:id===selected};
+    gesture={id,x,y,startX:x,startY:y,repeat:id===selected,touch:event.pointerType==='touch'};
     if(id!==selected) marked=false;
     selected=id;
     sync();
@@ -404,10 +409,11 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
     }else {
       const along=grid.side ? y-g.startY : x-g.startX;
       const across=grid.side ? x-g.startX : y-g.startY;
-      if(!camera.inside(x,y) && Math.abs(along)>Math.max(40,Math.abs(across)*1.4)){
+      const {onBoard,cell}=dragTarget({x,y,touch:g.touch});
+      if(!onBoard && Math.abs(along)>Math.max(40,Math.abs(across)*1.4)){
         return turnPage(along<0 ? 1 : -1);
       }
-      drop(target(x,y,true));
+      drop(cell);
     }
   }
 

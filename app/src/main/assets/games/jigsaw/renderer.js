@@ -274,16 +274,21 @@ export function renderer(image,state,grid,edges,scale,style){
     sprites.set(id,tile);
     return tile.canvas;
   }
-  function drawSprite(ctx,sprite,id,x,y,size){
-    const {dx,dy}=shape(id);
+  function drawSprite(ctx,sprite,id,x,y,size,alignCell=false){
     const width=size*padding;
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(state.turns[id]*Math.PI/2);
-    ctx.drawImage(sprite,dx*size-width/2,dy*size-width/2,width,width);
+    // A lifted touch piece lines up with the cell even with a tab on just
+    // one side. Tray sprites are centred by their full outline instead.
+    if(!alignCell){
+      const {dx,dy}=shape(id);
+      ctx.translate(dx*size,dy*size);
+    }
+    ctx.drawImage(sprite,-width/2,-width/2,width,width);
     ctx.restore();
   }
-  function drawPiece(ctx,id,x,y,size){
+  function drawPiece(ctx,id,x,y,size,alignCell){
     // A piece first lifted at fit-to-screen may be picked up again at 20×.
     const pixels=Math.min(768,Math.ceil(Math.max(192,size)*padding*scale));
     if(!lifted || lifted.canvas.width<pixels){
@@ -293,7 +298,7 @@ export function renderer(image,state,grid,edges,scale,style){
     }
     if(id!==liftedId) cut(lifted,id);
     liftedId=id;
-    drawSprite(ctx,lifted.canvas,id,x,y,size);
+    drawSprite(ctx,lifted.canvas,id,x,y,size,alignCell);
   }
   function drawTray(ctx,items,page,selected,dragging){
     slots.forEach(({x,y},i)=>{

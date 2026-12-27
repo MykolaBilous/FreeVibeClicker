@@ -4980,7 +4980,7 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720},mobil
       return c.width===2*c.clientWidth && c.height===2*c.clientHeight;
     });
     const {x,y,width,height}=await page.locator('#jigsaw-board').boundingBox();
-    const {slots,cells,arrows,board:origin,dim}=layout(width,height,size);
+    const {slots,cells,arrows,board:origin,dim,step,side}=layout(width,height,size);
     const point=p=>({x:x+p.x,y:y+p.y});
     const tap=p=>page.touchscreen.tap(x+p.x,y+p.y);
     const center=point({x:origin.x+dim/2,y:origin.y+dim/2});
@@ -4988,8 +4988,16 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720},mobil
       x:view.x+(cells[id].x-origin.x)*view.zoom,
       y:view.y+(cells[id].y-origin.y)*view.zoom
     } : cells[id];
+    const dragTo=async to=>{
+      const from=point(slots[0]);
+      await touch('touchStart',[from]);
+      await touch('touchMove',[{x:(from.x+to.x)/2,y:(from.y+to.y)/2}]);
+      await touch('touchMove',[to]);
+      await touch('touchEnd',[]);
+    };
     return {
-      capacity:slots.length,
+      capacity:slots.length,dragTo,center,dim,step,side,
+      swipe:()=>dragTo(point(slots[2])),
       firstSlot:point(slots[0]),cell:id=>point(cells[id]),
       nextPage:()=>tap(arrows[1]),
       select:()=>tap(slots[0]),
@@ -5007,12 +5015,12 @@ async function jigsawGame(t,locale='uk-UA',viewport={width:360,height:720},mobil
         await touch('touchMove',[{x:center.x+38,y:center.y+30}]);
         await touch('touchEnd',[]);
       },
-      async drag(id,view){
-        const from=point(slots[0]),to=point(target(id,view));
-        await touch('touchStart',[from]);
-        await touch('touchMove',[{x:(from.x+to.x)/2,y:(from.y+to.y)/2}]);
-        await touch('touchMove',[to]);
-        await touch('touchEnd',[]);
+      drag(id,view){
+        // Hold the lifted piece from the tray side, easing off near that edge.
+        const to=point(target(id,view)),axis=side?'x':'y';
+        const space=center[axis]+dim/2-to[axis];
+        to[axis]+=Math.min(step*(view?.zoom??1)*.75+18,space*.6);
+        return dragTo(to);
       }
     };
   };
@@ -5151,6 +5159,37 @@ test('Jigsaw rotates selected and mouse-dragged pieces with R only in rotation m
   assert.equal(saved.turns[id],0);
   assert.equal(saved.moves,1);
 });
+
+for(const viewport of [{width:360,height:720},{width:640,height:320}]){
+  test('Jigsaw lifts a piece clear of the finger and reaches all four corners · '+viewport.width,async t=>{
+    const {recordBoard}=await import('../../app/src/main/assets/games/jigsaw/model.js');
+    const {page,read,launch,board}=await jigsawGame(t,'uk-UA',viewport);
+    const run={size:7,seed:42,series:42,streak:0};
+    run.board=recordBoard(run);
+    const order=[24,0,6,42,48];
+    run.board.tray=[...order,...run.board.tray.filter(id=>!order.includes(id))];
+    await page.evaluate(recordRun=>localStorage.setItem('free-vibe-clickers:game:jigsaw:v1',
+      JSON.stringify({recordRun,completed:0,boards:{}})),run);
+    await launch('#record-tab');
+    const {swipe,nextPage,dragTo,center,dim,step,side}=await board(run.size);
+    await swipe();
+    assert.deepEqual((await read()).recordRun.board,run.board);
+    await nextPage(); // Swipe went back one page, so the centre piece is first again.
+
+    // The finger is over a different cell from the one receiving the piece.
+    const finger={...center};
+    finger[side?'x':'y']+=step+8;
+    await dragTo(finger);
+    assert.deepEqual((await read()).recordRun.board.tray,run.board.tray.slice(1));
+    const inset=dim/2-4;
+    for(const dy of [-inset,inset]) for(const dx of [-inset,inset]){
+      await dragTo({x:center.x+dx,y:center.y+dy});
+    }
+    const saved=(await read()).recordRun.board;
+    assert.deepEqual(saved.tray,run.board.tray.slice(order.length));
+    assert.equal(saved.mistakes,0);
+  });
+}
 
 test('Jigsaw saves a touch drag, resumes in landscape and awards stars after tap placement',async t=>{
   const {page,read,launch,ready,board,camera}=await jigsawGame(t);
