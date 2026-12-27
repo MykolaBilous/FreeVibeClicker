@@ -17,11 +17,11 @@ export function random(s){
 
 // Recreate the original pickup sites from the seed, even after the player
 // has collected them. Neither the walls nor the combat RNG change on resume.
-export function skillSites(seed){
+export function skillSites(seed,siteCount=skills.length){
   const shift=random({random:seed})*tau;
   const sites=[];
-  for(let i=0;i<skills.length;i++){
-    const a=shift+(i<4?i*2.4:i<8?(i-3.5)*tau/4:(i-8)*tau/(skills.length-8));
+  for(let i=0;i<siteCount;i++){
+    const a=shift+(i<4?i*2.4:i<8?(i-3.5)*tau/4:(i-8)*tau/(siteCount-8));
     const x=Math.cos(a),y=Math.sin(a);
     const r=i<4?350+i*208:i<8?edge*.54:edge*.86/Math.max(Math.abs(x),Math.abs(y));
     sites.push({x:r*x,y:r*y});
@@ -98,17 +98,18 @@ const fields=new WeakMap();
 export function terrain(s){
   let field=fields.get(s);
   if(!field || field.map!==s.map || field.seed!==s.seed){
-    field=build(s.map,s.seed);
+    // Existing saves cleared exactly 16 pickup sites. Rebuild the same walls.
+    field=build(s.map,s.seed,s.siteCount??16);
     fields.set(s,field);
   }
   return field;
 }
 
-function build(map,seed){
+function build(map,seed,siteCount){
   const rand=seededRandom(seed);
   const solid=new Uint8Array(count),tiles=new Array(count);
   layout(map,rand,solid);
-  for(const {x,y} of skillSites(seed)){
+  for(const {x,y} of skillSites(seed,siteCount)){
     for(let row=cell(y-35);row<=cell(y+35);row++){
       for(let col=cell(x-35);col<=cell(x+35);col++) solid[row*width+col]=0;
     }

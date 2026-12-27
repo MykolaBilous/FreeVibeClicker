@@ -81,13 +81,19 @@ assert.ok(ember.choose(chest,chest.offer[1]));
 assert.equal(chest.items.length,0);
 
 const kit=arena();
+for(const rune of ember.runes) kit.skills[rune]=3;
 for(const id of ember.weapons){
-  const rune=ember.partner(id);
   kit.skills[id]=3;
   assert.equal(ember.evolved(kit,id),false);
-  kit.skills[rune]=1;
-  assert.ok(ember.evolved(kit,id));
 }
+for(const id of ['bolt+sickle','nova+chain']){
+  kit.offer=[id,'life','shield'];
+  assert.ok(ember.choose(kit,id));
+  for(const weapon of id.split('+')) assert.ok(ember.evolved(kit,weapon));
+}
+// Let the upgraded regular attacks fire without the extra combined cast.
+for(const item of kit.fusions) item.cooldown=90;
+for(const id of ember.weapons.slice(4)) kit[id]=90;
 let blades=0;
 ember.blades(kit,()=>blades++);
 assert.equal(blades,8);
@@ -182,7 +188,8 @@ for(const size of [3,8]){
     if(!s.won && s.tick%60===0) assert.ok(ember.canResume(saved(s)));
     while(s.offer.length){
       assert.equal(new Set(s.offer).size,3);
-      const id=['bolt','ruby','sickle','chain','sand','nova','life','shield','boots'].find(id=>s.offer.includes(id));
+      const id=s.offer.find(id=>id.includes('+')) ??
+        ['bolt','ruby','sickle','chain','sand','nova','life','shield','boots'].find(id=>s.offer.includes(id));
       assert.ok(ember.choose(s,id??s.offer[0]));
     }
   }
@@ -225,7 +232,8 @@ assert.deepEqual(ember.achievements(trophy,vault),['fang']);
 assert.deepEqual(ember.achievements(trophy,vault),[]);
 assert.equal(vault.progress.cup,6);
 Object.assign(trophy,{items:[],kills:650,level:18,won:true});
-Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:3,magnet:1,chain:1});
+Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:3,magnet:1,chain:3,fan:3,vine:3});
+trophy.fusions=['bolt+sickle','nova+chain','fan+vine'].map(id=>({id,cooldown:0}));
 Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5,chests:4,shrines:5});
 assert.equal(ember.achievements(trophy,vault).length,15);
 assert.deepEqual(vault.progress,ember.relicGoals);

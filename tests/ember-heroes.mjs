@@ -5,20 +5,32 @@ import {availableHero,heroes} from '../app/src/main/assets/games/ember/heroes.js
 import {maps,terrain} from '../app/src/main/assets/games/ember/terrain.js';
 
 const copy=s=>JSON.parse(JSON.stringify(s));
-const first=new Map(),pairs=new Set();
+const first=new Map(),locations=new Set();
+const watch=[];
+let onDuty;
 for(let stage=1;stage<=lastOpenLevel;stage++){
   const s=campaignBoard(game,stage);
+  const recruit=heroes.find(h=>h.level===stage);
+  if(recruit){
+    if(watch.length===2) watch.shift();
+    watch.push(recruit.id);
+    onDuty=recruit.id;
+  }
+  assert.equal(s.hero,onDuty,`watch on stage ${stage}`);
   if(!first.has(s.hero)) first.set(s.hero,stage);
+  onDuty=watch.find(id=>id!==onDuty) ?? onDuty;
   assert.ok(availableHero(s.hero,stage-1));
   assert.ok(maps.includes(s.map));
-  pairs.add(s.hero+'-'+s.map);
+  locations.add(s.map);
 }
 assert.deepEqual([...first.values()],[1,4,9,16,26,40]);
-assert.equal(pairs.size,heroes.length*maps.length);
-assert.deepEqual(new Set(heroes.map(h=>h.weapon)),new Set(game.weapons));
+assert.deepEqual(locations,new Set(maps));
+assert.equal(new Set(heroes.map(h=>h.weapon)).size,heroes.length);
+assert.ok(heroes.every(h=>game.weapons.includes(h.weapon)));
 
 for(const {id,level,weapon} of heroes){
   assert.equal(first.get(id),level);
+  assert.equal(game.createFree(99,{hero:id},lastOpenLevel).hero,id);
   const completed=level-1,options={hero:id,map:'crypt'};
   if(level>1){
     assert.equal(availableHero(id,completed-1),false);

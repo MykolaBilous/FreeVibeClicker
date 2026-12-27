@@ -11,7 +11,8 @@ export function showLevelMap(dialog, {scenes, best, completed, current, availabl
   scenes.forEach(({art, x, mirrored}, i) => {
     const scene = document.createElement('div');
     scene.className = 'map-scene';
-    scene.style.backgroundImage = `url("${art}.webp")`;
+    scene.style.setProperty('--night-scene', `url("${art}-night.webp")`);
+    scene.style.setProperty('--day-scene', `url("${art}.webp")`);
     if (mirrored) scene.style.transform = 'scaleX(-1)';
     scene.style.bottom = (i * 100 / scenes.length) + '%';
     trail.append(scene);

@@ -15,12 +15,12 @@ export function availableHero(id,completed){
   return heroById.get(id)?.level<=stage;
 }
 
-// Introduce a new hero on their unlock stage, then rotate through the
-// available party. Shift the locations each circuit to vary the pairings.
+// The latest recruit takes the first watch, then alternates with the
+// previous recruit. Derive the pair from the stage so replays stay stable.
 export function assignment(stage){
   const last=heroes.filter(h=>stage>=h.level).length-1;
   const offset=stage-heroes[last].level;
-  const hero=heroes[(last+offset)%(last+1)].id;
+  const hero=heroes[last>0 && offset%2===1 ? last-1 : last].id;
   const map=maps[(stage-1+Math.floor((stage-1)/maps.length))%maps.length];
   return {hero,map};
 }

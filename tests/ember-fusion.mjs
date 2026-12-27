@@ -9,6 +9,7 @@ function equip(id,positions=[[150,0]]){
   const s=game.create(3,123,1);
   game.start(s);
   Object.assign(s,{level:8,items:[],next:600,bolt:600,nova:600,chain:600,meteor:600,frostRay:600});
+  for(const id of game.weapons.slice(6)) s[id]=600;
   s.enemies=positions.map(([x,y],i)=>({...s.enemies[i],x,y,hp:800,max:800}));
   for(const skill of recipes.get(id)) s.skills[skill]=3;
   s.offer=[id,'heal','storm'];
@@ -26,8 +27,8 @@ for(const id of recipes.keys()){
   const events=[];
   game.step(s,0,0,events);
   assert.ok(s.enemies[0].hp<800,id);
-  assert.ok(events.some(e=>['lance','sweep','radiance'].includes(e.kind)),id);
-  assert.equal(s.fusions[0].cooldown,id.includes('sand')?fusionDelay/2:fusionDelay);
+  assert.deepEqual(new Set(events.filter(e=>e.fusion).map(e=>e.weapon)),new Set(recipes.get(id)),id);
+  assert.equal(s.fusions[0].cooldown,fusionDelay);
   const copy=save(s);
   assert.ok(game.canResume(copy),id);
   for(let i=0;i<fusionDelay;i++){
@@ -37,14 +38,14 @@ for(const id of recipes.keys()){
   assert.deepEqual(copy,s,id);
   assert.ok(game.canResume(s),id);
 }
-assert.equal(names.size,120);
-assert.equal(english.size,120);
+assert.equal(names.size,66);
+assert.equal(english.size,66);
 
-const spear=equip('bolt+ruby',[[150,0],[245,0],[160,65]]);
+const spear=equip('bolt+sun',[[150,0],[245,0],[160,65]]);
 game.step(spear,0,0);
-assert.deepEqual(spear.enemies.map(e=>800-e.hp),[110,110,0]);
-for(let i=0;i<120;i++) game.step(spear,0,0);
-assert.deepEqual(spear.enemies.map(e=>800-e.hp),[178,178,0]);
+assert.deepEqual(spear.enemies.map(e=>800-e.hp),[109,65,44]);
+for(let i=0;i<60;i++) game.step(spear,0,0);
+assert.deepEqual(spear.enemies.map(e=>800-e.hp),[129,85,64]);
 
 const thunder=equip('bolt+chain',[[150,0],[175,50],[-190,0],[0,210],[0,-220],[0,250]]);
 game.step(thunder,0,0);
@@ -59,42 +60,35 @@ game.step(ice,0,0);
 assert.deepEqual(ice.enemies.map(e=>800-e.hp),[135,70,65,0]);
 assert.ok(ice.enemies[0].chilled>ice.tick);
 
-const trap=equip('boots+magnet');
-trap.gems=[{x:370,y:0,value:2,pull:false},{x:500,y:0,value:4,pull:false}];
+const trap=equip('vine+void',[[100,0],[170,0],[210,0],[270,0]]);
 game.step(trap,0,0);
-assert.deepEqual(trap.gems.map(g=>g.pull),[true,false]);
-assert.equal(trap.enemies[0].hp,748);
-assert.ok(trap.enemies[0].x>220);
+assert.deepEqual(trap.enemies.map(e=>800-e.hp),[99,99,51,0]);
+assert.ok(trap.enemies.slice(0,3).every(e=>e.rooted>trap.tick && e.x<135));
+assert.ok(!trap.enemies[3].rooted);
+const progress={};
+assert.ok(game.achievements(trap,{progress}).includes('crown'));
+assert.equal(progress.moon,1,'a pair counts as one evolution');
 
-const ward=equip('armor+regen');
-ward.hp=51;
-ward.hazards=[{kind:'orb',x:5,y:0,life:30,dx:0,dy:0},{kind:'mark',x:5,y:0,life:30,r:80}];
-game.step(ward,0,0);
-assert.equal(ward.hp,56);
-assert.deepEqual(ward.hazards.map(h=>h.kind),['mark']);
-assert.ok(game.achievements(ward,{progress:{}}).includes('crown'));
+const rift=equip('fan+quake',[[60,0],[150,0],[0,190]]);
+const cuts=[];
+game.step(rift,0,0,cuts);
+assert.equal(cuts.filter(e=>e.kind==='fan').length,9);
+assert.deepEqual(rift.enemies.map(e=>800-e.hp),[115,115,0]);
+assert.ok(rift.enemies[0].x>130 && rift.enemies[1].x>220);
 
-const protection=equip('shield+haste');
-protection.dashCooldown=100;
-protection.hazards=[{kind:'mark',x:0,y:0,life:1,r:40}];
-game.step(protection,0,0);
-assert.equal(protection.hp,100);
-assert.equal(protection.dashCooldown,39);
-assert.equal(protection.aegis,37);
+const fox=equip('quake+spirit',[[140,0],[90,80],[90,-70]]);
+fox.hp=64;
+fox.enemies[1].hp=fox.enemies[2].hp=8;
+const path=[];
+game.step(fox,0,0,path);
+assert.equal(path.find(e=>e.kind==='spirit').ty,-70,'spirit prioritizes a weak target');
+assert.equal(fox.hp,66,'healing is limited to once per cast');
 
-const marked=equip('hunter+life');
-marked.maxHp=175;
-game.step(marked,0,0);
-assert.equal(marked.enemies[0].hp,708);
-marked.bolts.push({x:147,y:0,dx:7,dy:0,life:5,hit:[],fire:false});
-game.step(marked,0,0);
-assert.equal(marked.enemies[0].hp,688);
-
-const boss=equip('bolt+ruby');
+const boss=equip('bolt+sun');
 boss.boss=true;
 Object.assign(boss.enemies[0],{kind:'boss',hp:550,cast:45});
 game.step(boss,0,0);
 assert.equal(boss.enemies[0].hp,Math.floor(800*2/3));
 assert.ok(boss.enemies[0].ward>0 && !boss.enemies[0].burning);
 assert.ok(game.canResume(boss));
-console.log('Ember Watch 120 bilingual fusions, combat effects, boss protection and saved cooldowns passed');
+console.log('Ember Watch 66 bilingual weapon fusions, combat effects, boss protection and saved cooldowns passed');

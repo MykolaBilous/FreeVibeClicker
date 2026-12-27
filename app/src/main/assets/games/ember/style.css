@@ -58,7 +58,6 @@
   background:linear-gradient(105deg,#32494d80,#15374390); border:1px solid #537071;
   font-size:1rem; line-height:1.23; border-radius:9px;
 }
-#ember-pane button[data-evolution=true] { background:#57401caa; border-color:#ffce67; }
 #ember-pane strong { color:#ffdb97; }
 #ember-pane small { display:block; margin-top:3px; font-size:.86rem; font-weight:500; }
 #ember-pane em { display:block; margin-top:4px; font:600 .77rem system-ui; color:#8ef3c8; }
@@ -67,6 +66,7 @@
   border-radius:8px; border:1px solid #ffdba14d;
 }
 .ember-art.rune-art { background-image:url("runes.webp"); background-size:300% 200%; }
+.ember-art.arsenal-art { background-image:url("arsenal.webp"); background-size:300% 200%; }
 #ember-pane button[data-fusion=true] {
   background:linear-gradient(110deg,#503072,#291c42 85%); border-color:#e6aaff;
 }
@@ -96,7 +96,7 @@
   display:flex; gap:10px; align-items:center; width:100%; min-height:48px; padding:5px 10px;
   color:#ffe1a5; background:linear-gradient(110deg,#193444,#101928); border:1px solid #a9814e;
 }
-#launch .ember-link { margin-bottom:10px; }
+#launch .ember-library { margin-bottom:10px; }
 #launch:has(#ember-party) .sheet-body { padding-inline:12px; }
 #launch:has(#ember-party) :is(.sheet-heading,.sheet-footer) { padding-block:6px; }
 #launch:has(#ember-party) .mode-tabs { margin-top:5px; }
@@ -104,7 +104,7 @@
   display:flex; flex-direction:column; gap:10px; padding-block:8px;
 }
 #launch .sheet-body:has(#free-options:not([hidden]) #ember-party) > * { flex-shrink:0; }
-#launch .sheet-body:has(#free-options:not([hidden])) #ember-collection { order:1; margin:0; }
+#launch .sheet-body:has(#free-options:not([hidden])) .ember-library { order:1; margin:0; }
 .ember-preview {
   display:flex; align-items:center; justify-content:space-between; gap:6px;
   padding:5px 9px; border:1px solid #947d50; border-radius:13px;
@@ -112,6 +112,12 @@
 }
 .ember-preview > svg { flex:none; width:54px; height:54px; }
 .ember-preview small { display:block; color:#bce8dc; margin-top:2px; }
+.ember-next {
+  display:grid; justify-items:center; flex:none; padding-left:7px;
+  border-left:1px solid #a5b4d24d; font-size:.87rem;
+}
+.ember-next svg { width:36px; height:36px; }
+.ember-preview .ember-next small { color:#ffda8d; }
 #free-options:has(#ember-party) { display:flex; flex-direction:column; }
 #free-options:has(#ember-party) #resume-free { order:-1; margin:0 0 12px; }
 .ember-picker { margin-bottom:12px; }
@@ -175,6 +181,68 @@
   #ember-area ~ #overlay.is-victory { gap:5px; }
 }
 .ember-link strong { margin-left:auto; color:#7ef6cb; font-size:.84rem; }
+.ember-library { display:grid; grid-template-columns:1.35fr 1fr; gap:6px; }
+:is(#launch,#tools) .ember-library > button {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  padding:4px 6px; min-width:0; font-size:.88rem; line-height:1.1;
+}
+.ember-library .relic-icon { flex:none; width:29px; height:29px; }
+.ember-library strong { margin:0; white-space:nowrap; }
+.ember-library button:last-child {
+  background:linear-gradient(120deg,#402e66,#201938); color:#ffe4ab; border-color:#9b76bd;
+}
+.ember-library svg { flex:none; width:35px; height:35px; }
+#ember-forge {
+  inset:0; width:min(96%,424px); max-height:calc(100dvh - 12px); padding:10px 12px 16px;
+  margin:auto; overflow:auto; border:1px solid #c19a64; border-radius:20px;
+  background:radial-gradient(ellipse at 12% 0,#2d4058,transparent 58%),#10192a; color:#ffdf9f;
+}
+#ember-forge header { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+#ember-forge h2 { margin:0; font-size:1.46rem; }
+#ember-forge header strong { margin-left:auto; color:#c6b1f9; font-size:.85rem; }
+#ember-forge .close-button { background:#263449; border-color:#52647c; min-width:44px; min-height:44px; width:44px; height:44px; }
+.forge-body { display:grid; gap:14px; }
+.forge-body p { margin:0; color:#dce4f6; font:500 .88rem/1.35 system-ui; }
+.forge-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; margin-top:10px; }
+.forge-grid button {
+  padding:2px; min-width:0; min-height:44px; aspect-ratio:1; width:100%; border-radius:11px;
+  background:radial-gradient(circle,#394a62,#0e1828); border:1px solid #43566f;
+}
+.forge-grid svg { display:block; width:100%; height:100%; }
+.forge-grid button[aria-pressed=true] {
+  background:radial-gradient(circle,#683687,#351353); border-color:#ecc5ff;
+  box-shadow:inset 0 0 0 1px #e7aeff,0 0 10px #c873ff66;
+}
+.forge-result { text-align:center; }
+.forge-screen {
+  display:block; width:100%; padding:0; border-color:#74558c; position:relative; overflow:hidden;
+  background:radial-gradient(ellipse,#332a56,#0c1022 90%);
+}
+.forge-screen svg { position:absolute; top:7px; right:7px; width:17px; height:17px; }
+.forge-result h3 { color:#ffe6a6; margin:8px 0 3px; font-size:1.1rem; }
+.forge-result b { display:block; font-size:.82rem; color:#d8b7ff; text-wrap:balance; margin-bottom:5px; }
+@media (max-width:355px) {
+  :is(#launch,#tools) .ember-library > button { gap:4px; font-size:.82rem; padding-inline:3px; }
+  .ember-library strong { font-size:.76rem; }
+  .forge-grid { gap:3px; }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #ember-forge { width:min(97%,760px); padding:5px 10px 8px; }
+  .forge-body { grid-template-columns:46% 1fr; gap:10px; align-items:center; }
+  .forge-grid { grid-template-columns:repeat(4,minmax(0,1fr)); width:min(100%,calc(130dvh - 180px)); margin:7px auto 0; }
+  .forge-body p { font-size:.81rem; }
+  .forge-result h3 { font-size:1rem; margin-top:4px; }
+  .forge-screen canvas { max-height:calc(100dvh - 170px); width:auto; max-width:100%; margin:auto; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #ember-pane:not([hidden]) button { animation:ember-deal .22s ease-out backwards; }
+  #ember-pane button:nth-child(2) { animation-delay:45ms; }
+  #ember-pane button:nth-child(3) { animation-delay:90ms; }
+  .forge-grid [aria-pressed=true] svg, .ember-picker [aria-pressed=true] > svg,
+  .relic-grid .relic-icon[aria-pressed=true] { animation:ember-rise .27s ease-out; }
+  @keyframes ember-deal { from { opacity:.2; transform:translateY(7px); } }
+  @keyframes ember-rise { 40% { transform:translateY(-3px) scale(1.08); } }
+}
 .relic-icon {
   display:block; width:34px; height:34px; min-width:0; min-height:0; padding:0; border-radius:8px;
   background:#060e1e url("relics.webp") 0 / 400% 400%; border:1px solid #715f49;

@@ -1,6 +1,7 @@
-import {currentStage} from '../../shared/campaign.js';
+import {currentStage,lastOpenLevel} from '../../shared/campaign.js';
 import {label} from './catalog.js';
 import {assignment,availableHero,freeOptions,heroes,heroById} from './heroes.js';
+import {canResume} from './model.js';
 import {maps} from './terrain.js';
 import {icons,iconIndex,landmarks,portraits,runeArt,runeIndex} from './sprites.js';
 import {names} from './markup.js';
@@ -23,6 +24,7 @@ const routes={
   crypt:label('Шукай виходи з кілець.','Find a way out of each ring.')
 };
 const next=label('Рівень {n} відкриє героя у вільному забігу','Reach level {n} to unlock this hero in free runs');
+const upNext=label('Далі · {hero}','Next · {hero}');
 const unlocked=label('Новий герой у вільному забігу — {hero} · {weapon}','New free run hero — {hero} · {weapon}');
 const icon=svg=>`<svg aria-hidden="true" viewBox="0 0 100 100">${svg}</svg>`;
 const weaponIcon=id=>icon(id in runeIndex?runeArt.icon(runeIndex[id]):icons.icon(iconIndex[id]));
@@ -59,12 +61,19 @@ export function loadout(s,t){
 
 export function bindRoster({get,campaign},t){
   const {completed}=campaign,selection=freeOptions(campaign.free,completed);
-  const stage=currentStage(completed),saved=campaign.boards[stage];
-  const active=saved && heroById.has(saved.hero) && Object.hasOwn(places,saved.map) ? saved : assignment(stage);
+  const stage=currentStage(completed);
+  function previewStage(level){
+    const saved=campaign.boards[level];
+    return canResume(saved) ? saved : assignment(level);
+  }
+  const active=previewStage(stage);
+  const upcoming=stage<lastOpenLevel ? previewStage(stage+1).hero : null;
+  const showNext=upcoming && upcoming!==active.hero;
   const preview=document.createElement('div');
   preview.className='ember-preview';
   preview.innerHTML=icon(portraits[active.hero])+'<span><b></b><small></small></span>'+
-    icon(landmarks.icon(Math.max(0,maps.indexOf(active.map))));
+    (showNext ? '<span class="ember-next">'+icon(portraits[upcoming])+'<small></small></span>' :
+      icon(landmarks.icon(Math.max(0,maps.indexOf(active.map)))));
   get('game-description').after(preview);
   const party=get('ember-party').querySelectorAll('button');
   const lands=get('ember-lands').querySelectorAll('button');
@@ -78,6 +87,7 @@ export function bindRoster({get,campaign},t){
     const h=heroById.get(active.hero);
     preview.querySelector('b').textContent=t(titles[h.id])+' · '+t(names[h.weapon]);
     preview.querySelector('small').textContent=t('Рівень {level}',{level:stage})+' · '+t(places[active.map]);
+    if(showNext) preview.querySelector('.ember-next small').textContent=t(upNext,{hero:t(titles[upcoming])});
     get('ember-unlock-tip').hidden=availableHero(heroes.at(-1).id,completed);
     for(const button of party){
       const {id,weapon,level}=heroById.get(button.dataset.hero);

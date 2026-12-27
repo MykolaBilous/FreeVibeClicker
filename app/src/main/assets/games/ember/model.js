@@ -1,12 +1,12 @@
 import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,availableFusions,blazeTime,consumables,evolved,extraWeapons,offer,powerTimers,recipes,
+import {applySkill,availableFusions,blazeTime,consumables,evolved,extraWeapons,migrateFusions,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
-import {fireFusions} from './fusion.js';
+import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,terrain} from './terrain.js';
 import {bossPhase,edge,enemyLimit,horde,period,populate,prepare,radius,random,speed} from './horde.js';
-export {blazeTime,evolved,partner,runes,skills,weapons} from './powers.js';
+export {blazeTime,evolved,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
 export const generator=2;
@@ -48,7 +48,7 @@ export function equip(collection,id){
 // idempotent, including restored games and the final tick before a loss.
 export function achievements(s,collection){
   const stats=s.stats;
-  const evolutions=weapons.filter(id=>evolved(s,id)).length+s.fusions.length;
+  const evolutions=s.fusions.length;
   const values={fang:s.kills,spur:Math.floor(stats.run/60),feather:Math.floor(stats.best/60),
     lens:s.skills.bolt,hammer:stats.knights,crown:evolutions,cup:s.kills,
     lantern:stats.shrines,totem:weapons.filter(id=>s.skills[id]).length,
@@ -99,6 +99,7 @@ export function migrate(campaign){
     for(const id of skills) s.skills[id]??=0;
     s.endless=s===campaign.free || s===campaign.recordRun?.board;
     for(const [key,value] of Object.entries(timers)) s[key]??=value;
+    migrateFusions(s);
   }
   for(const [n,s] of Object.entries(campaign.boards)) restore(s,Number(n));
   restore(campaign.free);
@@ -125,7 +126,7 @@ function board(size,seed,stage,{hero,map}){
   const s={size,seed,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
     difficulty:difficulty(size,stage),stats:runStats(),relics:[],fusions:[],...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
-    skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
+    siteCount:skills.length,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
     enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
     next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
   populate(s,skills);
@@ -209,7 +210,7 @@ export function choose(s,id,regrip=false){
 function direct(a,b){
   return Math.atan2(b.y-a.y,b.x-a.x);
 }
-function nearest(s,origin,range,skip){
+export function nearest(s,origin,range,skip){
   let result,min=range*range;
   for(const e of s.enemies){
     if(e.hp<=0 || skip?.has(e)) continue;
@@ -266,6 +267,7 @@ function weaponsFire(s,events){
   const k=s.skills;
   const rate=1+k.sand*.16;
   if(s.fusions.length) fireFusions(s,events,nearest,strike);
+  fireArsenal(s,events,nearest,strike,rate);
   if(k.bolt && --s.bolt<=0){
     const target=nearest(s,s,has(s,'lens')?344:248);
     if(target){
@@ -450,7 +452,7 @@ function pursue(s,events){
     }else{
       const ranged=kind==='witch' || kind==='archer';
       const pace=(e.elite?1.21:speed[kind])*(1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty)*
-        (ranged && d<158?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
+        (ranged && d<158 || e.rooted>s.tick?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
       const weave=target!==s ? 0 : kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
         kind==='spider' ? .94*Math.sin(s.tick*.028+e.id) : 0;
       field.move(e,pace*(dx+dy*weave),pace*(dy-dx*weave),r);
@@ -620,7 +622,8 @@ export function canResume(s){
     [s.seed,s.random,s.tick,s.level,s.hints,s.hits,s.xp,s.points,s.kills,s.serial,s.guard,s.shield].every(count) &&
     (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
-    [s.next,s.bolt,s.nova,s.second,s.chain,s.meteor,s.frostRay].every(finite) &&
+    [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) && Object.keys(powerTimers).every(id=>count(s[id])) &&
+    (s.siteCount===undefined || s.siteCount===skills.length) &&
     skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && validFusions(s) &&
     heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
@@ -631,7 +634,7 @@ export function canResume(s){
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&
       (e.exposed===undefined || count(e.exposed)) && (e.chilled===undefined || count(e.chilled)) &&
-      (e.burning===undefined || count(e.burning)) &&
+      (e.burning===undefined || count(e.burning)) && (e.rooted===undefined || count(e.rooted)) &&
       (!e.loot || e.loot==='shrine' || e.loot==='chest')) &&
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
     s.items.every(item=>['chest','shrine','ember'].includes(item.kind) ||

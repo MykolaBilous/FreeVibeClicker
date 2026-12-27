@@ -276,6 +276,7 @@ dialog::backdrop { background: #21192f66; }
 .winter .map-scroll { background: #c1d6fb url(snow.webp) center top / 480px 480px repeat local; }
 .level-trail { position: relative; width: min(100%, 500px); margin: auto; isolation: isolate; }
 .map-scene {
+  background-image: var(--day-scene);
   position: absolute; width: 100%; aspect-ratio: 1/2; background-size: 100% 100%;
   mask-image: linear-gradient(transparent, black 4%,black 97%,transparent);
 }

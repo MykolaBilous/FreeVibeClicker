@@ -61,11 +61,13 @@ export function populate(s,skills){
   for(let i=0;i<12;i++) spawn(s,'slug',shift+i*2.4,94+i*8);
   const pool=skills.slice();
   // Scatter the remaining skills without advancing the combat/draft RNG.
-  // Four on the middle ring, eight following the square forest boundary.
+  // Four on the middle ring, the rest following the square forest boundary.
   let loot=s;
   for(const [i,{x,y}] of skillSites(s.seed).entries()){
     if(i===4) loot={random:s.random};
-    const skill=pool.splice(Math.floor(random(loot)*pool.length),1)[0];
+    // Keep the four seeded tutorial pickups stable across arsenal updates.
+    const choices=i<4 ? 16-i : pool.length;
+    const skill=pool.splice(Math.floor(random(loot)*choices),1)[0];
     s.items.push({kind:'skill',skill,x,y});
   }
 }

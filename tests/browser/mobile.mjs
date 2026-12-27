@@ -1304,6 +1304,37 @@ test('Rotation keeps the map position, guide, pause menu and active board', asyn
   assert.equal(await page.innerText('#level-count'), '1 / 100');
 });
 
+test('Winter trail changes all five scenes with the system theme without moving stops',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},
+    colorScheme:'dark',isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-arrow-cube');
+  const preview=()=>page.locator('#choose-level').evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
+  assert.match(await preview(),/market-night\.webp/);
+  await page.tap('#choose-level');
+  const stops=()=>page.locator('.level-trail button').evaluateAll(nodes=>nodes.map(el=>[el.offsetLeft,el.offsetTop]));
+  const images=()=>page.locator('.map-scene').evaluateAll(async nodes=>{
+    const urls=[...new Set(nodes.map(el=>getComputedStyle(el).backgroundImage.slice(5,-2)))];
+    for(const url of urls){
+      const img=new Image();
+      img.src=url;
+      await img.decode();
+      if(img.width*2!==img.height) throw Error('Invalid trail section '+url);
+    }
+    return urls;
+  });
+  const dark=await images(),positions=await stops();
+  assert.equal(dark.length,5);
+  assert.ok(dark.every(url=>url.endsWith('-night.webp')));
+  await page.emulateMedia({colorScheme:'light'});
+  await page.waitForSelector('html[data-theme=light]');
+  assert.deepEqual(await images(),dark.map(url=>url.replace('-night.webp','.webp')));
+  assert.deepEqual(await stops(),positions);
+  assert.match(await preview(),/market\.webp/);
+});
+
 test('Winter trail gates levels and preserves the current board during replays', async t => {
   const page = await browser.newPage({
     locale: 'uk-UA', viewport: {width: 360, height: 740}, isMobile: true, hasTouch: true,
@@ -1327,7 +1358,7 @@ test('Winter trail gates levels and preserves the current board during replays',
   const playable = page.locator('.level-trail button:not(.locked)');
   assert.equal(await playable.count(), 12);
   assert.equal(await page.locator('.map-scene').evaluateAll(scenes =>
-    new Set(scenes.map(scene => scene.style.backgroundImage)).size), 5);
+    new Set(scenes.map(scene => getComputedStyle(scene).backgroundImage)).size), 5);
   assert.equal(await node(12).getAttribute('aria-current'), 'step');
   await node(13).tap();
   await page.waitForFunction(() => document.querySelector('#guide-words').textContent.length > 0);
@@ -3058,14 +3089,16 @@ for (const locale of ['uk-UA','en-US']) {
     const key='free-vibe-clickers:game:ember:v1';
     const board=emberModel.create(3,123,1);
     emberModel.start(board);
-    board.skills.bolt=board.skills.ruby=3;
-    Object.assign(board,{level:8,offer:['bolt+ruby','regen','shield'],reward:'level'});
+    board.skills.bolt=board.skills.spirit=3;
+    Object.assign(board,{level:8,offer:['bolt+spirit','regen','shield'],reward:'level'});
     await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
     await page.tap('#play-ember');
     await page.tap('#start-mode');
     const card=page.locator('#ember-choice-0[data-fusion=true]');
     await card.waitFor();
-    assert.match(await card.innerText(),uk?/Арбалет.*Рубін/is:/Crossbow.*Ruby/is);
+    assert.match(await card.innerText(),uk?/Арбалет.*Лисиця/is:/Crossbow.*Spirit fox/is);
+    assert.equal(await card.getAttribute('data-evolution'),'true');
+    assert.equal(await page.locator('#ember-pane [data-evolution=true]').count(),1);
     for(const selector of ['strong','small']){
       const text=await card.locator(selector).innerText();
       assert.match(text,uk?/[а-яіїєґ]/i:/[a-z]/i);
@@ -3084,12 +3117,54 @@ for (const locale of ['uk-UA','en-US']) {
     await page.waitForSelector('#ember-board[data-phase="run"]');
     await page.tap('#pause');
     const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
-    assert.deepEqual(saved.fusions.map(f=>f.id),['bolt+ruby']);
+    assert.deepEqual(saved.fusions.map(f=>f.id),['bolt+spirit']);
     assert.deepEqual(saved.offer,[]);
     assert.ok(emberModel.canResume(saved));
     assert.deepEqual(errors,[]);
   });
 }
+
+test('Ember Watch forge previews all weapon pairs without changing a paused run',async t=>{
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(5000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const tap=sel=>page.tap(sel);
+  await page.goto(origin+'/index.html');
+  await tap('#play-ember');
+  await tap('#ember-open-forge');
+  const forge=page.locator('#ember-forge[open]');
+  assert.equal(await forge.locator('[data-weapon]').count(),12);
+  assert.equal(await forge.evaluate(el=>{
+    const tiles=el.querySelectorAll('[data-weapon]'),names=new Set();
+    for(let a=0;a<tiles.length;a++) for(let b=a+1;b<tiles.length;b++){
+      tiles[a].click();
+      tiles[b].click();
+      names.add(el.querySelector('h3').textContent);
+    }
+    return names.size;
+  }),66);
+  assert.doesNotMatch(await forge.innerText(),/[а-яіїєґ]|undefined/i);
+  assert.ok(await forge.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await tap('#ember-forge [data-close]');
+  await tap('#start-mode');
+  await tap('#pause');
+  const saved=()=>page.evaluate(()=>localStorage.getItem('free-vibe-clickers:game:ember:v1'));
+  const before=await saved();
+  await page.setViewportSize({width:568,height:320});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await tap('#ember-menu-forge');
+  await tap('[data-weapon=fan]');
+  await tap('[data-weapon=vine]');
+  assert.match(await forge.innerText(),/Jade knives.*Thorn vine/is);
+  await tap('.forge-screen');
+  await page.evaluate(()=>window.handleGameBack());
+  assert.ok(await page.isVisible('#tools'));
+  assert.equal(await saved(),before);
+  assert.deepEqual(errors,[]);
+});
 
 test('Ember Watch unlocks campaign heroes and keeps free run equipment and terrain',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
@@ -3110,6 +3185,7 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   Object.assign(last,{tick:3*emberModel.waveTime+1,enemies:[demon],boss:true,next:600});
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:2,boards:{3:s}})),[key,last]);
   await tap('#play-ember');
+  assert.equal(await page.innerText('.ember-next small'),'Далі · Рута');
   await tap('#free-tab');
   assert.ok(await page.isDisabled('#launch button[data-hero=dancer]'));
   await tap('#campaign-tab');
@@ -3119,6 +3195,7 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   assert.equal((await read()).completed,3);
   await page.reload();
   await tap('#play-ember');
+  assert.equal(await page.innerText('.ember-next small'),'Далі · Ярко');
   await tap('#free-tab');
   assert.deepEqual(await page.locator('#launch button[data-hero]:enabled').evaluateAll(nodes=>
     nodes.map(b=>b.dataset.hero).sort()),['dancer','hunter']);
@@ -3684,7 +3761,7 @@ test('All games start record runs without configuration or builder saves',async 
     assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра',id==='ember'?'Вільний забіг':'Конструктор']);
     await page.tap('#record-tab');
     assert.equal(await page.innerText('#start-mode'),'Грати');
-    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection):visible').count(),0);
+    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection,#ember-open-forge):visible').count(),0);
     if(id==='ember') assert.ok(await page.isVisible('#ember-collection'));
     assert.ok(await page.locator('#launch .mode-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.tap('#start-mode');

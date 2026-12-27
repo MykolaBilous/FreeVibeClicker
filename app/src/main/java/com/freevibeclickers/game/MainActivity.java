@@ -133,6 +133,7 @@ public final class MainActivity extends Activity {
                     case "/games/ember/relics.webp":
                     case "/games/ember/runes.webp":
                     case "/games/ember/skills.webp":
+                    case "/games/ember/arsenal.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
                     case "/games/jigsaw/cover.webp":
@@ -172,6 +173,11 @@ public final class MainActivity extends Activity {
                     case "/tycoon/rooms.webp":
                     case "/tycoon/props.webp":
                     case "/snow.webp":
+                    case "/market-night.webp":
+                    case "/bridge-night.webp":
+                    case "/hill-night.webp":
+                    case "/rink-night.webp":
+                    case "/santa-night.webp":
                     case "/market.webp":
                     case "/santa.webp":
                     case "/hill.webp":
@@ -231,6 +237,8 @@ public final class MainActivity extends Activity {
                     case "/shared/card-motion.js":
                     case "/games/ember/art.js":
                     case "/games/ember/catalog.js":
+                    case "/games/ember/effects.js":
+                    case "/games/ember/forge.js":
                     case "/games/ember/fusion.js":
                     case "/games/ember/markup.js":
                     case "/games/ember/model.js":

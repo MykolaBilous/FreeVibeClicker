@@ -1,21 +1,22 @@
-export const weapons=['bolt','sickle','nova','chain','meteor','frostRay'];
+const starters=['bolt','sickle','nova','chain','meteor','frostRay'];
+export const arsenal=['fan','quake','vine','sun','void','spirit'];
+export const weapons=[...starters,...arsenal];
 export const runes=['ruby','boots','magnet','sand','hunter','armor'];
-export const skills=[...weapons,...runes,'life','shield','regen','haste'];
-export const partner=id=>runes[weapons.indexOf(id)];
-export const evolved=(s,id)=>s.skills[id]===3 && s.skills[partner(id)]>0;
-export const powerTimers={meteor:0,frostRay:0};
+const legacySkills=[...starters,...runes,'life','shield','regen','haste'];
+export const skills=[...legacySkills,...arsenal];
+export const powerTimers={meteor:0,frostRay:0,...Object.fromEntries(arsenal.map(id=>[id,0]))};
 export const blazeTime=6*60;
 export const consumables=['heal','storm','vacuum','frost','blaze'];
 
 // Use one canonical ID per pair, independent of pickup order. Keep the
 // original ranks for inherited attacks, stat bonuses and relic milestones.
 export const recipes=new Map();
-for(const [i,a] of skills.entries()){
-  for(const b of skills.slice(i+1)) recipes.set(a+'+'+b,[a,b]);
+for(const [i,a] of weapons.entries()){
+  for(const b of weapons.slice(i+1)) recipes.set(a+'+'+b,[a,b]);
 }
 export const fusionDelay=180;
-export const unfused=s=>skills.filter(id=>s.skills[id]===3 &&
-  !s.fusions.some(f=>recipes.get(f.id).includes(id)));
+export const evolved=(s,id)=>s.skills[id]===3 && s.fusions.some(f=>recipes.get(f.id).includes(id));
+export const unfused=s=>weapons.filter(id=>s.skills[id]===3 && !evolved(s,id));
 export function availableFusions(s){
   const free=unfused(s);
   const pairs=[];
@@ -23,7 +24,7 @@ export function availableFusions(s){
   return pairs;
 }
 export function validFusions(s){
-  if(!Array.isArray(s.fusions) || s.fusions.length>skills.length/2) return false;
+  if(!Array.isArray(s.fusions) || s.fusions.length>weapons.length/2) return false;
   const used=new Set();
   for(const f of s.fusions){
     if(!recipes.has(f?.id) || !Number.isInteger(f.cooldown) || f.cooldown<0 || f.cooldown>fusionDelay) return false;
@@ -35,16 +36,40 @@ export function validFusions(s){
   return true;
 }
 
+// Older saves permitted passive ingredients. Preserve ranks and valid choices,
+// refund retired combinations as chests, and replace just the obsolete card.
+export function migrateFusions(s){
+  function retired(id){
+    if(typeof id!=='string' || recipes.has(id)) return false;
+    const [a,b,...rest]=id.split('+');
+    return !rest.length && legacySkills.includes(a) && legacySkills.indexOf(b)>legacySkills.indexOf(a)
+      && s.skills[a]===3 && s.skills[b]===3;
+  }
+  if(Array.isArray(s.fusions)){
+    const keep=s.fusions.filter(f=>!retired(f?.id));
+    s.banked+=s.fusions.length-keep.length;
+    s.fusions=keep;
+  }
+  if(!Array.isArray(s.offer)) return;
+  const slot=s.offer.findIndex(retired);
+  if(slot<0 || !validFusions(s)) return;
+  s.offer[slot]=availableFusions(s)[0] ?? weapons.find(id=>s.skills[id]<3 && !s.offer.includes(id))
+    ?? consumables.find(id=>!s.offer.includes(id));
+}
+
 export function offer(s,source,random){
   const pool=skills.filter(id=>s.skills[id]<3);
   const draw=list=>list[Math.floor(random(s)*list.length)];
   const cards=[];
-  if(s.level<=2){
+  // Keep a route to a fusion in short campaigns, even with a large arsenal.
+  const pairs=availableFusions(s);
+  if(pairs.length) cards.push(draw(pairs));
+  const growing=weapons.filter(id=>s.skills[id] && s.skills[id]<3);
+  if(growing.length) cards.push(draw(growing));
+  if(s.level<=2 || growing.length+unfused(s).length<2){
     const fresh=weapons.filter(id=>!s.skills[id]);
     if(fresh.length) cards.push(draw(fresh));
   }
-  const pairs=availableFusions(s);
-  if(pairs.length && random(s)<.6) cards.push(draw(pairs));
   // Two tickets per skill plus one for a known skill, regardless of rank.
   // Remove every ticket for a card once it appears in the current draft.
   const tickets=[...pool,...pool,...pool.filter(id=>s.skills[id])];

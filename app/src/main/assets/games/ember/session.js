@@ -5,7 +5,8 @@ import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
 import {bindRoster,freeFields,loadout,readFreeOptions,unlockNotice} from './roster.js';
 import {ember,label} from './catalog.js';
-import {controls,choices,dashButton,evolutions,fusionText,names} from './markup.js';
+import {controls,choices,dashButton,fusionText,names} from './markup.js';
+import {bindForge} from './forge.js';
 import {recipes} from './powers.js';
 import {painter} from './art.js';
 import * as model from './model.js';
@@ -33,6 +34,7 @@ const dodge=label('Вогняна відповідь','Fire counter');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
 const spells={chain:'chain',frostRay:'chain',lance:'chain',frost:'chain',
+  fan:'shot',quake:'nova',vine:'chain',sun:'nova',void:'nova',spirit:'chain',
   nova:'nova',meteor:'nova',radiance:'nova',sweep:'nova',volley:'nova',blast:'nova'};
 const notices={arrival:'boss',phase:'boss',warden:'boss',skill:'match',victory:'match',blaze:'match',ward:'ward'};
 
@@ -43,7 +45,8 @@ function view(options){
   const refreshRoster=bindRoster(options,t);
   let linkLanguage=language;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const art=painter(canvas,()=>{if(s) draw();},reduced);
+  const art=painter(canvas,()=>{if(s) draw();forge.redraw();},reduced);
+  const forge=bindForge(get,t,showDialog,art,reduced);
   const panel=choices(canvas,t,accept);
   const dashControl=dashButton(canvas,t,triggerDash);
   const keys=new Set(),effects=[],events=[];
@@ -100,7 +103,7 @@ function view(options){
     }
   }
   function sync(){
-    if(linkLanguage!==language){linkLanguage=language;refresh();refreshRoster();}
+    if(linkLanguage!==language){linkLanguage=language;refresh();refreshRoster();forge.translate();}
     if(s.won && campaign.completed>previousLevel){
       const notice=unlockNotice(campaign.completed,t);
       if(notice) get('game-result').append(document.createElement('br'),notice);
@@ -172,19 +175,18 @@ function view(options){
   }
   function accept(index){
     if(!canInteract() || !s.offer.length) return;
-    const before=model.weapons.filter(id=>model.evolved(s,id));
     const id=s.offer[index];
     if(!model.choose(s,id,!inputX() && !inputY())) return;
+    const fusion=recipes.has(id);
+    effects.push({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66,age:0,life:fusion?43:25});
     if(!s.offer.length && (inputX() || inputY())){
       // Move on the first frame after the last card. Credit that step
       // against the next frame so the clock still runs at 60 ticks/s.
       balance=1;
       previous=performance.now()+1000/60;
     }
-    const evolution=model.weapons.find(id=>model.evolved(s,id) && !before.includes(id));
-    if(evolution){toast=evolutions[evolution];until=s.tick+100;}
-    if(recipes.has(id)){toast=fusionText(id,t).name;until=s.tick+110;}
     track();
+    if(fusion){toast=fusionText(id,t).name;until=s.tick+110;}
     change('match');
   }
   function run(){
@@ -277,7 +279,7 @@ function view(options){
       marked=true;
     },
     dispose(){
-      stop();art.dispose();s=null;
+      stop();forge.dispose();art.dispose();s=null;
       window.removeEventListener('keydown',keydown);
       window.removeEventListener('keyup',keyup);
       window.removeEventListener('blur',release);

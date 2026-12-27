@@ -6,6 +6,6 @@ export const ember={
   keywords:['рогалик','роуглайк','роглайк','roguelike','roguelite','арбалет','орда','survival','horde','виживання'],
   title:label('Варта жарини','Ember Watch'),
   alt:label('Мисливець в смарагдовому плащі з арбалетом серед орди нежиті','A hunter in an emerald cloak facing the undead with a crossbow'),
-  description:label('Проведи шістьох героїв крізь орди нежиті. Шукай проходи, збирай кристали й поєднуй зброю з рунами.','Lead six heroes through the undead. Find openings, collect crystals and pair weapons with runes.'),
+  description:label('Здолай орду. Прокачай два види зброї до III рангу й обери картку злиття.','Defeat the horde. Raise two different weapons to rank III and choose their fusion.'),
   load:()=>import('./session.js')
 };
