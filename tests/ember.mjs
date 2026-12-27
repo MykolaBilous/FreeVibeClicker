@@ -85,12 +85,14 @@ assert.ok(ember.choose(chest,chest.offer[1]));
 assert.equal(chest.items.length,0);
 
 const kit=arena();
-for(const rune of ember.runes) kit.skills[rune]=3;
+for(const rune of ember.runes) kit.skills[rune]=5;
 for(const id of ember.weapons){
-  kit.skills[id]=3;
+  kit.skills[id]=5;
   assert.equal(ember.evolved(kit,id),false);
 }
 for(const id of ['bolt+sickle','nova+chain']){
+  kit.reward='chest';
+  kit.chestLeft=kit.chestSize=1;
   kit.offer=[id,'life','shield'];
   assert.ok(ember.choose(kit,id));
   for(const weapon of id.split('+')) assert.ok(ember.evolved(kit,weapon));
@@ -100,12 +102,13 @@ for(const item of kit.fusions) item.cooldown=90;
 for(const id of ember.weapons.slice(4)) kit[id]=90;
 let blades=0;
 ember.blades(kit,()=>blades++);
-assert.equal(blades,8);
-const actors=ember.create(3,0).enemies;
-kit.enemies=actors;
+assert.equal(blades,12);
+// Keep a target alive for lightning after the larger rank V fire ring.
+kit.enemies=ember.create(3,0).enemies;
+Object.assign(kit.enemies[0],{x:145,y:0,hp:500,max:500});
 const events=[];
 ember.step(kit,0,0,events);
-assert.equal(kit.bolts.length,5);
+assert.equal(kit.bolts.length,7);
 assert.ok(kit.bolts.every(b=>b.fire));
 assert.ok(kit.second>0 && events.some(e=>e.kind==='nova') && events.some(e=>e.kind==='chain'));
 
@@ -236,7 +239,7 @@ assert.deepEqual(ember.achievements(trophy,vault),['fang']);
 assert.deepEqual(ember.achievements(trophy,vault),[]);
 assert.equal(vault.progress.cup,6);
 Object.assign(trophy,{items:[],kills:650,level:18,won:true});
-Object.assign(trophy.skills,{bolt:3,ruby:1,sickle:3,boots:1,nova:3,magnet:1,chain:3,fan:3,vine:3});
+Object.assign(trophy.skills,{bolt:5,ruby:1,sickle:5,boots:1,nova:5,magnet:1,chain:5,fan:5,vine:5});
 trophy.fusions=['bolt+sickle','nova+chain','fan+vine'].map(id=>({id,cooldown:0}));
 Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5,chests:4,shrines:5});
 assert.equal(ember.achievements(trophy,vault).length,15);

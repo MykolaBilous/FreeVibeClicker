@@ -121,19 +121,14 @@ export function sprites(redraw){
     const layers=parts.map(part=>cache[skillKey(part)]);
     if(layers.some(layer=>!layer)) return skillKey(parts[0]);
     const layer=surface(80),ctx=layer.getContext('2d');
-    ctx.fillStyle=parts.length===3?'#ffe49b':'#e8acff';ctx.fillRect(0,0,80,80);
+    ctx.fillStyle='#e8acff';ctx.fillRect(0,0,80,80);
     ctx.fillStyle='#30154f';ctx.fillRect(4,4,72,72);
     ctx.drawImage(layers[0],4,4,72,72);
-    for(let i=1;i<parts.length;i++){
-      const x=i===1?56:24;
-      ctx.save();
-      ctx.beginPath();ctx.arc(x,56,23,0,Math.PI*2);
-      ctx.fillStyle='#ffe4af';ctx.fill();
-      ctx.beginPath();ctx.arc(x,56,19,0,Math.PI*2);ctx.clip();
-      ctx.fillStyle='#131f30';ctx.fill();
-      ctx.drawImage(layers[i],x-20,36,40,40);
-      ctx.restore();
-    }
+    ctx.beginPath();ctx.arc(56,56,23,0,Math.PI*2);
+    ctx.fillStyle='#ffe4af';ctx.fill();
+    ctx.beginPath();ctx.arc(56,56,19,0,Math.PI*2);ctx.clip();
+    ctx.fillStyle='#131f30';ctx.fill();
+    ctx.drawImage(layers[1],36,36,40,40);
     cache[id]=layer;
     return id;
   }

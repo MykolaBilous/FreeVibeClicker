@@ -4,8 +4,8 @@ import {landscape} from './landscape.js';
 import {effectsPainter} from './effects.js';
 import {terrain as terrainFor} from './terrain.js';
 import {isRanged} from './horde.js';
-import {recipes} from './powers.js';
-import {blades,blazeTime,bossPhase,dashTime,edge,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
+import {maxRank,passives,recipes,weapons} from './powers.js';
+import {blades,blazeTime,bossPhase,dashTime,edge,experience,relicIds,scenery,waveTime} from './model.js';
 import {language} from '../../shared/locale.js';
 
 const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128,
@@ -15,7 +15,6 @@ const nightArt={slug:'night0',spider:'night1',archer:'night2',boar:'night3',
   queen:'night4',lich:'night5',roots:'night6',axe:'night7',
   sprig:'bestiary0',idol:'bestiary1',wisp:'bestiary2',imp:'bestiary3',toad:'bestiary4',shade:'bestiary5',
   scarab:'bestiary6',crab:'bestiary7',king:'bestiary8',scorpion:'bestiary9',kraken:'bestiary10'};
-const passives=skills.filter(id=>!weapons.includes(id));
 const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58';
 const aura={hunter:'gold',dancer:'green',monk:'gold',storm:'violet',smith:'red',queen:'ice'};
 const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:'violet',dunes:'gold',reef:'ice'};
@@ -368,6 +367,23 @@ export function painter(canvas,redraw,reduced){
     ctx.lineWidth=3;ctx.strokeStyle='#10182c';ctx.stroke();
     ctx.fillStyle=color;ctx.fill();ctx.restore();
   }
+  function skillSlot(s,id,fused,x,y,side,color){
+    if(fused){
+      drawImage(fusionIcon(fused,recipes.get(fused)),x,y,side);
+      if(!reduced.matches) drawImage('star',x+side*.4,y-side*.4,10+6*Math.sin(s.tick*.1));
+      return;
+    }
+    const rank=s.skills[id],step=(side-1)/maxRank;
+    const left=x-side/2,top=y-side/2;
+    ctx.fillStyle=rank===maxRank?color:'#547370';ctx.fillRect(left,top,side,side);
+    ctx.fillStyle='#121c29';ctx.fillRect(left+1,top+1,side-2,side-2);
+    drawImage(skillKey(id),x,y-1.5,side-4);
+    // Keep all five segments inside the frame even in a full inventory.
+    for(let i=0;i<maxRank;i++){
+      ctx.fillStyle=i<rank?color:'#3e5161';
+      ctx.fillRect(left+1+i*step,top+side-4,step-1,3);
+    }
+  }
   function hud(s,guide,message,stick){
     const center=w/2,width=Math.min(240,w-191),x=center-width/2;
     const boss=s.enemies.find(e=>e.kind==='boss');
@@ -400,46 +416,37 @@ export function painter(canvas,redraw,reduced){
       for(const ratio of [1/3,2/3]) line(x+width*ratio,69,x+width*ratio,83,'#ffd398',1.4);
       text(['','I','II','III'][bossPhase(boss)]+' · '+boss.hp+' / '+boss.max,center,76,12,'#fff2ca',width-3);
     }
-    // Size to the equipped count. A newly unlocked weapon must not shrink
-    // all the existing icons until the player actually picks it.
+    // Show the combined icon in the first ingredient's slot. A weapon
+    // paired with an item keeps the weapon slot and frees the item slot.
+    while(fusionCount<s.fusions.length){
+      const {id}=s.fusions[fusionCount++];
+      const [first,second]=recipes.get(id);
+      fusedSlots.set(first,id);
+      fusedSlots.set(second,null);
+    }
     let held=0;
-    for(const id of weapons) if(s.skills[id]) held++;
-    for(const f of s.fusions) held-=recipes.get(f.id).length-1;
+    for(const id of weapons) if(s.skills[id] && fusedSlots.get(id)!==null) held++;
     const room=w-(s.endless?58:136);
     const rows=held*18>room?2:1;
     const cols=Math.max(1,Math.ceil(held/rows));
     const slot=Math.min(rows===1?34:24,room/cols);
     const supportY=rows===1?h-64:h-30-2*slot;
     const small=Math.min(24,(w-88)/(passives.length+s.relics.length));
-    // One slot per evolution regardless of the number of ingredients.
-    while(fusionCount<s.fusions.length){
-      const {id}=s.fusions[fusionCount++];
-      const parts=recipes.get(id);
-      for(const part of parts) fusedSlots.set(part,part===parts[0]?id:null);
-    }
     let num=0;
     for(const id of weapons){
       const fused=fusedSlots.get(id);
       if(!s.skills[id] || fused===null) continue;
       const x=49+(num%cols+.5)*slot,y=h-30-Math.floor(num/cols)*slot,side=slot-3;
       num++;
-      if(fused){
-        drawImage(fusionIcon(fused,recipes.get(fused)),x,y,side);
-        if(!reduced.matches) drawImage('star',x+side*.4,y-side*.4,10+6*Math.sin(s.tick*.1));
-        continue;
-      }
-      ctx.fillStyle=s.skills[id]===3?amber:'#547370';ctx.fillRect(x-side/2,y-side/2,side,side);
-      ctx.fillStyle='#121c29';ctx.fillRect(x-side/2+1,y-side/2+1,side-2,side-2);
-      drawImage(skillKey(id),x,y,side-3);
-      for(let i=0;i<s.skills[id];i++) disk(x+(i-1)*side*.26,y+side*.41,Math.min(2.3,side*.11),amber,'#191428');
+      skillSlot(s,id,fused,x,y,side,amber);
     }
     num=0;
     for(const id of passives){
-      if(!s.skills[id]) continue;
+      const fused=fusedSlots.get(id);
+      if(!s.skills[id] || fused===null) continue;
       const x=8+(num+.5)*small,y=supportY;
       num++;
-      drawImage(skillKey(id),x,y,small-3);
-      for(let i=0;i<s.skills[id];i++) disk(x-5+5*i,y+small*.36,1.8,mint,'#191428');
+      skillSlot(s,id,fused,x,y,small-3,mint);
     }
     for(const [i,id] of s.relics.entries()){
       const x=11+(passives.length+i+.5)*small,y=supportY,r=small*.46;

@@ -5,7 +5,7 @@ import {label} from './catalog.js';
 import {actors,arsenal,arsenalIndex,bestiary,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex,wild,wildIndex} from './sprites.js';
 import {relics} from './relics.js';
 import {relicIds} from './model.js';
-import {isRelic,recipes,weapons} from './powers.js';
+import {isRelic,maxRank,passives,recipes,unfused,weapons} from './powers.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
 const backdrop='<rect width="160" height="76" rx="12" fill="#102131"/>';
@@ -86,17 +86,19 @@ export const controls=[
       [icon(foes,1),label('Прорив','Break through'),label('Веди орду по дузі та уникай зіткнень. Вовк завмирає перед ривком уздовж червоної лінії.','Lead the horde in a curve and avoid contact. Wolves stop before lunging along a red line.')]
     ]},
   {label:label('Зброя','Weapons'),example:[guideDiagram(backdrop+stamp(arsenal.icon(0),40,38,61)+stamp(arsenal.icon(5),116,38,61)),
-    label('На старті є лише зброя героя I рангу. Повторний вибір піднімає ранг до III.','Start with only your hero’s rank I weapon. Pick repeats to reach rank III.')],
+    label('Герой починає з однією зброєю I рангу. Обирай її знову, щоб досягти V рангу.','Start with one rank I weapon. Pick it again to work up to rank V.')],
     rows:weapons.map(id=>[weaponIcon(id),names[id],info[id]])},
+  {label:label('Предмети','Items'),example:[guideDiagram(backdrop+stamp(icons.icon(4),40,38,61)+stamp(icons.icon(5),116,38,61)),
+    label('Предмети діють постійно. Як і зброя, кожен має п’ять рангів.','Items grant passive bonuses. Like weapons, each has five ranks.')],
+    rows:passives.map(id=>[weaponIcon(id),names[id],info[id]])},
   {label:label('Еволюція','Evolution'),example:[guideDiagram(backdrop+stamp(icons.icon(0),25,38,40)+
     '<path d="M49 38h14M56 31v14m58-7h18l-7-7m7 7-7 7" stroke="#ffdb99" stroke-width="4" fill="none"/>'+
     stamp(icons.icon(3),88,38,40)+'<path d="m145 20 4 13 9 5-9 5-4 13-4-13-9-5 9-5Z" fill="#eca7ff"/>'),
-    label('Арбалет III + Блискавка III = Спис грому','Crossbow III + Lightning III = Lance of Thunder')],rows:[
-    [icon(icons,3),label('Спершу III ранг','Rank III first'),label('Коли зброя досягне III рангу, на наступних рівнях і в скринях може випасти її еволюція. Руни не еволюціонують.','After a weapon reaches rank III, its evolution may appear at later levels or in chests. Runes cannot evolve.')],
-    [icon(foes,5),label('Випадкова картка','Random card'),label('Еволюція діє лише після вибору картки. Пропусти її, якщо хочеш дочекатися іншої комбінації.','An evolution activates only when you pick its card. Skip it to wait for a different combination.')],
-    [icon(arsenal,1),label('Одна зброя чи пара','One weapon or two'),label('Кожні 3 с одна зброя завдає додаткового удару подвійної сили, а пара поєднує обидві атаки. Кожну зброю можна розвинути лише раз.','Every 3s a solo evolution adds a double-strength attack. A pair combines both attacks. Each weapon can evolve only once.')],
-    [icon(wild,5),label('Потрійна еволюція','Triple evolution'),label('Збери три види зброї III рангу без еволюції. Їхня спільна атака додатково викликає вибух навколо героя.','Raise three unevolved weapons to rank III. Their combined attack adds a blast around your hero.')]
-
+    label('Арбалет V + Блискавка V = Спис грому','Crossbow V + Lightning V = Lance of Thunder')],rows:[
+    [icon(icons,4),label('Збери пару','Build a pair'),label('Доведи дві різні навички до V рангу. Підійдуть два види зброї, зброя й предмет або два предмети.','Raise two different skills to rank V. Pair two weapons, a weapon and an item, or two items.')],
+    [icon(foes,5),label('Лише зі скрині','Chests only'),label('Коли пара готова, кожен вибір у скрині дає 55% шансу побачити картку еволюції. За підвищення рівня героя вона не випадає.','Once a pair is ready, each chest pick has a 55% chance to offer an evolution card. Leveling up your hero never grants one.')],
+    [actionIcons.tap,label('Обери картку','Choose the card'),label('Перевір обидва значки й обери картку еволюції, щоб об’єднати навички. Кожну можна використати лише в одній парі.','Check both icons and pick the evolution card to combine the skills. Each skill can join just one pair.')],
+    [icon(icons,3),label('Спільна атака','Combined attack'),label('Обидві навички зберігають свою дію. Коли поруч є вороги, пара додатково атакує кожні 3 секунди.','Both skills keep their effects. With enemies nearby, the pair adds a combined attack every 3 seconds.')]
   ]},
   {label:label('Здобич','Loot'),example:[guideDiagram(backdrop+stamp(night.icon(0),37,48,52)+
     stamp(foes.icon(5),37,15,27)+'<path d="M72 39h22l-8-8m8 8-8 8" fill="none" stroke="#ffdb99" stroke-width="4"/>'+stamp(foes.icon(5),126,38,55)),
@@ -104,7 +106,7 @@ export const controls=[
     [icon(foes,5),label('Скрині','Chests'),label('Скриня дає ще один вибір. Шукай золотий покажчик. Скрині й святині зрідка випадають навіть зі звичайних ворогів.','Follow the gold pointer to a chest for another choice. Even unmarked enemies can occasionally drop chests and shrines.')],
     [icon(foes,6),label('Святині','Shrines'),label('Зелений покажчик веде до святині. Вона лікує на 35 і притягує всі кристали.','Follow the green pointer to a shrine. It heals 35 and draws in every crystal.')],
     [icon(bestiary,11),label('Скарби','Treasure'),label('Звичайна скриня дає один вибір, рідкісна — два, легендарна — три. Після кожного вибору з’являються нові картки.','Common chests give one pick, rare chests two and legendary chests three. Each pick draws fresh cards.')],
-    [icon(icons,4),label('Три картки','Three choices'),label('Картки випадкові. Вивчені навички трапляються частіше, доки не досягнуть III рангу.','Cards are random. Skills you know appear more often until they reach rank III.')],
+    [icon(icons,4),label('Три картки','Three choices'),label('Картки випадкові. Вивчені навички трапляються частіше, доки не досягнуть V рангу.','Cards are random. Skills you know appear more often until they reach rank V.')],
     [icon(relicArt,0),label('Реліквії','Relics'),label('Виконуй завдання колекції. З наступного забігу відкриті реліквії можуть випасти в скринях. За забіг можна вибрати дві.','Complete collection challenges. Unlocked relics may appear in chests starting next run. Pick up to two per run.')],
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')]
   ]},
@@ -132,7 +134,7 @@ export const controls=[
   ]}
 ];
 
-const rank=['','I','II','III'];
+const rank=['','I','II','III','IV','V'];
 // A pair has the same name and effects regardless of acquisition order.
 // Each part supplies a noun, a suffix and the effect it adds to the cast.
 const parts={
@@ -142,7 +144,7 @@ const parts={
   chain:[label('Жезл','Rod'),label('грому','of Thunder'),label('Б’є по 5 цілях.','Strikes 5 targets.')],
   meteor:[label('Молот','Hammer'),label('комети','of the Comet'),label('Громить групу ворогів.','Smashes a group of foes.')],
   frostRay:[label('Призма','Prism'),label('зими','of Winter'),label('4 промені сповільнюють ворогів.','4 rays slow foes.')],
-  fan:[label('Віяло','Fan'),label('клинків','of Blades'),label('Випускає 9 ножів.','Throws 9 knives.')],
+  fan:[label('Віяло','Fan'),label('клинків','of Blades'),label('Випускає 13 ножів.','Throws 13 knives.')],
   quake:[label('Таран','Ram'),label('розлому','of Rupture'),label('Відкидає ворогів.','Knocks foes back.')],
   vine:[label('Батіг','Whip'),label('терну','of Thorns'),label('Сковує ворогів.','Roots foes.')],
   sun:[label('Диск','Disc'),label('сонця','of the Sun'),label('Підпалює на 1 с.','Burns for 1s.')],
@@ -155,20 +157,27 @@ const parts={
   lotus:[label('Цвіт','Bloom'),label('лотоса','of the Lotus'),label('Б’є сильніше впритул.','Hits harder up close.')],
   comet:[label('Дощ','Rain'),label('зірок','of Stars'),label('Зорі б’ють кілька цілей.','Stars hit several targets.')],
   scythe:[label('Коса','Scythe'),label('сутінків','of Dusk'),label('Добиває слабких ворогів.','Executes weak foes.')],
-  swarm:[null,label('рою','of the Swarm'),label('Рій жалить одну ціль.','Bees sting one foe.')]
+  swarm:[label('Рій','Swarm'),label('рою','of the Swarm'),label('Рій жалить одну ціль.','Bees sting one foe.')],
+  ruby:[label('Спалах','Flare'),label('рубіна','of the Ruby'),label('Вибух підпалює на 1 с.','A blast burns foes for 1s.')],
+  boots:[label('Вихор','Gale'),label('вітру','of Wind'),label('Вітер відкидає ворогів.','Wind pushes foes back.')],
+  magnet:[label('Магніт','Magnet'),label('тяжіння','of Gravity'),label('Притягує ворогів.','Draws foes in.')],
+  sand:[label('Пісок','Sand'),label('часу','of Time'),label('Сповільнює на 1 с.','Slows foes for 1s.')],
+  hunter:[label('Мітка','Mark'),label('мисливця','of the Hunter'),label('Мітка дає +30% шкоди на 2 с.','Marked foes take +30% damage for 2s.')],
+  armor:[label('Панцир','Shell'),label('сталі','of Steel'),label('Б’є уламками по колу.','Shards hit all around you.')],
+  life:[label('Еліксир','Elixir'),label('життя','of Life'),label('За вбивство лікує на 3.','Heals 3 HP on a kill.')],
+  shield:[label('Щит','Shield'),label('захисту','of Warding'),label('Хвиля гасить кулі.','A pulse clears orbs.')],
+  regen:[label('Чаша','Chalice'),label('зцілення','of Healing'),label('За влучання лікує на 1.','Heals 1 HP on a hit.')],
+  haste:[null,label('стрімкості','of Haste'),label('Скорочує перезарядку ривка на 0,5 с.','Cuts dash cooldown by 0.5s.')]
 };
-const solo=label('Подвійний удар кожні 3 с.','Double strike every 3s.');
-const trio=label('Три атаки разом і вибух навколо героя кожні 3 с.','All three attacks plus a blast around you every 3s.');
 export function fusionText(id,t){
-  const group=recipes.get(id),[a,b,c]=group;
-  const ingredients=group.map(key=>t(names[key])+'\u00a0III').join(' + ');
-  if(!b) return {name:t(names[a])+' ✦',effect:t(solo)+' '+t(parts[a][2]),ingredients};
+  const group=recipes.get(id),[a,b]=group;
+  const ingredients=group.map(key=>t(names[key])+'\u00a0'+rank[maxRank]).join(' + ');
   const pair=t(parts[a][0])+' '+t(parts[b][1]);
-  if(c) return {name:pair+' · '+t(names[c]),effect:t(trio),ingredients};
   return {name:pair,effect:t(parts[a][2])+' '+t(parts[b][2]),ingredients};
 }
-const evolution=[null,label('Еволюція','Evolution'),label('Злиття','Fusion'),label('Потрійна еволюція','Triple evolution')];
-const possible=label('Відкриває шанс на еволюцію','Unlocks a chance to evolve');
+const evolution=label('Еволюція','Evolution');
+const partnerNeeded=label('Для пари потрібна ще одна навичка V рангу.','A pair needs a second rank V skill.');
+const pairReady=label('Пара V + V дає шанс на еволюцію в скрині.','A V + V pair can evolve through a chest card.');
 const relicBadge=label('Реліквія','Relic');
 const upgrade=label('Рівень {n} · Обери підсилення','Level {n} · Choose a power');
 const treasure=[null,label('Скриня','Chest'),label('Рідкісна скриня','Rare chest'),label('Легендарна скриня','Legendary chest')];
@@ -233,7 +242,6 @@ export function choices(canvas,t,choose){
     const item=element(list,'button',{type:'button',id:'ember-choice-'+i});
     const image=element(item,'span',{className:'ember-art'});
     const inset=element(image,'span',{className:'ember-art'});
-    const third=element(image,'span',{className:'ember-art'});
     const words=element(item,'span');
     const badge=element(words,'span',{className:'ember-fusion'});
     const name=element(words,'strong'),desc=element(words,'small'),note=element(words,'em');
@@ -242,7 +250,7 @@ export function choices(canvas,t,choose){
       pressed=null;
       if(accept) choose(i);
     };
-    return {item,image,inset,third,badge,name,desc,note};
+    return {item,image,inset,badge,name,desc,note};
   });
   let lastOffer;
   return (s,enabled)=>{
@@ -260,20 +268,19 @@ export function choices(canvas,t,choose){
       pane.classList.toggle('ember-redeal',tier-s.chestLeft===1);
       lastOffer=s.offer;
     }
-    rows.forEach(({item,image,inset,third,badge,name,desc,note},i)=>{
+    const hasPartner=unfused(s).length>0;
+    rows.forEach(({item,image,inset,badge,name,desc,note},i)=>{
       item.disabled=!enabled;
       const id=s.offer[i],ingredients=recipes.get(id),relic=isRelic(id);
       item.dataset.fusion=item.dataset.evolution=String(!!ingredients);
       item.dataset.relic=String(relic);
       badge.hidden=!ingredients && !relic;
-      inset.hidden=!ingredients?.[1];
-      third.hidden=!ingredients?.[2];
+      inset.hidden=!ingredients;
       cardIcon(image,ingredients?.[0]??id);
       if(ingredients){
         const text=fusionText(id,t);
-        if(ingredients[1]) cardIcon(inset,ingredients[1]);
-        if(ingredients[2]) cardIcon(third,ingredients[2]);
-        badge.textContent=t(evolution[ingredients.length]);
+        cardIcon(inset,ingredients[1]);
+        badge.textContent=t(evolution);
         name.textContent=text.name;
         desc.textContent=text.effect;
         note.hidden=false;
@@ -287,8 +294,8 @@ export function choices(canvas,t,choose){
       }else{
         name.textContent=(t(names[id])+' '+(rank[s.skills[id]+1] ?? '')).trim();
         desc.textContent=t(info[id]);
-        note.hidden=!weapons.includes(id) || s.skills[id]!==2;
-        note.textContent=t(possible);
+        note.hidden=s.skills[id]!==maxRank-1;
+        note.textContent=t(hasPartner?pairReady:partnerNeeded);
       }
     });
   };

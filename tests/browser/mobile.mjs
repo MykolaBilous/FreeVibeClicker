@@ -3073,6 +3073,7 @@ for (const locale of ['uk-UA','en-US']) {
         const count=await tabs.count();
         assert.ok(count>=2,id);
         if(id==='ember'){
+          assert.ok(await dialog.getByRole('tab',{name:uk?'Предмети':'Items',exact:true}).isVisible());
           assert.ok(await dialog.getByRole('tab',{name:uk?'Еволюція':'Evolution',exact:true}).isVisible());
           assert.doesNotMatch(await dialog.textContent(),/кузн[яі]|\bforge\b|undefined/i);
         }
@@ -3088,8 +3089,14 @@ for (const locale of ['uk-UA','en-US']) {
           const panel=dialog.locator('#guide-panel-'+index);
           assert.ok(await panel.isVisible());
           assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk,id);
-          if(id==='ember' && await tabs.nth(index).innerText()===(uk?'Зброя':'Weapons')){
-            assert.equal(await panel.locator('li').count(),emberModel.weapons.length);
+          if(id==='ember'){
+            const tab=await tabs.nth(index).innerText();
+            if(tab===(uk?'Зброя':'Weapons')) assert.equal(await panel.locator('li').count(),emberModel.weapons.length);
+            if(tab===(uk?'Предмети':'Items')) assert.equal(await panel.locator('li').count(),emberModel.skills.length-emberModel.weapons.length);
+            if(tab===(uk?'Еволюція':'Evolution')){
+              assert.match(await panel.locator('figcaption').innerText(),uk?/Арбалет\sV \+ Блискавка\sV/:/Crossbow\sV \+ Lightning\sV/);
+              assert.match(await panel.innerText(),uk?/скрин/i:/chest/i);
+            }
           }
           assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
             el.parentElement.scrollWidth<=el.parentElement.clientWidth &&
@@ -3106,8 +3113,10 @@ for (const locale of ['uk-UA','en-US']) {
     assert.deepEqual(errors,[]);
   });
 
-  for(const [id,weapons] of [
-    ['evo:bolt',['bolt']],['bolt+spirit',['bolt','spirit']],['bolt+sickle+nova',['bolt','sickle','nova']]
+  for(const [id,ukPair,enPair] of [
+    ['bolt+spirit','Арбалет V + Лисиця-дух V','Crossbow V + Spirit fox V'],
+    ['bolt+ruby','Арбалет V + Рубін V','Crossbow V + Ruby V'],
+    ['boots+magnet','Крилаті чоботи V + Магніт V','Winged boots V + Magnet V']
   ]) test('Ember Watch resumes, rotates and selects '+id+' · '+locale,async t=>{
     const portrait={width:320,height:568},landscape={width:568,height:320},uk=locale==='uk-UA';
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
@@ -3124,35 +3133,37 @@ for (const locale of ['uk-UA','en-US']) {
       await page.tap('#start-mode');
       await page.waitForSelector('#ember-board[data-phase="offer"]');
     };
-    // Seed 179 rolls a triple chest. Nova II is offered its last rank
-    // on the first draw, making the three-way evolution eligible on the second.
-    const chest=weapons.length===3;
-    const board=emberModel.create(3,chest?179:123,1);
+    // Seed 180 gives three picks. Upgrading the fox on the first pick
+    // makes the pair eligible on the second. Seed 3 gives just one pick.
+    const multi=id==='bolt+spirit';
+    const board=emberModel.create(3,multi?180:3,1);
     emberModel.start(board);
-    for(const weapon of weapons) board.skills[weapon]=3;
-    if(chest){
-      board.level=8;
-      board.skills.nova=2;
-      board.items=[{kind:'chest',x:0,y:0}];
-    }else Object.assign(board,{level:10,offer:[id,'raven','prism'],reward:'level'});
+    board.level=10;
+    for(const skill of id.split('+')) board.skills[skill]=5;
+    if(multi) board.skills.spirit=4;
+    board.items=[{kind:'chest',x:0,y:0}];
     assert.ok(emberModel.canResume(board));
     await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
     await open();
     const pane=page.locator('#ember-pane');
-    if(chest){
-      const first=await read();
-      assert.equal(first.reward,'chest');
-      assert.equal(first.chestSize,3);
+    const card=pane.locator('[data-evolution=true]');
+    const first=await read();
+    assert.equal(first.reward,'chest');
+    assert.equal(first.chestSize,multi?3:1);
+    if(multi){
       assert.equal(first.chestLeft,3);
       assert.equal(await page.innerText('#ember-title'),uk?'Легендарна скриня':'Legendary chest');
       assert.equal(await pane.locator('header b').innerText(),'1 / 3');
-      assert.equal(first.skills.nova,2);
-      assert.ok(first.offer.includes('nova') && !first.offer.includes(id));
-      await page.tap('#ember-choice-'+first.offer.indexOf('nova'));
+      assert.equal(first.skills.spirit,4);
+      assert.equal(await card.count(),0);
+      assert.ok(first.offer.includes('spirit'));
+      const upgrade=pane.locator('#ember-choice-'+first.offer.indexOf('spirit'));
+      assert.match(await upgrade.locator('strong').innerText(),/\sV$/);
+      await upgrade.tap();
       const second=await read();
       assert.equal(second.chestLeft,2);
       assert.equal(second.tick,first.tick);
-      assert.equal(second.skills.nova,3);
+      assert.equal(second.skills.spirit,5);
       assert.equal(second.fusions.length,0);
       assert.equal(new Set(second.offer).size,3);
       assert.ok(second.offer.includes(id) && emberModel.canResume(second));
@@ -3161,14 +3172,12 @@ for (const locale of ['uk-UA','en-US']) {
       assert.deepEqual((await read()).offer,second.offer,'A reload keeps the unresolved chest draw');
       assert.equal(await pane.locator('header b').innerText(),'2 / 3');
     }
-    const card=pane.locator('[data-evolution=true]');
     assert.equal(await card.count(),1);
-    assert.equal(await card.locator('.ember-art:visible').count(),weapons.length);
+    assert.equal(await card.locator('.ember-art:visible').count(),2);
+    assert.equal(await card.locator('.ember-fusion').textContent(),uk?'Еволюція':'Evolution');
+    assert.equal((await card.locator('em').innerText()).replace(/\s+/g,' '),uk?ukPair:enPair);
     assert.doesNotMatch(await pane.innerText(),/undefined|NaN/);
     if(!uk) assert.doesNotMatch(await pane.innerText(),/[а-яіїєґ]/i);
-    assert.match(await card.innerText(),uk?/Арбалет/i:/Crossbow/i);
-    if(weapons.length===2) assert.match(await card.innerText(),uk?/Лисиця/i:/Spirit fox/i);
-    if(chest) assert.match(await card.innerText(),uk?/Серпи.*Вогняне кільце/is:/Sickles.*Fire ring/is);
     for(const selector of ['strong','small']){
       const text=await card.locator(selector).innerText();
       assert.match(text,uk?/[а-яіїєґ]/i:/[a-z]/i);
@@ -3183,19 +3192,22 @@ for (const locale of ['uk-UA','en-US']) {
       })),id+' '+locale+' '+viewport.width);
     }
     const beforePick=await read();
+    assert.deepEqual(beforePick.fusions,[]);
     await card.tap();
-    if(chest){
+    if(multi){
       const last=await read();
       assert.equal(last.chestLeft,1);
       assert.equal(await pane.locator('header b').innerText(),'3 / 3');
       assert.equal(last.tick,beforePick.tick);
       assert.equal(new Set(last.offer).size,3);
+      assert.equal(await card.count(),0);
       await page.tap('#ember-choice-1');
     }
     await page.waitForSelector('#ember-board[data-phase="run"]');
     await page.tap('#pause');
     const saved=await read();
     assert.deepEqual(saved.fusions.map(f=>f.id),[id]);
+    for(const skill of id.split('+')) assert.equal(saved.skills[skill],5);
     assert.deepEqual(saved.offer,[]);
     assert.ok(emberModel.canResume(saved));
     assert.deepEqual(errors,[]);
@@ -3588,6 +3600,8 @@ test('Ember Watch keeps a held stick through a draft and accepts a second finger
   await page.goto(origin+'/index.html');
   const board=emberModel.create(3,123,1);
   emberModel.start(board);
+  // Even with a ready pair, a level-up is an ordinary skill draft.
+  board.skills.bolt=board.skills.ruby=5;
   board.xp=emberModel.experience(board.level);
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
   await page.tap('#play-ember');
@@ -3601,6 +3615,7 @@ test('Ember Watch keeps a held stick through a draft and accepts a second finger
   await touch('touchMove',stick);
   await page.clock.runFor(100);
   assert.equal(await field.getAttribute('data-phase'),'offer');
+  assert.equal(await page.locator('#ember-pane [data-evolution=true]').count(),0);
   assert.ok(await dash.isHidden());
   assert.equal(await field.getAttribute('data-stick'),'true');
   await page.keyboard.press('1');

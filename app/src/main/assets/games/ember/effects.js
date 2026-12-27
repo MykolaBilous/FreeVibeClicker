@@ -56,6 +56,11 @@ function stamps(){
       path('M15 0L-7 -7L-3 0Z',white);
       path('M-3 0L-7 -7L-15 0Z','#66e8ff');
     }),
+    shrapnel:crest(16,(_,path,i)=>{
+      path('M59 -1L79 -5L97 0L79 5Z',i%2?'#7398d1':'#b69dee',white,1);
+      path('M79 -5L97 0L76 0Z',white);
+      path('M34 5L69 1L50 6Z','#abccff9e');
+    }),
     // A fox in mid-leap; three streaming tails separate it from a projectile.
     fox:stamp(94,52,(_,path)=>{
       path('M-5 -7Q-19 2 -44 -23Q-38 -1 -20 2Q-31 6 -46 1Q-36 15 -18 10Q-28 19 -40 17Q-25 28 -3 6Z',
@@ -144,11 +149,6 @@ function stamps(){
       path('M-15 0L-9 -2Q0 -14 11 0Q0 14 -9 2Z','#221834',gold,1.4);
       path('M-6 -5V5L-3 6V-6ZM-1 -6V6L3 5V-5Z','#ffbf1a');
       path('M7 -2L10 -1L8 1Z',white);
-    }),
-    trinity:crest(3,(_,path)=>{
-      path('M-41 -71L91 0L-41 71',null,'#ffe596',1.8);
-      path('M83 0L90 -6L98 0L90 6Z',white,'#ffc950',1.6);
-      path('M-10 2Q73 5 54 -79Q84 -9 -10 2Z','#ae89ff90','#ebc1ff',1.2);
     }),
     seal:crest(12,(c,path,i)=>{
       path('M73 -18L90 0L73 18L56 0Z',i%2?'#ffe19435':'#aa58fc55','#fff4bd',1.35);
@@ -343,13 +343,6 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       draw('ice',u,v,110);
       draw('starfall',u,v,55*fade);
       if(flight<.1) rays(ctx,x,y,12+radius*extent,8,14*fade,t,ice,2);
-    }else if(kind==='focus' || kind==='confluence'){
-      const triple=kind==='confluence';
-      const length=triple?radius:r*(1.45-.8*extent);
-      ctx.save();ctx.translate(x,y);ctx.rotate(t*1.8);
-      draw(triple?'trinity':'seal',0,0,2*length);ctx.restore();
-      disk(x,y,length,null,gold,3*fade);
-      if(move) rays(ctx,x,y,length*1.02,triple?18:8,18*fade,t,white,2.3*fade);
     }else if(kind==='void'){
       const size=r*(1-.45*t*t);
       draw('violet',x,y,size*2.2);
@@ -405,7 +398,7 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       disk(x,y,radius*.94,null,white,2*fade);
       if(kind==='nova' || kind==='radiance' || kind==='phase'){
         ctx.save();ctx.translate(x,y);ctx.rotate(t*.75);
-        draw('seal',0,0,radius*1.97);ctx.restore();
+        draw(e.weapon==='armor'?'shrapnel':'seal',0,0,radius*1.97);ctx.restore();
       }
       if(move){
         rays(ctx,x,y,radius,18,Math.min(26,radius*.2),t*.45,color,3*fade);
@@ -434,7 +427,7 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       const p=clamp(e.age/e.life+end),fade=1-p;
       if(!fade) continue;
       if(attack(e)){
-        if(e.tx!=null ? ++beams>12 : e.r>95 ? ++large>4 : ++small>6) continue;
+        if(e.tx!=null ? ++beams>13 : e.r>95 ? ++large>4 : ++small>6) continue;
         ctx.globalAlpha=fade*Math.max(e.r>95 ? .3 : .52,opacity);
       }else ctx.globalAlpha=fade;
       if(e.kind==='hit'||e.kind==='xp'||e.kind==='hurt'){

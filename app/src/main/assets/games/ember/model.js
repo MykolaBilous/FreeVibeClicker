@@ -1,12 +1,12 @@
 import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,availableFusions,blazeTime,canTakeRelic,consumables,evolved,extraWeapons,isRelic,migrateFusions,offer,powerTimers,recipes,
+import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extraWeapons,isRelic,maxRank,migrateFusions,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,siteCount,terrain} from './terrain.js';
 import {bossForm,bossPhase,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed} from './horde.js';
-export {blazeTime,evolved,runes,skills,weapons} from './powers.js';
+export {blazeTime,evolved,maxRank,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
 export const generator=2;
@@ -211,7 +211,7 @@ function levelUp(s){
 export function choose(s,id,regrip=false){
   if(!s.offer.includes(id) || lost(s) || s.won) return false;
   if(recipes.has(id)){
-    if(!availableFusions(s).includes(id)) return false;
+    if(!canTakeFusion(s,id)) return false;
     s.fusions.push({id,cooldown:0});
   }else if(isRelic(id)){
     if(!canTakeRelic(s,id)) return false;
@@ -646,15 +646,15 @@ export function canResume(s){
       s.stats.shrines,s.stats.chests,s.stats.bosses].every(count) &&
     [s.seed,s.random,s.tick,s.level,s.hints,s.hits,s.xp,s.points,s.kills,s.serial,s.guard,s.shield].every(count) &&
     (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
-    s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
+    s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=100+25*maxRank && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) && Object.keys(powerTimers).every(id=>count(s[id])) &&
     (s.siteCount===undefined || s.siteCount===siteCount) &&
-    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && validFusions(s) &&
+    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=maxRank) && validFusions(s) &&
     heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
     s.offer.filter(id=>recipes.has(id)).length<=1 && s.offer.filter(isRelic).length<=1 &&
-    s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || consumables.includes(id) ||
-      canTakeRelic(s,id) || recipes.has(id) && availableFusions(s).includes(id)) &&
+    s.offer.every(id=>skills.includes(id) && s.skills[id]<maxRank || consumables.includes(id) ||
+      canTakeRelic(s,id) || canTakeFusion(s,id)) &&
     [s.enemies,s.gems,s.items,s.hazards,s.bolts].every(list=>Array.isArray(list) && list.every(point)) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&

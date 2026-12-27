@@ -12,7 +12,7 @@ export const relics={
     label('Арбалет бачить ціль на 39% далі. Стріли летять довше.','Crossbow targeting range increases by 39%. Bolts fly farther.')],
   hammer:[label('Громовий молот','Thunder hammer'),label('Здолай 24 важких лицарів.','Defeat 24 heavy knights.'),
     label('+22% шкоди по лицарях і босах.','Deal 22% more damage to knights and bosses.')],
-  crown:[label('Крижана корона','Frost crown'),label('Обери еволюцію зброї.','Choose a weapon evolution.'),
+  crown:[label('Крижана корона','Frost crown'),label('Обери картку еволюції в скрині.','Pick an evolution card from a chest.'),
     label('Кожні 10 секунд сповільнює звичайних ворогів на 54% на 1,8 секунди.','Every 10 seconds, slow regular enemies by 54% for 1.8 seconds.')],
   cup:[label('Багряна чаша','Crimson chalice'),label('Здолай 650 ворогів.','Defeat 650 enemies.'),
     label('Відновлюй 4 здоров’я за кожні 30 переможених ворогів.','Recover 4 health for every 30 kills.')],

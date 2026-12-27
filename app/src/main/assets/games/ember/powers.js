@@ -3,53 +3,52 @@ export const wildWeapons=['tide','prism','bell','raven','lotus','comet','scythe'
 export const arsenal=['fan','quake','vine','sun','void','spirit',...wildWeapons];
 export const weapons=[...starters,...arsenal];
 export const runes=['ruby','boots','magnet','sand','hunter','armor'];
-const legacySkills=[...starters,...runes,'life','shield','regen','haste'];
-export const skills=[...legacySkills,...arsenal];
+export const passives=[...runes,'life','shield','regen','haste'];
+export const skills=[...starters,...passives,...arsenal];
+export const maxRank=5;
 export const powerTimers={meteor:0,frostRay:0,...Object.fromEntries(arsenal.map(id=>[id,0]))};
 export const blazeTime=6*60;
 export const consumables=['heal','storm','vacuum','frost','blaze'];
 
-// Canonical order keeps a recipe's ID stable regardless of pickup order.
-// Preserve original ranks for attack bonuses and collection milestones.
-function combinations(ids){
+// Keep the original draft order, but always name a mixed pair weapon first.
+const ingredients=[...weapons,...passives];
+function pairs(ids){
   const result=[];
   for(let i=0;i<ids.length;i++){
-    const a=ids[i];
-    result.push('evo:'+a);
-    for(let j=i+1;j<ids.length;j++){
-      const pair=a+'+'+ids[j];
-      result.push(pair);
-      for(let k=j+1;k<ids.length;k++) result.push(pair+'+'+ids[k]);
-    }
+    for(let j=i+1;j<ids.length;j++) result.push(ids[i]+'+'+ids[j]);
   }
   return result;
 }
-export const recipes=new Map(combinations(weapons).map(id=>[id,id.replace('evo:','').split('+')]));
+export const recipes=new Map(pairs(ingredients).map(id=>[id,id.split('+')]));
 export const fusionDelay=180;
-export const evolved=(s,id)=>s.skills[id]===3 && s.fusions.some(f=>recipes.get(f.id).includes(id));
-export const unfused=s=>weapons.filter(id=>s.skills[id]===3 && !evolved(s,id));
-export const availableFusions=s=>combinations(unfused(s));
+export const evolved=(s,id)=>s.skills[id]===maxRank && s.fusions.some(f=>recipes.get(f.id).includes(id));
+const ready=(s,id)=>s.skills[id]===maxRank && !evolved(s,id);
+export const unfused=s=>ingredients.filter(id=>ready(s,id));
+export const availableFusions=s=>pairs(unfused(s));
+export const canTakeFusion=(s,id)=>s.reward==='chest' && s.chestLeft>0 &&
+  recipes.has(id) && recipes.get(id).every(part=>ready(s,part));
 export function validFusions(s){
-  if(!Array.isArray(s.fusions) || s.fusions.length>weapons.length) return false;
+  if(!Array.isArray(s.fusions) || s.fusions.length>skills.length/2) return false;
   const used=new Set();
   for(const f of s.fusions){
     if(!recipes.has(f?.id) || !Number.isInteger(f.cooldown) || f.cooldown<0 || f.cooldown>fusionDelay) return false;
     for(const id of recipes.get(f.id)){
-      if(used.has(id) || s.skills[id]!==3) return false;
+      if(used.has(id) || s.skills[id]!==maxRank) return false;
       used.add(id);
     }
   }
   return true;
 }
 
-// Older saves permitted passive ingredients. Preserve ranks and valid choices,
-// refund retired combinations as chests, and replace just the obsolete card.
+// Old solo, pair and triple evolutions were earned at III, sometimes on
+// level-up. Keep those ranks and refund each spent choice as a banked chest.
 export function migrateFusions(s){
   function retired(id){
-    if(typeof id!=='string' || recipes.has(id)) return false;
-    const [a,b,...rest]=id.split('+');
-    return !rest.length && legacySkills.includes(a) && legacySkills.indexOf(b)>legacySkills.indexOf(a)
-      && s.skills[a]===3 && s.skills[b]===3;
+    if(typeof id!=='string') return false;
+    if(id.startsWith('evo:')) return weapons.includes(id.slice(4)) && s.skills[id.slice(4)]===3;
+    const parts=id.split('+');
+    return (recipes.has(id) || parts.length===3 && parts.every(part=>weapons.includes(part))) &&
+      parts.every(part=>s.skills[part]===3);
   }
   if(Array.isArray(s.fusions)){
     const keep=s.fusions.filter(f=>!retired(f?.id));
@@ -59,7 +58,7 @@ export function migrateFusions(s){
   if(!Array.isArray(s.offer)) return;
   const slot=s.offer.findIndex(retired);
   if(slot<0 || !validFusions(s)) return;
-  s.offer[slot]=weapons.find(id=>s.skills[id]<3 && !s.offer.includes(id))
+  s.offer[slot]=skills.find(id=>s.skills[id]<maxRank && !s.offer.includes(id))
     ?? consumables.find(id=>!s.offer.includes(id));
 }
 
@@ -73,24 +72,17 @@ export function offer(s,source,random){
   const draw=list=>list[Math.floor(random(s)*list.length)];
   const cards=[];
   const chest=source==='chest';
-  const free=unfused(s);
-  // Roll eligibility independently of pool size. A single fully ranked
-  // weapon is enough, but skipping a card can unlock a larger combination.
-  if(free.length && random(s)<(chest?.55:.36)){
-    const roll=random(s);
-    const count=free.length>=3 && roll<.48 ? 3 : free.length>=2 && roll<.82 ? 2 : 1;
-    const picked=[];
-    while(picked.length<count) picked.push(free.splice(Math.floor(random(s)*free.length),1)[0]);
-    cards.push(count===1?'evo:'+picked[0]:weapons.filter(id=>picked.includes(id)).join('+'));
-  }
+  // One independent roll per chest pick, regardless of how many pairs qualify.
+  const eligible=chest ? availableFusions(s) : [];
+  if(eligible.length && random(s)<.55) cards.push(draw(eligible));
   if(chest && s.relics.length<2 && s.relicPool.length && random(s)<.32){
     const pool=s.relicPool.filter(id=>!s.relics.includes(id));
     if(pool.length) cards.push('relic:'+draw(pool));
   }
-  // Weight a possible upgrade without reserving a slot for the starter.
-  // Each draw removes that skill. Refill only a depleted pool with consumables.
-  const pool=skills.filter(id=>s.skills[id]<3);
-  const growing=weapons.filter(id=>s.skills[id] && s.skills[id]<3);
+  // Weight the optional upgrade by the ranks already invested. This lets
+  // players finish a pair while still seeing new skills in the other slots.
+  const pool=skills.filter(id=>s.skills[id]<maxRank);
+  const growing=pool.flatMap(id=>Array(s.skills[id]).fill(id));
   if(growing.length && random(s)<.62) cards.push(draw(growing));
   const tickets=[...pool,...pool,...pool.filter(id=>s.skills[id])];
   const available=id=>!cards.includes(id);
@@ -108,7 +100,7 @@ export function offer(s,source,random){
 
 export function applySkill(s,id){
   if(skills.includes(id)){
-    if(s.skills[id]>=3) return false;
+    if(s.skills[id]>=maxRank) return false;
     s.skills[id]++;
     if(id==='life'){s.maxHp+=25;s.hp=Math.min(s.maxHp,s.hp+45);}
     if(id==='shield') s.shield=1;

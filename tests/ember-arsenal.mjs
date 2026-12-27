@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {canResume,create,nearest,start,step} from '../app/src/main/assets/games/ember/model.js';
-import {recipes} from '../app/src/main/assets/games/ember/powers.js';
+import {arsenal,maxRank,recipes} from '../app/src/main/assets/games/ember/powers.js';
 import {fireFusions} from '../app/src/main/assets/games/ember/fusion.js';
 
 function field(skill,positions){
@@ -47,9 +47,9 @@ const bees=field('swarm',[[120,0],[150,0]]);
 assert.equal(play(bees).filter(e=>e.kind==='hit').length,1);
 assert.deepEqual(bees.enemies.map(e=>800-e.hp),[27,0]);
 
-for(const [id,x] of [['lotus+scythe',260],['evo:sun',25]]){
-  const s=field(null,[[x,0]]);
-  for(const part of recipes.get(id)) s.skills[part]=3;
+for(const id of ['lotus+scythe','sun+magnet']){
+  const s=field(null,[[320,0]]);
+  for(const part of recipes.get(id)) s.skills[part]=maxRank;
   s.fusions=[{id,cooldown:0}];
   assert.equal(play(s).length,0,'wait for a target in range');
   s.enemies[0].x=140;
@@ -58,6 +58,22 @@ for(const [id,x] of [['lotus+scythe',260],['evo:sun',25]]){
   assert.ok(s.enemies[0].hp<800);
 }
 
+// The upgraded regular attack must beat rank V even between extra casts.
+for(const id of arsenal){
+  const plain=field(null,[[150,0]]);
+  plain.skills[id]=maxRank;
+  const upgraded=structuredClone(plain);
+  upgraded.skills.bolt=maxRank;
+  upgraded.fusions=[{id:'bolt+'+id,cooldown:60}];
+  play(plain);
+  play(upgraded);
+  assert.ok(upgraded.enemies[0].hp<plain.enemies[0].hp,id);
+}
+const sun=field('sun',[[25,0]]);
+sun.skills.sun=sun.skills.bolt=maxRank;
+sun.fusions=[{id:'bolt+sun',cooldown:60}];
+assert.equal(play(sun).length,0,'sun waits for a foe inside its ring');
+
 // One isolated target lies in every pattern. Exercise every legal cast
 // and verify that the combined effects issue only one damage event.
 const s=field(null,[[150,0]]);
@@ -65,13 +81,12 @@ const [enemy]=s.enemies;
 for(const [id,parts] of recipes){
   const events=[],hits=[];
   enemy.x=150;
+  for(const part of parts) s.skills[part]=maxRank;
   s.fusions=[{id,cooldown:0}];
   fireFusions(s,events,nearest,(_,target,damage)=>hits.push(damage));
   assert.equal(hits.length,1,id);
   assert.ok(hits[0]>0,id);
-  assert.equal(events.some(e=>e.kind==='focus'),parts.length===1,id);
-  assert.equal(events.some(e=>e.kind==='confluence'),parts.length===3,id);
-  if(id==='evo:bolt') assert.equal(hits[0],65*2);
-  if(id==='bolt+sickle+nova') assert.equal(hits[0],65+48+36+65);
+  assert.equal(parts.length,2,id);
+  assert.deepEqual(new Set(events.map(e=>e.weapon)),new Set(parts),id);
 }
 console.log('Ember Watch weapon targeting, saved attacks and '+recipes.size+' combined impacts passed');

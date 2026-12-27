@@ -108,7 +108,6 @@
   position:absolute; width:64%; height:64%; margin:0; bottom:-9%; right:-9%;
   border:2px solid #ffe4af; border-radius:50%;
 }
-.ember-art > .ember-art:last-child { left:-9%; right:auto; }
 #ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-tasks { visibility:hidden; }
 @media (orientation:landscape) and (max-height:520px) {
   #ember-area:has(#ember-pane:not([hidden])) ~ .game-topbar .level-readout { visibility:hidden; }
