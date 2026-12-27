@@ -1,8 +1,7 @@
-import {gameCues} from './game-sounds.js';
+import {defaultMusic, gameCues, gameMusic} from './game-sounds.js';
 
 const audioUrl = name => new URL('../audio/' + name, import.meta.url).href;
 
-const BGM_TRACKS = ['bgm-1.mp3', 'bgm-2.mp3', 'bgm-3.mp3'];
 const PRELOAD_SAMPLES = ['shelf-place', 'victory', 'loss'];
 
 const BGM_LEVEL = 0.16;
@@ -22,13 +21,15 @@ export function createAudio(settings) {
   let samplesLoaded = false;
   let unlocked = false;
   let background = false;
-  let trackIndex = Math.floor(Math.random() * BGM_TRACKS.length);
+  let activeTracks = defaultMusic;
+  let playlistToken = 0;
+  let trackIndex = Math.floor(Math.random() * activeTracks.length);
   let bgmSource = null;
   let bgmBuffer = null;
-  let bgmBufferIndex = -1;
+  let bgmTrackName = '';
   let bgmOffset = 0;
   let bgmStartedAt = 0;
-  let bgmLoadingIndex = -1;
+  let bgmLoadingName = '';
   let bgmStopTimer = 0;
   let duckTimer = 0;
   let ducked = false;
@@ -148,16 +149,16 @@ export function createAudio(settings) {
     }
   }
 
-  function startBgmBuffer(buf, index, rampSec = 0.65) {
+  function startBgmBuffer(buf, name, rampSec = 0.65) {
     if (!ctx || !bgmGain || musicScale() <= 0 || background || ctx.state === 'closed') return;
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-    if (bgmSource && bgmBufferIndex === index) {
+    if (bgmSource && bgmTrackName === name) {
       rampBgmGain(targetBgmGain(), rampSec);
       return;
     }
     stopBgmSource(true);
     bgmBuffer = buf;
-    bgmBufferIndex = index;
+    bgmTrackName = name;
     const offset = bgmOffset >= buf.duration - 0.5 ? 0 : bgmOffset;
     bgmOffset = offset;
     try {
@@ -166,12 +167,13 @@ export function createAudio(settings) {
       src.connect(bgmGain);
       bgmSource = src;
       bgmStartedAt = ctx.currentTime;
+      const token = playlistToken;
       src.onended = () => {
-        if (bgmSource !== src) return;
+        if (bgmSource !== src || token !== playlistToken) return;
         bgmSource = null;
         bgmOffset = 0;
         if (musicScale() <= 0 || background) return;
-        trackIndex = (trackIndex + 1) % BGM_TRACKS.length;
+        trackIndex = (trackIndex + 1) % activeTracks.length;
         syncMusic();
       };
       const now = ctx.currentTime;
@@ -192,26 +194,42 @@ export function createAudio(settings) {
     }
     const activeCtx = ensureContext();
     if (!activeCtx || activeCtx.state === 'closed') return;
-    const index = trackIndex;
-    if (bgmBuffer && bgmBufferIndex === index) {
-      startBgmBuffer(bgmBuffer, index, live ? 0.06 : 0.35);
+    const tracks = activeTracks;
+    const index = trackIndex % tracks.length;
+    const filename = tracks[index];
+    if (bgmBuffer && bgmTrackName === filename) {
+      startBgmBuffer(bgmBuffer, filename, live ? 0.06 : 0.35);
       return;
     }
-    if (bgmLoadingIndex === index) return;
-    bgmLoadingIndex = index;
-    const filename = BGM_TRACKS[index];
+    if (bgmLoadingName === filename) return;
+    bgmLoadingName = filename;
+    const token = playlistToken;
     fetch(audioUrl(filename))
       .then(res => (res.ok ? res.arrayBuffer() : null))
       .then(data => (data && ctx ? ctx.decodeAudioData(data) : null))
       .then(buf => {
-        if (bgmLoadingIndex === index) bgmLoadingIndex = -1;
-        if (!buf || index !== trackIndex) return;
+        if (bgmLoadingName === filename) bgmLoadingName = '';
+        if (!buf || token !== playlistToken || activeTracks[trackIndex % activeTracks.length] !== filename) return;
         bgmOffset = 0;
-        startBgmBuffer(buf, index);
+        startBgmBuffer(buf, filename);
       })
       .catch(() => {
-        if (bgmLoadingIndex === index) bgmLoadingIndex = -1;
+        if (bgmLoadingName === filename) bgmLoadingName = '';
       });
+  }
+
+  function setGame(id = null) {
+    const next = (id && gameMusic[id]) || defaultMusic;
+    if (next === activeTracks) return;
+    playlistToken++;
+    stopBgmSource(true);
+    activeTracks = next;
+    bgmLoadingName = '';
+    bgmBuffer = null;
+    bgmTrackName = '';
+    bgmOffset = 0;
+    trackIndex = Math.floor(Math.random() * activeTracks.length);
+    syncMusic();
   }
 
   function duckBgm(ms) {
@@ -317,7 +335,7 @@ export function createAudio(settings) {
         const token = effectToken;
         // Never replay queued impacts after a slow load, pause or game change.
         void load().then(buf => {
-          if (buf && token===effectToken && last===now && (result || performance.now()-now<180)) play();
+          if (buf && token===effectToken && last===now && (result || performance.now()-now<360)) play();
         });
         return false;
       };
@@ -387,7 +405,7 @@ export function createAudio(settings) {
   }
 
   const api = {
-    unlock, forGame, stopEffects,
+    unlock, forGame, setGame, stopEffects,
     // Game-specific procedural samples share the volume, limiter and lifecycle of other SFX.
     generated(key, render, gain = 0.6, rate = 1) {
       if (!canPlaySfx()) return false;

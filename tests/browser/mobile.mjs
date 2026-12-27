@@ -8,7 +8,7 @@ import * as cards from '../../app/src/main/assets/games/solitaire/model.js';
 import {layout as cardLayout} from '../../app/src/main/assets/games/solitaire/art.js';
 import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
-import {gameCues} from '../../app/src/main/assets/shared/game-sounds.js';
+import {gameCues, gameMusic} from '../../app/src/main/assets/shared/game-sounds.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
 import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
@@ -2614,7 +2614,7 @@ test('Game sounds decode, stay within their sprite, respect mute and stop when i
   });
   await page.tap('#settings');
   assert.deepEqual(Object.keys(gameCues).sort(),[
-    'ember','freecell','grove','klondike','nectar','orbit','reef','skyfleet','spider','starpaws'
+    'ember','freecell','grove','jigsaw','klondike','nectar','orbit','reef','skyfleet','spider','starpaws'
   ]);
   for(const [id,bank] of Object.entries(gameCues)){
     await page.evaluate(id=>{
@@ -2649,7 +2649,7 @@ test('Game sounds decode, stay within their sprite, respect mute and stop when i
       audio.setBackground(true);
       if(local.victory()) return 'background';
       audio.setBackground(false);
-      if(audio.forGame('jigsaw')!==audio) return 'leaked into other games';
+      if(audio.forGame('sudoku')!==audio) return 'leaked into other games';
       return 'ok';
     },bank);
     assert.equal(result,'ok',id+' '+result);
@@ -2719,6 +2719,10 @@ test('Each game loads its own effects and plays them on real board actions',asyn
       const s=await board(),next=groveModel.route(s)[0];
       await page.keyboard.press(next===1?'ArrowRight':'ArrowDown');
       await heard(groveModel.step(s,next));
+    }else if(id==='jigsaw'){
+      await page.waitForSelector('#jigsaw-board[aria-busy=false]');
+      await page.tap('#jigsaw-difficulty');
+      await heard('place');
     }else if(id==='starpaws'){
       await page.tap('#paws-pulse');
       await heard('pulse');
@@ -2742,6 +2746,42 @@ test('Each game loads its own effects and plays them on real board actions',asyn
   }
   assert.deepEqual(loaded,Object.keys(gameCues));
   assert.deepEqual(errors,[]);
+});
+
+test('Action games switch to dedicated rotating background music and restore catalog music on exit',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(7000);
+  const bgmRequests=[];
+  page.on('request',req=>{
+    const match=new URL(req.url()).pathname.match(/\/audio\/(bgm-[^/]+\.mp3)$/);
+    if(match) bgmRequests.push(match[1]);
+  });
+  await page.addInitScript(()=>{
+    localStorage.setItem('free-vibe-clickers:settings:v1',JSON.stringify({music:true,musicVolume:80,sound:false}));
+    const start=AudioBufferSourceNode.prototype.start;
+    window.bgmDurations=[];
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(this.buffer && this.buffer.duration>20){
+        this.disconnect();
+        window.bgmDurations.push(this.buffer.duration);
+      }
+      return start.apply(this,args);
+    };
+  });
+  await page.goto(origin+'/index.html');
+  for(const [id,tracks] of [['ember',gameMusic.ember],['skyfleet',gameMusic.skyfleet],['orbit',gameMusic.orbit]]){
+    const before=await page.evaluate(()=>window.bgmDurations.length);
+    bgmRequests.length=0;
+    await page.tap('#play-'+id);
+    await page.waitForFunction(n=>window.bgmDurations.length>n,before);
+    assert.ok(bgmRequests.some(name=>tracks.includes(name)),id+' requested '+bgmRequests.join(','));
+    const afterGame=await page.evaluate(()=>window.bgmDurations.length);
+    bgmRequests.length=0;
+    await page.tap('#launch [data-close]');
+    await page.waitForFunction(n=>window.bgmDurations.length>n,afterGame);
+    assert.ok(bgmRequests.some(name=>/^bgm-[123]\.mp3$/.test(name)),'catalog music restored after '+id);
+  }
 });
 
 test('Bastion renders procedural effects and respects mute, background and reduced motion', async t => {

@@ -44,6 +44,7 @@ function home() {
     root.replaceChildren();
   }
   audio.stopJingles();
+  audio.setGame(null);
   pause.set('menu', false);
   refreshCatalog();
   get('menu').hidden = false;
@@ -82,6 +83,7 @@ async function launch(game, button) {
   button.disabled = true;
   try {
     const module = await game.load();
+    audio.setGame(game.id);
     active = module.createSession({
       root, settings, audio:audio.forGame(game.id), pause, exit: home,
       description: game.description,

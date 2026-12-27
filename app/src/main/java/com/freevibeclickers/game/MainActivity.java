@@ -201,6 +201,13 @@ public final class MainActivity extends Activity {
                     case "/audio/bgm-1.mp3":
                     case "/audio/bgm-2.mp3":
                     case "/audio/bgm-3.mp3":
+                    case "/audio/bgm-ember-1.mp3":
+                    case "/audio/bgm-ember-2.mp3":
+                    case "/audio/bgm-ember-3.mp3":
+                    case "/audio/bgm-siege-1.mp3":
+                    case "/audio/bgm-siege-2.mp3":
+                    case "/audio/bgm-arcade-1.mp3":
+                    case "/audio/bgm-arcade-2.mp3":
                     case "/audio/shelf-place.mp3":
                     case "/audio/victory.mp3":
                     case "/audio/loss.mp3": mimeType = "audio/mpeg"; break;
@@ -213,7 +220,8 @@ public final class MainActivity extends Activity {
                     case "/audio/sfx-orbit.ogg":
                     case "/audio/sfx-starpaws.ogg":
                     case "/audio/sfx-ember.ogg":
-                    case "/audio/sfx-skyfleet.ogg": mimeType = "audio/ogg"; break;
+                    case "/audio/sfx-skyfleet.ogg":
+                    case "/audio/sfx-jigsaw.ogg": mimeType = "audio/ogg"; break;
                     case "/tycoon/studio.css":
                     case "/winter/pass.css":
                     case "/games/ember/style.css":

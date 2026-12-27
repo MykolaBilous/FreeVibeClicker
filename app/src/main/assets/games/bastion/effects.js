@@ -44,28 +44,81 @@ export const cues = {
 
 const tau = 2*Math.PI;
 
-// Short swept tones with filtered noise transients. Generate once per audio context.
+// Short swept tones with warm band-shaped transients. Generate once per audio context.
 export function synthesize(name, rate) {
   const [,,from,to,ms,noise,chord = [1]] = cues[name];
   const length = Math.round(rate*ms/1000);
   const pcm = new Float32Array(length);
   if (from === null) return pcm;
-  let seed = Math.round(from*to);
+  const heavy = to <= 120 && noise >= 0.24;
+  const chime = noise === 0;
+  let seed = (Math.round(from*to) ^ 0x9e3779b9) >>> 0;
   for (let k=0;k<chord.length;k++) {
-    const start = Math.floor(length*k*0.65/chord.length);
-    let phase = 0, low = 0;
+    const start = Math.floor(length*k*0.58/chord.length);
+    const span = Math.max(1,length-start);
+    let phase = 0, low1 = 0, low2 = 0;
     for (let i=start;i<length;i++) {
-      const t = (i-start)/(length-start);
-      const hz = to+(from-to)*(1-t)**3;
-      phase += tau*hz*chord[k]/rate;
+      const t = (i-start)/span;
+      const hz = (to+(from-to)*(1-t)**2.6)*chord[k];
+      phase += tau*hz/rate;
       seed = (Math.imul(1664525,seed)+1013904223) >>> 0;
       const white = seed/2147483648-1;
-      low += (white-low)*Math.min(0.85,0.1+hz/2000);
-      const grain = from > 600 ? white-low : low*2;
-      const body = Math.sin(phase)+0.23*Math.sin(phase*2.01);
-      const env = Math.min(1,(i-start)/(rate*0.005))*(1-t)**2;
-      pcm[i] += env*(body*(1-noise*0.75)+grain*noise)*(0.43/Math.sqrt(chord.length));
+      const cut = Math.min(0.42,0.06+hz/4200);
+      low1 += (white-low1)*cut;
+      low2 += (low1-low2)*Math.min(0.5,cut*1.35);
+      const grain = (from > 620 ? low1-low2*0.65 : low2*1.9)*(1-t)**0.7;
+      let body = Math.sin(phase)+0.28*Math.sin(phase*2)*(1-t);
+      if (heavy) body += 0.45*Math.sin(phase*0.5);
+      else if (chime) body += 0.14*Math.sin(phase*3.01)*(1-t)**1.5;
+      const attack = Math.min(1,(i-start)/(rate*0.0055));
+      const smooth = 0.5-0.5*Math.cos(Math.PI*attack);
+      const env = smooth*(1-t)**1.85;
+      pcm[i] += env*(body*(1-noise*0.62)+grain*noise*0.9)*(0.5/Math.sqrt(chord.length));
     }
+  }
+  let peak = 0;
+  for (let i=0;i<length;i++) peak = Math.max(peak,Math.abs(pcm[i]));
+  if (peak > 1e-6) {
+    const target = Math.min(0.68,Math.max(0.42,peak));
+    const drive = 1.15/peak;
+    const norm = target/Math.tanh(1.15);
+    for (let i=0;i<length;i++) pcm[i] = Math.tanh(pcm[i]*drive)*norm;
+  }
+  return pcm;
+}
+
+// Physical turret cannon shot, stone/ceramic shell clack and mechanical breech reload.
+export function actionSound(kind, rate) {
+  const ms = kind === 'cannon' ? 150 : kind === 'reload' ? 115 : 85;
+  const length = Math.round(rate*ms/1000);
+  const pcm = new Float32Array(length);
+  let seed = (kind.charCodeAt(0)*7919) >>> 0;
+  const addVoice = (startMs, durMs, f0, f1, amp, noiseAmt = 0) => {
+    const i0 = Math.round(rate*startMs/1000);
+    const n = Math.min(length-i0,Math.round(rate*durMs/1000));
+    let phase = 0, low = 0;
+    for (let j=0;j<n;j++) {
+      const t = j/Math.max(1,n);
+      const hz = f1+(f0-f1)*(1-t)**2.4;
+      phase += tau*hz/rate;
+      seed = (Math.imul(1664525,seed)+1013904223) >>> 0;
+      const white = seed/2147483648-1;
+      low += (white-low)*0.22;
+      const att = 0.5-0.5*Math.cos(Math.PI*Math.min(1,j/(rate*0.003)));
+      const env = att*(1-t)**2.2;
+      const tone = Math.sin(phase)+0.32*Math.sin(phase*1.68)*(1-t);
+      pcm[i0+j] += env*(tone*(1-noiseAmt)+low*noiseAmt*1.8)*amp;
+    }
+  };
+  if (kind === 'cannon') {
+    addVoice(0,145,225,72,0.52,0.28);
+    addVoice(4,90,460,190,0.24,0.18);
+  } else if (kind === 'reload') {
+    addVoice(0,65,330,275,0.42,0.1);
+    addVoice(42,70,490,430,0.44,0.08);
+  } else {
+    addVoice(0,80,530,395,0.48,0.06);
+    addVoice(0,52,1140,980,0.2,0);
   }
   return pcm;
 }

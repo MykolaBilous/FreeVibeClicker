@@ -18,7 +18,7 @@ function zoneText(count,question=false){
   return t(words[form] ?? words.many,{count});
 }
 
-export function view({canvas,get,canInteract,canReview,finishReview,change,campaign}){
+export function view({canvas,get,canInteract,canReview,finishReview,change,sound,campaign}){
   const ctx=canvas.getContext('2d');
   const images=new Map();
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -320,6 +320,7 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
       page=(page+pages+delta)%pages;
       selected=null;
       marked=false;
+      sound?.('turn');
     }
     sync();
   }
@@ -361,7 +362,10 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
     const id=items[page*slots.length+slot];
     if(id==null) return;
     gesture={id,x,y,startX:x,startY:y,repeat:id===selected,touch:event.pointerType==='touch'};
-    if(id!==selected) marked=false;
+    if(id!==selected){
+      marked=false;
+      sound?.('pickup');
+    }
     selected=id;
     sync();
   }
@@ -471,7 +475,7 @@ export function view({canvas,get,canInteract,canReview,finishReview,change,campa
     change('place');
   });
   button('rotate',()=>{
-    if(rotate(state,selected)) change('place');
+    if(rotate(state,selected)) change('place','turn');
   });
   function onKeyDown(e){
     // KeyR also covers the Ukrainian К on the same physical key.
