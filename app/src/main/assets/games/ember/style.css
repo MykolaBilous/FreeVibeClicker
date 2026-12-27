@@ -159,11 +159,12 @@
 .ember-picker > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:7px; }
 .ember-picker button {
   position:relative; display:grid; justify-items:center; align-content:start; gap:2px; padding:4px 2px;
-  min-width:0; font:650 .84rem/1.12 system-ui; border-radius:11px;
+  grid-template-columns:minmax(0,1fr); white-space:normal; overflow-wrap:anywhere;
+  min-width:0; font:650 .84rem/1.25 system-ui; border-radius:11px;
   background:radial-gradient(ellipse at 50% 15%,#374d65,#111b2b 79%); color:#ffe5b4; border:1px solid #536879;
 }
 .ember-picker button > svg { width:54px; height:54px; }
-.ember-picker button small { color:#e9eaf0; font:500 .76rem/1.15 system-ui; text-wrap:balance; }
+.ember-picker button small { color:#e9eaf0; font:500 .76rem/1.25 system-ui; text-wrap:balance; }
 .ember-picker button:disabled { opacity:1; background:#212635; color:#d3d7e1; border-color:#41465b; }
 .ember-picker button:disabled > svg { opacity:.7; }
 .ember-weapon, .ember-locked {
@@ -181,7 +182,13 @@
   width:18px; height:18px; font:800 14px/18px system-ui; border-radius:50%;
 }
 #ember-lands > div { grid-template-columns:repeat(4,minmax(0,1fr)); }
-@media (min-width:660px) and (orientation:landscape) {
+/* Keep room for the longest translated place names in wider system fonts. */
+@media (max-width:391px) {
+  #ember-lands > div { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  #ember-lands button { grid-column:span 2; }
+  #ember-lands button:nth-last-child(-n+2) { grid-column:span 3; }
+}
+@media (min-width:740px) and (orientation:landscape) {
   #ember-lands > div { grid-template-columns:repeat(8,minmax(0,1fr)); }
 }
 #ember-lands button > svg { width:36px; height:36px; }
@@ -193,7 +200,7 @@
   .ember-picker button > svg { width:44px; height:44px; }
   .ember-weapon { top:26px; width:22px; height:22px; }
   #ember-lands button > svg { width:26px; height:26px; }
-  #ember-lands button { padding-block:1px; }
+  #ember-lands button { padding-block:2px; }
 }
 @media (min-width:560px) and (orientation:landscape) {
   #launch:has(#free-options:not([hidden]) #ember-party) { width:min(740px,calc(100% - 24px)); }
@@ -225,7 +232,6 @@
   #ember-pane header { gap:6px; }
   .ember-treasure { width:48px; height:46px; }
   .ember-art { width:47px; height:47px; }
-  #ember-lands button { font-size:.77rem; }
 }
 @media (prefers-reduced-motion:no-preference) {
   #ember-pane:not([hidden]) button { animation:ember-deal .22s ease-out backwards; }
