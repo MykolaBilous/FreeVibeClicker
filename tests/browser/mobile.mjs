@@ -2399,7 +2399,7 @@ test('Color Bastion appears fourth with WebP cover, themed arenas, tower cannon 
   assert.equal(await page.innerText('.campaign-info span'), 'Зимовий ярмарок');
   await page.tap('#choose-level');
   assert.equal(await page.innerText('#map-title'), 'Зимовий ярмарок');
-  assert.match(await page.locator('.map-scene').first().evaluate(el => el.style.backgroundImage), /market\.webp/);
+  assert.match(await page.locator('.map-scene').first().evaluate(el => getComputedStyle(el).backgroundImage), /market\.webp/);
   await page.tap('#level-map [data-close]');
 
   // Free play -> select Harbor Fortress arena, size 28, seed 11
@@ -4025,7 +4025,7 @@ test('Starpaws has 100 levels, configurable elements, live controls and an indep
   await page.tap('#choose-level');
   assert.equal(await page.innerText('#map-title'),'Winter Fair');
   assert.equal(await page.locator('#level-map.winter .map-scene').count(),10);
-  assert.match(await page.locator('.map-scene').nth(2).evaluate(el=>el.style.backgroundImage),/bridge\.webp/);
+  assert.match(await page.locator('.map-scene').nth(2).evaluate(el=>getComputedStyle(el).backgroundImage),/bridge\.webp/);
   assert.equal(await page.locator('.level-trail button').count(),100);
   await page.tap('.level-trail [value="100"]');
   await page.waitForSelector('#victory-stars');
