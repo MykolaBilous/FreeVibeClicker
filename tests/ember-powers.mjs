@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {seededRandom} from '../app/src/main/assets/random.js';
-import {applySkill,arsenal,availableFusions,fusionDelay,offer,recipes,skills,weapons} from '../app/src/main/assets/games/ember/powers.js';
+import {applySkill,arsenal,availableFusions,fusionDelay,offer,passives,recipes,skills,unfused,weapons} from '../app/src/main/assets/games/ember/powers.js';
 import {names} from '../app/src/main/assets/games/ember/markup.js';
 import {skillKey} from '../app/src/main/assets/games/ember/sprites.js';
 import {resources} from '../app/src/main/assets/games/ember/catalog.js';
@@ -11,8 +11,12 @@ const random=()=>roll(0x100000000)/0x100000000;
 const hero=game.create(3,42,1);
 game.start(hero);
 hero.level=2;
+assert.equal(skills.length,31);
+assert.ok(passives.includes('sniper'));
+assert.equal(hero.skills.sniper,0);
 for(const id of skills){
-  assert.match(skillKey(id),/^(skill|rune|arsenal|wild)\d+$/);
+  if(id==='sniper') assert.equal(skillKey(id),'sniper');
+  else assert.match(skillKey(id),/^(skill|rune|arsenal|wild)\d+$/);
   assert.match(resources[names[id]],/[A-Za-z]/);
 }
 const seen=new Set();
@@ -61,6 +65,28 @@ offer(hero,'level',random);
 assert.ok(game.canResume(hero));
 assert.ok(!game.canResume({...hero,skills:{...hero.skills,boots:6}}));
 assert.ok(!game.canResume({...hero,maxHp:226}));
+
+// A legacy run that exhausted the old pool keeps its pending consumables.
+// Sniper becomes available on the next draft, then leaves the pool at V.
+const scout=structuredClone(hero);
+delete scout.skills.sniper;
+game.migrate({boards:{1:scout}});
+assert.deepEqual(scout,{...hero,skills:{...hero.skills,sniper:0}});
+assert.ok(game.choose(scout,scout.offer[0]));
+for(let rank=1;rank<=game.maxRank;rank++){
+  offer(scout,'level',()=>.5);
+  assert.ok(game.canResume(scout));
+  assert.ok(game.choose(scout,'sniper'));
+  assert.equal(scout.skills.sniper,rank);
+  assert.equal(availableFusions(scout).includes('haste+sniper'),rank===game.maxRank);
+}
+offer(scout,'level',()=>.5);
+assert.ok(!scout.offer.includes('sniper'));
+const restoredScout=JSON.parse(JSON.stringify(scout));
+game.migrate({boards:{1:restoredScout}});
+assert.deepEqual(restoredScout,scout);
+assert.ok(game.canResume(restoredScout));
+
 hero.skills.regen=4;
 offer(hero,'level',random);
 assert.ok(hero.offer.includes('regen'));
@@ -70,7 +96,7 @@ const n=skills.length;
 assert.equal(recipes.size,n*(n-1)/2);
 assert.deepEqual(new Set(availableFusions(hero)),new Set(recipes.keys()));
 const used=new Set();
-while(used.size<n){
+while(n-used.size>=2){
   hero.chestLeft=hero.chestSize=1;
   offer(hero,'chest',()=>.22);
   assert.equal(new Set(hero.offer).size,3);
@@ -83,7 +109,10 @@ while(used.size<n){
   assert.ok(game.choose(hero,cards[0]));
   assert.ok(game.canResume(hero));
 }
-assert.deepEqual(used,new Set(skills));
+assert.equal(hero.fusions.length,Math.floor(n/2));
+assert.equal(unfused(hero).length,n%2);
+assert.deepEqual(new Set([...used,...unfused(hero)]),new Set(skills));
+assert.deepEqual(availableFusions(hero),[]);
 const late=new Set();
 for(let i=0;i<40;i++){
   offer(hero,'level',random);

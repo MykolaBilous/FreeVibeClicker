@@ -3,7 +3,7 @@ export const wildWeapons=['tide','prism','bell','raven','lotus','comet','scythe'
 export const arsenal=['fan','quake','vine','sun','void','spirit',...wildWeapons];
 export const weapons=[...starters,...arsenal];
 export const runes=['ruby','boots','magnet','sand','hunter','armor'];
-export const passives=[...runes,'life','shield','regen','haste'];
+export const passives=[...runes,'life','shield','regen','haste','sniper'];
 export const skills=[...starters,...passives,...arsenal];
 export const maxRank=5;
 export const powerTimers={meteor:0,frostRay:0,...Object.fromEntries(arsenal.map(id=>[id,0]))};

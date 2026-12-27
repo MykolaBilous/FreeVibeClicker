@@ -2964,6 +2964,59 @@ function assertEmberStart(board,weapon){
   assert.ok(board.items.every(item=>item.kind!=='skill'));
 }
 
+test('Ember Watch widens the world with Sniper and preserves HUD and damage text size',async t=>{
+  const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,deviceScaleFactor:2});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  const result=await page.evaluate(async()=>{
+    const {painter}=await import('./games/ember/art.js');
+    const {create,start,choose}=await import('./games/ember/model.js');
+    const canvas=document.body.appendChild(document.createElement('canvas'));
+    canvas.style.cssText='width:360px;height:740px';
+    const ctx=canvas.getContext('2d'),original=ctx.fillText;
+    const motion={matches:false},art=painter(canvas,()=>{},motion);
+    const s=create(3,123,1);
+    start(s);
+    art.reset(s);
+    let world,hud,minFont=Infinity;
+    // Read the actual transforms at an enemy hit and at the player's HP.
+    ctx.fillText=function(value,...args){
+      const scale=this.getTransform().a/devicePixelRatio;
+      if(value==='777'){
+        world=scale;
+        minFont=Math.min(minFont,scale*parseFloat(this.font.match(/[\d.]+px/)[0]));
+      }
+      if(value==='100 / 100') hud=scale;
+      original.call(this,value,...args);
+    };
+    function sample(){
+      art.draw(s,[{kind:'hit',x:0,y:0,age:3,life:39,value:777}],null,false,'',0);
+      if(hud!==1) throw Error('HUD scale changed');
+      return Math.round(360/world);
+    }
+    const spans=[sample()];
+    for(let rank=1;rank<=5;rank++){
+      s.offer=['sniper','shield','life'];
+      if(!choose(s,'sniper')) throw Error('Sniper selection failed');
+      for(let i=0;i<35;i++) art.follow(s);
+      spans.push(sample());
+    }
+    canvas.style.cssText='width:740px;height:360px';
+    art.resize();
+    const rotated=sample();
+    art.reset(s);
+    const restored=sample();
+    motion.matches=true;
+    s.skills.sniper=0;
+    const still=sample();
+    art.dispose();
+    return {spans,rotated,restored,still,minFont};
+  });
+  assert.deepEqual(result.spans,[504,529,554,580,605,630]);
+  assert.deepEqual([result.rotated,result.restored,result.still],[630,630,504]);
+  assert.ok(result.minFont>=11.99);
+});
+
 test('Ember Watch loads transparent combat frames and keeps ground fire visible between casts',async t=>{
   const page=await browser.newPage({viewport:{width:360,height:680},isMobile:true});
   t.after(()=>page.close());
@@ -3189,7 +3242,12 @@ for (const locale of ['uk-UA','en-US']) {
           if(id==='ember'){
             const tab=await tabs.nth(index).innerText();
             if(tab===(uk?'Зброя':'Weapons')) assert.equal(await panel.locator('li').count(),emberModel.weapons.length);
-            if(tab===(uk?'Предмети':'Items')) assert.equal(await panel.locator('li').count(),emberModel.skills.length-emberModel.weapons.length);
+            if(tab===(uk?'Предмети':'Items')){
+              assert.equal(await panel.locator('li').count(),emberModel.skills.length-emberModel.weapons.length);
+              const sniper=panel.locator('li').filter({hasText:uk?'Снайпер':'Sniper'});
+              assert.match(await sniper.innerText(),/5%/);
+              assert.equal(await sniper.locator('image[href$="sniper.webp"]').count(),1);
+            }
             if(tab===(uk?'Еволюція':'Evolution')){
               assert.match(await panel.locator('figcaption').innerText(),uk?/Арбалет\sV \+ Блискавка\sV/:/Crossbow\sV \+ Lightning\sV/);
               assert.match(await panel.innerText(),uk?/скрин/i:/chest/i);
@@ -3213,6 +3271,7 @@ for (const locale of ['uk-UA','en-US']) {
   for(const [id,ukPair,enPair] of [
     ['bolt+spirit','Арбалет V + Лисиця-дух V','Crossbow V + Spirit fox V'],
     ['bolt+ruby','Арбалет V + Рубін V','Crossbow V + Ruby V'],
+    ['haste+sniper','Перо вітру V + Снайпер V','Wind feather V + Sniper V'],
     ['boots+magnet','Крилаті чоботи V + Магніт V','Winged boots V + Magnet V']
   ]) test('Ember Watch resumes, rotates and selects '+id+' · '+locale,async t=>{
     const portrait={width:320,height:568},landscape={width:568,height:320},uk=locale==='uk-UA';

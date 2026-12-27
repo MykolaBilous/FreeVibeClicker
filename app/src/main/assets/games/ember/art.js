@@ -28,13 +28,14 @@ export function painter(canvas,redraw,reduced){
   const loop=(tick,period=5)=>reduced.matches?0:Math.floor(tick/period)&3;
   const fusedSlots=new Map();
   let fusionCount=0;
-  let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees,drawGround;
+  let ctx,w,h,baseUnit,unit,viewRank,cx,cy,left,top,right,bottom,vignette,visitTrees,drawGround;
   const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
   function resize(){
     w=canvas.clientWidth;h=canvas.clientHeight;
     if(!w || !h) return;
     ctx=fit(canvas,w,h).ctx;
-    unit=Math.max(Math.min(w,h)/420,Math.max(w,h)/1160);
+    // Show 20% more terrain on each axis. Only the world transform changes.
+    baseUnit=Math.max(Math.min(w,h)/504,Math.max(w,h)/1392);
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin=ctx.lineCap='round';
     vignette=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.18,w/2,h/2,Math.hypot(w,h)*.56);
     vignette.addColorStop(0,'#02091d00');
@@ -42,6 +43,7 @@ export function painter(canvas,redraw,reduced){
   }
   function reset(s){
     cx=s.x;cy=s.y;
+    viewRank=s.skills.sniper;
     fusedSlots.clear();
     fusionCount=0;
     drawGround=landscape(s,cache);
@@ -51,6 +53,10 @@ export function painter(canvas,redraw,reduced){
   function follow(s){
     const speed=s.dashTicks ? .23 : .11;
     cx+=(s.x-cx)*speed;cy+=(s.y-cy)*speed;
+    // Ease into new ranks on simulation ticks. Pauses and draws never
+    // advance the camera, and loading a save starts at its final zoom.
+    const delta=s.skills.sniper-viewRank;
+    viewRank+=reduced.matches || Math.abs(delta)<.005 ? delta : delta*.18;
   }
   function drawImage(key,x,y,width,height=width){
     const img=cache[key];
@@ -473,6 +479,7 @@ export function painter(canvas,redraw,reduced){
   }
   function draw(s,events,stick,guide,message,ending){
     if(!ctx || !w || !h) return;
+    unit=baseUnit/(1+.05*(reduced.matches?s.skills.sniper:viewRank));
     left=cx-w/(2*unit);top=cy-h/(2*unit);right=cx+w/(2*unit);bottom=cy+h/(2*unit);
     ctx.save();
     ctx.scale(unit,unit);ctx.translate(-left,-top);
@@ -490,7 +497,7 @@ export function painter(canvas,redraw,reduced){
     warnings(s);
     projectiles(s);
     hero(s,ending);
-    effects.labels(ctx,events,ending,visible);
+    effects.labels(ctx,events,ending,visible,unit);
     carriers(s);
     ctx.restore();
     ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);

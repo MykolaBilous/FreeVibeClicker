@@ -94,6 +94,7 @@
 .ember-art.relic-art { background-image:url("relics.webp"); background-size:400% 400%; }
 .ember-art.rune-art { background-image:url("runes.webp"); background-size:300% 200%; }
 .ember-art.arsenal-art { background-image:url("arsenal.webp"); background-size:300% 200%; }
+.ember-art.sniper-art { background-image:url("sniper.webp"); background-size:100% 100%; }
 #ember-pane button[data-fusion=true] {
   background:linear-gradient(110deg,#503072,#291c42 85%); border-color:#e6aaff;
 }

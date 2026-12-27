@@ -132,6 +132,7 @@ public final class MainActivity extends Activity {
                     case "/games/ember/moor.webp":
                     case "/games/ember/relics.webp":
                     case "/games/ember/runes.webp":
+                    case "/games/ember/sniper.webp":
                     case "/games/ember/skills.webp":
                     case "/games/ember/arsenal.webp":
                     case "/games/ember/wild.webp":

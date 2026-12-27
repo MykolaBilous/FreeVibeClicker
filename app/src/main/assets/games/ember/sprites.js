@@ -15,13 +15,14 @@ export const wildIndex=Object.fromEntries(wildWeapons.map((id,i)=>[id,i]));
 export const night=atlas('ember','night',4,2);
 export const icons=atlas('ember','skills',4,3);
 export const runeArt=atlas('ember','runes',3,2);
+export const sniperArt=atlas('ember','sniper',1,1);
 export const arsenal=atlas('ember','arsenal',3,2);
 export const arsenalIndex={fan:0,quake:1,vine:2,sun:3,void:4,spirit:5};
 export const relicArt=atlas('ember','relics',4,4);
 export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
   kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8,blaze:0};
 export const runeIndex={meteor:0,frostRay:1,hunter:2,armor:3,regen:4,haste:5,frost:1};
-export const skillKey=id=>id in wildIndex?'wild'+wildIndex[id]:id in arsenalIndex?'arsenal'+arsenalIndex[id]:id in runeIndex?'rune'+runeIndex[id]:'skill'+iconIndex[id];
+export const skillKey=id=>id==='sniper'?'sniper':id in wildIndex?'wild'+wildIndex[id]:id in arsenalIndex?'arsenal'+arsenalIndex[id]:id in runeIndex?'rune'+runeIndex[id]:'skill'+iconIndex[id];
 
 function surface(w,h=w){
   const c=document.createElement('canvas');
@@ -99,6 +100,7 @@ export function sprites(redraw){
   sheet(wild,'wild',8,80,false);
   sheet(icons,'skill',12,80,false);
   sheet(runeArt,'rune',6,80,false);
+  load(sniperArt.url,image=>{cache.sniper=image;});
   sheet(arsenal,'arsenal',6,80,false);
   sheet(relicArt,'relic',16,68,false);
   // Compose each acquired emblem once, after both source atlases are ready.

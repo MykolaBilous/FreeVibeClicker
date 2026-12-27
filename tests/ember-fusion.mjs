@@ -40,7 +40,7 @@ for(const id of recipes.keys()){
   assert.deepEqual(copy,s,id);
   assert.ok(game.canResume(s),id);
 }
-assert.equal(recipes.size,435);
+assert.equal(recipes.size,465);
 assert.equal(names.size,recipes.size);
 assert.equal(english.size,recipes.size);
 
@@ -119,6 +119,16 @@ game.step(haste,0,0);
 assert.equal(haste.hp,71);
 assert.equal(haste.dashCooldown,69);
 
+// The secondary shot ignores closer enemies, wards and out-of-range foes.
+const sniper=equip('haste+sniper',[[120,0],[-325,0],[0,335],[350,0]]);
+sniper.enemies[2].ward=30;
+const shots=[];
+game.step(sniper,0,0,shots);
+const aim=shots.find(e=>e.weapon==='sniper');
+assert.equal(aim.kind,'lance');
+assert.deepEqual([aim.tx,aim.ty],[-325,0]);
+assert.deepEqual(sniper.enemies.slice(1).map(e=>800-e.hp),[64,0,0]);
+
 const boss=equip('bolt+sun');
 boss.boss=true;
 Object.assign(boss.enemies[0],{kind:'boss',hp:550,cast:45});
@@ -126,4 +136,4 @@ game.step(boss,0,0);
 assert.equal(boss.enemies[0].hp,Math.floor(800*2/3));
 assert.ok(boss.enemies[0].ward>0 && !boss.enemies[0].burning);
 assert.ok(game.canResume(boss));
-console.log('Ember Watch 435 bilingual skill pairs, combat effects, boss protection and saved cooldowns passed');
+console.log('Ember Watch '+recipes.size+' bilingual skill pairs, combat effects, boss protection and saved cooldowns passed');

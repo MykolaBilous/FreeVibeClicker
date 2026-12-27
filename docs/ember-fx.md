@@ -1,5 +1,13 @@
 # Ember Watch combat art
 
+## Sniper item art
+
+The standalone `app/src/main/assets/games/ember/sniper.webp` icon is a 192 × 192 transparent WebP shared by the cards, equipment strip and control guide. The following prompt was used with built-in ImageGen and transparency enabled.
+
+Use case: stylized-concept. A single premium hand-painted fantasy action RPG inventory sprite cutout on a genuine transparent background, square canvas. Subject: one compact elegant enchanted brass pirate spyglass telescope. Diagonally from its narrow dark leather-wrapped small eyepiece at lower LEFT to its LARGE ROUND objective at upper RIGHT, foreshortened so we clearly see the blue crystal lens facing us and pointing up-right. Magnificent circular turquoise sapphire glass face, a bright four point white sparkle reflected on it, gold engraved bevels, bright polished amber-gold bands, deep teal enameled barrel with a short warm brown leather grip, tiny verdigris scrollwork. Luxurious painterly high-detail fantasy metal and glass highlights, readable simple silhouette, dark bronze outline, high contrast readable at tiny 24 px, slight close cyan shimmer. Balanced centered hero object alone filling 88% of the square, equally padded on every side, nothing cropped. No letters, no icons around it, no base, no floor, no square background, no circular emblem or badge, no frame, no people, no hands, no weapon or gun, no tripod, no crosshair.
+
+## Combat effects
+
 The supplied crop shows one flat flame suspended over a red stamp and radial ticks. Use it only to locate the effect. Preserve the painterly fantasy cast, dark teal battlefield, overhead camera, world-space hit points and existing 60 Hz event lifetimes. No character or equipment changes. Projectiles face right unless noted. Align bursts about the contact point and align fire at the base. Give ground effects a separate clock below the actors. Keep enemies, labels and incoming attack warnings readable. Each row runs left to right, frames 0–3. Use a continuous flight or a contact, expansion, breakup and recovery sequence as specified below.
 
 ## Built-in ImageGen prompts

@@ -2,7 +2,7 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {stamp} from '../../shared/scene.js';
 import {label} from './catalog.js';
-import {actors,arsenal,arsenalIndex,bestiary,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex,wild,wildIndex} from './sprites.js';
+import {actors,arsenal,arsenalIndex,bestiary,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex,sniperArt,wild,wildIndex} from './sprites.js';
 import {relics} from './relics.js';
 import {relicIds} from './model.js';
 import {isRelic,maxRank,passives,recipes,unfused,weapons} from './powers.js';
@@ -28,6 +28,7 @@ export const names={
   scythe:label('Коса сутінків','Dusk scythe'),swarm:label('Бджолиний рій','Bee swarm'),
   hunter:label('Знак мисливця','Hunter’s mark'),armor:label('Броня','Armor'),
   regen:label('Чаша життя','Chalice of life'),haste:label('Перо вітру','Wind feather'),
+  sniper:label('Снайпер','Sniper'),
   frost:label('Крижаний туман','Frost mist'),blaze:label('Поклик жарини','Ember call'),
   heal:label('Відновлення','Recovery'),storm:label('Вогняний шквал','Firestorm'),vacuum:label('Поклик лісу','Forest call')
 };
@@ -62,6 +63,7 @@ const info={
   armor:label('Отримуй на 1 менше шкоди від кожного удару.','Take 1 less damage per hit.'),
   regen:label('Відновлюй ще 1 здоров’я кожні 5 секунд.','Recover 1 more health every 5 seconds.'),
   haste:label('Ривок заряджається на 0,5 с швидше.','Dash recharges 0.5 seconds faster.'),
+  sniper:label('Віддаляє камеру. +5% до ширини огляду за ранг.','Zooms out. +5% view width per rank.'),
   frost:label('Сповільни всіх ворогів, крім босів, на 5 секунд.','Slow all enemies except bosses for 5 seconds.'),
   blaze:label('Віднови ривок і зроби 6 вогняних залпів.','Refresh your dash and fire six burning volleys.'),
   heal:label('Повністю відновлює здоров’я.','Fully restores health.'),
@@ -69,6 +71,7 @@ const info={
   vacuum:label('Притягни всі кристали.','Draw in all crystals.')
 };
 export function weaponIcon(id){
+  if(id==='sniper') return icon(sniperArt,0);
   if(id in wildIndex) return icon(wild,wildIndex[id]);
   if(id in arsenalIndex) return icon(arsenal,arsenalIndex[id]);
   return id in runeIndex ? icon(runeArt,runeIndex[id]) : icon(icons,iconIndex[id]);
@@ -167,7 +170,8 @@ const parts={
   life:[label('Еліксир','Elixir'),label('життя','of Life'),label('За вбивство лікує на 3.','Heals 3 HP on a kill.')],
   shield:[label('Щит','Shield'),label('захисту','of Warding'),label('Хвиля гасить кулі.','A pulse clears orbs.')],
   regen:[label('Чаша','Chalice'),label('зцілення','of Healing'),label('За влучання лікує на 1.','Heals 1 HP on a hit.')],
-  haste:[null,label('стрімкості','of Haste'),label('Скорочує перезарядку ривка на 0,5 с.','Cuts dash cooldown by 0.5s.')]
+  haste:[label('Перо','Feather'),label('стрімкості','of Haste'),label('Скорочує перезарядку ривка на 0,5 с.','Cuts dash cooldown by 0.5s.')],
+  sniper:[null,label('снайпера','of the Sniper'),label('Б’є найдальшу ціль у межах досяжності.','Hits the farthest foe in range.')]
 };
 export function fusionText(id,t){
   const group=recipes.get(id),[a,b]=group;
@@ -204,6 +208,7 @@ export function dashButton(canvas,t,trigger){
   };
 }
 function cardIcon(image,id){
+  image.classList.toggle('sniper-art',id==='sniper');
   const rune=id in runeIndex,extra=id in arsenalIndex,rare=id in wildIndex,relic=isRelic(id);
   const index=rare?wildIndex[id]:relic?relicIds.indexOf(id.slice(6)):extra?arsenalIndex[id]:rune?runeIndex[id]:iconIndex[id];
   const cols=rune||extra?3:4,rows=relic?4:rune||extra||rare?2:3;
@@ -211,7 +216,7 @@ function cardIcon(image,id){
   image.classList.toggle('rune-art',rune);
   image.classList.toggle('wild-art',rare);
   image.classList.toggle('relic-art',relic);
-  image.style.backgroundPosition=(index%cols*100/(cols-1))+'% '+Math.floor(index/cols)*100/(rows-1)+'%';
+  image.style.backgroundPosition=id==='sniper'?'center':(index%cols*100/(cols-1))+'% '+Math.floor(index/cols)*100/(rows-1)+'%';
 }
 export function choices(canvas,t,choose){
   const pane=element(canvas.parentElement,'section',{id:'ember-pane',hidden:true});

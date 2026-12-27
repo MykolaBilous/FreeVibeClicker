@@ -4,6 +4,7 @@ import {terrain} from './terrain.js';
 
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 const reach=280;
+const sniperRange=340;
 const evolvedPower=maxRank+1;
 
 // Both skills shape a single cast. A foe in overlapping patterns takes all hits,
@@ -196,6 +197,21 @@ function cast(s,parts,target,events,nearest,strike,rank,fusion=false){
       case 'armor': pulse(s,reach,52);break;
       case 'life': pulse(center,85,38,'land');break;
       case 'regen': pulse(s,reach,28,'land');break;
+      case 'sniper': {
+        // The other half keeps its usual aim. Only this shot looks beyond
+        // the front line, and a shared target still receives one combined hit.
+        let prey,far=-1;
+        for(const e of s.enemies){
+          if(e.hp<=0 || e.ward>0) continue;
+          const d=distance2(e,s);
+          if(d>far && d<sniperRange**2){prey=e;far=d;}
+        }
+        if(prey){
+          emit({kind:'lance',x:s.x,y:s.y,tx:prey.x,ty:prey.y});
+          hit(prey,64);
+        }
+        break;
+      }
       case 'hunter': case 'haste': {
         const mark=weapon==='hunter';
         emit({kind:mark?'lance':'chain',x:s.x,y:s.y,tx:center.x,ty:center.y});
@@ -244,6 +260,7 @@ const delays={fan:68,quake:124,vine:144,sun:154,void:155,spirit:135,
   tide:138,prism:92,bell:196,raven:143,lotus:135,comet:113,scythe:106,swarm:77};
 function rangeFor(id,rank){
   switch(id){
+    case 'sniper': return sniperRange;
     case 'fan': case 'quake': return Math.min(reach,250+18*rank);
     case 'sun': return 158+18*rank;
     case 'tide': return 180+25*rank;

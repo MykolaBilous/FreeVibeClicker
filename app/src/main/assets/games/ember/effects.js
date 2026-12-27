@@ -305,8 +305,10 @@ export function effectsPainter(draw,frame,text,reduced){
   // Paint legible numbers above the actors, with a hard budget on densely
   // overlapping casts. Player damage is always visible.
   const labelX=new Float32Array(14),labelY=new Float32Array(14);
-  function labels(ctx,events,end,visible){
+  function labels(ctx,events,end,visible,unit){
     const move=!reduced.matches;
+    // Keep damage at least 12 CSS pixels tall even at the widest view.
+    const scale=Math.max(1,.75/unit);
     let shown=0;
     labels:for(let i=events.length-1;i>=0;i--){
       const e=events[i];
@@ -315,11 +317,11 @@ export function effectsPainter(draw,frame,text,reduced){
       const y=e.y-18-(move?p*34:0);
       if(!hurt){
         if(shown>=labelX.length) continue;
-        for(let j=0;j<shown;j++) if(Math.abs(e.x-labelX[j])<32 && Math.abs(y-labelY[j])<17) continue labels;
+        for(let j=0;j<shown;j++) if(Math.abs(e.x-labelX[j])<32*scale && Math.abs(y-labelY[j])<17*scale) continue labels;
         labelX[shown]=e.x;labelY[shown++]=y;
       }
       ctx.globalAlpha=1-p*p;
-      text((hurt?'−':'')+e.value,e.x,y,hurt?22:16,hurt?'#ff6173':e.fatal?gold:white);
+      text((hurt?'−':'')+e.value,e.x,y,(hurt?22:16)*scale,hurt?'#ff6173':e.fatal?gold:white);
     }
     ctx.globalAlpha=1;
   }

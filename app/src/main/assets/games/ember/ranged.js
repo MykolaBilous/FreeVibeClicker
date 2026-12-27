@@ -84,7 +84,12 @@ export function rangedPainter(draw,frame){
     }else{
       const angle=Math.atan2(dy,dx);
       ctx.rotate(angle);
-      if(kind==='fan'){
+      if(weapon==='sniper'){
+        const head=distance*(move?ease(3*p+.1):1);
+        trail(2,col,head,0,head,51);
+        frame('missiles',0,col,head-25,0,78);
+        if(!move || p>=.3) frame('impacts',0,move?Math.min(3,Math.floor((p-.3)*6)):1,head,0,42);
+      }else if(kind==='fan'){
         const head=distance*(move?ease(1.35*p+.025):1);
         trail(3,col,head-14,0,Math.min(head,123*strength),46);
         draw('green',head,0,48);
