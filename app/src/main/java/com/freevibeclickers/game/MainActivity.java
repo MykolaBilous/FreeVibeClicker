@@ -124,6 +124,9 @@ public final class MainActivity extends Activity {
                     case "/games/bastion/sprites.webp":
                     case "/games/ember/cover.webp":
                     case "/games/ember/actors.webp":
+                    case "/games/ember/vanguard.webp":
+                    case "/games/ember/sentinels.webp":
+                    case "/games/ember/landmarks.webp":
                     case "/games/ember/foes.webp":
                     case "/games/ember/night.webp":
                     case "/games/ember/moor.webp":
@@ -232,6 +235,10 @@ public final class MainActivity extends Activity {
                     case "/games/ember/markup.js":
                     case "/games/ember/model.js":
                     case "/games/ember/horde.js":
+                    case "/games/ember/heroes.js":
+                    case "/games/ember/terrain.js":
+                    case "/games/ember/landscape.js":
+                    case "/games/ember/roster.js":
                     case "/games/ember/powers.js":
                     case "/games/ember/relics.js":
                     case "/games/ember/session.js":

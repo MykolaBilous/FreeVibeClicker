@@ -180,7 +180,10 @@ export function canvasSession(context, game) {
     level = null;
     if (fresh || !playable(campaign.free)) {
       seed ??= freshSeed(campaign.free?.seed);
-      campaign.free=freeRun ? model.createFree(seed) : model.create(size,seed,undefined,options);
+      // Quick retries reuse the active run's choices, even if the player
+      // explored different options in the launcher before resuming.
+      campaign.free=freeRun ? model.createFree(seed,options ?? campaign.free,campaign.completed)
+        : model.create(size,seed,undefined,options);
     }
     start(campaign.free);
   }

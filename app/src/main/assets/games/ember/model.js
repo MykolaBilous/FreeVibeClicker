@@ -3,6 +3,8 @@ import {seededRandom} from '../../random.js';
 import {applySkill,availableFusions,blazeTime,consumables,evolved,extraWeapons,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
 import {fireFusions} from './fusion.js';
+import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
+import {heroRadius,maps,terrain} from './terrain.js';
 import {bossPhase,edge,enemyLimit,horde,period,populate,prepare,radius,random,speed} from './horde.js';
 export {blazeTime,evolved,partner,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
@@ -64,6 +66,7 @@ export function achievements(s,collection){
 
 // Version 2 games predate relics. Preserve their drafts and encounters.
 export function migrate(campaign){
+  if(!Number.isSafeInteger(campaign.completed) || campaign.completed<0) campaign.completed=0;
   const old=campaign.collection;
   const progress={};
   for(const id of relicIds){
@@ -78,6 +81,9 @@ export function migrate(campaign){
   }
   function restore(s,stage){
     if(s?.generator!==generator) return;
+    // Never place a new wall under a saved player, encounter or reward.
+    s.hero??='hunter';
+    s.map??='open';
     s.difficulty??=difficulty(s.size,stage);
     s.relics??=[];
     s.fusions??=[];
@@ -96,6 +102,7 @@ export function migrate(campaign){
   }
   for(const [n,s] of Object.entries(campaign.boards)) restore(s,Number(n));
   restore(campaign.free);
+  if(campaign.free && !availableHero(campaign.free.hero,campaign.completed)) delete campaign.free;
   const run=campaign.recordRun;
   restore(run?.board);
   // Keep the active hunter, draft and enemies from the former round mode.
@@ -110,18 +117,23 @@ const tau=2*Math.PI;
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 const bound=n=>clamp(n,-edge,edge);
 export function create(size,seed,stage){
-  const s={size,seed,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
+  return board(size,seed,stage,assignment(stage || 1));
+}
+
+function board(size,seed,stage,{hero,map}){
+  const weapon=heroById.get(hero).weapon;
+  const s={size,seed,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
     difficulty:difficulty(size,stage),stats:runStats(),relics:[],fusions:[],...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
-    skills:Object.fromEntries(skills.map(id=>[id,Number(id==='bolt')])),
+    skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
     enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
     next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
   populate(s,skills);
   return s;
 }
 
-export function createFree(seed){
-  const s=create(range.open[0],seed);
+export function createFree(seed,options,completed){
+  const s=board(range.open[0],seed,undefined,freeOptions(options,completed));
   s.endless=true;
   return s;
 }
@@ -159,9 +171,11 @@ export function dash(s,dx=0,dy=0){
   if(!s.moves || s.won || lost(s) || s.offer.length || s.dashCooldown || s.dashTicks) return false;
   const length=Math.hypot(dx,dy);
   const x=length>.06?dx/length:s.dirX,y=length>.06?dy/length:s.dirY;
-  // On a boundary, never spend the whole charge running into the wall.
-  const reach=dashSpeed*dashTime;
-  if(Math.hypot(bound(s.x+x*reach)-s.x,bound(s.y+y*reach)-s.y)<24) return false;
+  // Preview the same sliding motion, so dashing into a nearby wall does
+  // not waste the charge and a diagonal escape still works.
+  const destination={x:s.x,y:s.y},field=terrain(s);
+  for(let i=0;i<dashTime;i++) field.move(destination,x*dashSpeed,y*dashSpeed,heroRadius);
+  if(Math.hypot(destination.x-s.x,destination.y-s.y)<24) return false;
   s.dirX=x;s.dirY=y;
   s.dashTicks=dashTime;
   s.dashCooldown=dashRecharge-30*s.skills.haste;
@@ -240,8 +254,7 @@ function strike(s,e,base,events){
   e.hp-=damage;
   e.hit=6;
   if(e.hp>0 && !boss && !e.rush){
-    e.x+=(e.x-s.x)*.025;
-    e.y+=(e.y-s.y)*.025;
+    terrain(s).move(e,(e.x-s.x)*.025,(e.y-s.y)*.025,radius[e.kind]);
   }
   events.push({kind:'hit',x:e.x,y:e.y,value:damage,fatal:e.hp<=0});
 }
@@ -253,7 +266,7 @@ function weaponsFire(s,events){
   const k=s.skills;
   const rate=1+k.sand*.16;
   if(s.fusions.length) fireFusions(s,events,nearest,strike);
-  if(--s.bolt<=0){
+  if(k.bolt && --s.bolt<=0){
     const target=nearest(s,s,has(s,'lens')?344:248);
     if(target){
       const fire=evolved(s,'bolt');
@@ -302,7 +315,7 @@ function weaponsFire(s,events){
       struck.add(to);
       from=to;
     }
-    s.chain=struck.size ? Math.round((105-9*k.chain)/rate) : 6;
+    s.chain=struck.size ? Math.round((105-9*k.chain)*(s.hero==='storm' ? 2/3 : 1)/rate) : 6;
   }
   extraWeapons(s,events,nearest,strike);
 }
@@ -396,7 +409,7 @@ function reap(s,events){
 const cellSize=64,center=Math.ceil((edge+640)/cellSize),gridWidth=2*center;
 const gridCell=p=>clamp(Math.floor(p/cellSize)+center,1,gridWidth-2);
 const heads=new Int16Array(gridWidth*gridWidth),links=new Int16Array(enemyLimit);
-function separate(enemies){
+function separate(enemies,field){
   heads.fill(-1);
   for(let i=0;i<enemies.length;i++){
     const a=enemies[i];
@@ -409,8 +422,8 @@ function separate(enemies){
           const d2=dx*dx+dy*dy;
           if(d2>=r*r || d2===0) continue;
           const factor=.35*(r/Math.sqrt(d2)-1);
-          a.x+=dx*factor;a.y+=dy*factor;
-          b.x-=dx*factor;b.y-=dy*factor;
+          field.move(a,dx*factor,dy*factor,radius[a.kind]);
+          field.move(b,-dx*factor,-dy*factor,radius[b.kind]);
         }
       }
     }
@@ -418,31 +431,33 @@ function separate(enemies){
   }
 }
 function pursue(s,events){
+  const field=terrain(s);
   for(const e of s.enemies){
     const d2=distance2(e,s);
     e.hit=Math.max(0,e.hit-1);
     e.cut=Math.max(0,e.cut-1);
     const d=Math.sqrt(d2)||1;
-    const dx=(s.x-e.x)/d,dy=(s.y-e.y)/d;
+    const kind=e.kind,r=radius[kind];
+    const target=field.target(e,s,r);
+    const range=target===s?d:Math.hypot(target.x-e.x,target.y-e.y)||1;
+    const dx=(target.x-e.x)/range,dy=(target.y-e.y)/range;
     if(Math.abs(dx)>.1) e.face=dx>0?1:-1;
-    const kind=e.kind;
     if(e.ward>0) e.ward--;
     prepare(s,e,d);
     if(e.rush>0){
-      if(e.rush<=22){e.x+=e.dx;e.y+=e.dy;}
+      if(e.rush<=22) field.move(e,e.dx,e.dy,r);
       e.rush--;
     }else{
       const ranged=kind==='witch' || kind==='archer';
       const pace=(e.elite?1.21:speed[kind])*(1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty)*
         (ranged && d<158?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
-      const weave=kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
+      const weave=target!==s ? 0 : kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
         kind==='spider' ? .94*Math.sin(s.tick*.028+e.id) : 0;
-      e.x+=pace*(dx+dy*weave);
-      e.y+=pace*(dy-dx*weave);
+      field.move(e,pace*(dx+dy*weave),pace*(dy-dx*weave),r);
     }
     if(d<radius[kind]+10) hurt(s,kind==='boss'?27:kind==='iron'||e.rush?18:kind==='slug'?5:kind==='bone'?8:11,events);
   }
-  if(s.tick%2===0) separate(s.enemies);
+  if(s.tick%2===0) separate(s.enemies,field);
   for(let i=s.hazards.length-1;i>=0;i--){
     const h=s.hazards[i];
     if(h.delay>0){h.delay--;continue;}
@@ -553,10 +568,11 @@ export function step(s,dx,dy,events=[]){
   if(s.running){
     if(!s.dashTicks){s.dirX=dx/length;s.dirY=dy/length;}
     const rate=s.dashTicks?dashSpeed:(2.23+s.skills.boots*.31)*(has(s,'spur') && s.sprint>120?1.14:1)/Math.max(1,length);
-    s.vx=bound(s.x+dx*rate)-s.x;
-    s.vy=bound(s.y+dy*rate)-s.y;
+    const x=s.x,y=s.y;
+    terrain(s).move(s,dx*rate,dy*rate,heroRadius);
+    s.vx=s.x-x;
+    s.vy=s.y-y;
     if(s.vx || s.vy) s.stats.run++;
-    s.x+=s.vx;s.y+=s.vy;
     if(Math.abs(dx)>.1) s.face=dx>0 ? 1 : -1;
   }
   if(s.guard) s.guard--;
@@ -580,7 +596,7 @@ export function step(s,dx,dy,events=[]){
     for(const e of s.enemies){
       if(e.kind==='boss' || e.rush || distance2(e,s)>150**2) continue;
       const a=direct(s,e);
-      e.x+=65*Math.cos(a);e.y+=65*Math.sin(a);
+      terrain(s).move(e,65*Math.cos(a),65*Math.sin(a),radius[e.kind]);
     }
     events.push({kind:'ward',x:s.x,y:s.y,r:95});
     s.horn=false;
@@ -605,7 +621,8 @@ export function canResume(s){
     (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain,s.meteor,s.frostRay].every(finite) &&
-    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && s.skills.bolt>0 && validFusions(s) &&
+    skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && validFusions(s) &&
+    heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
     s.offer.filter(id=>recipes.has(id)).length<=1 &&
     s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || consumables.includes(id) ||

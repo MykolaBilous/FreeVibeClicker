@@ -2,7 +2,7 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {stamp} from '../../shared/scene.js';
 import {label} from './catalog.js';
-import {actors,foes,icons,iconIndex,night,relicArt,runeArt,runeIndex} from './sprites.js';
+import {actors,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex} from './sprites.js';
 import {evolved,partner,recipes,runes,unfused,weapons} from './powers.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
@@ -14,9 +14,10 @@ const recharging=label('Ривок за {n} с','Dash in {n}s');
 const joystick='<g transform="translate(58 40)"><circle r="23" fill="#123e3b" stroke="#a1e9bb" stroke-width="2"/><path d="M-7 7 20-20m-12 0h12v12" fill="none" stroke="#fcda94" stroke-width="4"/><circle cx="14" cy="-14" r="7" fill="#ffdf88"/></g>';
 export const controls=[
   {label:label('Рух','Move'),example:[guideDiagram(backdrop+stamp(actors.icon(2),113,34,67)+joystick),
-    label('Притисни палець і веди в бік руху. Мисливець стріляє сам.','Hold and drag to move. The hunter fires automatically.')],
+    label('Притисни палець і веди в бік руху. Герой атакує сам.','Hold and drag to move. Your hero attacks automatically.')],
     rows:[
       [actionIcons.tap,label('Біг','Run'),label('Джойстик з’явиться під пальцем. Відпусти, щоб зупинитися. На клавіатурі працюють WASD і стрілки.','The joystick appears under your finger. Release to stop. On a keyboard, use WASD or the arrow keys.')],
+      [icon(landmarks,1),label('Перешкоди','Obstacles'),label('Оминай стіни, скелі й зарості. Вони зупиняють навіть ривок. Вороги шукають прохід, а стріли й магія долають перешкоди.','Go around walls, rocks and thickets. They stop even a dash. Enemies look for a path, while bolts and magic pass through.')],
       [dashIcon,dashName,label('Натисни стрілки праворуч або пробіл. Однією рукою відпусти джойстик під час бігу й одразу торкнися того ж місця. Ривок діє в напрямку бігу. Базова перезарядка — 5 секунд.','Tap the chevrons on the right or press Space. With one hand, release the stick while running and immediately tap the same spot. Dash in your running direction. Base recharge is 5 seconds.')],
       [icon(icons,2),label('Вогняна відповідь','Fire counter'),label('Під час ривка тебе не можна поранити. Проскочи крізь ворога чи його атаку, щоб випустити вогняні стріли по колу.','You are invulnerable during a dash. Pass through an enemy or an attack to fire a ring of blazing bolts.')],
       [icon(icons,10),label('Кристали досвіду','Experience crystals'),label('Пробігай біля кристалів. Фіолетові й золоті дають більше досвіду за блакитні. Коли смуга заповниться, обери підсилення.','Run near crystals to collect them. Purple and gold crystals give more experience than blue ones. Choose an upgrade when the bar fills.')],
@@ -54,6 +55,7 @@ export const controls=[
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')]
   ]},
   {label:label('Ніч','Night'),rows:[
+    ['<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">'+portraits.dancer+'</svg>',label('Герої кампанії','Campaign heroes'),label('Кожен герой починає зі своєю зброєю. Дійди до рівня його першої появи в кампанії, щоб обирати цього героя у вільному забігу.','Each hero starts with a different weapon. Reach their first campaign level to choose them in free runs.')],
     [icon(icons,9),label('Рекордна гра','Record run'),label('Набирай очки за перемоги над ворогами. Боси приходять кожні 10 хвилин. Після бою з босом продовжуй забіг з усіма здібностями. Рекорд зберігається окремо від вільного забігу.','Earn points by defeating foes. A boss arrives every 10 minutes. Keep all your skills and continue after each boss. Your best score is separate from free runs.')],
     [icon(night,4),label('Вільний забіг','Free run'),label('Грай до поразки. Боси приходять кожні 10 хвилин. Після перемоги над босом забери скриню й продовжуй бій.','Survive as long as you can. A boss arrives every 10 minutes. Defeat it, collect the chest and keep fighting.')],
     [icon(night,1),label('Хвилі','Waves'),label('Після повільних слимаків з’являються скелети, кажани та павуки. Оминай павуків по широкій дузі, вони заходять збоку.','Slow slugs give way to skeletons, bats and spiders. Give spiders a wide berth as they swerve sideways.')],

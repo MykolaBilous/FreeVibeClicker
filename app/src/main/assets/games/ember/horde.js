@@ -1,10 +1,12 @@
+import {edge,random,skillSites,terrain,tileSize} from './terrain.js';
+export {edge,random};
+
 // All schedules use simulation time. Drafts, the pause menu and background
 // tabs stop the same clock that drives waves and boss arrivals.
 export const waveTime=15*60;
 export const bossInterval=10*60*60;
 export const period=s=>s.endless ? 2*waveTime : waveTime;
 export const wave=s=>Math.min(s.endless?Infinity:s.size,1+Math.floor(s.tick/period(s)));
-export const edge=3120;
 export const enemyLimit=132;
 export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91};
 const health={slug:6,bone:10,bat:9,spider:16,wolf:22,witch:24,archer:31,boar:48,iron:58};
@@ -27,15 +29,18 @@ const formations=[
 ];
 const tau=2*Math.PI;
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
-export function random(s){
-  s.random=(Math.imul(1664525,s.random)+1013904223)>>>0;
-  return s.random/4294967296;
-}
-
 function place(s,e,angle,r){
-  const x=r*Math.cos(angle),y=r*Math.sin(angle);
-  e.x=s.x+(Math.abs(s.x+x)>edge+54 ? -x : x);
-  e.y=s.y+(Math.abs(s.y+y)>edge+54 ? -y : y);
+  const field=terrain(s);
+  // Search both sides of the intended approach without consuming RNG or
+  // spawning a monster inside a wall. Keep a safe distance on retries.
+  for(let i=0;;i++){
+    const a=angle+(i%2?-1:1)*Math.ceil(i/2)*tau/32;
+    const x=r*Math.cos(a),y=r*Math.sin(a);
+    e.x=s.x+(Math.abs(s.x+x)>edge+54 ? -x : x);
+    e.y=s.y+(Math.abs(s.y+y)>edge+54 ? -y : y);
+    if(!field.blocked(e.x,e.y,radius[e.kind])) break;
+    if(i%32===31) r+=tileSize;
+  }
   e.face=e.x>s.x ? -1 : 1;
 }
 function spawn(s,kind,angle,r){
@@ -55,21 +60,13 @@ export function populate(s,skills){
   const shift=random(s)*tau;
   for(let i=0;i<12;i++) spawn(s,'slug',shift+i*2.4,94+i*8);
   const pool=skills.slice();
-  for(let i=0;i<4;i++){
-    const a=shift+i*2.4,r=350+i*208;
-    const skill=pool.splice(Math.floor(random(s)*pool.length),1)[0];
-    s.items.push({kind:'skill',skill,x:r*Math.cos(a),y:r*Math.sin(a)});
-  }
   // Scatter the remaining skills without advancing the combat/draft RNG.
   // Four on the middle ring, eight following the square forest boundary.
-  const loot={random:s.random};
-  const outer=pool.length-4;
-  for(let i=0;pool.length;i++){
-    const angle=shift+(i<4 ? (i+.5)*tau/4 : (i-4)*tau/outer);
-    const x=Math.cos(angle),y=Math.sin(angle);
-    const r=i<4 ? edge*.54 : edge*.86/Math.max(Math.abs(x),Math.abs(y));
+  let loot=s;
+  for(const [i,{x,y}] of skillSites(s.seed).entries()){
+    if(i===4) loot={random:s.random};
     const skill=pool.splice(Math.floor(random(loot)*pool.length),1)[0];
-    s.items.push({kind:'skill',skill,x:r*x,y:r*y});
+    s.items.push({kind:'skill',skill,x,y});
   }
 }
 
@@ -154,9 +151,18 @@ const reach={wolf:148,witch:224,iron:98,boss:285,boar:205,archer:265};
 export function prepare(s,e,d){
   if((reach[e.kind] || e.elite) && --e.cast<=0 && d<(e.elite?245:reach[e.kind])) cast(s,e);
 }
-function charge(e,angle,velocity,duration){
+function charge(s,e,angle,velocity,duration){
   e.dx=velocity*Math.cos(angle);e.dy=velocity*Math.sin(angle);
   e.rush=duration;
+  // Shorten the telegraph, rush and landing blast together at a wall.
+  const field=terrain(s);
+  for(let i=1;i<=22;i++){
+    const x=e.x+e.dx*i,y=e.y+e.dy*i;
+    if(Math.abs(x)<=edge && Math.abs(y)<=edge && !field.blocked(x,y,radius[e.kind])) continue;
+    e.dx*=(i-1)/22;e.dy*=(i-1)/22;
+    if(i===1) e.rush=0;
+    break;
+  }
 }
 // The warning holds its aim until impact, so a direction change can dodge it.
 function cast(s,e){
@@ -168,10 +174,10 @@ function cast(s,e){
     e.cast=156;
   }else if(e.kind==='wolf'){
     const lead=!s.dashTicks && e.id%3 ? 26*intensity : 0;
-    charge(e,Math.atan2(s.y+s.vy*lead-e.y,s.x+s.vx*lead-e.x),5.2,49);
+    charge(s,e,Math.atan2(s.y+s.vy*lead-e.y,s.x+s.vx*lead-e.x),5.2,49);
     e.cast=134;
   }else if(e.kind==='boar'){
-    charge(e,angle,8.4,65);
+    charge(s,e,angle,8.4,65);
     mark(s,e.x+e.dx*22,e.y+e.dy*22,49,73);
     e.cast=198;
   }else if(e.kind==='archer'){
@@ -205,7 +211,7 @@ function cast(s,e){
         orb(s,e,angle+(j+.5)*.35,3.1,65);
       }
     }else if(attack===0 && e.form==='axe'){
-      charge(e,angle,9.5,65);
+      charge(s,e,angle,9.5,65);
       mark(s,e.x+22*e.dx,e.y+22*e.dy,88,80);
     }else if(attack===0){
       mark(s,s.x,s.y,51+4*phase);
@@ -218,7 +224,7 @@ function cast(s,e){
       const count=8+2*phase;
       for(let i=0;i<count;i++) orb(s,e,angle+i*tau/count,2.45+.26*phase,25);
     }else{
-      charge(e,angle,9.5,65);
+      charge(s,e,angle,9.5,65);
       if(phase===3) mark(s,s.x,s.y,61);
     }
     e.cast=133-17*phase-Math.floor(18*intensity);

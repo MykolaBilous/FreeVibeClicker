@@ -2948,6 +2948,19 @@ for (const locale of ['uk-UA','en-US']) {
         assert.ok(await page.isHidden('#free-size'));
         assert.match(await page.innerText('#free-description'),uk?/10 хвилин/:/10 minutes/);
         assert.equal(await page.innerText('#start-mode'),uk?'Новий забіг':'New run');
+        const heroes=page.locator('#launch button[data-hero]');
+        assert.deepEqual(await heroes.evaluateAll(nodes=>nodes.filter(b=>!b.disabled).map(b=>b.dataset.hero)),['hunter']);
+        for(const [id,stage] of [['dancer',4],['monk',9],['storm',16],['smith',26],['queen',40]]){
+          assert.match(await page.innerText('#launch button[data-hero='+id+']'),new RegExp('\\b'+stage+'\\b'));
+        }
+        const maps=page.locator('#launch button[data-map]:enabled');
+        assert.deepEqual((await maps.evaluateAll(nodes=>nodes.map(b=>b.dataset.map))).sort(),
+          ['crypt','fen','forge','frost','ruins','wood']);
+        for(const options of [heroes,maps]){
+          const labels=(await options.allInnerTexts()).join(' ');
+          assert.ok(/[a-zа-яіїєґ]/i.test(labels));
+          assert.equal(/[а-яіїєґ]/i.test(labels),uk);
+        }
         for(const viewport of [landscape,portrait]){
           await page.setViewportSize(viewport);
           assert.ok(await page.locator('#launch').evaluate(el=>
@@ -2955,6 +2968,9 @@ for (const locale of ['uk-UA','en-US']) {
               const node=el.querySelector(sel);
               return node.scrollWidth<=node.clientWidth;
             })));
+          assert.ok(await page.locator('#launch button:is([data-hero],[data-map])').evaluateAll(nodes=>
+            nodes.every(b=>b.clientWidth>0 && b.clientHeight>0 && b.scrollWidth<=b.clientWidth &&
+              b.scrollHeight<=b.clientHeight)));
         }
       }
       await page.fill('#seed-input','0');
@@ -3074,6 +3090,88 @@ for (const locale of ['uk-UA','en-US']) {
     assert.deepEqual(errors,[]);
   });
 }
+
+test('Ember Watch unlocks campaign heroes and keeps free run equipment and terrain',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const tap=selector=>page.tap(selector);
+  await page.goto(origin+'/index.html');
+  // Defeat the boss on level 3. Ruta becomes available immediately,
+  // before starting level 4 or earning anything in free mode.
+  const last=emberModel.create(3,321,3);
+  emberModel.start(last);
+  const demon={...last.enemies[0],kind:'boss',form:'demon',x:100,y:0,hp:1,max:1100,cast:100};
+  Object.assign(last,{tick:3*emberModel.waveTime+1,enemies:[demon],boss:true,next:600});
+  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:2,boards:{3:s}})),[key,last]);
+  await tap('#play-ember');
+  await tap('#free-tab');
+  assert.ok(await page.isDisabled('#launch button[data-hero=dancer]'));
+  await tap('#campaign-tab');
+  await tap('#start-mode');
+  await page.waitForSelector('#overlay.is-victory:not([hidden])');
+  assert.match(await page.innerText('#game-result'),/Рута · Серпи/);
+  assert.equal((await read()).completed,3);
+  await page.reload();
+  await tap('#play-ember');
+  await tap('#free-tab');
+  assert.deepEqual(await page.locator('#launch button[data-hero]:enabled').evaluateAll(nodes=>
+    nodes.map(b=>b.dataset.hero).sort()),['dancer','hunter']);
+  await tap('#campaign-tab');
+  await tap('#start-mode');
+  const stage=(await read()).boards[4];
+  assert.equal(stage.hero,'dancer');
+  assert.equal(stage.skills.sickle,1);
+  assert.equal(stage.skills.bolt,0);
+  await tap('#pause');
+  await tap('#leave');
+
+  await page.setViewportSize({width:568,height:320});
+  await tap('#play-ember');
+  await tap('#free-tab');
+  for(const selector of ['#launch button[data-hero=dancer]','#launch button[data-map=crypt]']){
+    await tap(selector);
+    assert.equal(await page.getAttribute(selector,'aria-pressed'),'true');
+  }
+  await page.fill('#seed-input','504');
+  await tap('#start-mode');
+  const fresh=(await read()).free;
+  assert.equal(fresh.seed,504);
+  assert.equal(fresh.hero,'dancer');
+  assert.equal(fresh.map,'crypt');
+  assert.equal(fresh.skills.sickle,1);
+  assert.equal(fresh.skills.bolt,0);
+  await tap('#ember-board');
+  await tap('#pause');
+  await tap('#leave');
+  await page.reload();
+  await tap('#play-ember');
+  // Changes for the next run must not affect a saved run or its restart.
+  await tap('#launch button[data-hero=hunter]');
+  await tap('#launch button[data-map=wood]');
+  await tap('#resume-free');
+  await tap('#pause');
+  const resumed=(await read()).free;
+  assert.equal(resumed.hero,'dancer');
+  assert.equal(resumed.map,'crypt');
+  assert.ok(resumed.moves);
+  await tap('#restart');
+  await tap('#confirm-replace');
+  assert.deepEqual((await read()).free,fresh);
+  await tap('#pause');
+  await tap('#new-free');
+  const next=(await read()).free;
+  assert.notEqual(next.seed,fresh.seed);
+  assert.equal(next.hero,'dancer');
+  assert.equal(next.map,'crypt');
+  assert.equal((await read()).completed,3);
+  assert.deepEqual(errors,[]);
+});
 
 test('Campaign actions persist across exit and a completed Nectar garden awards a win',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:720},

@@ -1,4 +1,6 @@
 import {fusionDelay,recipes,weapons} from './powers.js';
+import {radius} from './horde.js';
+import {terrain} from './terrain.js';
 
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 const reach=280;
@@ -85,7 +87,7 @@ function cast(s,pair,target,events,nearest,strike){
     if(pair.includes('frostRay')) e.chilled=s.tick+90;
     if(pair.includes('boots')){
       const a=Math.atan2(e.y-s.y,e.x-s.x);
-      e.x+=Math.cos(a)*82;e.y+=Math.sin(a)*82;
+      terrain(s).move(e,Math.cos(a)*82,Math.sin(a)*82,radius[e.kind]);
     }
   }
 }

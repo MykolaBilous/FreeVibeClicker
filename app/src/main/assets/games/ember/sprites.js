@@ -1,6 +1,12 @@
 import {atlas} from '../../shared/scene.js';
 
 export const actors=atlas('ember','actors',4,2);
+const vanguard=atlas('ember','vanguard',4,3),sentinels=atlas('ember','sentinels',4,2);
+export const landmarks=atlas('ember','landmarks',3,2);
+export const portraits={
+  hunter:actors.icon(1),dancer:vanguard.icon(1),monk:vanguard.icon(5),storm:vanguard.icon(9),
+  smith:sentinels.icon(1),queen:sentinels.icon(5)
+};
 export const foes=atlas('ember','foes',4,2);
 export const night=atlas('ember','night',4,2);
 export const icons=atlas('ember','skills',4,3);
@@ -60,19 +66,20 @@ export function sprites(redraw){
     image.onload=()=>{if(live){complete(image);redraw();}};
     image.src=url;
   }
-  function sheet(atlas,prefix,count,size,flip){
+  function sheet(atlas,prefix,count,size,flip,rows){
     load(atlas.url,image=>{
       for(let i=0;i<count;i++) for(let side=0;side<=(flip?1:0);side++){
         const layer=surface(size),ctx=layer.getContext('2d');
         ctx.imageSmoothingQuality='high';
         if(side){ctx.translate(size,0);ctx.scale(-1,1);}
-        atlas.draw(ctx,image,i,0,0,size,size);
+        const pad=atlas===vanguard?12:0;
+        atlas.draw(ctx,image,i,pad,pad,size-2*pad,size-2*pad);
         // Build the rim and dark keyline once for each pose. These cached
         // silhouettes preserve the new art's detail against foliage and mobs.
-        if(prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
+        if(rows || prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
           ctx.setTransform(1,0,0,1,0,0);
           ctx.globalCompositeOperation='lighter';
-          const hero=prefix==='actor' && i<4;
+          const hero=!!rows || prefix==='actor' && i<4;
           ctx.globalAlpha=hero?.53:.05;
           ctx.drawImage(layer,0,0);
           const rim=surface(size), brush=rim.getContext('2d');
@@ -85,11 +92,15 @@ export function sprites(redraw){
             for(let j=0;j<8;j++) ctx.drawImage(rim,width*Math.cos(j*Math.PI/4),width*Math.sin(j*Math.PI/4));
           }
         }
-        cache[prefix+i+(side?'L':'')]=layer;
+        const key=rows ? rows[Math.floor(i/4)]+(i%4) : prefix+i;
+        cache[key+(side?'L':'')]=layer;
       }
     });
   }
   sheet(actors,'actor',8,164,true);
+  sheet(vanguard,'',12,164,true,['dancer','monk','storm']);
+  sheet(sentinels,'',8,164,true,['smith','queen']);
+  sheet(landmarks,'landmark',6,192,true);
   sheet(foes,'foe',8,204,true);
   sheet(night,'night',8,204,true);
   sheet(icons,'skill',12,80,false);

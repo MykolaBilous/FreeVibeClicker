@@ -28,7 +28,7 @@ export const relics={
     label('Відбиває магічну кулю у відповідь. Заряджається 5 секунд.','Return an incoming orb as a burning bolt. Recharges in 5 seconds.')],
   heart:[label('Серце фенікса','Phoenix heart'),label('Здолай боса.','Defeat a boss.'),
     label('Один раз за забіг повертає до життя із 30 здоров’я.','Revive with 30 health once per run.')],
-  horn:[label('Ріг варти','Watch horn'),label('Досягни 18-го рівня мисливця.','Reach hunter level 18.'),
+  horn:[label('Ріг варти','Watch horn'),label('Досягни 18-го рівня героя.','Reach hero level 18.'),
     label('Після вибору підсилення відштовхує ворогів поблизу, крім боса й тих, що роблять ривок.','After an upgrade, push back nearby enemies except the boss and charging foes.')],
   moon:[label('Місячний клинок','Moon blade'),label('Здійсни загалом 3 еволюції зброї чи злиття.','Reach a total of 3 weapon evolutions or fusions.'),
     label('Від початку забігу тебе прикриває додаткове лезо на ближній орбіті.','An extra blade orbits close to you from the start of the run.')],

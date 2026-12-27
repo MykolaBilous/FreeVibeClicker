@@ -91,7 +91,9 @@ export function extraWeapons(s,events,nearest,strike){
         if(d2<=r*r) strike(s,e,(20+12*k.meteor)*(upgraded && d2<=r*r/4?2:1),events);
       }
     }
-    s.meteor=target?Math.round((168-16*k.meteor)/rate):6;
+    // Slow spells need a shorter cooldown as signature weapons to
+    // clear the opening pack without the hunter's crossbow.
+    s.meteor=target ? Math.round((168-16*k.meteor)*(s.hero==='smith' ? .5 : 1)/rate) : 6;
   }
   if(k.frostRay && --s.frostRay<=0){
     const range=216+30*k.frostRay;
@@ -110,6 +112,6 @@ export function extraWeapons(s,events,nearest,strike){
         strike(s,e,14+7*k.frostRay,events);
       }
     }
-    s.frostRay=target?Math.round((126-10*k.frostRay)/rate):6;
+    s.frostRay=target ? Math.round((126-10*k.frostRay)*(s.hero==='queen' ? .4 : 1)/rate) : 6;
   }
 }

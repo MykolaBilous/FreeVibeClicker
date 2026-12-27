@@ -1,5 +1,7 @@
 import {fit} from '../../shared/canvas-session.js';
 import {sprites,skillKey} from './sprites.js';
+import {landscape} from './landscape.js';
+import {terrain as terrainFor} from './terrain.js';
 import {recipes} from './powers.js';
 import {blades,blazeTime,bossPhase,dashTime,edge,evolved,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
 import {language} from '../../shared/locale.js';
@@ -13,7 +15,7 @@ const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58'
 export function painter(canvas,redraw,reduced){
   const {cache,fusionIcon,dispose}=sprites(redraw);
   const fusedSlots=new Map();
-  let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees;
+  let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees,drawGround;
   const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
   function resize(){
     w=canvas.clientWidth;h=canvas.clientHeight;
@@ -28,7 +30,8 @@ export function painter(canvas,redraw,reduced){
   function reset(s){
     cx=s.x;cy=s.y;
     fusedSlots.clear();
-    visitTrees=scenery(s.seed,s.items);
+    drawGround=landscape(s,cache);
+    visitTrees=s.map==='open'?scenery(s.seed,s.items):null;
     resize();
   }
   function follow(s){
@@ -63,15 +66,9 @@ export function painter(canvas,redraw,reduced){
     drawImage(t.flip?'foe7L':'foe7',t.x,t.y,t.size);
   }
   function terrain(){
-    const side=552;
-    if(!cache.ground){ctx.fillStyle='#162731';ctx.fillRect(left,top,right-left,bottom-top);}
-    for(let x=Math.floor(left/side)*side;x<right;x+=side){
-      for(let y=Math.floor(top/side)*side;y<bottom;y+=side){
-        if(cache.ground) ctx.drawImage(cache.ground,x,y,side+.65,side+.65);
-      }
-    }
-    // Include shadows extending across the viewport from adjacent cells.
-    visitTrees(left-104,top-104,right+104,bottom+104,tree);
+    drawGround(ctx,left,top,right,bottom);
+    // Preserve the original passable tree scenery on legacy saves.
+    visitTrees?.(left-104,top-104,right+104,bottom+104,tree);
     if(left< -edge || right>edge || top< -edge || bottom>edge){
       ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);
       ctx.rect(-edge,-edge,2*edge,2*edge);ctx.fillStyle='#090c1bb8';ctx.fill('evenodd');
@@ -198,6 +195,7 @@ export function painter(canvas,redraw,reduced){
   }
   function hero(s,ending){
     const {x,y}=s;
+    const sprite=s.hero==='hunter'?'actor':s.hero;
     const f=s.running && !reduced.matches ? Math.floor(s.tick/6)%4 : 1;
     const aimX=x+s.face*32;
     if(s.dashTicks){
@@ -205,7 +203,7 @@ export function painter(canvas,redraw,reduced){
       if(!reduced.matches){
         for(let i=3;i>0;i--){
           ctx.globalAlpha=.54-.13*i;
-          drawImage('actor'+((f+i)%4)+(s.face<0?'L':''),x-s.dirX*d*i/3,y-8-s.dirY*d*i/3,79);
+          drawImage(sprite+((f+i)%4)+(s.face<0?'L':''),x-s.dirX*d*i/3,y-8-s.dirY*d*i/3,79);
         }
         ctx.globalAlpha=1;
         for(const i of [-2,-1,0,1,2]){
@@ -231,9 +229,9 @@ export function painter(canvas,redraw,reduced){
     if(s.shield) disk(x,y,35,'#5cf6fa1a','#86fdff',2);
     if(s.aegis>s.tick) disk(x,y,40,'#b652f62e','#f3baff',3);
     if(s.guard && !reduced.matches && s.tick%9<4) ctx.globalAlpha=.55;
-    drawImage('actor'+f+(s.face<0?'L':''),x,y-8,81);
+    drawImage(sprite+f+(s.face<0?'L':''),x,y-8,81);
     ctx.globalAlpha=1;
-    drawImage('gold',aimX,y-21,27);
+    if(s.hero==='hunter') drawImage('gold',aimX,y-21,27);
     if(ending) drawImage(s.won?'gold':'red',x,y,80+ending*410);
   }
   function projectiles(s){
@@ -337,15 +335,27 @@ export function painter(canvas,redraw,reduced){
     ctx.globalAlpha=1;
   }
   function pointer(s,target,guide){
-    // Aim from the moving hunter even when the camera trails a dash.
-    const ox=(s.x-cx)*unit,oy=(s.y-cy)*unit;
-    const x=(target.x-s.x)*unit,y=(target.y-s.y)*unit;
-    const limit=Math.max(1,Math.abs(x)/Math.max(1,w*.5-23-Math.sign(x)*ox),
-      Math.abs(y)/Math.max(1,h*.5-83-Math.sign(y)*oy));
-    const px=w/2+ox+x/limit,py=h/2+oy+y/limit;
     const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':target.kind==='skill'?'#dca2ff':red;
-    if(guide) line(w/2+ox,h/2+oy,px,py,color+'aa',3);
-    if(limit===1) return;
+    // During play show the bearing. A paused hint follows the walkable
+    // route until it reaches its target or exits the visible play area.
+    const path=guide?terrainFor(s).route(s,target):null;
+    let px=w/2+(s.x-cx)*unit,py=h/2+(s.y-cy)*unit,x,y;
+    for(let i=0;;i++){
+      const point=path?path[i]:target;
+      x=w/2+(point.x-cx)*unit-px;
+      y=h/2+(point.y-cy)*unit-py;
+      const limit=Math.max(1,Math.abs(x)/Math.max(1,(x>0?w-px:px)-23),
+        Math.abs(y)/Math.max(1,(y>0?h-py:py)-83));
+      const tx=px+x/limit,ty=py+y/limit;
+      if(guide){
+        line(px,py,tx,ty,'#070918ac',5);
+        line(px,py,tx,ty,color+'da',3);
+      }
+      px=tx;py=ty;
+      if(limit>1) break;
+      if(!path || i===path.length-1) return;
+      disk(px,py,3.5,color,'#100e1d',1);
+    }
     if(target.kind==='skill'){
       disk(px,py,13,'#211338',color,1.5);
       drawImage(skillKey(target.skill),px,py,17);
@@ -431,12 +441,17 @@ export function painter(canvas,redraw,reduced){
     }
     if(message){
       const lower=h<420?h-94:h-148;
-      const y=!s.moves && h>=500 ? 102 : stick && Math.abs(stick.y-lower)<80 ? 107 : lower;
+      const y=!s.moves ? h>=500?103:h-76 : stick && Math.abs(stick.y-lower)<80 ? 107 : lower;
+      const split=message.indexOf('\n'),height=split>0?50:36;
+      const title=split>0?message.slice(0,split):message;
+      const subtitle=split>0?message.slice(split+1):'';
       ctx.font='bold 14px system-ui';
-      const length=Math.min(w-(h<420?158:18),ctx.measureText(message).width+34);
-      ctx.fillStyle='#081322eb';ctx.fillRect(center-length/2,y-18,length,36);
-      ctx.fillStyle='#d9ae69';ctx.fillRect(center-length/2,y-18,2,36);ctx.fillRect(center+length/2-2,y-18,2,36);
-      text(message,center,y,14,light,length-12);
+      const length=Math.min(w-(h<420 || split>0 && h<500?158:18),
+        Math.max(ctx.measureText(title).width,subtitle?ctx.measureText(subtitle).width:0)+34);
+      ctx.fillStyle='#081322eb';ctx.fillRect(center-length/2,y-height/2,length,height);
+      ctx.fillStyle='#d9ae69';ctx.fillRect(center-length/2,y-height/2,2,height);ctx.fillRect(center+length/2-2,y-height/2,2,height);
+      text(title,center,subtitle?y-10:y,14,light,length-12);
+      if(subtitle) text(subtitle,center,y+10,13,mint,length-12);
     }
   }
   function draw(s,events,stick,guide,message,ending){

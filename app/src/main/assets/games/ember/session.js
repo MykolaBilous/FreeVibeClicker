@@ -3,6 +3,7 @@ import {canvasSession} from '../../shared/canvas-session.js';
 import {language,translator} from '../../shared/locale.js';
 import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
+import {bindRoster,freeFields,loadout,readFreeOptions,unlockNotice} from './roster.js';
 import {ember,label} from './catalog.js';
 import {controls,choices,dashButton,evolutions,fusionText,names} from './markup.js';
 import {recipes} from './powers.js';
@@ -39,6 +40,7 @@ function view(options){
   const {canvas,get,canInteract,change,update,campaign,sound}=options;
   const t=translator(ember.resources);
   const refresh=bindCollection(options,t,showDialog);
+  const refreshRoster=bindRoster(options,t);
   let linkLanguage=language;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const art=painter(canvas,()=>{if(s) draw();},reduced);
@@ -46,7 +48,7 @@ function view(options){
   const dashControl=dashButton(canvas,t,triggerDash);
   const keys=new Set(),effects=[],events=[];
   let s,stick,frame,previous,balance,ending,marked,toast,until,lift;
-  let nextAttack,nextImpact;
+  let nextAttack,nextImpact,previousLevel;
   const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
   const inputX=()=>stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
   const inputY=()=>stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
@@ -64,7 +66,7 @@ function view(options){
     if(s.won || model.lost(s)) return t(s.won?win:loss);
     if(s.offer.length) return t(upgrade);
     if(marked) return t(guide);
-    if(!s.moves) return t(ready);
+    if(!s.moves) return loadout(s,t)+'\n'+t(ready);
     if(s.tick<until) return t(toast);
     if(s.boss) return t(bossNames[s.enemies.find(e=>e.kind==='boss').form??'demon']);
     if(toBoss()<=150) return t(warning);
@@ -98,7 +100,11 @@ function view(options){
     }
   }
   function sync(){
-    if(linkLanguage!==language){linkLanguage=language;refresh();}
+    if(linkLanguage!==language){linkLanguage=language;refresh();refreshRoster();}
+    if(s.won && campaign.completed>previousLevel){
+      const notice=unlockNotice(campaign.completed,t);
+      if(notice) get('game-result').append(document.createElement('br'),notice);
+    }
     const active=canInteract();
     if(!active || s.offer.length || marked) stop(active && !!s.offer.length);
     get('hint').disabled=!active || !!s.offer.length || marked;
@@ -252,6 +258,7 @@ function view(options){
     start(record){
       stop();
       s=record;
+      previousLevel=campaign.completed;
       // Campaign stages have fixed maps, but a new attempt gets a fresh draw.
       // Explicit free-run seeds and resumed games retain their exact sequence.
       if(!s.moves && campaign.preferredMode!=='record' && !s.endless) s.random=freshSeed(s.random);
@@ -284,7 +291,7 @@ export const createSession=context=>canvasSession(context,{
     description:label('Набери якомога більше очок за один забіг. Кожні 10 хвилин приходить бос. Після перемоги бій триває з усім спорядженням до поразки.','Score as many points as you can in one run. A boss arrives every 10 minutes. Keep your gear and fight on until you fall.'),
     score:label('Очки {points}','Score {points}'),unit:label('{points} оч.','{points} pts')
   },
-  freeDescription:label('Забіг триває до поразки. Кожні 10 хвилин приходить новий бос.','Survive as long as you can. A new boss arrives every 10 minutes.'),
+  freeFields,readFreeOptions:()=>readFreeOptions(context.root),
   newFree:label('Новий забіг','New run'),
   result:label('Очки {points} · Рекорд {best}','Score {points} · Best {best}'),
   sizeLabel:label('Хвилі до боса','Waves before the boss'),
