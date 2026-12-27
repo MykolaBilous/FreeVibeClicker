@@ -2,7 +2,9 @@ import {currentStage,lastOpenLevel} from '../../shared/campaign.js';
 import {label} from './catalog.js';
 import {assignment,availableHero,freeOptions,heroes,heroById} from './heroes.js';
 import {canResume} from './model.js';
+import {bossForm} from './horde.js';
 import {maps} from './terrain.js';
+import {landscapeIcon} from './outcrops.js';
 import {icons,iconIndex,landmarks,portraits,runeArt,runeIndex} from './sprites.js';
 import {names} from './markup.js';
 
@@ -12,16 +14,26 @@ const titles={
 };
 const places={
   wood:label('Праліс','Wildwood'),ruins:label('Руїни','Ruins'),frost:label('Льодовик','Glacier'),
-  forge:label('Кузня','Forge'),fen:label('Болото','Marsh'),crypt:label('Склеп','Crypt'),
+  forge:label('Вулкан','Volcano'),fen:label('Болото','Marsh'),crypt:label('Склеп','Crypt'),
+  dunes:label('Дюни','Dunes'),reef:label('Риф','Reef'),
   open:label('Старий ліс','Old forest')
 };
+export const bossNames={
+  demon:label('Лісовий демон','Forest demon'),queen:label('Павуча королева','Spider queen'),
+  lich:label('Крижаний ліч','Frost lich'),roots:label('Прадавній велет','Ancient colossus'),
+  axe:label('Вогняний кат','Blazing executioner'),king:label('Мертвий король','Undead king'),
+  scorpion:label('Золотий скорпіон','Golden scorpion'),kraken:label('Кракен','Kraken')
+};
+const guardian=label('Бос — {name}','Boss — {name}');
 const routes={
   wood:label('Маневруй між заростями.','Weave between thickets.'),
   ruins:label('Шукай брами у стінах.','Find gates in the walls.'),
   frost:label('Оминай крижані гряди.','Skirt the ice ridges.'),
   forge:label('Шукай проходи між брилами.','Find gaps in the lava beds.'),
   fen:label('Петляй між трясовинами.','Follow winding paths between bogs.'),
-  crypt:label('Шукай виходи з кілець.','Find a way out of each ring.')
+  crypt:label('Шукай виходи з кілець.','Find a way out of each ring.'),
+  dunes:label('Обходь бархани по дузі.','Circle the crescent dunes.'),
+  reef:label('Петляй між коралами.','Weave through the coral.')
 };
 const next=label('Рівень {n} відкриє героя у вільному забігу','Reach level {n} to unlock this hero in free runs');
 const upNext=label('Далі · {hero}','Next · {hero}');
@@ -44,7 +56,7 @@ export const freeFields=`
     <h3 id="ember-maps">${label('Мапа','Map')}</h3>
     <small id="ember-route" aria-live="polite"></small>
     <div>${maps.map((map,i)=>`
-      <button type="button" data-map="${map}">${icon(landmarks.icon(i))}${places[map]}</button>`).join('')}</div>
+      <button type="button" data-map="${map}">${icon(landscapeIcon(landmarks,map,i))}${places[map]}</button>`).join('')}</div>
   </div>
   <p id="free-description">${label('Бийся до поразки. Бос приходить кожні 10 хвилин.','Fight until you fall. A boss arrives every 10 minutes.')}</p>`;
 
@@ -71,9 +83,9 @@ export function bindRoster({get,campaign},t){
   const showNext=upcoming && upcoming!==active.hero;
   const preview=document.createElement('div');
   preview.className='ember-preview';
-  preview.innerHTML=icon(portraits[active.hero])+'<span><b></b><small></small></span>'+
+  preview.innerHTML=icon(portraits[active.hero])+'<span><b></b><small></small><small></small></span>'+
     (showNext ? '<span class="ember-next">'+icon(portraits[upcoming])+'<small></small></span>' :
-      icon(landmarks.icon(Math.max(0,maps.indexOf(active.map)))));
+      icon(landscapeIcon(landmarks,active.map,maps.indexOf(active.map))));
   get('game-description').after(preview);
   const party=get('ember-party').querySelectorAll('button');
   const lands=get('ember-lands').querySelectorAll('button');
@@ -83,10 +95,12 @@ export function bindRoster({get,campaign},t){
     button.onclick=()=>{selection.hero=id;refresh();};
   }
   for(const button of lands) button.onclick=()=>{selection.map=button.dataset.map;refresh();};
+  const bossText=board=>t(guardian,{name:t(bossNames[bossForm(board)])});
   function refresh(){
     const h=heroById.get(active.hero);
     preview.querySelector('b').textContent=t(titles[h.id])+' · '+t(names[h.weapon]);
     preview.querySelector('small').textContent=t('Рівень {level}',{level:stage})+' · '+t(places[active.map]);
+    preview.querySelector('small + small').textContent=bossText(active);
     if(showNext) preview.querySelector('.ember-next small').textContent=t(upNext,{hero:t(titles[upcoming])});
     get('ember-unlock-tip').hidden=availableHero(heroes.at(-1).id,completed);
     for(const button of party){
@@ -95,7 +109,7 @@ export function bindRoster({get,campaign},t){
       if(button.disabled) button.setAttribute('aria-label',[t(titles[id]),t(names[weapon]),t(next,{n:level})].join('. '));
     }
     for(const button of lands) button.setAttribute('aria-pressed',String(button.dataset.map===selection.map));
-    get('ember-route').textContent=t(routes[selection.map]);
+    get('ember-route').textContent=bossText(selection)+' · '+t(routes[selection.map]);
   }
   refresh();
   return refresh;

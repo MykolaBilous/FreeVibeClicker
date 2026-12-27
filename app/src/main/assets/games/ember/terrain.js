@@ -1,7 +1,7 @@
 import {seededRandom} from '../../random.js';
-import {skills} from './powers.js';
 
-export const maps=['wood','ruins','frost','forge','fen','crypt'];
+export const maps=['wood','ruins','frost','forge','fen','crypt','dunes','reef'];
+export const siteCount=22;
 export const tileSize=96;
 export const heroRadius=12;
 const half=32,width=2*half+1,count=width*width;
@@ -17,11 +17,11 @@ export function random(s){
 
 // Recreate the original pickup sites from the seed, even after the player
 // has collected them. Neither the walls nor the combat RNG change on resume.
-export function skillSites(seed,siteCount=skills.length){
+export function skillSites(seed,total=siteCount){
   const shift=random({random:seed})*tau;
   const sites=[];
-  for(let i=0;i<siteCount;i++){
-    const a=shift+(i<4?i*2.4:i<8?(i-3.5)*tau/4:(i-8)*tau/(siteCount-8));
+  for(let i=0;i<total;i++){
+    const a=shift+(i<4?i*2.4:i<8?(i-3.5)*tau/4:(i-8)*tau/(total-8));
     const x=Math.cos(a),y=Math.sin(a);
     const r=i<4?350+i*208:i<8?edge*.54:edge*.86/Math.max(Math.abs(x),Math.abs(y));
     sites.push({x:r*x,y:r*y});
@@ -91,6 +91,30 @@ function layout(map,rand,solid){
         if((n+r+b)%7>=2) wall(sign*r,n);
       }
     }
+  }else if(map==='dunes'){
+    // Staggered crescents open downwind. The gaps between the horns
+    // form long, sweeping lanes rather than walled rooms.
+    const wind=rand(2)?1:-1;
+    for(let row=0;row<9;row++) for(let x=-31;x<=31;x+=11){
+      const a=x+(row%2)*5+rand(3),b=-29+row*7+rand(3);
+      for(let i=-3;i<=3;i++){
+        const rise=Math.max(0,Math.abs(i)-1);
+        wall(a+i,b+rise*wind);
+        if(rise || !rand(3)) wall(a+i,b+(rise-1)*wind);
+      }
+    }
+    wall(-1,3);wall(0,3);wall(1,3);wall(2,3+wind);
+  }else if(map==='reef'){
+    // On the reef, short branches jut from a chain of coral outcrops.
+    // Each one leaves a protected pocket and a choice of exits.
+    for(let y=-30;y<=30;y+=7) for(let x=-30;x<=30;x+=7){
+      const a=x+rand(4),b=y+rand(4),dx=rand(2)?1:-1,dy=rand(2)?1:-1;
+      for(let i=-1;i<=2;i++) wall(a,b+i*dy);
+      wall(a+dx,b);wall(a+2*dx,b);wall(a+2*dx,b-dy);
+      wall(a-dx,b+2*dy);
+      if(rand(2)) wall(a-dx,b+dy);
+    }
+    wall(-1,-3);wall(-2,-3);wall(-2,-4);wall(1,3);wall(1,4);
   }
 }
 

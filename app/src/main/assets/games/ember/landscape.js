@@ -1,5 +1,6 @@
 import {seededRandom} from '../../random.js';
 import {maps,terrain,tileSize} from './terrain.js';
+import {outcrop} from './outcrops.js';
 
 const tau=2*Math.PI,side=552,pad=14;
 const palettes={
@@ -8,7 +9,9 @@ const palettes={
   frost:{tint:'#387cc2',light:'#99faff',rock:'#0b2340',rim:'#69bfdb'},
   forge:{tint:'#853837',light:'#ff7925',rock:'#210e1a',rim:'#e04d18'},
   fen:  {tint:'#207674',light:'#71e8a8',rock:'#031821',rim:'#418d74'},
-  crypt:{tint:'#7645a4',light:'#d79aff',rock:'#1b1429',rim:'#9077aa'}
+  crypt:{tint:'#7645a4',light:'#d79aff',rock:'#1b1429',rim:'#9077aa'},
+  dunes:{tint:'#c98434',light:'#ffcd72',rock:'#462421',rim:'#cc8339'},
+  reef: {tint:'#087da8',light:'#5dfbe9',rock:'#071b34',rim:'#228d97'}
 };
 
 function surface(size){
@@ -91,6 +94,72 @@ function pools(ctx,rand){
   }
 }
 
+// Short dune crests, arranged in fans with windward highlights.
+function sand(ctx,rand){
+  for(let i=0;i<20;i++){
+    const x=68+(i%4)*138+rand(24)-12,y=40+Math.floor(i/4)*110+rand(36);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(-.42+rand(13)*.03);
+    const crest=ctx.createLinearGradient(-51,0,51,0);
+    crest.addColorStop(0,'#ffd88600');crest.addColorStop(.52,'#ffd8866a');crest.addColorStop(1,'#ffd88600');
+    const count=3+rand(4),bend=4+rand(15);
+    let v=-15;
+    for(let j=0;j<count;j++){
+      const w=37+rand(14);
+      ctx.beginPath();ctx.moveTo(-w,v);ctx.bezierCurveTo(-5,v+bend,9,v-bend,w,v-3);
+      stroke(ctx,5,'#38132727');stroke(ctx,1+rand(4)*.3,crest);
+      v+=4+rand(6);
+    }
+    ctx.restore();
+  }
+  for(let i=0;i<1650;i++){
+    ctx.fillStyle=i%3?'#200d203f':'#ffd7876b';
+    ctx.fillRect(rand(side),rand(side),1.8,.95);
+  }
+}
+
+function shallows(ctx,rand){
+  // Matching nodes on opposite edges let the ripples continue into the
+  // neighbouring tile. Bake the glints into the floor instead of the HUD.
+  const n=8,w=side/n;
+  const points=Array.from({length:n*n},(_,i)=>({
+    x:i%n ? rand(38)-19 : 0,y:i>=n ? rand(38)-19 : 0
+  }));
+  const node=(i,j)=>{
+    const p=points[i%n+j%n*n];
+    return {x:i*w+p.x,y:j*w+p.y};
+  };
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+    const p=node(i,j);
+    for(const q of [node(i+1,j),node(i,j+1)]){
+      if(p.x===q.x && p.x===0 || p.y===q.y && p.y===0) continue;
+      ctx.beginPath();ctx.moveTo(p.x,p.y);
+      ctx.quadraticCurveTo((p.x+q.x)*.5+rand(28)-14,(p.y+q.y)*.5+rand(28)-14,q.x,q.y);
+      stroke(ctx,8,'#55ebec0d');stroke(ctx,3,'#92fcfc17');
+      if(!rand(4)) stroke(ctx,1,'#c5fbff42');
+    }
+    if(i && j && !rand(3)) lightPool(ctx,p.x,p.y,20,'#69edff');
+  }
+}
+
+function ferns(ctx,rand){
+  for(let i=0;i<26;i++){
+    const x=28+rand(side-56),y=28+rand(side-56),a=rand(629)*.01;
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);
+    for(let j=0;j<7;j++){
+      ctx.rotate(tau/7);
+      const len=10+rand(15);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-7,len*.68,0,len);
+      ctx.quadraticCurveTo(6,len*.53,0,0);
+      ctx.fillStyle=j%2?'#619e4659':'#234a39aa';ctx.fill();
+      stroke(ctx,1,'#11283376');
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,len-3);stroke(ctx,.8,'#b7d77469');
+    }
+    ctx.restore();
+  }
+}
+
 // Each theme reuses the painted base texture. Bake its lighting, weather
 // and surface detail just once, independently of the combat random stream.
 function floor(base,map,index){
@@ -98,13 +167,17 @@ function floor(base,map,index){
   const {tint,light}=palettes[map];
   ctx.drawImage(base,0,0,side,side);
   ctx.globalCompositeOperation='color';
-  ctx.fillStyle=tint+'98';ctx.fillRect(0,0,side,side);
+  const vivid=map==='reef' || map==='dunes';
+  ctx.fillStyle=tint+(vivid?'e7':'98');ctx.fillRect(0,0,side,side);
   ctx.globalCompositeOperation='screen';
-  ctx.fillStyle=tint+(map==='frost'?'40':'19');ctx.fillRect(0,0,side,side);
+  ctx.fillStyle=tint+(map==='frost'?'40':vivid?'33':'19');ctx.fillRect(0,0,side,side);
   ctx.globalCompositeOperation='source-over';
   if(map==='ruins' || map==='crypt') paving(ctx,rand,map==='crypt');
   if(map==='frost' || map==='forge') fissures(ctx,rand,light,map==='frost');
   if(map==='fen') pools(ctx,rand);
+  if(map==='dunes') sand(ctx,rand);
+  if(map==='reef') shallows(ctx,rand);
+  if(map==='wood') ferns(ctx,rand);
   for(let i=0;i<11;i++){
     const r=40+rand(52),x=r+rand(side-2*r),y=r+rand(side-2*r);
     lightPool(ctx,x,y,r,i%3?'#020b22':light);
@@ -159,7 +232,7 @@ function ledge(mask,{rock,rim}){
 // Vary the silhouettes in long walls. Each cluster is composed once,
 // regardless of how many times it comes back into view.
 function cluster(cache,map,index,variant){
-  const key='landmark'+index,right=cache[key],left=cache[key+'L'];
+  const right=outcrop(cache,map,index,false),left=outcrop(cache,map,index,true);
   if(!right || map==='wood' && variant===3 && !cache.foe7) return;
   const ctx=surface(tileSize+2*pad);
   ctx.translate(tileSize/2+pad,tileSize/2+pad);

@@ -4,6 +4,27 @@
 
 ## Варта жарини
 
+### [Місцеві вороги, боси й скриня](../app/src/main/assets/games/ember/bestiary.webp)
+
+Аркуш із 12 спрайтів, 4 стовпці й 3 рядки. Вбудований ImageGen, експорт у WebP із прозорістю.
+
+> Original fantasy action roguelite, production 2D sprite atlas in 4:3 landscape ratio, transparent background. EXACTLY FOUR COLUMNS by THREE ROWS, 12 evenly distributed, completely separate full-body sprites on a perfect invisible rectangular grid. All cells are equal squares. Align centers x=12.5%,37.5%,62.5%,87.5%, y=16.7%,50%,83.3%. Leave transparent breathing room on every side of every sprite, 10% of cell size on each edge. No box or frame, no lettering, no ground, no text, no cast shadows. Every creature fully visible, facing to the RIGHT, dynamic attack poses viewed from slightly above in three-quarter profile. Distinct graphic silhouettes, painterly hand inked dark fantasy sprite art with chunky dark outlines, rich saturated colors, pronounced highlights and warm golden rim light on the armor, exaggerated big heads and limbs, legible at 40px on a dark forest.
+> TOP ROW left to right: tiny mischievous tree goblin with leafy green crown and root claws, chunky sandstone guardian statue with a brilliant sun gem in its chest, floating icy spirit with jagged icy blue wings, fiery red horned imp with trident.
+> MIDDLE ROW left to right: squatting toxic bright lime frog with purple pustules, flying spectral purple hooded ghost with ragged trailing cloak and turquoise glowing eyes, shiny gilded Egyptian scarab beetle with teal jewel, scarlet spiky coral crab with two huge pincers.
+> BOTTOM ROW left to right: regal skeletal king wearing a large gold crown and tattered violet robes wielding glowing purple sword, giant golden armored scorpion with upturned barbed tail and claw pincers, monstrous turquoise sea kraken with octopus head and curled tentacles, rich open gilded treasure chest overflowing with glowing gold coins and radiant purple gems. Preserve even clear gaps between all 12.
+
+### [Вісім видів зброї](../app/src/main/assets/games/ember/wild.webp)
+
+Аркуш із 8 піктограм, 4 стовпці й 2 рядки. Вбудований ImageGen, експорт у WebP із прозорістю.
+
+> A single sprite sheet of 8 premium collectible weapon icons for an original fantasy action RPG, LANDSCAPE 2:1 ratio, EXACTLY 4 columns x 2 rows, 8 equal square cells on a transparent background. No frames, no ground, no letters or text. Each richly colored full object centered and occupies 78 percent of its own square, no cropping, clear gutters. All centers evenly distributed at x=12.5%,37.5%,62.5%,87.5% in each row and y=25% and 75%. Readable clear silhouette even at tiny game size, hand-illustrated ornate dark fantasy roleplaying skill icons, bold inked outlines, jewel tones, very bright glossy highlights and colored magic spark accents, high contrast to be mounted on dark navy background.
+> TOP ROW left to right: a curling brilliant turquoise tidal wave with white foam; a single radiant faceted triangular rainbow prism crystal accented with gold; ornate golden bronze temple bell with clapper and red ribbon; a blue-black flying raven with glowing violet eyes and purple feather highlights.
+> BOTTOM ROW left to right: a crimson blood lotus blossom with golden stamens; cluster of three silver-blue shooting stars with parallel icy tails blazing towards bottom left; an ornate diagonal purple enchanted crescent scythe with gilded midnight handle; a single golden honeybee with amber stripes, glowing fairy wings and pointed stinger. Distinct saturated colors. Draw only the eight icons in aligned grid.
+
+Уточнення для прозорого тла
+
+> Keep exactly these eight weapon icons in the exact same order and same 4 by 2 landscape equal cell layout. Remove the entire pale/white background around each object to genuine PNG transparency, including gaps within. Preserve saturated colors and bright highlights on the objects. Slightly shrink the icons inside their cells to fill about 80% of each square and have perfectly clear transparent gutters. No labels or borders. This is a production sprite sheet intended to overlay a dark navy game UI.
+
 ### [Мисливець із арбалетом](../app/src/main/assets/games/ember/cover.webp)
 
 > Landscape, aspect 8:5 full-bleed action RPG cover illustration for a small game-selection tile. A solitary, rugged, fully grown human hunter in deep emerald hooded cloak, rough dark beard, intense battle-worn face half shadowed, blackened steel pauldrons with fine gilded edges over leather, braced to fire a heavy medieval crossbow charged with a blazing golden orange bolt. Dynamic closeup three quarter portrait. Head top-center-left, crossbow dominates lower right pointed out toward viewer. Turquoise spectral lightning and a crescent of burning embers whirl around him. A forest of long dead trees and silhouettes of an approaching army of skeletal wraiths beyond, moonlit night fog. Luminous grim dark fantasy painting with dramatic, realistic chiaroscuro. Strong shapes, restrained color, powerful contrast, mature, tactile gritty texture, lucid details, atmospheric depth and an original character. No chibi, no cartoon, no text or UI, no typography, no borders, no logos.

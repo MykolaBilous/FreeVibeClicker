@@ -1,11 +1,11 @@
 import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,availableFusions,blazeTime,consumables,evolved,extraWeapons,migrateFusions,offer,powerTimers,recipes,
+import {applySkill,availableFusions,blazeTime,canTakeRelic,consumables,evolved,extraWeapons,isRelic,migrateFusions,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
-import {heroRadius,maps,terrain} from './terrain.js';
-import {bossPhase,edge,enemyLimit,horde,period,populate,prepare,radius,random,speed} from './horde.js';
+import {heroRadius,maps,siteCount,terrain} from './terrain.js';
+import {bossForm,bossPhase,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed} from './horde.js';
 export {blazeTime,evolved,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
@@ -35,15 +35,6 @@ const difficulty=(size,stage)=>Math.min(1,stage ? (stage-1)/(lastOpenLevel-1) : 
 const runStats=()=>({run:0,streak:0,best:0,wolves:0,knights:0,blocks:0,gems:0,chests:0,shrines:0,bosses:0,revived:false});
 const timers={...powerTimers,nextLoot:600,dashTicks:0,dashCooldown:0,dirX:1,dirY:0,blaze:0,draftDelay:0,banked:0};
 export const unlocked=(collection,id)=>collection.progress[id]>=relicGoals[id];
-export function equip(collection,id){
-  if(!relicIds.includes(id) || !unlocked(collection,id)) return false;
-  const slots=collection.equipped;
-  if(slots.includes(id)) slots.splice(slots.indexOf(id),1);
-  else if(slots.length<2) slots.push(id);
-  else return false;
-  return true;
-}
-
 // Each trophy records a personal best for ONE run. This makes checkpoints
 // idempotent, including restored games and the final tick before a loss.
 export function achievements(s,collection){
@@ -75,23 +66,36 @@ export function migrate(campaign){
     if(!old?.version && earlierGoals[id] && n===earlierGoals[id]) n=relicGoals[id];
     if(Number.isInteger(n) && n>0) progress[id]=Math.min(n,relicGoals[id]);
   }
-  const collection=campaign.collection={version:2,progress,equipped:[]};
-  if(Array.isArray(old?.equipped)){
-    for(const id of new Set(old.equipped)) equip(collection,id);
-  }
+  const collection=campaign.collection={version:3,progress};
   function restore(s,stage){
     if(s?.generator!==generator) return;
     // Never place a new wall under a saved player, encounter or reward.
     s.hero??='hunter';
     s.map??='open';
+    // Old encounters chose a random boss. Keep the saved position, health,
+    // hazards and phase, and bind future attacks to the local boss.
+    if(Array.isArray(s.enemies)){
+      for(const e of s.enemies) if(e?.kind==='boss') e.form=bossForm(s);
+    }
     s.difficulty??=difficulty(s.size,stage);
     s.relics??=[];
     s.fusions??=[];
+    s.relicPool??=relicIds.filter(id=>unlocked(collection,id));
+    // Preserve an in-progress choice and the extra pick from an old horseshoe.
+    s.chestSize??=s.reward==='chest' ? (s.bonusDraft?2:1) : 0;
+    s.chestLeft??=s.chestSize;
+    if(s.bonusDraft){s.shoeUsed=!!s.chestLeft;delete s.bonusDraft;}
     s.stats??={};
     if(typeof s.stats!=='object' || !s.skills || typeof s.skills!=='object') return;
     // The original maps contained exactly six of each pickup. Convert their
     // remaining counts once, before adding any random drops to those saves.
     if(Array.isArray(s.items)){
+      for(const item of s.items){
+        if(item?.kind!=='skill' || !skills.includes(item.skill)) continue;
+        item.kind='chest';
+        item.site=true;
+        delete item.skill;
+      }
       s.stats.chests??=Math.max(0,6-s.items.filter(i=>i?.kind==='chest').length);
       s.stats.shrines??=Math.max(0,6-s.items.filter(i=>i?.kind==='shrine').length);
     }
@@ -124,12 +128,12 @@ export function create(size,seed,stage){
 function board(size,seed,stage,{hero,map}){
   const weapon=heroById.get(hero).weapon;
   const s={size,seed,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
-    difficulty:difficulty(size,stage),stats:runStats(),relics:[],fusions:[],...timers,
+    difficulty:difficulty(size,stage),stats:runStats(),relics:[],relicPool:[],fusions:[],chestSize:0,chestLeft:0,...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
-    siteCount:skills.length,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
+    siteCount,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
     enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
     next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
-  populate(s,skills);
+  populate(s);
   return s;
 }
 
@@ -163,7 +167,8 @@ export function scenery(seed,items=[]){
 }
 export function start(s,collection){
   if(lost(s) || s.won || s.offer.length) return false;
-  if(!s.moves && collection) s.relics=collection.equipped.slice();
+  // Unlocks expand the chest pool. They never add an attack at spawn.
+  if(!s.moves && collection) s.relicPool=relicIds.filter(id=>unlocked(collection,id));
   s.moves=1;
   return true;
 }
@@ -187,7 +192,18 @@ function levelUp(s){
   // Bank rewards picked up together. Leave room to move after a draft,
   // even when a shrine pulls several levels of crystals in one burst.
   if(s.offer.length || s.draftDelay || s.dashTicks) return;
-  if(s.banked){s.banked--;offer(s,'chest',random);return;}
+  if(s.banked){
+    s.banked--;
+    const roll=random(s);
+    let count=roll<.08 ? 3 : roll<.32 ? 2 : 1;
+    if(has(s,'shoe') && !s.shoeUsed){
+      count=Math.max(2,count);
+      s.shoeUsed=true;
+    }
+    s.chestSize=s.chestLeft=count;
+    offer(s,'chest',random);
+    return;
+  }
   if(s.xp<experience(s.level)) return;
   s.xp-=experience(s.level++);
   offer(s,'level',random);
@@ -197,13 +213,22 @@ export function choose(s,id,regrip=false){
   if(recipes.has(id)){
     if(!availableFusions(s).includes(id)) return false;
     s.fusions.push({id,cooldown:0});
+  }else if(isRelic(id)){
+    if(!canTakeRelic(s,id)) return false;
+    s.relics.push(id.slice(6));
   }else if(!applySkill(s,id)) return false;
   s.offer=[];
   s.reward='';
   if(regrip) s.guard=Math.max(s.guard,30);
   if(has(s,'horn')) s.horn=true;
-  if(s.bonusDraft){s.bonusDraft=false;offer(s,'chest',random);}
-  else s.draftDelay=draftPause;
+  if(s.chestLeft>1){
+    s.chestLeft--;
+    // Rebuild the pool after each pick, including any newly eligible evolution.
+    offer(s,'chest',random);
+  }else{
+    s.chestLeft=s.chestSize=0;
+    s.draftDelay=draftPause;
+  }
   return true;
 }
 
@@ -353,11 +378,11 @@ function hurt(s,damage,events){
   }
 }
 function drop(s,kind,x,y){
-  // Limit abandoned items in long runs. Skills and timed embers are separate.
+  // Limit abandoned items in long runs. Map chests and timed embers are separate.
   let first=-1,count=0;
   for(let i=0;i<s.items.length;i++){
     const item=s.items[i];
-    if(item.kind!=='chest' && item.kind!=='shrine') continue;
+    if(item.site || item.kind!=='chest' && item.kind!=='shrine') continue;
     if(first<0) first=i;
     count++;
   }
@@ -392,7 +417,7 @@ function reap(s,events){
       s.nextLoot=s.tick+15*60;
     }
     const value=boss?40:e.elite?10:e.loot?6:e.kind==='iron'||e.kind==='boar'?4:
-      e.kind==='witch'||e.kind==='archer'?2:1;
+      isRanged(e.kind) || e.kind==='toad' || e.kind==='idol' || e.kind==='crab'?2:1;
     if(s.gems.length<gemLimit) s.gems.push({x,y,value,pull:false});
     else {
       // Keep the latest kill collectible on site, even after crossing a
@@ -450,7 +475,7 @@ function pursue(s,events){
       if(e.rush<=22) field.move(e,e.dx,e.dy,r);
       e.rush--;
     }else{
-      const ranged=kind==='witch' || kind==='archer';
+      const ranged=isRanged(kind);
       const pace=(e.elite?1.21:speed[kind])*(1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty)*
         (ranged && d<158 || e.rooted>s.tick?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
       const weave=target!==s ? 0 : kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
@@ -503,12 +528,8 @@ function collect(s,events){
     if(item.until<=s.tick){s.items.splice(i--,1);continue;}
     if(distance2(s,item)>32**2) continue;
     s.items.splice(i,1);
-    if(item.kind==='skill'){
-      if(applySkill(s,item.skill)) events.push({kind:'skill',skill:item.skill,x:item.x,y:item.y,r:72});
-      else s.banked++;
-    }else if(item.kind==='chest'){
+    if(item.kind==='chest'){
       s.stats.chests++;
-      if(has(s,'shoe') && s.stats.chests===1) s.bonusDraft=true;
       s.banked++;
       events.push({kind:'chest',x:item.x,y:item.y,r:64});
     }else if(item.kind==='ember'){
@@ -615,6 +636,10 @@ export function canResume(s){
     [s.dashTicks,s.dashCooldown,s.blaze,s.draftDelay,s.banked].every(count) && s.dashTicks<=dashTime &&
     s.dashCooldown<=dashRecharge && s.blaze<=blazeTime && s.draftDelay<=draftPause && count(s.nextLoot) && typeof s.endless==='boolean' &&
     finite(s.dirX) && finite(s.dirY) && Math.abs(Math.hypot(s.dirX,s.dirY)-1)<1e-6 &&
+    Array.isArray(s.relicPool) && s.relicPool.every(id=>relicIds.includes(id)) &&
+    new Set(s.relicPool).size===s.relicPool.length &&
+    count(s.chestSize) && s.chestSize<=3 && count(s.chestLeft) && s.chestLeft<=s.chestSize &&
+    (s.chestLeft>0 ? s.reward==='chest' && s.offer?.length===3 : !s.chestSize && s.reward!=='chest') &&
     s.relics.length<=2 && s.relics.every(id=>relicIds.includes(id)) && new Set(s.relics).size===s.relics.length &&
     typeof s.stats?.revived==='boolean' &&
     [s.stats.run,s.stats.streak,s.stats.best,s.stats.wolves,s.stats.knights,s.stats.blocks,s.stats.gems,
@@ -623,13 +648,13 @@ export function canResume(s){
     (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=175 && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) && Object.keys(powerTimers).every(id=>count(s[id])) &&
-    (s.siteCount===undefined || s.siteCount===skills.length) &&
+    (s.siteCount===undefined || s.siteCount===siteCount) &&
     skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=3) && validFusions(s) &&
     heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
-    s.offer.filter(id=>recipes.has(id)).length<=1 &&
+    s.offer.filter(id=>recipes.has(id)).length<=1 && s.offer.filter(isRelic).length<=1 &&
     s.offer.every(id=>skills.includes(id) && s.skills[id]<3 || consumables.includes(id) ||
-      recipes.has(id) && availableFusions(s).includes(id)) &&
+      canTakeRelic(s,id) || recipes.has(id) && availableFusions(s).includes(id)) &&
     [s.enemies,s.gems,s.items,s.hazards,s.bolts].every(list=>Array.isArray(list) && list.every(point)) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&
@@ -637,8 +662,7 @@ export function canResume(s){
       (e.burning===undefined || count(e.burning)) && (e.rooted===undefined || count(e.rooted)) &&
       (!e.loot || e.loot==='shrine' || e.loot==='chest')) &&
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
-    s.items.every(item=>['chest','shrine','ember'].includes(item.kind) ||
-      item.kind==='skill' && skills.includes(item.skill)) &&
+    s.items.every(item=>['chest','shrine','ember'].includes(item.kind)) &&
     s.bolts.every(b=>Array.isArray(b.hit) && finite(b.dx) && finite(b.dy) && b.life>0) &&
     s.hazards.every(h=>h.life>0 && (h.kind==='mark' ? h.r>0 : finite(h.dx) && finite(h.dy)));
 }

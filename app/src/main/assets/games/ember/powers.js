@@ -1,5 +1,6 @@
 const starters=['bolt','sickle','nova','chain','meteor','frostRay'];
-export const arsenal=['fan','quake','vine','sun','void','spirit'];
+export const wildWeapons=['tide','prism','bell','raven','lotus','comet','scythe','swarm'];
+export const arsenal=['fan','quake','vine','sun','void','spirit',...wildWeapons];
 export const weapons=[...starters,...arsenal];
 export const runes=['ruby','boots','magnet','sand','hunter','armor'];
 const legacySkills=[...starters,...runes,'life','shield','regen','haste'];
@@ -8,23 +9,28 @@ export const powerTimers={meteor:0,frostRay:0,...Object.fromEntries(arsenal.map(
 export const blazeTime=6*60;
 export const consumables=['heal','storm','vacuum','frost','blaze'];
 
-// Use one canonical ID per pair, independent of pickup order. Keep the
-// original ranks for inherited attacks, stat bonuses and relic milestones.
-export const recipes=new Map();
-for(const [i,a] of weapons.entries()){
-  for(const b of weapons.slice(i+1)) recipes.set(a+'+'+b,[a,b]);
+// Canonical order keeps a recipe's ID stable regardless of pickup order.
+// Preserve original ranks for attack bonuses and collection milestones.
+function combinations(ids){
+  const result=[];
+  for(let i=0;i<ids.length;i++){
+    const a=ids[i];
+    result.push('evo:'+a);
+    for(let j=i+1;j<ids.length;j++){
+      const pair=a+'+'+ids[j];
+      result.push(pair);
+      for(let k=j+1;k<ids.length;k++) result.push(pair+'+'+ids[k]);
+    }
+  }
+  return result;
 }
+export const recipes=new Map(combinations(weapons).map(id=>[id,id.replace('evo:','').split('+')]));
 export const fusionDelay=180;
 export const evolved=(s,id)=>s.skills[id]===3 && s.fusions.some(f=>recipes.get(f.id).includes(id));
 export const unfused=s=>weapons.filter(id=>s.skills[id]===3 && !evolved(s,id));
-export function availableFusions(s){
-  const free=unfused(s);
-  const pairs=[];
-  for(const [i,a] of free.entries()) for(const b of free.slice(i+1)) pairs.push(a+'+'+b);
-  return pairs;
-}
+export const availableFusions=s=>combinations(unfused(s));
 export function validFusions(s){
-  if(!Array.isArray(s.fusions) || s.fusions.length>weapons.length/2) return false;
+  if(!Array.isArray(s.fusions) || s.fusions.length>weapons.length) return false;
   const used=new Set();
   for(const f of s.fusions){
     if(!recipes.has(f?.id) || !Number.isInteger(f.cooldown) || f.cooldown<0 || f.cooldown>fusionDelay) return false;
@@ -53,38 +59,53 @@ export function migrateFusions(s){
   if(!Array.isArray(s.offer)) return;
   const slot=s.offer.findIndex(retired);
   if(slot<0 || !validFusions(s)) return;
-  s.offer[slot]=availableFusions(s)[0] ?? weapons.find(id=>s.skills[id]<3 && !s.offer.includes(id))
+  s.offer[slot]=weapons.find(id=>s.skills[id]<3 && !s.offer.includes(id))
     ?? consumables.find(id=>!s.offer.includes(id));
 }
 
+export const isRelic=id=>typeof id==='string' && id.startsWith('relic:');
+export function canTakeRelic(s,id){
+  return isRelic(id) && s.reward==='chest' && s.relics.length<2 &&
+    s.relicPool.includes(id.slice(6)) && !s.relics.includes(id.slice(6));
+}
+
 export function offer(s,source,random){
-  const pool=skills.filter(id=>s.skills[id]<3);
   const draw=list=>list[Math.floor(random(s)*list.length)];
   const cards=[];
-  // Keep a route to a fusion in short campaigns, even with a large arsenal.
-  const pairs=availableFusions(s);
-  if(pairs.length) cards.push(draw(pairs));
-  const growing=weapons.filter(id=>s.skills[id] && s.skills[id]<3);
-  if(growing.length) cards.push(draw(growing));
-  if(s.level<=2 || growing.length+unfused(s).length<2){
-    const fresh=weapons.filter(id=>!s.skills[id]);
-    if(fresh.length) cards.push(draw(fresh));
+  const chest=source==='chest';
+  const free=unfused(s);
+  // Roll eligibility independently of pool size. A single fully ranked
+  // weapon is enough, but skipping a card can unlock a larger combination.
+  if(free.length && random(s)<(chest?.55:.36)){
+    const roll=random(s);
+    const count=free.length>=3 && roll<.48 ? 3 : free.length>=2 && roll<.82 ? 2 : 1;
+    const picked=[];
+    while(picked.length<count) picked.push(free.splice(Math.floor(random(s)*free.length),1)[0]);
+    cards.push(count===1?'evo:'+picked[0]:weapons.filter(id=>picked.includes(id)).join('+'));
   }
-  // Two tickets per skill plus one for a known skill, regardless of rank.
-  // Remove every ticket for a card once it appears in the current draft.
+  if(chest && s.relics.length<2 && s.relicPool.length && random(s)<.32){
+    const pool=s.relicPool.filter(id=>!s.relics.includes(id));
+    if(pool.length) cards.push('relic:'+draw(pool));
+  }
+  // Weight a possible upgrade without reserving a slot for the starter.
+  // Each draw removes that skill. Refill only a depleted pool with consumables.
+  const pool=skills.filter(id=>s.skills[id]<3);
+  const growing=weapons.filter(id=>s.skills[id] && s.skills[id]<3);
+  if(growing.length && random(s)<.62) cards.push(draw(growing));
   const tickets=[...pool,...pool,...pool.filter(id=>s.skills[id])];
   const available=id=>!cards.includes(id);
   while(cards.length<3){
     const choices=tickets.filter(available);
     cards.push(draw(choices.length?choices:consumables.filter(available)));
   }
-  const pivot=Math.floor(random(s)*3);
-  s.offer=cards.slice(pivot).concat(cards.slice(0,pivot));
+  for(let i=2;i>0;i--){
+    const j=Math.floor(random(s)*(i+1));
+    [cards[i],cards[j]]=[cards[j],cards[i]];
+  }
+  s.offer=cards;
   s.reward=source;
 }
 
-// Map pickups and drafts share rank limits and immediate effects. Only a
-// draft should clear the offer, advance a reward queue or pause movement.
 export function applySkill(s,id){
   if(skills.includes(id)){
     if(s.skills[id]>=3) return false;

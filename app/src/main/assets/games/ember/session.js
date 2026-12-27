@@ -3,10 +3,9 @@ import {canvasSession} from '../../shared/canvas-session.js';
 import {language,translator} from '../../shared/locale.js';
 import {showDialog} from '../../shared/dialogs.js';
 import {bindCollection,relics} from './relics.js';
-import {bindRoster,freeFields,loadout,readFreeOptions,unlockNotice} from './roster.js';
+import {bindRoster,bossNames,freeFields,loadout,readFreeOptions,unlockNotice} from './roster.js';
 import {ember,label} from './catalog.js';
-import {controls,choices,dashButton,fusionText,names} from './markup.js';
-import {bindForge} from './forge.js';
+import {controls,choices,dashButton,fusionText} from './markup.js';
 import {recipes} from './powers.js';
 import {painter} from './art.js';
 import * as model from './model.js';
@@ -15,12 +14,8 @@ const ready=label('Веди пальцем, щоб почати рух','Drag to
 const hunt=label('Збирай блакитні кристали','Collect blue crystals');
 const guide=label('Торкнися поля, щоб продовжити','Tap the field to continue');
 const upgrade=label('Обери підсилення','Choose an upgrade');
-const bossNames={demon:label('Лісовий демон','Forest demon'),queen:label('Павуча королева','Spider queen'),
-  lich:label('Крижаний ліч','Frost lich'),roots:label('Прадавній велет','Ancient colossus'),
-  axe:label('Вогняний кат','Blazing executioner')};
 const bossSlain=label('Боса здолано · Бій триває','Boss defeated · Keep fighting');
 const survive=label('До боса {time}','Boss in {time}');
-const pickup=label('{name} · Ранг {rank}','{name} · Rank {rank}');
 const wave=label('Хвиля {n} / {max}','Wave {n} / {max}');
 const shrine=label('Святиня · Зцілення й тяжіння','Shrine · Healing and attraction');
 const warning=label('Наближається бос','A boss approaches');
@@ -34,9 +29,10 @@ const dodge=label('Вогняна відповідь','Fire counter');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
 const spells={chain:'chain',frostRay:'chain',lance:'chain',frost:'chain',
+  tide:'nova',prism:'chain',bell:'ward',raven:'shot',lotus:'nova',comet:'nova',scythe:'shot',swarm:'chain',
   fan:'shot',quake:'nova',vine:'chain',sun:'nova',void:'nova',spirit:'chain',
   nova:'nova',meteor:'nova',radiance:'nova',sweep:'nova',volley:'nova',blast:'nova'};
-const notices={arrival:'boss',phase:'boss',warden:'boss',skill:'match',victory:'match',blaze:'match',ward:'ward'};
+const notices={arrival:'boss',phase:'boss',warden:'boss',victory:'match',blaze:'match',ward:'ward'};
 
 function view(options){
   const {canvas,get,canInteract,change,update,campaign,sound}=options;
@@ -45,8 +41,7 @@ function view(options){
   const refreshRoster=bindRoster(options,t);
   let linkLanguage=language;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const art=painter(canvas,()=>{if(s) draw();forge.redraw();},reduced);
-  const forge=bindForge(get,t,showDialog,art,reduced);
+  const art=painter(canvas,()=>{if(s) draw();},reduced);
   const panel=choices(canvas,t,accept);
   const dashControl=dashButton(canvas,t,triggerDash);
   const keys=new Set(),effects=[],events=[];
@@ -103,7 +98,7 @@ function view(options){
     }
   }
   function sync(){
-    if(linkLanguage!==language){linkLanguage=language;refresh();refreshRoster();forge.translate();}
+    if(linkLanguage!==language){linkLanguage=language;refresh();refreshRoster();}
     if(s.won && campaign.completed>previousLevel){
       const notice=unlockNotice(campaign.completed,t);
       if(notice) get('game-result').append(document.createElement('br'),notice);
@@ -146,7 +141,6 @@ function view(options){
       if(e.kind==='warden'){toast=warden;until=s.tick+115;continue;}
       if(e.kind==='arrival'){toast=bossNames[e.form];until=s.tick+125;continue;}
       if(e.kind==='victory'){toast=bossSlain;until=s.tick+106;}
-      if(e.kind==='skill'){toast=t(pickup,{name:t(names[e.skill]),rank:s.skills[e.skill]});until=s.tick+95;}
       if(e.kind==='counter'){toast=dodge;until=s.tick+50;}
       if(e.kind==='ember'){toast=collect;until=s.tick+110;}
       if(e.kind==='blaze'){toast=fire;until=s.tick+95;}
@@ -158,7 +152,20 @@ function view(options){
       e.life=e.kind==='chain'||e.kind==='frostRay'||e.kind==='lance'?11:e.kind==='xp'?9:23;
       effects.push(e);
     }
-    if(effects.length>100) effects.splice(0,effects.length-100);
+    if(effects.length>100){
+      // Bound dense volleys in one pass. Preserve reward bursts and boss
+      // cues over damage numbers, then admit only the newest regular effects.
+      let ordinary=0,count=0;
+      for(let i=effects.length-1;i>=0;i--){
+        const e=effects[i];
+        if(e.kind==='hit' || e.kind==='xp') continue;
+        const cue=e.kind==='treasure' || e.kind==='fusion' || e.kind==='phase' || e.kind==='victory';
+        if(!cue && ++ordinary>92) continue;
+        effects[effects.length-1-count++]=e;
+        if(count===100) break;
+      }
+      effects.splice(0,effects.length-count);
+    }
     const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
     if(s.won || model.lost(s) || s.offer.length || earned) return change(s.offer.length || earned?'match':undefined);
     if(s.hits!==hits || s.guard>guard && s.guard>10) return change('arrowBump',s.hits!==hits?'arrowBump':'ward');
@@ -175,10 +182,11 @@ function view(options){
   }
   function accept(index){
     if(!canInteract() || !s.offer.length) return;
-    const id=s.offer[index];
+    const id=s.offer[index],tier=s.chestSize;
     if(!model.choose(s,id,!inputX() && !inputY())) return;
     const fusion=recipes.has(id);
-    effects.push({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66,age:0,life:fusion?43:25});
+    if(fusion || !tier) effects.push({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66,age:0,life:fusion?43:25});
+    if(tier && !s.offer.length) effects.push({kind:'treasure',tier,x:s.x,y:s.y,r:110,age:0,life:42});
     if(!s.offer.length && (inputX() || inputY())){
       // Move on the first frame after the last card. Credit that step
       // against the next frame so the clock still runs at 60 ticks/s.
@@ -279,7 +287,7 @@ function view(options){
       marked=true;
     },
     dispose(){
-      stop();forge.dispose();art.dispose();s=null;
+      stop();art.dispose();s=null;
       window.removeEventListener('keydown',keydown);
       window.removeEventListener('keyup',keyup);
       window.removeEventListener('blur',release);

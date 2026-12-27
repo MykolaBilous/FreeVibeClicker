@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as game from '../app/src/main/assets/games/ember/model.js';
-import {heroRadius,maps,terrain,tileSize} from '../app/src/main/assets/games/ember/terrain.js';
+import {heroRadius,maps,siteCount,terrain,tileSize} from '../app/src/main/assets/games/ember/terrain.js';
 import {horde} from '../app/src/main/assets/games/ember/horde.js';
 
 const {edge}=game,width=2*edge/tileSize;
@@ -49,6 +49,8 @@ const layouts=new Set();
 for(const map of maps){
   const s=game.createFree(42,{map}),field=terrain(s),walls=tiles(s);
   assert.equal(s.map,map);
+  assert.equal(s.items.length,siteCount);
+  assert.ok(s.items.every(i=>i.site && i.kind==='chest' && i.skill===undefined));
   assert.ok(walls.length>200);
   layouts.add(JSON.stringify(walls.map(t=>[t.x,t.y])));
   connected(s,walls);
@@ -67,7 +69,7 @@ for(const map of maps){
   game.start(s);
   Object.assign(s,{x:x-tileSize,y,items:[],enemies:[],next:600});
   const dash=JSON.parse(JSON.stringify(s));
-  assert.deepEqual(tiles(dash),walls,'collected skills cannot move walls');
+  assert.deepEqual(tiles(dash),walls,'collected chests cannot move walls');
   assert.ok(game.dash(dash,1,0));
   for(let i=0;i<game.dashTime;i++) game.step(dash,1,0);
   for(let i=0;i<30;i++) game.step(s,1,0);
@@ -86,7 +88,7 @@ for(const map of maps){
   }
   assert.deepEqual(tiles(JSON.parse(JSON.stringify(s))),walls,'resume must regenerate the identical geometry');
 }
-assert.equal(layouts.size,6);
+assert.equal(layouts.size,8);
 assert.equal(tiles({map:'open',seed:42}).length,0);
 
 // A single obstacle separates an attacker from the hero. The boar warns
@@ -113,4 +115,4 @@ for(const kind of ['boar','boss']){
     assert.equal(s.hits,1);
   }
 }
-console.log('Ember Watch themed layouts, accessible rewards, dash collisions, enemy routes and charges passed');
+console.log('Ember Watch eight themed layouts, accessible chests, dash collisions, enemy routes and charges passed');

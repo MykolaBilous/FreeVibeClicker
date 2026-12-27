@@ -12,16 +12,19 @@ const hero=game.create(3,42,1);
 game.start(hero);
 hero.level=2;
 for(const id of skills){
-  assert.match(skillKey(id),/^(skill|rune|arsenal)\d+$/);
+  assert.match(skillKey(id),/^(skill|rune|arsenal|wild)\d+$/);
   assert.match(resources[names[id]],/[A-Za-z]/);
 }
 const seen=new Set();
+let starter=0;
 for(let i=0;i<256;i++){
   offer(hero,'level',random);
-  assert.ok(hero.offer.includes('bolt'),'a starter upgrade is always within reach');
-  assert.ok(hero.offer.some(id=>weapons.includes(id) && !hero.skills[id]));
+  if(hero.offer.includes('bolt')) starter++;
+  assert.equal(new Set(hero.offer).size,3);
+  assert.ok(!hero.offer.some(id=>recipes.has(id)));
   for(const id of hero.offer) seen.add(id);
 }
+assert.ok(starter>0 && starter<256,'starter can appear or be absent');
 assert.deepEqual(seen,new Set(skills));
 
 hero.level=5;
@@ -34,12 +37,11 @@ for(let i=0;i<10000;i++){
   offer(hero,'chest',random);
   assert.equal(hero.reward,'chest');
   assert.equal(new Set(hero.offer).size,3);
-  assert.ok(hero.offer.includes('bolt') || hero.offer.includes('meteor'));
   for(const id of hero.offer) counts[id]++;
 }
 const unseen=(30000-counts.bolt-counts.meteor-counts.armor)/(skills.length-3);
 assert.ok(counts.armor>unseen*1.25 && counts.armor<unseen*1.65,'Known support items still get a modest boost');
-assert.ok(counts.bolt>4500 && counts.meteor>4500);
+assert.ok(counts.bolt>3000 && counts.meteor>3000);
 assert.ok(applySkill(hero,'meteor'));
 assert.equal(applySkill(hero,'meteor'),false);
 assert.equal(hero.skills.meteor,3);
@@ -49,11 +51,12 @@ offer(hero,'level',random);
 assert.ok(hero.offer.includes('regen'));
 assert.equal(new Set(hero.offer).size,3);
 assert.ok(applySkill(hero,'regen'));
-assert.equal(recipes.size,weapons.length*(weapons.length-1)/2);
+const n=weapons.length;
+assert.equal(recipes.size,n+n*(n-1)/2+n*(n-1)*(n-2)/6);
 assert.deepEqual(new Set(availableFusions(hero)),new Set(recipes.keys()));
 const used=new Set();
-for(let i=0;i<weapons.length/2;i++){
-  offer(hero,'level',()=>.59);
+while(used.size<weapons.length){
+  offer(hero,'level',()=>.22);
   assert.equal(new Set(hero.offer).size,3);
   const cards=hero.offer.filter(id=>recipes.has(id));
   assert.equal(cards.length,1);
@@ -132,7 +135,7 @@ assert.equal(familiar.hp,51);
 assert.equal(familiar.kills,2);
 
 const pair=field({bolt:3,ruby:2});
-assert.deepEqual(availableFusions(pair),[]);
+assert.deepEqual(availableFusions(pair),['evo:bolt']);
 pair.offer=['ruby','shield','regen'];
 pair.reward='level';
 delete pair.fusions;
@@ -151,10 +154,10 @@ assert.ok(!game.canResume(pair));
 assert.ok(!game.choose(pair,'bolt+nova'));
 assert.ok(applySkill(pair,'nova'));
 assert.ok(!game.evolved(pair,'bolt') && !game.evolved(pair,'nova'));
-pair.bonusDraft=true;
-offer(pair,'chest',()=>.99);
+pair.chestSize=pair.chestLeft=2;
+offer(pair,'chest',()=>.12);
 assert.ok(pair.offer.includes('bolt+nova'));
-assert.ok(pair.offer.some(id=>weapons.includes(id) && !pair.skills[id]));
+assert.ok(pair.offer.every(id=>id==='bolt+nova' || !pair.skills[id]));
 const restored=JSON.parse(JSON.stringify(pair));
 assert.ok(game.canResume(restored));
 assert.equal(game.canResume({...pair,skills:{...pair.skills,nova:2}}),false);

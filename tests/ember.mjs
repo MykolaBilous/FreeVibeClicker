@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,campaignLength,campaignStage,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as ember from '../app/src/main/assets/games/ember/model.js';
+import {terrain} from '../app/src/main/assets/games/ember/terrain.js';
 import {relics} from '../app/src/main/assets/games/ember/relics.js';
 
 const saved=s=>JSON.parse(JSON.stringify(s));
@@ -12,8 +13,11 @@ for(let level=1;level<=campaignLength;level++){
   assert.deepEqual(ember.progress(s),[0,s.size+1]);
   assert.equal(ember.canResume(s),level<=lastOpenLevel);
   assert.ok(s.enemies.length>=10 && s.enemies.every(e=>e.kind==='slug' && e.hp<=7));
-  assert.ok(s.items.every(i=>i.kind==='skill' && ember.skills.includes(i.skill)));
-  assert.deepEqual(new Set(s.items.map(i=>i.skill)),new Set(ember.skills));
+  assert.ok(s.items.every(i=>i.kind==='chest' && i.site));
+  assert.equal(s.items.length,22);
+  assert.equal(s.level,1);
+  assert.equal(Object.values(s.skills).reduce((a,b)=>a+b),1);
+  assert.deepEqual(s.fusions,[]);
   const idle=saved(s);
   ember.step(s,1,0);
   assert.deepEqual(s,idle);
@@ -198,7 +202,7 @@ for(const size of [3,8]){
   assert.deepEqual(ember.progress(s),[size+1,size+1]);
   assert.deepEqual(attacks,new Set(['mark','orb']));
   assert.deepEqual(phases,new Set([1,2,3]));
-  const common=['slug','bone','bat','wolf','iron','spider','boss'];
+  const common=['slug','bone','bat','wolf','iron','spider','boss','sprig'];
   assert.deepEqual(types,new Set(size===3?common:[...common,'witch','archer','boar']));
   // A short campaign can now finish without drawing the same weapon twice.
   if(size===8) assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
@@ -225,7 +229,7 @@ for(const s of [campaign.free,campaign.boards[12],campaign.recordRun.board]){
 assert.deepEqual(ember.relicIds,Object.keys(relics));
 assert.equal(ember.relicIds.length,16);
 const vault=campaign.collection;
-assert.equal(ember.equip(vault,'fang'),false);
+assert.ok(!ember.unlocked(vault,'fang'));
 const trophy=ember.create(8,0);
 trophy.kills=6;
 assert.deepEqual(ember.achievements(trophy,vault),['fang']);
@@ -237,15 +241,11 @@ trophy.fusions=['bolt+sickle','nova+chain','fan+vine'].map(id=>({id,cooldown:0})
 Object.assign(trophy.stats,{best:900,run:720,knights:24,wolves:80,blocks:5,chests:4,shrines:5});
 assert.equal(ember.achievements(trophy,vault).length,15);
 assert.deepEqual(vault.progress,ember.relicGoals);
-assert.ok(ember.equip(vault,'fang'));
-assert.ok(ember.equip(vault,'spur'));
-assert.equal(ember.equip(vault,'hammer'),false);
 const geared=ember.create(3,0);
 ember.start(geared,vault);
-assert.ok(ember.equip(vault,'spur'));
-ember.start(geared,vault);
-assert.deepEqual(geared.relics,['fang','spur'],'active gear cannot change mid-run');
-assert.deepEqual(vault.equipped,['fang']);
+assert.deepEqual(geared.relics,[],'no unlocked attack is active on spawn');
+assert.deepEqual(geared.relicPool,ember.relicIds);
+assert.deepEqual(geared.skills,ember.create(3,0).skills);
 
 function hero(id,kind='bone',range=65){
   const s=arena();
@@ -307,8 +307,8 @@ shoe.items=Array.from({length:6},(_,i)=>({kind:'chest',x:i*100,y:0}));
 ember.step(shoe,0,0);
 ember.choose(shoe,shoe.offer[0]);
 assert.equal(shoe.offer.length,3);
-ember.choose(shoe,shoe.offer[0]);
-assert.equal(shoe.offer.length,0);
+while(shoe.offer.length) ember.choose(shoe,shoe.offer[0]);
+assert.equal(shoe.chestLeft,0);
 const horn=hero('horn');
 horn.offer=['bolt','ruby','boots'];
 ember.choose(horn,'boots');
@@ -327,7 +327,11 @@ const oldGoals={hammer:4,cup:120,lantern:3,totem:3,ring:15,mirror:3,moon:2};
 const profile={boards:{},collection:{progress:{...oldGoals},equipped:['cup','hammer']}};
 ember.migrate(profile);
 for(const key of Object.keys(oldGoals)) assert.ok(ember.unlocked(profile.collection,key));
-assert.deepEqual(profile.collection.equipped,['cup','hammer']);
+assert.ok(!('equipped' in profile.collection));
+const clean=ember.createFree(4);
+ember.start(clean,profile.collection);
+assert.deepEqual(clean.relics,[]);
+assert.ok(clean.relicPool.includes('cup') && clean.relicPool.includes('hammer'));
 profile.collection.progress.moon=2;
 ember.migrate(profile);
 assert.equal(ember.unlocked(profile.collection,'moon'),false,'apply old unlock thresholds only once');
@@ -372,7 +376,7 @@ while(bank.dashTicks){
 }
 assert.equal(bank.reward,'chest');
 assert.equal(ember.dash({...bank,dashCooldown:0}),false);
-ember.choose(bank,bank.offer[0],true);
+while(bank.offer.length) ember.choose(bank,bank.offer[0],true);
 assert.equal(bank.guard,30);
 for(let i=1;i<120;i++) ember.step(bank,0,0);
 assert.equal(bank.offer.length,0);
@@ -410,7 +414,7 @@ const blaze=[];
 for(let i=0;i<ember.blazeTime;i++) ember.step(warden,0,0,blaze);
 assert.equal(blaze.filter(e=>e.kind==='volley').length,6);
 
-// A new player can follow one visible pointer, pick the first card and
+// A new player can follow a hint path around walls, pick the first card and
 // take 0.4s to return a thumb to the stick. No relics or dashes needed.
 for(const n of [1,2,3]){
   const s=campaignBoard(ember,n);
@@ -419,8 +423,11 @@ for(const n of [1,2,3]){
   while(!s.won && !ember.lost(s) && s.tick<90*60){
     if(s.tick%30===0){
       const d=c=>Math.hypot(c.x-s.x,c.y-s.y);
-      const target=s.items.filter(c=>c.kind==='chest' || c.kind==='skill' || s.hp<65).sort((a,b)=>d(a)-d(b))[0];
-      if(target) angle=Math.atan2(target.y-s.y,target.x-s.x);
+      const target=s.items.filter(c=>c.kind==='chest' || s.hp<65).sort((a,b)=>d(a)-d(b))[0];
+      if(target){
+        const next=terrain(s).route(s,target)[0];
+        angle=Math.atan2(next.y-s.y,next.x-s.x);
+      }
       else angle+=.38;
     }
     if(delay){delay--;ember.step(s,0,0);}
@@ -430,7 +437,7 @@ for(const n of [1,2,3]){
       delay=24;
     }
   }
-  assert.ok(s.won,'the opening campaign should be playable without prior unlocks');
+  assert.ok(s.won,'opening stage '+n+' should be playable without prior unlocks');
 }
 
 // Wide circles in winged boots used to leave the demon just outside range.

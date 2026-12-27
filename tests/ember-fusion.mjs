@@ -38,8 +38,9 @@ for(const id of recipes.keys()){
   assert.deepEqual(copy,s,id);
   assert.ok(game.canResume(s),id);
 }
-assert.equal(names.size,66);
-assert.equal(english.size,66);
+assert.equal(recipes.size,1350);
+assert.equal(names.size,recipes.size);
+assert.equal(english.size,recipes.size);
 
 const spear=equip('bolt+sun',[[150,0],[245,0],[160,65]]);
 game.step(spear,0,0);
@@ -91,4 +92,4 @@ game.step(boss,0,0);
 assert.equal(boss.enemies[0].hp,Math.floor(800*2/3));
 assert.ok(boss.enemies[0].ward>0 && !boss.enemies[0].burning);
 assert.ok(game.canResume(boss));
-console.log('Ember Watch 66 bilingual weapon fusions, combat effects, boss protection and saved cooldowns passed');
+console.log('Ember Watch 1350 bilingual weapon evolutions, combat effects, boss protection and saved cooldowns passed');

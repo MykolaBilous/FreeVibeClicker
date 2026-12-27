@@ -3,23 +3,28 @@ import {sprites,skillKey} from './sprites.js';
 import {landscape} from './landscape.js';
 import {effectsPainter} from './effects.js';
 import {terrain as terrainFor} from './terrain.js';
+import {isRanged} from './horde.js';
 import {recipes} from './powers.js';
 import {blades,blazeTime,bossPhase,dashTime,edge,experience,relicIds,scenery,waveTime,weapons,skills} from './model.js';
 import {language} from '../../shared/locale.js';
 
-const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128};
+const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128,
+  sprig:48,idol:62,wisp:44,imp:51,toad:54,shade:52,scarab:42,crab:60};
 const foeIndex={bat:0,wolf:1,witch:2,iron:3,boss:4};
 const nightArt={slug:'night0',spider:'night1',archer:'night2',boar:'night3',
-  queen:'night4',lich:'night5',roots:'night6',axe:'night7'};
+  queen:'night4',lich:'night5',roots:'night6',axe:'night7',
+  sprig:'bestiary0',idol:'bestiary1',wisp:'bestiary2',imp:'bestiary3',toad:'bestiary4',shade:'bestiary5',
+  scarab:'bestiary6',crab:'bestiary7',king:'bestiary8',scorpion:'bestiary9',kraken:'bestiary10'};
 const passives=skills.filter(id=>!weapons.includes(id));
 const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58';
 const aura={hunter:'gold',dancer:'green',monk:'gold',storm:'violet',smith:'red',queen:'ice'};
-const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:'violet'};
+const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:'violet',dunes:'gold',reef:'ice'};
 const wrap=(x,n)=>x-n*Math.floor(x/n);
 export function painter(canvas,redraw,reduced){
   const {cache,fusionIcon,dispose}=sprites(redraw);
   const effects=effectsPainter(cache,drawImage,line,disk,text,reduced);
   const fusedSlots=new Map();
+  let fusionCount=0;
   let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees,drawGround;
   const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
   function resize(){
@@ -35,6 +40,7 @@ export function painter(canvas,redraw,reduced){
   function reset(s){
     cx=s.x;cy=s.y;
     fusedSlots.clear();
+    fusionCount=0;
     drawGround=landscape(s,cache);
     visitTrees=s.map==='open'?scenery(s.seed,s.items):null;
     resize();
@@ -82,7 +88,7 @@ export function painter(canvas,redraw,reduced){
   }
   function weather(s){
     if(reduced.matches) return;
-    const snow=s.map==='frost',fire=s.map==='forge',marsh=s.map==='fen';
+    const dunes=s.map==='dunes',reef=s.map==='reef',snow=s.map==='frost',fire=s.map==='forge',marsh=s.map==='fen';
     const key=motes[s.map]??'green';
     const spanX=right-left+32,spanY=bottom-top+32;
     const tick=s.tick;
@@ -90,12 +96,17 @@ export function painter(canvas,redraw,reduced){
     // state or extra requestAnimationFrame is needed while the game is still.
     for(let i=0;i<(snow?40:24);i++){
       const drift=i*2.4+tick*.018;
-      const dx=snow?tick*.33:Math.sin(drift)*13;
-      const dy=tick*(.4+i%7*.12)*(snow?1:fire?-1:-.28);
+      const dx=dunes?tick*(i%3+1)*.78:snow?tick*.33:Math.sin(drift)*13;
+      const dy=tick*(.4+i%7*.12)*(snow?1:fire||reef?-1:-.28);
       const x=left-16+wrap(i*149+dx-left*.8,spanX);
       const y=top-16+wrap(i*261+dy-top*.8,spanY);
       const scale=1+Math.cos(drift*1.4);
-      if(snow){
+      if(dunes){
+        line(x,y,x+scale*8,y-1,'#ffdd975c',1.3);
+      }else if(reef){
+        disk(x,y,scale*2.4,null,'#78f8ff99');
+        if(scale>1.3) disk(x-1,y-1,.9,'#d8fcff');
+      }else if(snow){
         ctx.fillStyle='#e2fbffab';ctx.fillRect(x,y,1+scale,1+scale);
       }else{
         drawImage(key,x,y,scale*11);
@@ -120,15 +131,7 @@ export function painter(canvas,redraw,reduced){
       if(!visible(item.x,item.y,63)) continue;
       const chest=item.kind==='chest',x=item.x,y=item.y;
       const pulse=guide ? 1 : reduced.matches ? .5 : .5+.5*Math.sin(s.tick*.065);
-      shimmer(s,x,y,item.kind==='skill'?'violet':item.kind==='shrine'?'green':'gold');
-      if(item.kind==='skill'){
-        drawImage('violet',x,y,92+pulse*17);
-        disk(x,y,26,'#251332e0','#dbadff',2);
-        drawImage(skillKey(item.skill),x,y+2-4*pulse,34);
-        disk(x+17,y+17,11,'#52237d','#ffdbff',1.5);
-        text('+1',x+17,y+17,12,'#fffaff');
-        continue;
-      }
+      shimmer(s,x,y,item.kind==='shrine'?'green':'gold');
       if(item.kind==='ember'){
         drawImage('gold',x,y,115+pulse*23);
         disk(x,y,31,'#5814057e','#32170a',4);
@@ -155,7 +158,7 @@ export function painter(canvas,redraw,reduced){
   function warnings(s){
     for(const e of s.enemies){
       if(e.rush<=22 || !visible(e.x,e.y,225)) continue;
-      const boss=e.kind==='boss' || e.kind==='boar';
+      const boss=e.kind==='boss' || e.kind==='boar' || e.kind==='toad';
       const x=e.x+e.dx*22,y=e.y+e.dy*22;
       const progress=1-(e.rush-22)/(boss?43:27);
       line(e.x,e.y,x,y,'#fb133e5f',boss?76:40);
@@ -189,7 +192,7 @@ export function painter(canvas,redraw,reduced){
       const t=Math.sin(cycle*(kind==='boss'?.072:kind==='spider'?.36:.18));
       const windup=e.rush>22;
       const lift=windup?-4:kind==='bat'?9-t*5:kind==='bone'?0:
-        kind==='witch'?5+4*t:kind==='wolf'||kind==='spider'?Math.abs(t)*4:t*2;
+        isRanged(kind)?5+4*t:kind==='toad'?Math.max(0,t)*9:kind==='wolf'||kind==='spider'?Math.abs(t)*4:t*2;
       const squeeze=kind==='bat'?.82+.18*Math.cos(cycle*.4):
         windup?.91:kind==='slug'?1+t*.1:1+t*.023;
       const height=size*squeeze,dy=-lift+(size-height)*.32;
@@ -219,7 +222,7 @@ export function painter(canvas,redraw,reduced){
         ctx.globalAlpha=1;
       }
       drawImage(index+(e.face<0?'L':''),x,y+dy,kind==='slug'?size*(1-t*.06):size,height);
-      if(!e.rush && e.cast>0 && e.cast<23 && (kind==='witch'||kind==='archer'||kind==='boss')){
+      if(!e.rush && e.cast>0 && e.cast<23 && (isRanged(kind)||kind==='boss')){
         const ready=1-e.cast/23;
         const tx=x+e.face*size*.28,ty=y+dy-size*.1;
         drawImage('red',tx,ty,ready*size*1.2);drawImage('star',tx,ty,ready*size*.43);
@@ -336,30 +339,8 @@ export function painter(canvas,redraw,reduced){
       disk(h.x,h.y,3,'#ffefea');
     }
   }
-  function drawPreview(context,events,targets=[]){
-    const gameContext=ctx;
-    context.save();
-    try{
-      ctx=context;
-      ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin=ctx.lineCap='round';
-      for(const target of targets){
-        const {x,y,hit}=target;
-        drawImage('shadow',x,y+23,82,28);
-        drawImage(x>0?'actor5L':'actor5',x,y,75);
-        if(hit) drawImage('gold',x,y,68);
-      }
-      drawImage('shadow',0,30,99,33);
-      drawImage('green',0,0,126);
-      drawImage('actor1',0,-8,98);
-      effects.spells(ctx,events,0,()=>true);
-      effects.labels(ctx,events,0,()=>true);
-    }finally{
-      ctx=gameContext;
-      context.restore();
-    }
-  }
   function pointer(s,target,guide){
-    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':target.kind==='skill'?'#dca2ff':red;
+    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':red;
     // During play show the bearing. A paused hint follows the walkable
     // route until it reaches its target or exits the visible play area.
     const path=guide?terrainFor(s).route(s,target):null;
@@ -380,14 +361,7 @@ export function painter(canvas,redraw,reduced){
       if(!path || i===path.length-1) return;
       disk(px,py,3.5,color,'#100e1d',1);
     }
-    if(target.kind==='skill'){
-      disk(px,py,13,'#211338',color,1.5);
-      drawImage(skillKey(target.skill),px,py,17);
-      ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
-      line(10,-9,18,0,color,2.5);line(18,0,10,9,color,2.5);
-      ctx.restore();
-      return;
-    }
+    if(target.kind==='chest') drawImage('foe5',px,py-17,24);
     if(target.kind==='ember') drawImage('flame',px,py-14,15,20);
     ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
@@ -398,7 +372,7 @@ export function painter(canvas,redraw,reduced){
     const center=w/2,width=Math.min(240,w-191),x=center-width/2;
     const boss=s.enemies.find(e=>e.kind==='boss');
     if(boss) pointer(s,boss,guide);
-    else for(const kind of ['chest','shrine','ember','skill']){
+    else for(const kind of ['chest','shrine','ember']){
       let near,distance=Infinity;
       for(const item of s.items){
         if(item.kind!==kind) continue;
@@ -430,20 +404,24 @@ export function painter(canvas,redraw,reduced){
     // all the existing icons until the player actually picks it.
     let held=0;
     for(const id of weapons) if(s.skills[id]) held++;
-    const slot=Math.min(34,(w-(s.endless?58:136))/Math.max(1,held-s.fusions.length));
+    for(const f of s.fusions) held-=recipes.get(f.id).length-1;
+    const room=w-(s.endless?58:136);
+    const rows=held*18>room?2:1;
+    const cols=Math.max(1,Math.ceil(held/rows));
+    const slot=Math.min(rows===1?34:24,room/cols);
+    const supportY=rows===1?h-64:h-30-2*slot;
     const small=Math.min(24,(w-88)/(passives.length+s.relics.length));
-    // One emblem takes the first ingredient's place. The other slot closes.
-    if(fusedSlots.size!==s.fusions.length*2){
-      for(const {id} of s.fusions){
-        const [a,b]=recipes.get(id);
-        fusedSlots.set(a,id);fusedSlots.set(b,null);
-      }
+    // One slot per evolution regardless of the number of ingredients.
+    while(fusionCount<s.fusions.length){
+      const {id}=s.fusions[fusionCount++];
+      const parts=recipes.get(id);
+      for(const part of parts) fusedSlots.set(part,part===parts[0]?id:null);
     }
     let num=0;
     for(const id of weapons){
       const fused=fusedSlots.get(id);
       if(!s.skills[id] || fused===null) continue;
-      const x=49+(num+.5)*slot,y=h-30,side=slot-3;
+      const x=49+(num%cols+.5)*slot,y=h-30-Math.floor(num/cols)*slot,side=slot-3;
       num++;
       if(fused){
         drawImage(fusionIcon(fused,recipes.get(fused)),x,y,side);
@@ -451,19 +429,20 @@ export function painter(canvas,redraw,reduced){
         continue;
       }
       ctx.fillStyle=s.skills[id]===3?amber:'#547370';ctx.fillRect(x-side/2,y-side/2,side,side);
+      ctx.fillStyle='#121c29';ctx.fillRect(x-side/2+1,y-side/2+1,side-2,side-2);
       drawImage(skillKey(id),x,y,side-3);
       for(let i=0;i<s.skills[id];i++) disk(x+(i-1)*side*.26,y+side*.41,Math.min(2.3,side*.11),amber,'#191428');
     }
     num=0;
     for(const id of passives){
       if(!s.skills[id]) continue;
-      const x=8+(num+.5)*small,y=h-64;
+      const x=8+(num+.5)*small,y=supportY;
       num++;
       drawImage(skillKey(id),x,y,small-3);
       for(let i=0;i<s.skills[id];i++) disk(x-5+5*i,y+small*.36,1.8,mint,'#191428');
     }
     for(const [i,id] of s.relics.entries()){
-      const x=11+(passives.length+i+.5)*small,y=h-64,r=small*.46;
+      const x=11+(passives.length+i+.5)*small,y=supportY,r=small*.46;
       ctx.fillStyle='#ffdc8e';ctx.fillRect(x-r,y-r,2*r,2*r);
       drawImage('relic'+relicIds.indexOf(id),x,y,r*2-2);
       if(id==='heart' && s.stats.revived) line(x-r,y+r,x+r,y-r,red,3);
@@ -491,11 +470,11 @@ export function painter(canvas,redraw,reduced){
     terrain();
     weather(s);
     pickups(s,guide);
-    warnings(s);
     enemies(s);
     effects.spells(ctx,events,ending,visible);
-    hero(s,ending);
+    warnings(s);
     projectiles(s);
+    hero(s,ending);
     effects.labels(ctx,events,ending,visible);
     carriers(s);
     ctx.restore();
@@ -509,5 +488,5 @@ export function painter(canvas,redraw,reduced){
       disk(x+r*dx,y+r*dy,r*.42,'#efc17ad9','#fff2cb',2);
     }
   }
-  return {reset,resize,follow,draw,drawPreview,dispose};
+  return {reset,resize,follow,draw,dispose};
 }

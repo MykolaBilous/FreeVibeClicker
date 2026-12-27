@@ -5,9 +5,9 @@ const oldEdge=1040,{edge}=game;
 assert.equal(edge,oldEdge*3);
 const campaign=game.create(3,42,1),free=game.createFree(42),record=game.recordBoard({seed:42});
 const items=campaign.items;
-assert.deepEqual(items.slice(0,4).map(i=>i.skill),['shield','magnet','sickle','nova']);
+assert.equal(items.length,22);
 assert.deepEqual(items.slice(0,4).map(i=>Math.round(Math.hypot(i.x,i.y))),[350,558,766,974]);
-assert.deepEqual(new Set(items.map(i=>i.skill)),new Set(game.skills));
+assert.ok(items.every(i=>i.kind==='chest' && i.site && !('skill' in i)));
 for(const item of items.slice(4)){
   assert.ok(Math.max(Math.abs(item.x),Math.abs(item.y))<edge-100);
   assert.ok(Math.hypot(item.x,item.y)>oldEdge);
@@ -31,9 +31,12 @@ for(const s of [save.boards[1],save.free,save.recordRun.board]){
   assert.ok(s.x>oldEdge);
   const far=items.at(-1);
   s.x=far.x;s.y=far.y;s.items=[far];
-  const rank=s.skills[far.skill];
+  const ranks={...s.skills};
   game.step(s,0,0);
-  assert.equal(s.skills[far.skill],rank+1);
+  assert.deepEqual(s.skills,ranks);
+  assert.equal(s.reward,'chest');
+  assert.equal(s.offer.length,3);
+  assert.ok(game.choose(s,s.offer[0]));
   assert.ok(game.canResume(JSON.parse(JSON.stringify(s))));
 }
 
@@ -62,4 +65,4 @@ for(const dx of [-1,1]) for(const dy of [-1,1]){
   });
   assert.ok(count>0 && count<=16);
 }
-console.log('Ember Watch expanded maps, outer skills, old saves, corner crowds and camera culling passed');
+console.log('Ember Watch expanded maps, outer chests, old saves, corner crowds and camera culling passed');

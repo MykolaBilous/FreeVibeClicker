@@ -8,12 +8,27 @@ export const bossInterval=10*60*60;
 export const period=s=>s.endless ? 2*waveTime : waveTime;
 export const wave=s=>Math.min(s.endless?Infinity:s.size,1+Math.floor(s.tick/period(s)));
 export const enemyLimit=132;
-export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91};
-const health={slug:6,bone:10,bat:9,spider:16,wolf:22,witch:24,archer:31,boar:48,iron:58};
-export const radius={slug:10,bone:12,bat:10,spider:12,wolf:14,witch:13,archer:13,boar:18,iron:17,boss:31};
-const bosses=['queen','lich','roots','axe','demon'];
-export const bossForm=s=>s.endless ? bosses[(Math.floor(s.tick/bossInterval)-1)%bosses.length] :
-  s.size===3 ? 'demon' : bosses[s.seed%bosses.length];
+export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91,
+  sprig:.73,idol:.47,wisp:.94,imp:.86,toad:.59,shade:.88,scarab:1.09,crab:.66};
+const health={slug:6,bone:10,bat:9,spider:16,wolf:22,witch:24,archer:31,boar:48,iron:58,
+  sprig:12,idol:27,wisp:11,imp:15,toad:19,shade:14,scarab:13,crab:23};
+export const radius={slug:10,bone:12,bat:10,spider:12,wolf:14,witch:13,archer:13,boar:18,iron:17,boss:31,
+  sprig:11,idol:16,wisp:10,imp:12,toad:14,shade:12,scarab:11,crab:15};
+export const isRanged=kind=>kind==='witch' || kind==='archer' || kind==='wisp' || kind==='imp' || kind==='shade';
+// One ruler per map, including subsequent encounters in endless mode.
+// The old obstacle-free forest keeps the Wildwood roster.
+const regions={
+  wood: {boss:'demon',   native:'sprig', escort:'wolf'},
+  ruins:{boss:'roots',   native:'idol',  escort:'bone'},
+  frost:{boss:'lich',    native:'wisp',  escort:'archer'},
+  forge:{boss:'axe',     native:'imp',   escort:'boar'},
+  fen:  {boss:'queen',   native:'toad',  escort:'spider'},
+  crypt:{boss:'king',    native:'shade', escort:'witch'},
+  dunes:{boss:'scorpion',native:'scarab',escort:'iron'},
+  reef: {boss:'kraken',  native:'crab',  escort:'bat'}
+};
+const region=s=>regions[s.map]??regions.wood;
+export const bossForm=s=>region(s).boss;
 
 // Each row changes the leading pack, its reinforcements and the flank.
 // Later free waves cycle through different formations at increasing strength.
@@ -56,20 +71,13 @@ function spawn(s,kind,angle,r){
   s.enemies.push(e);
   return e;
 }
-export function populate(s,skills){
+export function populate(s){
   const shift=random(s)*tau;
   for(let i=0;i<12;i++) spawn(s,'slug',shift+i*2.4,94+i*8);
-  const pool=skills.slice();
-  // Scatter the remaining skills without advancing the combat/draft RNG.
-  // Four on the middle ring, the rest following the square forest boundary.
-  let loot=s;
-  for(const [i,{x,y}] of skillSites(s.seed).entries()){
-    if(i===4) loot={random:s.random};
-    // Keep the four seeded tutorial pickups stable across arsenal updates.
-    const choices=i<4 ? 16-i : pool.length;
-    const skill=pool.splice(Math.floor(random(loot)*choices),1)[0];
-    s.items.push({kind:'skill',skill,x,y});
-  }
+  // Keep the combat stream of existing seeds, which used four rolls here.
+  // Chest contents are rolled only when the player opens them.
+  for(let i=0;i<4;i++) random(s);
+  for(const {x,y} of skillSites(s.seed,s.siteCount)) s.items.push({kind:'chest',site:true,x,y});
 }
 
 // Make room for scheduled encounters without deleting a boss or a carrier.
@@ -90,6 +98,7 @@ function reserve(s){
 export function horde(s,events){
   const duration=period(s),n=wave(s),time=s.tick%duration;
   const row=formations[n<=8?n-1:4+(n-9)%4];
+  const area=region(s);
   const tier=Math.min(8,n);
   const angle=()=>Math.atan2(s.dirY,s.dirX);
   if(s.endless) s.difficulty=Math.min(1,s.tick/bossInterval);
@@ -123,7 +132,8 @@ export function horde(s,events){
     const count=6+tier*2;
     for(let i=0;i<count && s.enemies.length<enemyLimit-1;i++){
       const a=flank+((i>>1)-(count/4))*.099+(i%2)*.046;
-      spawn(s,i%4===0?row[0]:row[1],a,244+30*(i%2)+random(s)*14);
+      const kind=n>1 && i%5===1 ? area.native : n>3 && i%5===3 ? area.escort : i%4===0 ? row[0] : row[1];
+      spawn(s,kind,a,244+30*(i%2)+random(s)*14);
     }
   }
   if(--s.next>0) return;
@@ -136,7 +146,10 @@ export function horde(s,events){
   const count=(time<80?2:0)+(tier<3?2:3);
   const start=random(s)*tau;
   for(let i=0;i<count && s.enemies.length<enemyLimit-1;i++){
-    const kind=time<80 ? row[0] : row[Math.floor(random(s)*row.length)];
+    // No ranged attacks or charges in the first wave. From wave two,
+    // the local species joins each vanguard and a share of normal packs.
+    const kind=time<80 ? (n>1 && i===1 ? area.native : row[0]) :
+      (n>1 && s.serial%6===0 ? area.native : row[Math.floor(random(s)*row.length)]);
     spawn(s,kind,start+i*.47,(n===1?219:295)+random(s)*58);
   }
   s.next=Math.max(23,74-5*tier-Math.round(s.difficulty*10))+(s.boss?20:0);
@@ -149,7 +162,8 @@ function mark(s,x,y,r,duration=61){
   s.hazards.push({kind:'mark',x,y,r,life:duration,duration});
 }
 export const bossPhase=e=>e.hp*3>2*e.max ? 1 : e.hp*3>e.max ? 2 : 3;
-const reach={wolf:148,witch:224,iron:98,boss:285,boar:205,archer:265};
+const reach={wolf:148,witch:224,iron:98,boss:285,boar:205,archer:265,
+  sprig:120,idol:180,wisp:222,imp:202,toad:152,shade:215,scarab:139,crab:163};
 export function prepare(s,e,d){
   if((reach[e.kind] || e.elite) && --e.cast<=0 && d<(e.elite?245:reach[e.kind])) cast(s,e);
 }
@@ -191,6 +205,42 @@ function cast(s,e){
   }else if(e.kind==='iron'){
     mark(s,e.x,e.y,73,52);
     e.cast=155;
+  }else if(e.kind==='sprig'){
+    // Root in place to grow a thorn trap. The wind-up leaves time to turn.
+    e.rooted=s.tick+36;
+    mark(s,s.x,s.y,37,69);
+    e.cast=189;
+  }else if(e.kind==='idol'){
+    for(let i=0;i<4;i++) orb(s,e,angle+i*tau/4,2.15,42);
+    e.cast=218;
+  }else if(e.kind==='wisp'){
+    orb(s,e,angle,2.85,32);
+    orb(s,e,angle,3.4,68);
+    e.cast=195;
+  }else if(e.kind==='imp'){
+    // A slow fireball followed by a delayed explosion at the aim point.
+    orb(s,e,angle,3.1,24);
+    mark(s,s.x,s.y,42,83);
+    e.cast=227;
+  }else if(e.kind==='toad'){
+    charge(s,e,angle,Math.hypot(s.x-e.x,s.y-e.y)/22,65);
+    mark(s,e.x+22*e.dx,e.y+22*e.dy,36,72);
+    e.cast=189;
+  }else if(e.kind==='shade'){
+    // Ghost blades converge from either side, leaving a route through.
+    for(const side of [-1,1]){
+      const x=e.x+side*64*Math.sin(angle),y=e.y-side*64*Math.cos(angle);
+      orb(s,{x,y},Math.atan2(s.y-y,s.x-x),2.65,38);
+    }
+    e.cast=219;
+  }else if(e.kind==='scarab'){
+    // Rush past the player and leave a small mine on takeoff.
+    charge(s,e,angle,7.2,49);
+    mark(s,e.x,e.y,32,63);
+    e.cast=161;
+  }else if(e.kind==='crab'){
+    for(const side of [-1,1]) mark(s,s.x+side*59*Math.sin(angle),s.y-side*59*Math.cos(angle),45,57);
+    e.cast=181;
   }else if(e.kind==='boss'){
     const phase=bossPhase(e);
     const attack=(e.attack??0)%(phase===1?2:3);
@@ -215,6 +265,48 @@ function cast(s,e){
     }else if(attack===0 && e.form==='axe'){
       charge(s,e,angle,9.5,65);
       mark(s,e.x+22*e.dx,e.y+22*e.dy,88,80);
+    }else if(attack===0 && e.form==='king'){
+      for(let i=0;i<=phase && s.enemies.length<enemyLimit;i++) spawn(s,'shade',angle+i*tau/(phase+1),205);
+      // A procession of graves seals the sides, then strikes the centre.
+      for(const axis of [angle,angle+tau/4]) for(const side of [-1,1]){
+        mark(s,s.x+side*92*Math.cos(axis),s.y+side*92*Math.sin(axis),44,52);
+      }
+      mark(s,s.x,s.y,51,87);
+    }else if(attack===0 && e.form==='scorpion'){
+      // A sickle-shaped sting walks along the original line of sight.
+      for(let i=-2;i<=2;i++){
+        const a=angle+.28*i;
+        mark(s,s.x+i*68*Math.cos(a),s.y+i*68*Math.sin(a),38+phase*4,48+11*(i+2));
+      }
+    }else if(attack===0 && e.form==='kraken'){
+      // Leave a passage between the tentacles when the central pool erupts.
+      const count=4+phase;
+      for(let i=0;i<count;i++){
+        const a=angle+i*tau/count;
+        mark(s,s.x+118*Math.cos(a),s.y+118*Math.sin(a),44,61);
+      }
+      mark(s,s.x,s.y,56,84);
+    }else if(attack===1 && e.form==='king'){
+      // Two crossing rows of spectral blades. Take a diagonal exit.
+      for(const axis of [angle,angle+tau/4]){
+        const dx=Math.cos(axis),dy=Math.sin(axis);
+        for(let i=-phase-1;i<=phase+1;i++){
+          orb(s,{x:s.x-173*dx-i*53*dy,y:s.y-173*dy+i*53*dx},axis,3,axis===angle?25:49);
+        }
+      }
+    }else if(attack===1 && e.form==='scorpion'){
+      for(const side of [-1,1]){
+        const x=e.x+side*75*Math.sin(angle),y=e.y-side*75*Math.cos(angle);
+        const aim=Math.atan2(s.y-y,s.x-x);
+        for(let i=-phase;i<=phase;i++) orb(s,{x,y},aim+.29*i,3.15,39);
+      }
+    }else if(attack===1 && e.form==='kraken'){
+      // Two offset wave fronts, the second rolls in through the gaps.
+      const dx=Math.cos(angle),dy=Math.sin(angle);
+      for(let i=-phase-1;i<=phase+1;i++) for(let j=0;j<2;j++){
+        const offset=62*i+j*31;
+        orb(s,{x:s.x-166*dx-offset*dy,y:s.y-166*dy+offset*dx},angle,2.85,25+j*47);
+      }
     }else if(attack===0){
       mark(s,s.x,s.y,51+4*phase);
       if(s.running && !s.dashTicks){

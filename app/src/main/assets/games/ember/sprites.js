@@ -1,4 +1,5 @@
 import {atlas} from '../../shared/scene.js';
+import {wildWeapons} from './powers.js';
 
 export const actors=atlas('ember','actors',4,2);
 const vanguard=atlas('ember','vanguard',4,3),sentinels=atlas('ember','sentinels',4,2);
@@ -8,6 +9,9 @@ export const portraits={
   smith:sentinels.icon(1),queen:sentinels.icon(5)
 };
 export const foes=atlas('ember','foes',4,2);
+export const bestiary=atlas('ember','bestiary',4,3);
+export const wild=atlas('ember','wild',4,2);
+export const wildIndex=Object.fromEntries(wildWeapons.map((id,i)=>[id,i]));
 export const night=atlas('ember','night',4,2);
 export const icons=atlas('ember','skills',4,3);
 export const runeArt=atlas('ember','runes',3,2);
@@ -17,7 +21,7 @@ export const relicArt=atlas('ember','relics',4,4);
 export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
   kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8,blaze:0};
 export const runeIndex={meteor:0,frostRay:1,hunter:2,armor:3,regen:4,haste:5,frost:1};
-export const skillKey=id=>id in arsenalIndex?'arsenal'+arsenalIndex[id]:id in runeIndex?'rune'+runeIndex[id]:'skill'+iconIndex[id];
+export const skillKey=id=>id in wildIndex?'wild'+wildIndex[id]:id in arsenalIndex?'arsenal'+arsenalIndex[id]:id in runeIndex?'rune'+runeIndex[id]:'skill'+iconIndex[id];
 
 function surface(w,h=w){
   const c=document.createElement('canvas');
@@ -78,7 +82,7 @@ export function sprites(redraw){
         atlas.draw(ctx,image,i,pad,pad,size-2*pad,size-2*pad);
         // Build the rim and dark keyline once for each pose. These cached
         // silhouettes preserve the new art's detail against foliage and mobs.
-        if(rows || prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
+        if(rows || prefix==='bestiary' && i!==11 || prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
           ctx.setTransform(1,0,0,1,0,0);
           ctx.globalCompositeOperation='lighter';
           const hero=!!rows || prefix==='actor' && i<4;
@@ -105,22 +109,31 @@ export function sprites(redraw){
   sheet(landmarks,'landmark',6,192,true);
   sheet(foes,'foe',8,204,true);
   sheet(night,'night',8,204,true);
+  sheet(bestiary,'bestiary',12,176,true);
+  sheet(wild,'wild',8,80,false);
   sheet(icons,'skill',12,80,false);
   sheet(runeArt,'rune',6,80,false);
   sheet(arsenal,'arsenal',6,80,false);
   sheet(relicArt,'relic',16,68,false);
   // Compose each acquired emblem once, after both source atlases are ready.
-  function fusionIcon(id,[a,b]){
+  function fusionIcon(id,parts){
     if(cache[id]) return id;
-    const first=cache[skillKey(a)],second=cache[skillKey(b)];
-    if(!first || !second) return skillKey(a);
+    const layers=parts.map(part=>cache[skillKey(part)]);
+    if(layers.some(layer=>!layer)) return skillKey(parts[0]);
     const layer=surface(80),ctx=layer.getContext('2d');
-    ctx.fillStyle='#e8acff';ctx.fillRect(0,0,80,80);
-    ctx.drawImage(first,4,4,72,72);
-    ctx.beginPath();ctx.arc(55,55,24,0,Math.PI*2);
-    ctx.fillStyle='#ffe4af';ctx.fill();
-    ctx.beginPath();ctx.arc(55,55,20,0,Math.PI*2);ctx.clip();
-    ctx.drawImage(second,34,34,42,42);
+    ctx.fillStyle=parts.length===3?'#ffe49b':'#e8acff';ctx.fillRect(0,0,80,80);
+    ctx.fillStyle='#30154f';ctx.fillRect(4,4,72,72);
+    ctx.drawImage(layers[0],4,4,72,72);
+    for(let i=1;i<parts.length;i++){
+      const x=i===1?56:24;
+      ctx.save();
+      ctx.beginPath();ctx.arc(x,56,23,0,Math.PI*2);
+      ctx.fillStyle='#ffe4af';ctx.fill();
+      ctx.beginPath();ctx.arc(x,56,19,0,Math.PI*2);ctx.clip();
+      ctx.fillStyle='#131f30';ctx.fill();
+      ctx.drawImage(layers[i],x-20,36,40,40);
+      ctx.restore();
+    }
     cache[id]=layer;
     return id;
   }

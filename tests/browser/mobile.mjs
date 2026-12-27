@@ -2953,6 +2953,17 @@ async function tapReef(page,state,action){
   await page.touchscreen.tap(x+card.x+card.w/2,y+card.y+card.h/2);
 }
 
+function assertEmberStart(board,weapon){
+  assert.equal(board.level,1);
+  assert.equal(board.xp,0);
+  assert.deepEqual(Object.entries(board.skills).filter(([,rank])=>rank),[[weapon,1]]);
+  assert.deepEqual(board.fusions,[]);
+  assert.deepEqual(board.relics,[]);
+  assert.deepEqual(board.offer,[]);
+  assert.ok(board.items.some(item=>item.kind==='chest'));
+  assert.ok(board.items.every(item=>item.kind!=='skill'));
+}
+
 for (const locale of ['uk-UA','en-US']) {
   test('Ember Watch, Last Legion, Nectar and Jigsaw show illustrated controls in both orientations · '+locale,async t=>{
     const portrait={width:320,height:568}, landscape={width:568,height:320};
@@ -2975,6 +2986,7 @@ for (const locale of ['uk-UA','en-US']) {
       assert.equal(/[а-яіїєґ]/i.test(await page.innerText('#game-description')),uk,id);
       await page.tap('#free-tab');
       if(id==='ember'){
+        assert.equal(await page.locator('#ember-open-forge,#ember-forge,#ember-menu-forge').count(),0);
         assert.equal(await page.innerText('#free-tab'),uk?'Вільний забіг':'Free run');
         assert.ok(await page.isHidden('#free-size'));
         assert.match(await page.innerText('#free-description'),uk?/10 хвилин/:/10 minutes/);
@@ -2986,7 +2998,7 @@ for (const locale of ['uk-UA','en-US']) {
         }
         const maps=page.locator('#launch button[data-map]:enabled');
         assert.deepEqual((await maps.evaluateAll(nodes=>nodes.map(b=>b.dataset.map))).sort(),
-          ['crypt','fen','forge','frost','ruins','wood']);
+          ['crypt','dunes','fen','forge','frost','reef','ruins','wood']);
         for(const options of [heroes,maps]){
           const labels=(await options.allInnerTexts()).join(' ');
           assert.ok(/[a-zа-яіїєґ]/i.test(labels));
@@ -3003,6 +3015,14 @@ for (const locale of ['uk-UA','en-US']) {
             nodes.every(b=>b.clientWidth>0 && b.clientHeight>0 && b.scrollWidth<=b.clientWidth &&
               b.scrollHeight<=b.clientHeight)));
         }
+        for(const [map,boss] of [['dunes',uk?'Золотий скорпіон':'Golden scorpion'],['reef',uk?'Кракен':'Kraken']]){
+          const location=page.locator('#launch button[data-map='+map+']');
+          await location.tap();
+          assert.equal(await location.getAttribute('aria-pressed'),'true');
+          const route=await page.innerText('#ember-route');
+          assert.ok(route.includes(boss));
+          assert.equal(/[а-яіїєґ]/i.test(route),uk);
+        }
       }
       await page.fill('#seed-input','0');
       await page.tap('#start-mode');
@@ -3011,6 +3031,8 @@ for (const locale of ['uk-UA','en-US']) {
       assert.equal(state.seed,0);
       if(id==='ember'){
         assert.equal(state.endless,true);
+        assert.equal(state.map,'reef');
+        assertEmberStart(state,'bolt');
         assert.equal(await page.innerText('#level-label'),uk?'Вільний забіг':'Free run');
         assert.ok(await page.isHidden('.level-tasks'));
       }
@@ -3050,7 +3072,10 @@ for (const locale of ['uk-UA','en-US']) {
         const tabs=dialog.getByRole('tab');
         const count=await tabs.count();
         assert.ok(count>=2,id);
-        if(id==='ember') assert.ok(await dialog.getByRole('tab',{name:uk?'Злиття':'Fusion',exact:true}).isVisible());
+        if(id==='ember'){
+          assert.ok(await dialog.getByRole('tab',{name:uk?'Еволюція':'Evolution',exact:true}).isVisible());
+          assert.doesNotMatch(await dialog.textContent(),/кузн[яі]|\bforge\b|undefined/i);
+        }
         if(!uk) assert.doesNotMatch(await dialog.innerText(),/[а-яіїєґ]/i,id);
         const example=dialog.locator('#guide-panel-0 .guide-example');
         assert.ok(await example.locator(':scope > svg').isVisible(),id);
@@ -3063,6 +3088,9 @@ for (const locale of ['uk-UA','en-US']) {
           const panel=dialog.locator('#guide-panel-'+index);
           assert.ok(await panel.isVisible());
           assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk,id);
+          if(id==='ember' && await tabs.nth(index).innerText()===(uk?'Зброя':'Weapons')){
+            assert.equal(await panel.locator('li').count(),emberModel.weapons.length);
+          }
           assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
             el.parentElement.scrollWidth<=el.parentElement.clientWidth &&
             [...el.querySelectorAll('li')].every(row=>row.querySelector('.guide-icon svg, .guide-sprite') &&
@@ -3078,91 +3106,139 @@ for (const locale of ['uk-UA','en-US']) {
     assert.deepEqual(errors,[]);
   });
 
-  test('Ember Watch resumes a fusion offer, rotates and saves the selected item · '+locale,async t=>{
+  for(const [id,weapons] of [
+    ['evo:bolt',['bolt']],['bolt+spirit',['bolt','spirit']],['bolt+sickle+nova',['bolt','sickle','nova']]
+  ]) test('Ember Watch resumes, rotates and selects '+id+' · '+locale,async t=>{
     const portrait={width:320,height:568},landscape={width:568,height:320},uk=locale==='uk-UA';
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
     t.after(()=>page.close());
     page.setDefaultTimeout(6000);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    page.on('response',r=>{if(r.status()>=400) errors.push(r.url());});
     await page.goto(origin+'/index.html');
     const key='free-vibe-clickers:game:ember:v1';
-    const board=emberModel.create(3,123,1);
+    const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+    const open=async()=>{
+      await page.tap('#play-ember');
+      await page.tap('#start-mode');
+      await page.waitForSelector('#ember-board[data-phase="offer"]');
+    };
+    // Seed 179 rolls a triple chest. Nova II is offered its last rank
+    // on the first draw, making the three-way evolution eligible on the second.
+    const chest=weapons.length===3;
+    const board=emberModel.create(3,chest?179:123,1);
     emberModel.start(board);
-    board.skills.bolt=board.skills.spirit=3;
-    Object.assign(board,{level:8,offer:['bolt+spirit','regen','shield'],reward:'level'});
+    for(const weapon of weapons) board.skills[weapon]=3;
+    if(chest){
+      board.level=8;
+      board.skills.nova=2;
+      board.items=[{kind:'chest',x:0,y:0}];
+    }else Object.assign(board,{level:10,offer:[id,'raven','prism'],reward:'level'});
+    assert.ok(emberModel.canResume(board));
     await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
-    await page.tap('#play-ember');
-    await page.tap('#start-mode');
-    const card=page.locator('#ember-choice-0[data-fusion=true]');
-    await card.waitFor();
-    assert.match(await card.innerText(),uk?/Арбалет.*Лисиця/is:/Crossbow.*Spirit fox/is);
-    assert.equal(await card.getAttribute('data-evolution'),'true');
-    assert.equal(await page.locator('#ember-pane [data-evolution=true]').count(),1);
+    await open();
+    const pane=page.locator('#ember-pane');
+    if(chest){
+      const first=await read();
+      assert.equal(first.reward,'chest');
+      assert.equal(first.chestSize,3);
+      assert.equal(first.chestLeft,3);
+      assert.equal(await page.innerText('#ember-title'),uk?'Легендарна скриня':'Legendary chest');
+      assert.equal(await pane.locator('header b').innerText(),'1 / 3');
+      assert.equal(first.skills.nova,2);
+      assert.ok(first.offer.includes('nova') && !first.offer.includes(id));
+      await page.tap('#ember-choice-'+first.offer.indexOf('nova'));
+      const second=await read();
+      assert.equal(second.chestLeft,2);
+      assert.equal(second.tick,first.tick);
+      assert.equal(second.skills.nova,3);
+      assert.equal(second.fusions.length,0);
+      assert.equal(new Set(second.offer).size,3);
+      assert.ok(second.offer.includes(id) && emberModel.canResume(second));
+      await page.reload();
+      await open();
+      assert.deepEqual((await read()).offer,second.offer,'A reload keeps the unresolved chest draw');
+      assert.equal(await pane.locator('header b').innerText(),'2 / 3');
+    }
+    const card=pane.locator('[data-evolution=true]');
+    assert.equal(await card.count(),1);
+    assert.equal(await card.locator('.ember-art:visible').count(),weapons.length);
+    assert.doesNotMatch(await pane.innerText(),/undefined|NaN/);
+    if(!uk) assert.doesNotMatch(await pane.innerText(),/[а-яіїєґ]/i);
+    assert.match(await card.innerText(),uk?/Арбалет/i:/Crossbow/i);
+    if(weapons.length===2) assert.match(await card.innerText(),uk?/Лисиця/i:/Spirit fox/i);
+    if(chest) assert.match(await card.innerText(),uk?/Серпи.*Вогняне кільце/is:/Sickles.*Fire ring/is);
     for(const selector of ['strong','small']){
       const text=await card.locator(selector).innerText();
       assert.match(text,uk?/[а-яіїєґ]/i:/[a-z]/i);
-      if(!uk) assert.doesNotMatch(text,/[а-яіїєґ]/i);
     }
     for(const viewport of [portrait,landscape]){
       await page.setViewportSize(viewport);
-      assert.ok(await card.evaluate(el=>{
+      assert.ok(await pane.locator('button').evaluateAll(nodes=>nodes.length===3 && nodes.every(el=>{
         const rect=el.getBoundingClientRect();
         return rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight &&
           el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight &&
           el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
-      }),locale+' '+viewport.width);
+      })),id+' '+locale+' '+viewport.width);
     }
+    const beforePick=await read();
     await card.tap();
+    if(chest){
+      const last=await read();
+      assert.equal(last.chestLeft,1);
+      assert.equal(await pane.locator('header b').innerText(),'3 / 3');
+      assert.equal(last.tick,beforePick.tick);
+      assert.equal(new Set(last.offer).size,3);
+      await page.tap('#ember-choice-1');
+    }
     await page.waitForSelector('#ember-board[data-phase="run"]');
     await page.tap('#pause');
-    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
-    assert.deepEqual(saved.fusions.map(f=>f.id),['bolt+spirit']);
+    const saved=await read();
+    assert.deepEqual(saved.fusions.map(f=>f.id),[id]);
     assert.deepEqual(saved.offer,[]);
     assert.ok(emberModel.canResume(saved));
     assert.deepEqual(errors,[]);
   });
 }
 
-test('Ember Watch forge previews all weapon pairs without changing a paused run',async t=>{
-  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},
-    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+test('Ember Watch turns an old skill pickup into a chest and keeps its relic only for this run',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   t.after(()=>page.close());
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(6000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const tap=sel=>page.tap(sel);
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+  const board=emberModel.create(3,3,1);
+  emberModel.start(board);
+  delete board.relicPool;
+  delete board.chestSize;
+  delete board.chestLeft;
+  board.items=[{kind:'skill',skill:'chain',x:0,y:0}];
   await page.goto(origin+'/index.html');
-  await tap('#play-ember');
-  await tap('#ember-open-forge');
-  const forge=page.locator('#ember-forge[open]');
-  assert.equal(await forge.locator('[data-weapon]').count(),12);
-  assert.equal(await forge.evaluate(el=>{
-    const tiles=el.querySelectorAll('[data-weapon]'),names=new Set();
-    for(let a=0;a<tiles.length;a++) for(let b=a+1;b<tiles.length;b++){
-      tiles[a].click();
-      tiles[b].click();
-      names.add(el.querySelector('h3').textContent);
-    }
-    return names.size;
-  }),66);
-  assert.doesNotMatch(await forge.innerText(),/[а-яіїєґ]|undefined/i);
-  assert.ok(await forge.evaluate(el=>el.scrollWidth<=el.clientWidth));
-  await tap('#ember-forge [data-close]');
-  await tap('#start-mode');
-  await tap('#pause');
-  const saved=()=>page.evaluate(()=>localStorage.getItem('free-vibe-clickers:game:ember:v1'));
-  const before=await saved();
-  await page.setViewportSize({width:568,height:320});
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  await tap('#ember-menu-forge');
-  await tap('[data-weapon=fan]');
-  await tap('[data-weapon=vine]');
-  assert.match(await forge.innerText(),/Jade knives.*Thorn vine/is);
-  await tap('.forge-screen');
-  await page.evaluate(()=>window.handleGameBack());
-  assert.ok(await page.isVisible('#tools'));
-  assert.equal(await saved(),before);
+  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({
+    completed:0,boards:{1:s},collection:{version:2,progress:{fang:6},equipped:[]}
+  })),[key,board]);
+  await page.tap('#play-ember');
+  await page.tap('#start-mode');
+  await page.waitForSelector('#ember-board[data-phase=offer]');
+  const draft=await read();
+  assert.equal(draft.reward,'chest');
+  assert.equal(draft.skills.chain,0);
+  assert.deepEqual(draft.relics,[]);
+  const index=draft.offer.indexOf('relic:fang');
+  assert.ok(index>=0);
+  const card=page.locator('#ember-choice-'+index);
+  assert.equal(await card.getAttribute('data-relic'),'true');
+  assert.match(await card.innerText(),/Вовче ікло/i);
+  await card.tap();
+  await page.waitForSelector('#ember-board[data-phase=run]');
+  await page.tap('#pause');
+  assert.deepEqual((await read()).relics,['fang']);
+  await page.tap('#restart');
+  await page.tap('#confirm-replace');
+  assertEmberStart(await read(),'bolt');
   assert.deepEqual(errors,[]);
 });
 
@@ -3181,8 +3257,8 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   // before starting level 4 or earning anything in free mode.
   const last=emberModel.create(3,321,3);
   emberModel.start(last);
-  const demon={...last.enemies[0],kind:'boss',form:'demon',x:100,y:0,hp:1,max:1100,cast:100};
-  Object.assign(last,{tick:3*emberModel.waveTime+1,enemies:[demon],boss:true,next:600});
+  const lich={...last.enemies[0],kind:'boss',form:'lich',x:100,y:0,hp:1,max:1100,cast:100};
+  Object.assign(last,{tick:3*emberModel.waveTime+1,enemies:[lich],boss:true,next:600});
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:2,boards:{3:s}})),[key,last]);
   await tap('#play-ember');
   assert.equal(await page.innerText('.ember-next small'),'Далі · Рута');
@@ -3203,8 +3279,7 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   await tap('#start-mode');
   const stage=(await read()).boards[4];
   assert.equal(stage.hero,'dancer');
-  assert.equal(stage.skills.sickle,1);
-  assert.equal(stage.skills.bolt,0);
+  assertEmberStart(stage,'sickle');
   await tap('#pause');
   await tap('#leave');
 
@@ -3221,8 +3296,7 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   assert.equal(fresh.seed,504);
   assert.equal(fresh.hero,'dancer');
   assert.equal(fresh.map,'crypt');
-  assert.equal(fresh.skills.sickle,1);
-  assert.equal(fresh.skills.bolt,0);
+  assertEmberStart(fresh,'sickle');
   await tap('#ember-board');
   await tap('#pause');
   await tap('#leave');
@@ -3276,14 +3350,13 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   await page.tap('#pause');
   await page.tap('#ember-menu-collection');
   await page.waitForSelector('#ember-vault[open] [data-relic=fang][data-unlocked=true]');
-  await page.tap('#ember-equip');
-  assert.deepEqual((await read('ember')).collection.equipped,['fang']);
+  assert.equal((await read('ember')).collection.progress.fang,6);
   await page.evaluate(()=>window.handleGameBack());
   assert.ok(await page.isVisible('#tools[open]'));
   await page.tap('#leave');
   await open('ember');
   assert.deepEqual((await read('ember')).boards[1].offer,choices);
-  assert.deepEqual((await read('ember')).boards[1].relics,[],'An ongoing run keeps its starting gear');
+  assert.deepEqual((await read('ember')).boards[1].relics,[],'An unlock does not grant an automatic bonus');
   await page.tap('#ember-choice-1');
   await page.waitForSelector('#ember-board[data-phase="run"]');
   const client=await page.context().newCDPSession(page);
@@ -3347,7 +3420,7 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
 });
 
 for(const locale of ['uk-UA','en-US']){
-  test('Relic equipment and Legion upgrades persist through rotation and resume · '+locale,async t=>{
+  test('Ember Watch keeps unlocked relics without pre-equipping them and Legion keeps upgrades · '+locale,async t=>{
     const portrait={width:320,height:568},landscape={width:568,height:320};
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
     t.after(()=>page.close());
@@ -3373,7 +3446,7 @@ for(const locale of ['uk-UA','en-US']){
     assert.ok(s.units.length && !s.passed && s.archers===28 && legionModel.canResume(s));
     await page.evaluate(([ember,legion,board])=>{
       localStorage.setItem(ember,JSON.stringify({completed:0,boards:{},
-        collection:{progress:{fang:6,spur:12,heart:1},equipped:[]}}));
+        collection:{progress:{fang:6,spur:12,heart:1},equipped:['fang','heart']}}));
       localStorage.setItem(legion,JSON.stringify({completed:0,boards:{1:board}}));
     },[key('ember'),key('skyfleet'),s]);
     await page.tap('#play-ember');
@@ -3381,21 +3454,19 @@ for(const locale of ['uk-UA','en-US']){
     const vault=page.locator('#ember-vault[open]');
     assert.equal(await vault.locator('[data-relic]').count(),16);
     assert.equal(await vault.locator('[data-unlocked=true]').count(),3);
+    assert.equal(await page.locator('#ember-equip').count(),0);
     for(const [id,viewport] of [['fang',portrait],['heart',landscape]]){
       await page.setViewportSize(viewport);
       await vault.locator('[data-relic='+id+']').tap();
       await localized(vault);
-      await page.tap('#ember-equip');
-      assert.equal(await vault.locator('[data-relic='+id+']').getAttribute('data-equipped'),'true');
+      assert.equal(await vault.locator('[aria-pressed=true]').getAttribute('data-relic'),id);
     }
-    await vault.locator('[data-relic=spur]').tap();
-    assert.ok(await page.isDisabled('#ember-equip'));
     await vault.locator('[data-relic=compass]').tap();
-    assert.ok(await page.isDisabled('#ember-equip'));
+    assert.equal(await vault.locator('[data-relic=compass]').getAttribute('data-unlocked'),'false');
     await vault.locator('[data-close]').tap();
     await page.tap('#start-mode');
     await page.tap('#ember-board');
-    assert.deepEqual((await read('ember')).boards[1].relics,['fang','heart']);
+    assertEmberStart((await read('ember')).boards[1],'bolt');
     await page.tap('#pause');
     await page.tap('#leave');
     const start=new Date('2026-04-10T12:00:00Z');
@@ -3562,11 +3633,11 @@ test('Ember Watch accepts overlapping thumbs in either order and runs from the r
   await page.clock.install({time:start});
   await page.clock.pauseAt(new Date(+start+1000));
   await page.goto(origin+'/index.html');
-  const board=emberModel.create(3,123,1);
+  const board=emberModel.create(3,51,1);
   emberModel.start(board);
-  board.relics=['shoe'];
   board.items=[{kind:'chest',x:0,y:0}];
   emberModel.step(board,0,0);
+  assert.equal(board.chestLeft,2);
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
   await page.tap('#play-ember');
   await page.tap('#start-mode');
@@ -3625,7 +3696,7 @@ test('Ember Watch resumes a free run through ten minutes and keeps its own best 
   const key='free-vibe-clickers:game:ember:v1';
   const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   const write=save=>page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify(save)),[key,save]);
-  const free=emberModel.createFree(42);
+  const free=emberModel.createFree(42,{map:'reef'});
   emberModel.start(free);
   Object.assign(free,{enemies:[],tick:10*60*60-6,points:1230});
   await write({completed:0,boards:{},preferredMode:'free',free,records:{'free-3':15},recordBest:2});
@@ -3636,6 +3707,7 @@ test('Ember Watch resumes a free run through ten minutes and keeps its own best 
   await page.tap('#pause');
   const saved=await read();
   assert.ok(saved.free.boss && !saved.free.won);
+  assert.equal(saved.free.enemies.find(e=>e.kind==='boss').form,'kraken');
   assert.equal(saved.records.endless,1230);
   assert.equal(saved.records['free-3'],15);
   assert.equal(saved.recordBest,2);
@@ -3648,6 +3720,8 @@ test('Ember Watch resumes a free run through ten minutes and keeps its own best 
   await page.tap('#confirm-replace');
   const restarted=(await read()).free;
   assert.equal(restarted.seed,42);
+  assert.equal(restarted.map,'reef');
+  assertEmberStart(restarted,'bolt');
   assert.equal(restarted.tick,0);
   assert.equal(restarted.endless,true);
   assert.equal(restarted.boss,false);
@@ -3761,7 +3835,7 @@ test('All games start record runs without configuration or builder saves',async 
     assert.deepEqual(await page.locator('#launch').getByRole('tab').allInnerTexts(),['Кампанія','Рекордна гра',id==='ember'?'Вільний забіг':'Конструктор']);
     await page.tap('#record-tab');
     assert.equal(await page.innerText('#start-mode'),'Грати');
-    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection,#ember-open-forge):visible').count(),0);
+    assert.equal(await page.locator('#launch .sheet-body :is(input,select,button):not(#ember-collection):visible').count(),0);
     if(id==='ember') assert.ok(await page.isVisible('#ember-collection'));
     assert.ok(await page.locator('#launch .mode-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
     await page.tap('#start-mode');
@@ -3781,7 +3855,10 @@ test('All games start record runs without configuration or builder saves',async 
     assert.equal(saved.free,undefined);
     assert.deepEqual(saved.boards ?? {},{});
     assert.ok(saved.recordRun.board,id);
-    if(id==='ember') assert.ok(saved.recordRun.board.endless);
+    if(id==='ember'){
+      assert.ok(saved.recordRun.board.endless);
+      assertEmberStart(saved.recordRun.board,'bolt');
+    }
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');

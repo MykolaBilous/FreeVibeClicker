@@ -2,6 +2,7 @@
 // simulation clock so a draft, pause or restored tab never advances an attack.
 const tau=Math.PI*2;
 const white='#fffceb',gold='#ffcc68',ice='#74eaff',orchid='#ed9eff',mint='#79ffcc';
+const refraction=[white,'#fe79bf',gold,'#58fcff'];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>1-(1-clamp(x))**3;
 
@@ -91,6 +92,64 @@ function stamps(){
       path('M-3 -22Q12 -65 95 -20Q35 -46 11 -22Z','#a042ff');
       path('M6 -29Q20 -48 68 -30Q34 -39 23 -28Z',white);
     }),
+    surf:stamp(46,58,(_,path)=>{
+      path('M-22 -27Q3 -20 3 -11Q19 -20 19 -8Q4 -9 9 0Q18 15 2 27Q1 17 -21 8Q-2 11 -2 0Q-4 -14 -22 -27Z',
+        '#0a86bfe3','#69ffe6',1.5);
+      path('M-11 -22Q3 -17 3 -11Q19 -20 19 -8Q4 -9 9 0Q16 13 2 27Q10 11 3 4Q-4 -6 3 -11Z','#e3fff5');
+      path('M-13 6Q0 9 -5 -8Q8 10 -13 6Z','#65f8ff');
+      path('M13 4Q20 -2 20 4Q17 10 13 4Z',white);
+    }),
+    crystal:stamp(42,46,(_,path)=>{
+      path('M0 -21L19 -4L0 21L-19 -4Z','#5541b0',white,2.3);
+      path('M0 -21L19 -4L6 -4Z','#f3a5ff');
+      path('M-19 -4L0 -21L-6 -4Z','#7cf3ff');
+      path('M-6 -4L0 -21L6 -4Z',white);
+      path('M0 21L-6 -4L6 -4Z','#5ee0ff');
+      path('M0 21L6 -4L19 -4Z','#ff76a3');
+      path('M0 21L-6 -4L-19 -4Z',orchid);
+    }),
+    chime:stamp(48,52,(_,path)=>{
+      path('M-6 -17Q0 -32 6 -17M-6 17Q0 31 6 17Z','#f28327','#ffe6aa',3);
+      path('M-21 17Q-14 10 -14 -4Q-13 -18 0 -18Q13 -18 14 -4Q14 10 21 17Z','#e38417','#ffe698',2);
+      path('M-13 6Q-10 -14 -2 -14L-5 6Z','#fff5ae');
+      path('M-19 14H19L15 10H-15Z','#fffae3');
+      path('M5 -10L6 -3L11 -1L6 0L5 6L4 0L0 -1L4 -3Z',white);
+    }),
+    wing:stamp(79,60,(_,path)=>{
+      path('M36 -2L23 1Q16 11 0 6L-28 18L-21 8L-34 11L-23 2L-37 0L-13 -7L-30 -26L-6 -20L2 -14L-3 -24L13 -9Q25 -14 28 -6Z',
+        '#111533','#c69dff',2);
+      path('M-10 1L-10 14L-19 23L-7 20L-9 27L13 15L19 0Z','#2a235b','#b6b6ff',1.5);
+      path('M-10 1L3 4L-5 16L9 6L4 17L16 6M-22 -20L-5 -14L3 -6Z','#6250ab');
+      path('M18 -7L25 -6L22 -3Z','#ffd9ff');
+    }),
+    petals:crest(8,(_,path)=>{
+      path('M14 0Q30 -38 70 -20L97 0L70 20Q30 38 14 0Z','#ae195f5e','#ff88ca',1.5);
+      path('M21 0Q56 -33 97 0Q67 -13 21 0Z','#ff547ea6');
+      path('M29 0L61 -4L89 0L61 4Z','#fff3b4a3');
+    }),
+    starfall:stamp(56,56,(_,path)=>{
+      path('M0 -26L6 -6L26 0L6 6L0 26L-6 6L-26 0L-6 -6Z','#468cff','#bdfeff',2);
+      path('M0 -24L6 -6L0 0L-24 0L-6 -6ZM0 24L-6 6L0 0L24 0L6 6Z',white);
+      path('M-13 -13L0 -5L13 -13L5 0L13 13L0 5L-13 13L-5 0Z','#c1feff');
+    }),
+    reaper:stamp(68,72,(_,path)=>{
+      path('M-29 22L11 -32M-12 8L-5 -9',null,'#5a206e',7);
+      path('M-29 22L11 -32',null,'#f5bcff',3);
+      path('M-5 -26Q38 -20 30 31Q27 -2 -15 -16Z','#9a40eb','#f4cdff',2);
+      path('M-15 -16Q27 -2 30 31Q26 -9 -5 -16Z',white);
+      path('M4 -27L12 -20L4 -13L-4 -20Z','#3b176d',gold,2);
+    }),
+    bee:stamp(32,30,(_,path)=>{
+      path('M0 4C-22 25 -4 7 0 4M0 -2C-27 -12 -8 -24 2 -4Z','#a4f8ff',white,1.3);
+      path('M-15 0L-9 -2Q0 -14 11 0Q0 14 -9 2Z','#221834',gold,1.4);
+      path('M-6 -5V5L-3 6V-6ZM-1 -6V6L3 5V-5Z','#ffbf1a');
+      path('M7 -2L10 -1L8 1Z',white);
+    }),
+    trinity:crest(3,(_,path)=>{
+      path('M-41 -71L91 0L-41 71',null,'#ffe596',1.8);
+      path('M83 0L90 -6L98 0L90 6Z',white,'#ffc950',1.6);
+      path('M-10 2Q73 5 54 -79Q84 -9 -10 2Z','#ae89ff90','#ebc1ff',1.2);
+    }),
     seal:crest(12,(c,path,i)=>{
       path('M73 -18L90 0L73 18L56 0Z',i%2?'#ffe19435':'#aa58fc55','#fff4bd',1.35);
       path('M69 0L81 -4L96 0L81 4Z',i%2?'#ffe178':'#fff');
@@ -144,6 +203,34 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       if(dx<0) ctx.scale(1,-1);
       draw('ice',head,-h,78);
       draw('fox',head,-h,68,38);
+    }else if(kind==='prism'){
+      const reach=distance*(!move ? 1 : e.color ? ease((p-.15)*2.8) : ease(p*6));
+      const tint=refraction[e.color];
+      line(0,0,reach,0,tint+'52',14*fade);
+      line(0,0,reach,0,tint,6*fade);
+      line(0,0,reach,0,white,1.6*fade);
+      if(!e.color){
+        draw('violet',reach,0,94);draw('crystal',reach,0,42,46);
+      }else if(reach) draw('star',reach,0,24*fade);
+    }else if(kind==='raven'){
+      const travel=move?ease(1.3*p+.05):1;
+      if(dx<0) ctx.scale(1,-1);
+      const u=distance*travel,v=-Math.sin(travel*Math.PI)*32;
+      line(Math.max(0,u-70),v+5,u,v,'#5425a7bd',11*fade);
+      line(Math.max(0,u-70),v+5,u,v,orchid,2*fade);
+      draw('violet',u,v,87);
+      draw('wing',u,v,70,move?41+12*Math.cos(24*p):50);
+    }else if(kind==='swarm'){
+      if(dx<0) ctx.scale(1,-1);
+      for(let i=0;i<e.count;i++){
+        const phase=tau*i/e.count;
+        const q=move?ease(1.7*p-.042*i+.06):1;
+        const orbit=phase+(move?10*p:0);
+        const u=distance*q+Math.cos(orbit)*15;
+        const v=Math.sin(orbit)*(14+42*Math.sin(Math.PI*q));
+        line(u-35*fade,v+4,u,v,'#ffdf5d96',2.5*fade);
+        draw('gold',u,v,38);draw('bee',u,v,24,23);
+      }
     }else if(kind==='chain' || e.weapon==='chain'){
       const shift=move?Math.floor(e.age/2):0;
       const steps=Math.max(4,Math.ceil(distance/19));
@@ -183,7 +270,87 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
     const t=move?p:0;
     const extent=move?ease(p*1.55+.04):1;
     const radius=r*extent;
-    if(kind==='void'){
+    if(kind==='treasure'){
+      const {tier}=e;
+      const glow=tier===3?'gold':tier===2?'violet':'green';
+      const gem=tier===3?'rich':tier===2?'rare':'gem';
+      const color=tier===3?gold:tier===2?orchid:mint;
+      const count=6+4*tier;
+      const ring=r*(.68+.12*tier)*extent;
+      draw(glow,x,y,2.4*ring);
+      disk(x,y,ring,null,color,3*fade);
+      if(move) rays(ctx,x,y,ring,count*2,21*fade,-tau/4,color,2*fade);
+      // A short fountain of jewels and light. The large stones above
+      // the player correspond to the number of cards collected.
+      for(let i=0;i<count;i++){
+        const a=i*tau/count;
+        const d=ring*(1.05+.21*Math.sin(i*4.2));
+        const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d-4*t*(1-t)*(30+i%3*15);
+        const size=6+6*extent;
+        if(i%2) draw('star',u,v,size,size*1.6);
+        else draw(gem,u,v,size*.76,size);
+      }
+      for(let i=0;i<tier;i++){
+        const offset=i-(tier-1)/2;
+        const u=x+29*offset*extent,v=y-(82-10*offset**2)*extent;
+        draw(glow,u,v,72);
+        draw(gem,u,v,22,27);
+        draw('star',u-4,v-7,14*fade);
+      }
+    }else if(kind==='tide' || kind==='scythe'){
+      const wave=kind==='tide',a=e.angle-e.half,b=e.angle+e.half;
+      const reach=r*(!move ? 1 : wave ? ease(p*1.12+.025) : .8+.2*extent);
+      const head=move && !wave?a+(b-a)*clamp(p*1.6+.04):b;
+      ctx.beginPath();ctx.arc(x,y,reach,a,head);
+      ctx.arc(x,y,reach*(wave ? .69 : .82),head,a,true);
+      ctx.fillStyle=wave?'#27c2f031':'#aa4cf131';ctx.fill();
+      ctx.beginPath();ctx.arc(x,y,reach,a,head);
+      ctx.strokeStyle=wave?'#008dcca1':'#9942f39e';ctx.lineWidth=25*fade;ctx.stroke();
+      ctx.strokeStyle=wave?mint:orchid;ctx.lineWidth=8*fade;ctx.stroke();
+      ctx.strokeStyle=white;ctx.lineWidth=2*fade;ctx.stroke();
+      ctx.save();ctx.translate(x,y);
+      if(wave){
+        ctx.rotate(a);
+        for(let i=0;i<=8;i++){
+          const size=Math.min(60,reach*.37);
+          draw('surf',reach+Math.sin(t*13+2*i)*6,0,size*.8,size);
+          if(i%2) draw('star',reach*.72,0,13*fade);
+          ctx.rotate(e.half/4);
+        }
+      }else{
+        ctx.rotate(head);
+        draw('violet',reach,0,105);
+        draw('reaper',reach-10,0,61,65);
+        draw('star',reach+10,5,29);
+      }
+      ctx.restore();
+    }else if(kind==='lotus'){
+      ctx.save();ctx.translate(x,y);ctx.rotate(t*.74);
+      draw('petals',0,0,radius*2);
+      ctx.rotate(tau/16-1.8*t);draw('petals',0,0,2*extent*e.inner);
+      ctx.restore();
+      disk(x,y,e.inner*extent,null,'#ffc2db',2.1);
+    }else if(kind==='bell'){
+      for(let i=0;i<3;i++) disk(x,y,radius*(1-i*.15),null,i===0?white:gold,(4-i)*fade);
+      ctx.save();ctx.translate(x,y-66);ctx.rotate(move?Math.sin(t*16)*.4:0);
+      draw('gold',0,0,93);draw('chime',0,0,40,44);
+      ctx.restore();
+    }else if(kind==='comet'){
+      const flight=move?1-ease(p*2.7-e.index*.09):0;
+      const u=x+54*flight,v=y-113*flight;
+      line(u+29*fade,v-61*fade,u,v,'#67abff9c',12*fade);
+      line(u+46*fade,v-97*fade,u,v,'#ddffff',2.4*fade);
+      draw('ice',u,v,110);
+      draw('starfall',u,v,55*fade);
+      if(flight<.1) rays(ctx,x,y,12+radius*extent,8,14*fade,t,ice,2);
+    }else if(kind==='focus' || kind==='confluence'){
+      const triple=kind==='confluence';
+      const length=triple?radius:r*(1.45-.8*extent);
+      ctx.save();ctx.translate(x,y);ctx.rotate(t*1.8);
+      draw(triple?'trinity':'seal',0,0,2*length);ctx.restore();
+      disk(x,y,length,null,gold,3*fade);
+      if(move) rays(ctx,x,y,length*1.02,triple?18:8,18*fade,t,white,2.3*fade);
+    }else if(kind==='void'){
       const size=r*(1-.45*t*t);
       draw('violet',x,y,size*2.2);
       disk(x,y,size*.43,'#160a39ed',orchid,2);
@@ -245,18 +412,33 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
         if(meteor || danger) rays(ctx,x,y,radius*.6,10,radius*.33,-t*.55,white,2*fade);
       }
     }
-    if(e.fusion) disk(x,y,radius*1.03,null,orchid,2.5*fade);
+    if(e.fusion && kind!=='tide' && kind!=='scythe') disk(x,y,radius*1.03,null,orchid,2.5*fade);
   }
+  const attack=e=>e.weapon || e.tx!=null || e.kind==='nova' || e.kind==='meteor' || e.kind==='frost';
   function spells(ctx,events,end,visible){
     const move=!reduced.matches;
-    for(const e of events){
+    // A late build can trigger dozens of casts on the same tick. Reserve
+    // separate budgets for large sigils, projectiles and impact flashes.
+    // Hero cues, telegraphed hazards and treasure never spend this budget.
+    let weight=0,large=0,small=0,beams=0,impacts=0;
+    if(events.length>3) for(const e of events){
+      if(attack(e)) weight+=e.r>95?4:1;
+    }
+    const opacity=Math.min(1,12/Math.max(1,weight));
+    // Give the freshest casts priority over effects about to fade out.
+    for(let i=events.length-1;i>=0;i--){
+      const e=events[i];
       if(e.tx!=null){
         if(!visible((e.x+e.tx)/2,(e.y+e.ty)/2,Math.max(Math.abs(e.tx-e.x),Math.abs(e.ty-e.y))/2+65)) continue;
       }else if(!visible(e.x,e.y,Math.max(80,(e.r??0)*1.3))) continue;
       const p=clamp(e.age/e.life+end),fade=1-p;
       if(!fade) continue;
-      ctx.globalAlpha=fade;
+      if(attack(e)){
+        if(e.tx!=null ? ++beams>12 : e.r>95 ? ++large>4 : ++small>6) continue;
+        ctx.globalAlpha=fade*Math.max(e.r>95 ? .3 : .52,opacity);
+      }else ctx.globalAlpha=fade;
       if(e.kind==='hit'||e.kind==='xp'||e.kind==='hurt'){
+        if(e.kind!=='hurt' && ++impacts>20) continue;
         const color=e.kind==='xp'?'#88ecff':e.kind==='hurt'?'#ff6173':e.fatal?'#ffa34a':white;
         if(e.fatal && p<.45){
           draw('gold',e.x,e.y,72*fade);draw('star',e.x,e.y,38*fade);
@@ -269,16 +451,22 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
   }
   // Paint legible numbers above the actors, with a hard budget on densely
   // overlapping casts. Player damage is always visible.
+  const labelX=new Float32Array(14),labelY=new Float32Array(14);
   function labels(ctx,events,end,visible){
     const move=!reduced.matches;
     let shown=0;
-    for(let i=events.length-1;i>=0;i--){
+    labels:for(let i=events.length-1;i>=0;i--){
       const e=events[i];
       if(!e.value || !visible(e.x,e.y,68)) continue;
       const p=clamp(e.age/e.life+end),hurt=e.kind==='hurt';
-      if(!hurt && ++shown>14) continue;
+      const y=e.y-18-(move?p*34:0);
+      if(!hurt){
+        if(shown>=labelX.length) continue;
+        for(let j=0;j<shown;j++) if(Math.abs(e.x-labelX[j])<32 && Math.abs(y-labelY[j])<17) continue labels;
+        labelX[shown]=e.x;labelY[shown++]=y;
+      }
       ctx.globalAlpha=1-p*p;
-      text((hurt?'−':'')+e.value,e.x,e.y-18-(move?p*34:0),hurt?22:16,hurt?'#ff6173':e.fatal?gold:white);
+      text((hurt?'−':'')+e.value,e.x,y,hurt?22:16,hurt?'#ff6173':e.fatal?gold:white);
     }
     ctx.globalAlpha=1;
   }
