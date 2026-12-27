@@ -2964,6 +2964,46 @@ function assertEmberStart(board,weapon){
   assert.ok(board.items.every(item=>item.kind!=='skill'));
 }
 
+test('Ember Watch shows blood only on kills and keeps a still mark with reduced motion',async t=>{
+  const page=await browser.newPage({viewport:{width:360,height:680},isMobile:true});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  // One nova hits two slugs. Only the weaker one dies.
+  const board=emberModel.create(3,321,1),events=[];
+  emberModel.start(board);
+  board.enemies=[1,60].map((hp,i)=>({...board.enemies[0],id:i+1,x:i?-91:91,y:0,hp,max:60}));
+  board.skills.nova=1;
+  board.bolt=20;
+  emberModel.step(board,0,0,events);
+  const hits=events.filter(e=>e.kind==='hit');
+  assert.equal(board.kills,1);
+  assert.equal(hits.length,2);
+  const result=await page.evaluate(async hits=>{
+    const {effectsPainter,effectLife}=await import('./games/ember/effects.js');
+    const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    const cache={},reduced={matches:false},marks=new Set();
+    function draw(key,x,y,w,h=w){
+      if(key!=='blood' && key!=='droplet') return;
+      ctx.drawImage(cache[key],x-w/2,y-h/2,w,h);
+      marks.add(key);
+    }
+    const painter=effectsPainter(cache,draw,null,null,null,reduced);
+    function sample(fatal,progress=.25){
+      const hit=hits.find(e=>e.fatal===fatal),life=effectLife(hit);
+      ctx.clearRect(0,0,128,128);
+      marks.clear();
+      painter.spells(ctx,[{...hit,x:64,y:64,age:life*progress,life}],0,()=>true);
+      const pixels=ctx.getImageData(0,0,128,128).data;
+      if(marks.size && !pixels.some((v,i)=>i%4===3 && v>0)) throw Error('Invisible kill mark');
+      return [...marks].sort();
+    }
+    const normal=sample(false),kill=sample(true),expired=sample(true,1);
+    reduced.matches=true;
+    return {normal,kill,expired,still:sample(true),survived:sample(false)};
+  },hits);
+  assert.deepEqual(result,{normal:[],kill:['blood','droplet'],expired:[],still:['blood'],survived:[]});
+});
+
 for (const locale of ['uk-UA','en-US']) {
   test('Ember Watch, Last Legion, Nectar and Jigsaw show illustrated controls in both orientations · '+locale,async t=>{
     const portrait={width:320,height:568}, landscape={width:568,height:320};

@@ -8,6 +8,7 @@ import {ember,label} from './catalog.js';
 import {controls,choices,dashButton,fusionText} from './markup.js';
 import {recipes} from './powers.js';
 import {painter} from './art.js';
+import {effectLife,limitEffects} from './effects.js';
 import * as model from './model.js';
 
 const ready=label('Веди пальцем, щоб почати рух','Drag to move and start hunting');
@@ -50,6 +51,11 @@ function view(options){
   const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
   const inputX=()=>stick ? stick.dx : axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
   const inputY=()=>stick ? stick.dy : axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
+  function showEffect(e){
+    e.age=0;
+    e.life=effectLife(e);
+    effects.push(e);
+  }
   function track(){
     const earned=model.achievements(s,campaign.collection);
     if(!earned.length) return false;
@@ -135,7 +141,7 @@ function view(options){
       if(e.kind==='shot'){attack??='shot';continue;}
       attack=spells[e.kind] ?? attack;
       notice=notices[e.kind] ?? notice;
-      // Keep lethal hits visual only. The gem pickup already confirms the kill.
+      // The splash confirms a kill without stacking impact sounds.
       if(e.kind==='hit' && !e.fatal) impact??='hit';
       if(e.kind==='xp') impact='xp';
       if(e.kind==='warden'){toast=warden;until=s.tick+115;continue;}
@@ -148,24 +154,9 @@ function view(options){
       if(e.kind==='rebirth'){toast=reborn;until=s.tick+110;}
       if(e.kind==='phase'){toast=t(fury,{name:t(bossNames[e.form??'demon']),n:e.phase});until=s.tick+65;}
       if(reduced.matches && e.kind==='xp') continue;
-      e.age=0;
-      e.life=e.kind==='chain'||e.kind==='frostRay'||e.kind==='lance'?11:e.kind==='xp'?9:23;
-      effects.push(e);
+      showEffect(e);
     }
-    if(effects.length>100){
-      // Bound dense volleys in one pass. Preserve reward bursts and boss
-      // cues over damage numbers, then admit only the newest regular effects.
-      let ordinary=0,count=0;
-      for(let i=effects.length-1;i>=0;i--){
-        const e=effects[i];
-        if(e.kind==='hit' || e.kind==='xp') continue;
-        const cue=e.kind==='treasure' || e.kind==='fusion' || e.kind==='phase' || e.kind==='victory';
-        if(!cue && ++ordinary>92) continue;
-        effects[effects.length-1-count++]=e;
-        if(count===100) break;
-      }
-      effects.splice(0,effects.length-count);
-    }
+    limitEffects(effects);
     const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
     if(s.won || model.lost(s) || s.offer.length || earned) return change(s.offer.length || earned?'match':undefined);
     if(s.hits!==hits || s.guard>guard && s.guard>10) return change('arrowBump',s.hits!==hits?'arrowBump':'ward');
@@ -185,8 +176,9 @@ function view(options){
     const id=s.offer[index],tier=s.chestSize;
     if(!model.choose(s,id,!inputX() && !inputY())) return;
     const fusion=recipes.has(id);
-    if(fusion || !tier) effects.push({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66,age:0,life:fusion?43:25});
-    if(tier && !s.offer.length) effects.push({kind:'treasure',tier,x:s.x,y:s.y,r:110,age:0,life:42});
+    if(fusion || !tier) showEffect({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66});
+    if(tier && !s.offer.length) showEffect({kind:'treasure',tier,x:s.x,y:s.y,r:110});
+    limitEffects(effects);
     if(!s.offer.length && (inputX() || inputY())){
       // Move on the first frame after the last card. Credit that step
       // against the next frame so the clock still runs at 60 ticks/s.

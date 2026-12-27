@@ -4,7 +4,43 @@ const tau=Math.PI*2;
 const white='#fffceb',gold='#ffcc68',ice='#74eaff',orchid='#ed9eff',mint='#79ffcc';
 const refraction=[white,'#fe79bf',gold,'#58fcff'];
 const clamp=x=>Math.max(0,Math.min(1,x));
-const ease=x=>1-(1-clamp(x))**3;
+const ease=x=>1-(1-clamp(x))**2;
+
+// Visual lifetimes in 60 Hz ticks. The simulation resolves damage and
+// cooldowns independently, even while a previous cast is fading.
+const lifetimes={
+  xp:27,hit:39,hurt:54,chain:42,frostRay:48,lance:45,fan:42,
+  nova:54,frost:60,meteor:66,quake:66,prism:60,scythe:60,swarm:60,
+  comet:72,spirit:78,raven:78,tide:78,vine:84,sun:84,bell:90,lotus:96,void:96,
+  fusion:108,treasure:96,upgrade:60,rebirth:90,victory:90
+};
+const lethal=e=>e.kind==='hit' && e.fatal;
+export function effectLife(e){
+  return lethal(e)?72:lifetimes[e.kind]??48;
+}
+
+// Keep the newest effects in each group, in their original paint order.
+// A mass kill or a shrine pulling in gems must not crowd out the other cues.
+const effectLimit=100,deathLimit=24,impactLimit=12;
+const ordinaryLimit=effectLimit-deathLimit-impactLimit-8; // Reserve eight slots for priority cues.
+export function limitEffects(effects){
+  if(effects.length<=effectLimit) return;
+  let deaths=0,impacts=0,ordinary=0,start=effects.length;
+  for(let i=effects.length-1;i>=0;i--){
+    const e=effects[i];
+    if(lethal(e)){
+      if(++deaths>deathLimit) continue;
+    }else if(e.kind==='hit' || e.kind==='xp'){
+      if(++impacts>impactLimit) continue;
+    }else{
+      const cue=e.kind==='treasure' || e.kind==='fusion' || e.kind==='phase' || e.kind==='victory' || e.kind==='hurt';
+      if(!cue && ++ordinary>ordinaryLimit) continue;
+    }
+    effects[--start]=e;
+    if(effects.length-start===effectLimit) break;
+  }
+  effects.splice(0,start);
+}
 
 function stamp(w,h,paint){
   const sheet=document.createElement('canvas');
@@ -33,6 +69,17 @@ function crest(count,paint){
 
 function stamps(){
   return {
+    blood:stamp(50,20,(_,path)=>{
+      path('M-18 2Q-17 -1 -10 0L-20 -6L-6 -3Q-3 -7 3 -4L11 -9L8 -3L21 -5L13 0Q19 5 8 5L11 8L2 6Q-5 9 -10 5L-17 7L-13 4Z',
+        '#ab1031','#470d23',1.6);
+      path('M-13 1Q-8 1 -4 -3Q0 -5 5 -2L12 -3L7 0Q12 4 3 3Q-5 6 -13 1','#ed1939');
+      path('M-7 0Q-3 -4 2 -2L-4 0ZM6 1L9 2L5 2Z','#ff8773');
+      path('M-23 1a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M18 4a2.6 2.2 0 1 0 5.2 0a2.6 2.2 0 1 0 -5.2 0','#e82039','#530b24');
+    }),
+    droplet:stamp(12,14,(_,path)=>{
+      path('M0 -6C1 -4 5 -2 5 1A5 5 0 1 1 -5 1Q-5 -2 0 -6Z','#e91235','#5a0924',1.5);
+      path('M-3 2Q-4 -1 0 -3L-1 1Z','#ffad91');
+    }),
     star:stamp(24,24,(_,path)=>{
       path('M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12','#fffbd3');
     }),
@@ -173,7 +220,7 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
   function beam(ctx,e,p,fade,move){
     const {x,y,kind}=e,dx=e.tx-x,dy=e.ty-y,distance=Math.hypot(dx,dy);
     if(!distance) return;
-    const front=move?ease(p*2.4+.05):1;
+    const front=move?ease(p*1.95+.05):1;
     const span=distance*front;
     ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));
     if(kind==='fan'){
@@ -195,16 +242,17 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
         disk(tx,ty,size,'#733634',gold,1.1);
       }
     }else if(kind==='spirit'){
-      const head=distance*(move?ease(1.2*p):1);
-      // The streak traces the actual leap; the fox bounds over it.
-      const h=move?Math.sin(Math.PI*head/distance)*Math.min(22,distance*.19):0;
+      // Hit early, then let the spirit carry through the target as it fades.
+      const leap=move?ease(2.15*p+.12):1;
+      const head=distance*leap+(move?36*clamp((p-.41)/.59):0);
+      const h=move?Math.sin(Math.PI*leap)*Math.min(22,distance*.19):0;
       line(0,0,head,0,'#67aaff75',8*fade);
       line(0,0,head,0,'#eaffff',2*fade);
       if(dx<0) ctx.scale(1,-1);
       draw('ice',head,-h,78);
       draw('fox',head,-h,68,38);
     }else if(kind==='prism'){
-      const reach=distance*(!move ? 1 : e.color ? ease((p-.15)*2.8) : ease(p*6));
+      const reach=distance*(!move ? 1 : e.color ? ease((p-.23)*2.2) : ease(p*4));
       const tint=refraction[e.color];
       line(0,0,reach,0,tint+'52',14*fade);
       line(0,0,reach,0,tint,6*fade);
@@ -213,9 +261,10 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
         draw('violet',reach,0,94);draw('crystal',reach,0,42,46);
       }else if(reach) draw('star',reach,0,24*fade);
     }else if(kind==='raven'){
-      const travel=move?ease(1.3*p+.05):1;
+      const travel=move?ease(2.15*p+.12):1;
+      const lift=move?clamp((p-.41)/.59):0;
       if(dx<0) ctx.scale(1,-1);
-      const u=distance*travel,v=-Math.sin(travel*Math.PI)*32;
+      const u=distance*travel+lift*32,v=-Math.sin(travel*Math.PI)*32-lift*lift*52;
       line(Math.max(0,u-70),v+5,u,v,'#5425a7bd',11*fade);
       line(Math.max(0,u-70),v+5,u,v,orchid,2*fade);
       draw('violet',u,v,87);
@@ -232,7 +281,7 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
         draw('gold',u,v,38);draw('bee',u,v,24,23);
       }
     }else if(kind==='chain' || e.weapon==='chain'){
-      const shift=move?Math.floor(e.age/2):0;
+      const shift=move?Math.floor(e.age/6):0;
       const steps=Math.max(4,Math.ceil(distance/19));
       ctx.beginPath();ctx.moveTo(0,0);
       for(let i=1;i<steps;i++){
@@ -336,7 +385,7 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       draw('gold',0,0,93);draw('chime',0,0,40,44);
       ctx.restore();
     }else if(kind==='comet'){
-      const flight=move?1-ease(p*2.7-e.index*.09):0;
+      const flight=move?1-clamp(p*3.8-e.index*.055)**1.25:0;
       const u=x+54*flight,v=y-113*flight;
       line(u+29*fade,v-61*fade,u,v,'#67abff9c',12*fade);
       line(u+46*fade,v-97*fade,u,v,'#ddffff',2.4*fade);
@@ -407,6 +456,27 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
     }
     if(e.fusion && kind!=='tide' && kind!=='scythe') disk(x,y,radius*1.03,null,orchid,2.5*fade);
   }
+  // Landing offsets, arc heights and sizes. All five drops share the
+  // hit's clock, with no particle objects or random rolls per frame.
+  const drops=[[-15,25,9],[6,30,6],[18,21,8],[-24,14,7],[25,11,6]];
+  const deaths=[];
+  function splash(e,p,move){
+    const seed=Math.abs(Math.floor(e.x*7+e.y*13));
+    const scale=.8+.05*(seed%5);
+    const spread=scale*(move?.5+.5*ease(p*2):1);
+    draw('blood',e.x,e.y+14,44*spread,17*spread);
+    if(!move || p>=.6) return;
+    const flip=seed%2 ? -1 : 1;
+    const count=deaths.length>8?3:drops.length;
+    for(let i=0;i<count;i++){
+      const [dx,height,size]=drops[i];
+      const t=p/(scale*(.3+height*.01));
+      if(t>=1) continue;
+      const x=e.x+flip*dx*scale*(.36+.64*t),y=e.y-4+18*t-4*t*(1-t)*height*scale;
+      const d=size*clamp((1-t)*6);
+      draw('droplet',x,y,d,d*(1+Math.abs(t-.5)));
+    }
+  }
   const attack=e=>e.weapon || e.tx!=null || e.kind==='nova' || e.kind==='meteor' || e.kind==='frost';
   function spells(ctx,events,end,visible){
     const move=!reduced.matches;
@@ -421,10 +491,14 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
     // Give the freshest casts priority over effects about to fade out.
     for(let i=events.length-1;i>=0;i--){
       const e=events[i];
+      if(lethal(e)){
+        if(deaths.length<deathLimit && visible(e.x,e.y,36)) deaths.push(e);
+        continue;
+      }
       if(e.tx!=null){
         if(!visible((e.x+e.tx)/2,(e.y+e.ty)/2,Math.max(Math.abs(e.tx-e.x),Math.abs(e.ty-e.y))/2+65)) continue;
       }else if(!visible(e.x,e.y,Math.max(80,(e.r??0)*1.3))) continue;
-      const p=clamp(e.age/e.life+end),fade=1-p;
+      const p=clamp(e.age/e.life+end),fade=1-p*p;
       if(!fade) continue;
       if(attack(e)){
         if(e.tx!=null ? ++beams>13 : e.r>95 ? ++large>4 : ++small>6) continue;
@@ -432,14 +506,19 @@ export function effectsPainter(cache,draw,line,disk,text,reduced){
       }else ctx.globalAlpha=fade;
       if(e.kind==='hit'||e.kind==='xp'||e.kind==='hurt'){
         if(e.kind!=='hurt' && ++impacts>20) continue;
-        const color=e.kind==='xp'?'#88ecff':e.kind==='hurt'?'#ff6173':e.fatal?'#ffa34a':white;
-        if(e.fatal && p<.45){
-          draw('gold',e.x,e.y,72*fade);draw('star',e.x,e.y,38*fade);
-        }
-        if(move && (events.length<42 || e.fatal)) rays(ctx,e.x,e.y,6+20*p,e.fatal?8:4,12*fade,e.x,color,2.3*fade);
+        const color=e.kind==='xp'?'#88ecff':e.kind==='hurt'?'#ff6173':white;
+        if(move && (events.length<42 || e.kind==='hurt')) rays(ctx,e.x,e.y,6+20*p,4,12*fade,e.x,color,2.3*fade);
       }else if(e.tx!=null) beam(ctx,e,p,fade,move);
       else if(e.r) area(ctx,e,p,fade,move);
     }
+    // Above the killing spell, below warnings, the player and damage labels.
+    for(let i=deaths.length-1;i>=0;i--){
+      const e=deaths[i],p=clamp(e.age/e.life+end);
+      if(p===1) continue;
+      ctx.globalAlpha=1-p*p;
+      splash(e,p,move);
+    }
+    deaths.length=0;
     ctx.globalAlpha=1;
   }
   // Paint legible numbers above the actors, with a hard budget on densely

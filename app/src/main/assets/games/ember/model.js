@@ -13,6 +13,7 @@ export const generator=2;
 export const baseSeed=407733;
 export const range=sizeRange([3,4,5,6,7,8,9,10],8);
 export const dashTime=12;
+export const hitGlowTime=24;
 export const dashRecharge=5*60;
 const dashSpeed=9;
 const draftPause=2*60;
@@ -278,7 +279,7 @@ function strike(s,e,base,events){
     }
   }
   e.hp-=damage;
-  e.hit=6;
+  e.hit=hitGlowTime;
   if(e.hp>0 && !boss && !e.rush){
     terrain(s).move(e,(e.x-s.x)*.025,(e.y-s.y)*.025,radius[e.kind]);
   }

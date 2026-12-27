@@ -5,7 +5,7 @@ import {effectsPainter} from './effects.js';
 import {terrain as terrainFor} from './terrain.js';
 import {isRanged} from './horde.js';
 import {maxRank,passives,recipes,weapons} from './powers.js';
-import {blades,blazeTime,bossPhase,dashTime,edge,experience,relicIds,scenery,waveTime} from './model.js';
+import {blades,blazeTime,bossPhase,dashTime,edge,experience,hitGlowTime,relicIds,scenery,waveTime} from './model.js';
 import {language} from '../../shared/locale.js';
 
 const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128,
@@ -187,7 +187,7 @@ export function painter(canvas,redraw,reduced){
       const {x,y,kind}=e,size=e.elite?87:sizes[kind];
       if(!visible(x,y,size*.68)) continue;
       const rooted=e.rooted>s.tick;
-      const cycle=reduced.matches || rooted?0:s.tick+e.id*7;
+      const cycle=reduced.matches || rooted?0:s.tick*.8+e.id*7;
       const t=Math.sin(cycle*(kind==='boss'?.072:kind==='spider'?.36:.18));
       const windup=e.rush>22;
       const lift=windup?-4:kind==='bat'?9-t*5:kind==='bone'?0:
@@ -230,7 +230,11 @@ export function painter(canvas,redraw,reduced){
       if(e.burning>s.tick) drawImage('flame',x-size*.26,y+size*.12,16,22);
       if(e.exposed>s.tick) disk(x,y,12,null,'#edacff',2);
       if(e.venom>=s.tick) disk(x+size*.31,y+size*.24,3.5,'#adff4a','#325122');
-      if(e.hit) drawImage('gold',x,y,size*(.5+e.hit*.08));
+      if(e.hit){
+        ctx.globalAlpha=e.hit/hitGlowTime;
+        drawImage('gold',x,y,size);
+        ctx.globalAlpha=1;
+      }
       if(e.elite){
         meter(x-25,y-42,50,6,e.hp/e.max,amber);
         ctx.beginPath();ctx.moveTo(x-9,y-45);ctx.lineTo(x-13,y-58);ctx.lineTo(x-5,y-53);
@@ -252,8 +256,8 @@ export function painter(canvas,redraw,reduced){
   function hero(s,ending){
     const {x,y}=s;
     const sprite=s.hero==='hunter'?'actor':s.hero;
-    const f=s.running && !reduced.matches ? Math.floor(s.tick/6)%4 : 1;
-    const idle=s.running||reduced.matches?0:Math.sin(s.tick*.082);
+    const f=s.running && !reduced.matches ? Math.floor(s.tick/7)%4 : 1;
+    const idle=s.running||reduced.matches?0:Math.sin(s.tick*.065);
     const glow=aura[s.hero];
     if(s.dashTicks){
       const d=(dashTime-s.dashTicks)*9;
