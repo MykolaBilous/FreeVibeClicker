@@ -3,7 +3,7 @@ import {drawFrame,sprites,skillKey} from './sprites.js';
 import {landscape} from './landscape.js';
 import {effectsPainter} from './effects.js';
 import {terrain as terrainFor} from './terrain.js';
-import {flightRadius,isRanged} from './horde.js';
+import {isRanged} from './horde.js';
 import {maxRank,meteorRange,passives,recipes,weapons} from './powers.js';
 import {blades,blazeTime,bossPhase,bossTime,dashTime,edge,experience,hitGlowTime,nearest,relicIds,scenery} from './model.js';
 import {language} from '../../shared/locale.js';
@@ -19,6 +19,7 @@ const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58'
 const aura={hunter:'gold',dancer:'green',monk:'gold',storm:'violet',smith:'red',queen:'ice'};
 const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:'violet',dunes:'gold',reef:'ice'};
 const wrap=(x,n)=>x-n*Math.floor(x/n);
+
 export function painter(canvas,redraw,reduced){
   const {cache,fusionIcon,dispose}=sprites(redraw);
   const effects=effectsPainter(drawImage,frame,text,reduced);
@@ -164,54 +165,9 @@ export function painter(canvas,redraw,reduced){
       if(twinkle>0 && twinkle<14) frame('impacts',0,0,g.x-r*.2,g.y-r*.18,r*Math.sin(twinkle*tau/28));
     }
   }
-  function flight(bat,tick){
-    const speed=Math.hypot(bat.dx,bat.dy);
-    if(!speed) return;
-    const u=bat.dx/speed,v=bat.dy/speed,r=flightRadius;
-    // Project the viewport onto the flight path. An offscreen bat must
-    // still warn the player, but the path behind a passing bat is safe.
-    const x=cx-bat.x,y=cy-bat.y,center=x*u+y*v;
-    const half=(w*Math.abs(u)+h*Math.abs(v))/(2*unit);
-    const start=Math.max(0,center-half-44),end=Math.min(bat.life*speed,center+half+44);
-    if(start<end && Math.abs(y*u-x*v)<(h*Math.abs(u)+w*Math.abs(v))/(2*unit)+r){
-      const charge=bat.delay>0?1-bat.delay/bat.windup:1;
-      ctx.save();
-      ctx.transform(u,v,-v,u,bat.x,bat.y);
-      ctx.fillStyle='#530b3478';ctx.fillRect(start,-r,end-start,r*2);
-      // The edges stay on the hit boundary. Fill inwards as launch nears.
-      const band=r*charge;
-      ctx.fillStyle='#ff214a52';
-      ctx.fillRect(start,-r,end-start,band);ctx.fillRect(start,r-band,end-start,band);
-      ctx.fillStyle='#ff7788d9';
-      ctx.fillRect(start,-r,end-start,2);ctx.fillRect(start,r-2,end-start,2);
-      // Anchor marks to the destination so they never race with the bat.
-      const offset=bat.life*speed+(reduced.matches?0:tick*2);
-      const first=Math.max(56,start);
-      ctx.beginPath();
-      for(let i=first+wrap(offset-first,112);i<end-6;i+=112){
-        frame('trails',0,loop(tick),i-29,0,86,31);
-        ctx.moveTo(i-20,-13);ctx.quadraticCurveTo(i-4,-9,i+6,0);
-        ctx.quadraticCurveTo(i-4,9,i-20,13);ctx.lineTo(i-9,0);ctx.closePath();
-      }
-      ctx.fillStyle='#ffdecfdf';ctx.fill();
-      ctx.restore();
-    }
-    if(bat.delay>0 || !visible(bat.x,bat.y,116)) return;
-    ctx.save();ctx.translate(bat.x,bat.y);
-    if(!reduced.matches){
-      ctx.save();ctx.transform(u,v,-v,u,0,0);
-      frame('trails',0,loop(tick,3),-51,0,142,65);
-      frame('currents',3,loop(tick),9,0,66);
-      ctx.restore();
-      ctx.rotate(Math.sign(u)*v*.4);
-    }
-    drawImage('red',0,0,84);
-    drawImage(u<0?'foe0L':'foe0',0,0,58,reduced.matches?52:49+9*Math.cos(tick*.4));
-    ctx.restore();
-  }
   function warnings(s){
     for(const e of s.enemies){
-      if(e.rush<=22 || !visible(e.x,e.y,225)) continue;
+      if(!(e.rush>22) || !visible(e.x,e.y,225)) continue;
       const boss=e.kind==='boss' || e.kind==='boar' || e.kind==='toad';
       const x=e.x+e.dx*22,y=e.y+e.dy*22;
       const progress=1-(e.rush-22)/(boss?43:27);
@@ -221,8 +177,7 @@ export function painter(canvas,redraw,reduced){
       for(const sign of [-1,1]) line(x,y,x-e.dx*2+sign*e.dy,y-e.dy*2-sign*e.dx,'#ffd8af',2.4);
     }
     for(const h of s.hazards){
-      if(h.kind==='flight'){flight(h,s.tick);continue;}
-      if(h.delay>0 && visible(h.x,h.y,110)){
+      if(h.kind==='orb' && h.delay>0 && visible(h.x,h.y,110)){
         const length=46-h.delay*.5;
         line(h.x,h.y,h.x+h.dx*length,h.y+h.dy*length,'#ff425e94',3);
         frame('impacts',3,0,h.x+h.dx*length,h.y+h.dy*length,20);
@@ -238,7 +193,7 @@ export function painter(canvas,redraw,reduced){
   }
   function enemies(s){
     for(const e of s.enemies){
-      const {x,y,kind}=e,size=e.elite?87:sizes[kind];
+      const {x,y,kind}=e,size=e.flight?58:e.elite?87:sizes[kind];
       if(!visible(x,y,size*.68)) continue;
       const rooted=e.rooted>s.tick;
       const cycle=reduced.matches || rooted?0:s.tick*.8+e.id*7;
@@ -277,7 +232,12 @@ export function painter(canvas,redraw,reduced){
         frame('currents',3,Math.floor((22-e.rush)/6),size*.2,0,size*1.4);
         ctx.restore();
       }
-      drawImage(index+(e.face<0?'L':''),x,y+dy,kind==='slug'?size*(1-t*.06):size,height);
+      if(e.flight && cache.batSheet){
+        const pose=reduced.matches?0:Math.floor((s.tick+e.id*5)/2)%8;
+        const left=e.face<0;
+        if(!s.frost && !(e.chilled>s.tick)) drawImage('red',x,y,72,54);
+        ctx.drawImage(cache.batSheet,(left?7-pose:pose)*128,left?128:0,128,128,x-34,y-34,68,68);
+      }else drawImage(index+(e.face<0?'L':''),x,y+dy,kind==='slug'?size*(1-t*.06):size,height);
       if(!e.rush && e.cast>0 && e.cast<23 && (isRanged(kind)||kind==='boss')){
         const ready=1-e.cast/23;
         const tx=x+e.face*size*.28,ty=y+dy-size*.1;

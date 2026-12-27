@@ -17,7 +17,6 @@ export function bossTime(s){
 // Leave any fractional-wave ticks on the last wave so the timer is exact.
 export const period=s=>s.endless ? 30*60 : Math.floor(bossTime(s)/s.size);
 export const wave=s=>Math.min(s.endless?Infinity:s.size,1+Math.floor(s.tick/period(s)));
-export const flightRadius=22;
 export const enemyLimit=132;
 export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91,
   sprig:.73,idol:.47,wisp:.94,imp:.86,toad:.59,shade:.88,scarab:1.09,crab:.66};
@@ -69,7 +68,7 @@ function place(s,e,angle,r){
   }
   e.face=e.x>s.x ? -1 : 1;
 }
-function spawn(s,kind,angle,r){
+function enemy(s,kind,cast){
   const minutes=s.tick/3600;
   // Time opens new threats, while hero growth only nudges their durability.
   // A faster build should still clear a pack faster.
@@ -77,7 +76,10 @@ function spawn(s,kind,angle,r){
   const scale=1+growth+.018*Math.min(32,s.level-1)+s.difficulty*Math.min(.6,minutes*.39);
   const hp=kind==='boss' ? Math.round(s.endless ? 16500*(1+.65*(s.tick/bossInterval-1)) :
     (485+38*s.size**2)*(1+.28*s.difficulty)) : Math.ceil(health[kind]*scale);
-  const e={id:++s.serial,kind,hp,max:hp,hit:0,cut:0,cast:35+Math.floor(random(s)*70),rush:0,dx:0,dy:0};
+  return {id:++s.serial,kind,hp,max:hp,hit:0,cut:0,cast,rush:0,dx:0,dy:0};
+}
+function spawn(s,kind,angle,r){
+  const e=enemy(s,kind,35+Math.floor(random(s)*70));
   place(s,e,angle,r);
   s.enemies.push(e);
   return e;
@@ -97,11 +99,12 @@ function reserve(s){
   let far=-1,d=-1;
   for(let i=0;i<s.enemies.length;i++){
     const e=s.enemies[i];
-    if(e.kind==='boss' || e.loot || e.elite) continue;
+    if(e.kind==='boss' || e.loot || e.elite || e.flight) continue;
     const distance=distance2(e,s);
     if(distance>d){far=i;d=distance;}
   }
   if(far<0) return false;
+  cancelCast(s,s.enemies[far]);
   s.enemies.splice(far,1);
   return true;
 }
@@ -158,7 +161,8 @@ export function horde(s,events){
   if(--s.next>0) return;
   for(let i=s.enemies.length-1;i>=0;i--){
     const e=s.enemies[i];
-    if(e.kind==='boss' || distance2(e,s)<=580**2) continue;
+    if(e.kind==='boss' || e.flight || distance2(e,s)<=580**2) continue;
+    cancelCast(s,e);
     if(e.loot || e.elite) place(s,e,angle()+.55,316);
     else s.enemies.splice(i,1);
   }
@@ -174,15 +178,23 @@ export function horde(s,events){
   s.next=Math.max(23,74-5*tier-Math.round(s.difficulty*10))+(s.boss?20:0);
 }
 
-// Fly along the current route, never re-aim after the warning. Each gap
-// has 36 units of safe space even after accounting for the hero's width.
+// Stagger the flock in depth, with a walkable gap between neighbours.
+// They share ordinary bat health, targeting and loot. Only movement differs.
 function flight(s,n,second){
-  const angle=Math.atan2(s.dirY,s.dirX)+(n%2?0:Math.PI)+(second?Math.PI*.36:0);
+  const angle=Math.atan2(s.dirY,s.dirX)+Math.PI+(second?Math.PI*.36:0);
   const ux=Math.cos(angle),uy=Math.sin(angle);
-  const windup=n<4?52:42;
-  for(let lane=-1;lane<=1;lane++){
-    const x=s.x-780*ux-lane*80*uy,y=s.y-780*uy+lane*80*ux;
-    s.hazards.push({kind:'flight',x,y,dx:13*ux,dy:13*uy,life:120,delay:windup,windup});
+  const count=n<4?7:9;
+  for(let i=0;i<count && reserve(s);i++){
+    const bat=enemy(s,'bat',0);
+    const lane=Math.ceil(i/2)*(i%2?1:-1);
+    const offset=lane*72,back=880+33*Math.abs(lane)+(i%2)*26;
+    const pace=4.7+.08*(i%3);
+    bat.flight=true;
+    bat.x=s.x-back*ux-offset*uy;
+    bat.y=s.y-back*uy+offset*ux;
+    bat.dx=ux*pace;bat.dy=uy*pace;
+    bat.face=ux<0?-1:1;
+    s.enemies.push(bat);
   }
 }
 
@@ -190,12 +202,19 @@ function orb(s,e,a,speed,delay){
   s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:speed*Math.cos(a),dy:speed*Math.sin(a),life:136,delay});
 }
 function mark(s,x,y,r,duration=61){
-  s.hazards.push({kind:'mark',x,y,r,life:duration,duration});
+  s.hazards.push({kind:'mark',x,y,r,life:duration,duration,caster:0});
+}
+export function cancelCast(s,e){
+  if(!e.id) return;
+  for(let i=s.hazards.length-1;i>=0;i--){
+    if(s.hazards[i].caster===e.id) s.hazards.splice(i,1);
+  }
 }
 export const bossPhase=e=>e.hp*3>2*e.max ? 1 : e.hp*3>e.max ? 2 : 3;
 const reach={wolf:148,witch:224,iron:98,boss:285,boar:205,archer:265,
   sprig:120,idol:180,wisp:222,imp:202,toad:152,shade:215,scarab:139,crab:163};
 export function prepare(s,e,d){
+  const first=s.hazards.length;
   // One spider in each group stops to lay a trap on the projected path.
   // Avoid stacked traps when several spiders reach the player together.
   if(e.kind==='spider' && e.id%3===0 && d<222 && --e.cast<=0){
@@ -204,9 +223,12 @@ export function prepare(s,e,d){
     const lead=s.dashTicks?0:54;
     e.rooted=s.tick+34;
     mark(s,s.x+s.vx*lead,s.y+s.vy*lead,44,58);
-    return;
-  }
-  if((reach[e.kind] || e.elite) && --e.cast<=0 && d<(e.elite?245:reach[e.kind])) cast(s,e);
+  }else if((reach[e.kind] || e.elite) && --e.cast<=0 && d<(e.elite?245:reach[e.kind])){
+    cast(s,e);
+  }else return;
+  // The caster may be far from the origin of a volley (shade, king,
+  // scorpion or kraken). The wave's own ground traps keep caster 0.
+  for(let i=first;i<s.hazards.length;i++) s.hazards[i].caster=e.id;
 }
 function charge(s,e,angle,velocity,duration){
   e.dx=velocity*Math.cos(angle);e.dy=velocity*Math.sin(angle);

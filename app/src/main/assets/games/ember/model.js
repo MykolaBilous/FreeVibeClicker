@@ -6,7 +6,7 @@ import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extr
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,siteCount,terrain} from './terrain.js';
-import {bossForm,bossPhase,bossTime,edge,enemyLimit,flightRadius,horde,isRanged,period,populate,prepare,radius,random,speed,wave} from './horde.js';
+import {bossForm,bossPhase,bossTime,cancelCast,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed,wave} from './horde.js';
 export {blazeTime,evolved,fireTime,maxRank,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,bossTime,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
@@ -80,6 +80,13 @@ export function migrate(campaign){
     // hazards and phase, and bind future attacks to the local boss.
     if(Array.isArray(s.enemies)){
       for(const e of s.enemies) if(e?.kind==='boss') e.form=bossForm(s);
+      // Old lane hazards are obsolete. Pre-update wind-ups have no caster
+      // to validate, so retire those once, keeping shots already in flight.
+      if(Array.isArray(s.hazards)) s.hazards=s.hazards.filter(h=>{
+        if(h?.kind==='flight') return false;
+        if(h?.kind!=='mark' && !(h?.delay>0)) return true;
+        return h.caster===0 || h.caster>0 && s.enemies.some(e=>e?.id===h.caster && e.hp>0);
+      });
     }
     s.difficulty??=difficulty(s.size,stage);
     s.stage??=s.moves?0:stage??0;
@@ -280,6 +287,7 @@ function strike(s,e,base,events,knockback=true){
       e.cast=45;
       e.attack=phase===1 ? 2 : 1;
       e.rush=0;
+      cancelCast(s,e);
       events.push({kind:'phase',x:e.x,y:e.y,r:112,phase:phase+1,form:e.form});
     }
   }
@@ -415,6 +423,7 @@ function reap(s,events){
   for(let i=s.enemies.length-1;i>=0;i--){
     const e=s.enemies[i];
     if(e.hp>0) continue;
+    cancelCast(s,e);
     s.enemies.splice(i,1);
     s.kills++;
     if(e.kind==='wolf') s.stats.wolves++;
@@ -432,20 +441,23 @@ function reap(s,events){
       s.items.push({kind:'ember',x,y,until:s.tick+480});
       events.push({kind:'ember',x,y,r:78});
     }
+    // A bat can die above a wall. Pull the crystal out rather than
+    // leaving a reward there that cannot be reached on foot.
+    const pull=!!e.flight && terrain(s).blocked(x,y,heroRadius);
     if(boss || e.loot) drop(s,boss?'chest':e.loot,x,y);
-    else if(s.tick>=s.nextLoot && random(s)<.005){
+    else if(!pull && s.tick>=s.nextLoot && random(s)<.005){
       drop(s,random(s)<.5?'chest':'shrine',x,y);
       s.nextLoot=s.tick+15*60;
     }
     const value=boss?40:e.elite?10:e.loot?6:e.kind==='iron'||e.kind==='boar'?4:
       isRanged(e.kind) || e.kind==='toad' || e.kind==='idol' || e.kind==='crab'?2:1;
-    if(s.gems.length<gemLimit) s.gems.push({x,y,value,pull:false});
+    if(s.gems.length<gemLimit) s.gems.push({x,y,value,pull});
     else {
       // Keep the latest kill collectible on site, even after crossing a
       // map full of abandoned gems. Preserve the previous gem's experience.
       const i=s.kills%gemLimit;
       s.gems[(i+gemLimit/2)%gemLimit].value+=s.gems[i].value;
-      s.gems[i]={x,y,value,pull:false};
+      s.gems[i]={x,y,value,pull};
     }
   }
 }
@@ -461,6 +473,7 @@ function separate(enemies,field){
   heads.fill(-1);
   for(let i=0;i<enemies.length;i++){
     const a=enemies[i];
+    if(a.flight) continue;
     const bucket=gridCell(a.x)+gridWidth*gridCell(a.y);
     for(let row=bucket-gridWidth;row<=bucket+gridWidth;row+=gridWidth){
       for(let col=row-1;col<=row+1;col++){
@@ -478,15 +491,34 @@ function separate(enemies,field){
     links[i]=heads[bucket];heads[bucket]=i;
   }
 }
+function flyBy(s,e,events){
+  const rate=e.rooted>s.tick?0:e.chilled>s.tick?.2:s.frost>0?.46:1;
+  const dx=e.dx*rate,dy=e.dy*rate;
+  // Sweep the relative movement, including a dash in the opposite direction.
+  const x=e.x-s.x+s.vx,y=e.y-s.y+s.vy,u=dx-s.vx,v=dy-s.vy;
+  const t=clamp(-(x*u+y*v)/(u*u+v*v||1),0,1);
+  if(!e.passed && (x+t*u)**2+(y+t*v)**2<(radius.bat+10)**2){
+    hurt(s,11,events);
+    e.passed=true;
+  }
+  e.x+=dx;e.y+=dy;
+  // Leave through the far edge even when the player follows the flock.
+  return distance2(e,s)>980**2 && (e.x-s.x)*e.dx+(e.y-s.y)*e.dy>0;
+}
 function pursue(s,events){
   const field=terrain(s);
   const n=wave(s);
   const pressure=n===1?0:Math.min(1,.62+(n-2)*.13);
   const tempo=1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty;
-  for(const e of s.enemies){
-    const d2=distance2(e,s);
+  for(let i=0;i<s.enemies.length;i++){
+    const e=s.enemies[i];
     e.hit=Math.max(0,e.hit-1);
     e.cut=Math.max(0,e.cut-1);
+    if(e.flight){
+      if(flyBy(s,e,events)) s.enemies.splice(i--,1);
+      continue;
+    }
+    const d2=distance2(e,s);
     const d=Math.sqrt(d2)||1;
     const kind=e.kind,r=radius[kind];
     const target=field.target(e,s,r);
@@ -522,18 +554,14 @@ function pursue(s,events){
   if(s.tick%2===0) separate(s.enemies,field);
   for(let i=s.hazards.length-1;i>=0;i--){
     const h=s.hazards[i];
-    if(h.delay>0){h.delay--;continue;}
+    if(h.delay>0){
+      // Projectiles become visible at delay zero. From that tick onward
+      // they are independent, even if a later shot is still charging.
+      if(--h.delay===0) h.caster=0;
+      continue;
+    }
     h.life--;
-    if(h.kind==='flight'){
-      // A fast pass can cross the hero between samples. Test the full
-      // movement segment and keep the flock flying after a hit or dodge.
-      const t=clamp(((s.x-h.x)*h.dx+(s.y-h.y)*h.dy)/(h.dx*h.dx+h.dy*h.dy),0,1);
-      if(!h.passed && (s.x-h.x-t*h.dx)**2+(s.y-h.y-t*h.dy)**2<flightRadius**2){
-        hurt(s,14,events);
-        h.passed=true;
-      }
-      h.x+=h.dx;h.y+=h.dy;
-    }else if(h.kind==='orb'){
+    if(h.kind==='orb'){
       h.x+=h.dx;h.y+=h.dy;
       if(distance2(h,s)<17**2){
         if(has(s,'mirror') && !s.reflect && !s.dashTicks){
@@ -705,13 +733,14 @@ export function canResume(s){
       count(f.r) && f.r>0 && f.r<=fireRadius) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&
+      (e.flight===undefined || e.flight===true && e.kind==='bat' && finite(e.dx) && finite(e.dy) && Math.hypot(e.dx,e.dy)>0) &&
       (e.exposed===undefined || count(e.exposed)) && (e.chilled===undefined || count(e.chilled)) &&
       (e.burning===undefined || count(e.burning)) && (e.rooted===undefined || count(e.rooted)) &&
       (!e.loot || e.loot==='shrine' || e.loot==='chest')) &&
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
     s.items.every(item=>['chest','shrine','ember'].includes(item.kind)) &&
     s.bolts.every(b=>Array.isArray(b.hit) && finite(b.dx) && finite(b.dy) && b.life>0) &&
-    s.hazards.every(h=>h.life>0 && (h.kind==='mark' ? h.r>0 : finite(h.dx) && finite(h.dy) &&
-      (h.kind==='orb' || h.kind==='flight' && count(h.life) && h.life<=120 && count(h.delay) &&
-        count(h.windup) && h.windup>0 && h.delay<=h.windup && Math.hypot(h.dx,h.dy)>0)));
+    s.hazards.every(h=>h.life>0 && (h.caster===undefined || count(h.caster)) &&
+      (h.kind==='mark' ? h.r>0 : h.kind==='orb' && finite(h.dx) && finite(h.dy) &&
+        (h.delay===undefined || count(h.delay))));
 }

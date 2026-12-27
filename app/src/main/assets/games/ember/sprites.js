@@ -29,6 +29,40 @@ function surface(w,h=w){
   c.width=w;c.height=h;
   return c;
 }
+// The first foes tile has both wings raised. Pivot them at the shoulders
+// while the body stays centred over its hitbox. Bake both facings once.
+function batSheet(source){
+  const sheet=surface(8*128,2*128);
+  const brush=sheet.getContext('2d');
+  const near=new Path2D('M0 0H148V91L135 108L134 135L150 152L128 151L106 174H0Z');
+  const far=new Path2D('M142 0H256V132H201L191 109L173 120L158 110L145 132L126 115L142 87Z');
+  const body=new Path2D('M0 256V178H92L103 157L126 106L152 127L156 106L174 119L191 107L201 128H256V256Z');
+  for(let i=0;i<8;i++){
+    const fold=(1-Math.cos(i*Math.PI/4))/2;
+    brush.save();
+    brush.translate(128*i+64,64);
+    brush.scale(.42,.42);
+    brush.translate(-140,-150);
+    for(const part of [far,body,near]){
+      brush.save();
+      if(part!==body){
+        brush.translate(131,126);
+        brush.rotate((part===near?-.61:.48)*fold);
+        brush.scale(1-.1*fold,1-.4*fold);
+        brush.translate(-131,-126);
+      }
+      brush.clip(part);
+      brush.drawImage(source,0,0,256,256);
+      brush.restore();
+    }
+    brush.restore();
+  }
+  brush.translate(sheet.width,128);
+  brush.scale(-1,1);
+  brush.drawImage(sheet,0,0,sheet.width,128,0,0,sheet.width,128);
+  return sheet;
+}
+
 function makeGlow(color){
   const layer=surface(128),ctx=layer.getContext('2d');
   const radial=ctx.createRadialGradient(64,64,0,64,64,64);
@@ -87,6 +121,7 @@ export function sprites(redraw){
         const key=rows ? rows[Math.floor(i/4)]+(i%4) : prefix+i;
         cache[key+(side?'L':'')]=layer;
       }
+      if(atlas===foes) cache.batSheet=batSheet(cache.foe0);
     });
   }
   for(const key of effectSheets) load('games/ember/'+key+'.webp',image=>{cache[key]=image;});

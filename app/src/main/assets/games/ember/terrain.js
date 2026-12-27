@@ -191,6 +191,8 @@ function build(map,seed,siteCount){
     return !!(solid[a+c] || solid[b+c] || solid[a+d] || solid[b+d]);
   }
   function move(p,dx,dy,r){
+    // Hits, gusts and pulls can move a flying bat above solid terrain.
+    if(p.flight){p.x+=dx;p.y+=dy;return;}
     const span=r-1e-6;
     if(dx){
       const x=Math.max(-edge,Math.min(edge,p.x+dx));

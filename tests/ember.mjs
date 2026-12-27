@@ -160,17 +160,15 @@ function steer(s){
     for(const e of s.enemies){
       const d=(e.x-x)**2+(e.y-y)**2;
       if(d<110**2) score-=Math.min(50,22000/(d+1));
+      if(e.flight && d<285**2){
+        // Dodge on sight using the approaching bat's current velocity.
+        const dx=Math.cos(a)*2.23-e.dx,dy=Math.sin(a)*2.23-e.dy;
+        const rx=s.x-e.x,ry=s.y-e.y;
+        const t=-(rx*dx+ry*dy)/(dx*dx+dy*dy);
+        if(t>=0 && t<=42 && (rx+dx*t)**2+(ry+dy*t)**2<30**2) score-=100;
+      }
     }
     for(const h of s.hazards){
-      if(h.kind==='flight'){
-        // Judge each visible lane where it will cross the runner rather
-        // than testing the distant takeoff point like a slow projectile.
-        const dx=Math.cos(a)*2.23-h.dx,dy=Math.sin(a)*2.23-h.dy;
-        const rx=s.x-h.x+h.dx*h.delay,ry=s.y-h.y+h.dy*h.delay;
-        const t=-(rx*dx+ry*dy)/(dx*dx+dy*dy);
-        if(t>=h.delay && t<=42 && (rx+dx*t)**2+(ry+dy*t)**2<31**2) score-=100;
-        continue;
-      }
       const d=(h.x+(h.dx||0)*30-x)**2+(h.y+(h.dy||0)*30-y)**2;
       if(d<80**2) score-=Math.min(120,80000/(d+1));
     }

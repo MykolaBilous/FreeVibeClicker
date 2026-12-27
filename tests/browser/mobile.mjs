@@ -3100,11 +3100,23 @@ test('Ember Watch loads transparent combat frames and keeps ground fire visible 
     const {effectsPainter}=await import('./games/ember/effects.js');
     const {cache,dispose}=sprites(()=>{});
     const deadline=performance.now()+8000;
-    while(!effectSheets.every(name=>cache[name])){
-      if(performance.now()>deadline) throw Error('Missing '+effectSheets.filter(name=>!cache[name]));
+    const sheets=[...effectSheets,'batSheet'];
+    while(!sheets.every(name=>cache[name])){
+      if(performance.now()>deadline) throw Error('Missing '+sheets.filter(name=>!cache[name]));
       await new Promise(requestAnimationFrame);
     }
     const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    // Both facings need a full wing cycle, including the mirrored atlas row.
+    for(let row=0;row<2;row++){
+      const poses=new Set();
+      for(let i=0;i<8;i++){
+        ctx.clearRect(0,0,80,80);
+        ctx.drawImage(cache.batSheet,i*128,row*128,128,128,0,0,80,80);
+        if(ctx.getImageData(40,40,1,1).data[3]<60) throw Error('Missing bat body');
+        poses.add(ctx.canvas.toDataURL());
+      }
+      if(poses.size<5) throw Error('Missing wing poses');
+    }
     const frame=(...args)=>drawFrame(ctx,cache,...args);
     for(const name of effectSheets){
       for(let i=0;i<16;i++){
@@ -3982,7 +3994,7 @@ test('Ember Watch resumes a free run through ten minutes and keeps its own best 
   const fresh=structuredClone(next.free);
   emberModel.start(next.free);
   next.free.hp=1;
-  next.free.hazards=[{kind:'mark',x:0,y:0,r:60,life:1,duration:60}];
+  next.free.hazards=[{kind:'mark',caster:0,x:0,y:0,r:60,life:1,duration:60}];
   await write(next);
   await page.reload();
   await page.tap('#play-ember');
@@ -4048,7 +4060,7 @@ test('Ember Watch keeps one scored record run through a boss, a reload and defea
   assert.equal(saved.records,undefined,'record mode must not depend on a prior free run');
   assert.equal(saved.completed,3);
   run.board.hp=1;
-  run.board.hazards=[{kind:'mark',x:0,y:0,r:60,life:2,duration:60}];
+  run.board.hazards=[{kind:'mark',caster:0,x:0,y:0,r:60,life:2,duration:60}];
   await write(saved);
   await page.reload();
   await page.tap('#play-ember');
