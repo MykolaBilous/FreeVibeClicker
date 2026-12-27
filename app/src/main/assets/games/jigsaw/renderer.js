@@ -351,20 +351,25 @@ function navigation(ctx,{arrows,side,slots,slotW,slotH},page,pages){
   const axis=side ? 'y' : 'x';
   const center=(arrows[0][axis]+arrows[1][axis])/2;
   ctx.save();
-  const gap=pages>10?8:5;
-  ctx.translate(side ? end.x+slotW/2+gap : center,side ? center : end.y+slotH/2+gap);
+  // The layout leaves at least 20 CSS pixels beyond the tray in both orientations.
+  ctx.translate(side ? end.x+slotW/2+10 : center,side ? center : end.y+slotH/2+10);
   if(side) ctx.rotate(Math.PI/2);
+  const dot=6,marker=16,gap=8,padding=7;
+  const width=pages>10 ? (pages>99?80:64) : (pages-1)*(dot+gap)+marker+2*padding;
+  box(ctx,-width/2,-8,width,16,8,'#092e3e','#78c5b677');
   if(pages>10){
-    ctx.fillStyle='#ffedb6';
+    ctx.fillStyle='#ffe193';
     ctx.textBaseline='middle';
     ctx.textAlign='center';
-    ctx.font='bold 12px system-ui';
+    ctx.font='bold 13px system-ui';
     ctx.fillText((page+1)+' / '+pages,0,0);
-  }else for(let i=0;i<pages;i++){
-    ctx.beginPath();
-    ctx.arc((i-(pages-1)/2)*9,0,i===page?3:2,0,Math.PI*2);
-    ctx.fillStyle=i===page?'#ffdd80':'#cefff780';
-    ctx.fill();
+  }else{
+    let x=-width/2+padding;
+    for(let i=0;i<pages;i++){
+      if(i===page) box(ctx,x,-4,marker,8,4,'#ffda70');
+      else box(ctx,x,-dot/2,dot,dot,dot/2,'#a1d7cd');
+      x+=(i===page?marker:dot)+gap;
+    }
   }
   ctx.restore();
 }
