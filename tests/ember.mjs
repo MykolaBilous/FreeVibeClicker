@@ -162,6 +162,15 @@ function steer(s){
       if(d<110**2) score-=Math.min(50,22000/(d+1));
     }
     for(const h of s.hazards){
+      if(h.kind==='flight'){
+        // Judge each visible lane where it will cross the runner rather
+        // than testing the distant takeoff point like a slow projectile.
+        const dx=Math.cos(a)*2.23-h.dx,dy=Math.sin(a)*2.23-h.dy;
+        const rx=s.x-h.x+h.dx*h.delay,ry=s.y-h.y+h.dy*h.delay;
+        const t=-(rx*dx+ry*dy)/(dx*dx+dy*dy);
+        if(t>=h.delay && t<=42 && (rx+dx*t)**2+(ry+dy*t)**2<31**2) score-=100;
+        continue;
+      }
       const d=(h.x+(h.dx||0)*30-x)**2+(h.y+(h.dy||0)*30-y)**2;
       if(d<80**2) score-=Math.min(120,80000/(d+1));
     }
@@ -182,7 +191,7 @@ for(const size of [3,8]){
   while(!s.won && !ember.lost(s) && s.tick<13000){
     if(s.tick%10===0) angle=steer(s);
     ember.step(s,Math.cos(angle),Math.sin(angle));
-    if(s.tick===size*ember.waveTime){
+    if(s.tick===ember.bossTime(s)){
       assert.ok(s.boss);
       assert.deepEqual(ember.progress(s),[size,size+1]);
     }
@@ -447,7 +456,7 @@ for(const n of [1,2,3]){
 for(const n of [61,64,67,70,84]){
   const s=campaignBoard(ember,n);
   ember.start(s);
-  Object.assign(s,{tick:s.size*ember.waveTime-1,hp:175,maxHp:175});
+  Object.assign(s,{tick:ember.bossTime(s)-1,hp:175,maxHp:175});
   for(const id of ember.skills) s.skills[id]=3;
   for(let i=0;!s.won && !ember.lost(s) && i<60*60;i++){
     const a=i*3.16/530;

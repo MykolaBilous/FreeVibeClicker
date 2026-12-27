@@ -65,7 +65,7 @@ function view(options){
   }
   const phase=()=>s.won?'win':model.lost(s)?'loss':s.offer.length?'offer':marked?'hint':
     !s.moves?'ready':s.boss?'boss':'run';
-  const toBoss=()=>s.endless ? model.bossInterval-s.tick%model.bossInterval : s.size*model.waveTime-s.tick;
+  const toBoss=()=>s.endless ? model.bossInterval-s.tick%model.bossInterval : model.bossTime(s)-s.tick;
   function status(){
     if(s.won || model.lost(s)) return t(s.won?win:loss);
     if(s.offer.length) return t(upgrade);

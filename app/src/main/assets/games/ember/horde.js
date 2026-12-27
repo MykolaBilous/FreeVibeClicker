@@ -3,10 +3,21 @@ export {edge,random};
 
 // All schedules use simulation time. Drafts, the pause menu and background
 // tabs stop the same clock that drives waves and boss arrivals.
+// Existing runs without a stage keep their original clock until the next run.
 export const waveTime=15*60;
 export const bossInterval=10*60*60;
-export const period=s=>s.endless ? 2*waveTime : waveTime;
+export function bossTime(s){
+  const n=s.stage;
+  if(!n) return s.size*waveTime;
+  if(n===1) return 30*60;
+  if(n<=8) return (60+5*(n-2))*60;
+  if(n<=15) return (90+3*(n-8))*60;
+  return (111+n-15)*60;
+}
+// Leave any fractional-wave ticks on the last wave so the timer is exact.
+export const period=s=>s.endless ? 30*60 : Math.floor(bossTime(s)/s.size);
 export const wave=s=>Math.min(s.endless?Infinity:s.size,1+Math.floor(s.tick/period(s)));
+export const flightRadius=22;
 export const enemyLimit=132;
 export const speed={slug:.31,bone:.58,bat:1.12,spider:.8,wolf:1.04,witch:.75,archer:.68,boar:.72,iron:.57,boss:.91,
   sprig:.73,idol:.47,wisp:.94,imp:.86,toad:.59,shade:.88,scarab:1.09,crab:.66};
@@ -96,13 +107,14 @@ function reserve(s){
 }
 
 export function horde(s,events){
-  const duration=period(s),n=wave(s),time=s.tick%duration;
+  const duration=period(s),n=wave(s);
+  const time=!s.endless && !s.boss ? s.tick-(n-1)*duration : s.tick%duration;
   const row=formations[n<=8?n-1:4+(n-9)%4];
   const area=region(s);
   const tier=Math.min(8,n);
   const angle=()=>Math.atan2(s.dirY,s.dirX);
   if(s.endless) s.difficulty=Math.min(1,s.tick/bossInterval);
-  if((s.endless ? s.tick%bossInterval===0 : !s.boss && s.tick>=s.size*waveTime) && reserve(s)){
+  if((s.endless ? s.tick%bossInterval===0 : !s.boss && s.tick>=bossTime(s)) && reserve(s)){
     s.boss=true;
     const boss=spawn(s,'boss',random(s)*tau,195);
     boss.form=bossForm(s);
@@ -121,9 +133,14 @@ export function horde(s,events){
     knight.hp=knight.max=Math.round(64+n*(26+s.difficulty*14));
     events.push({kind:'warden'});
   }
-  if(!s.boss && (time===205 && n>=6 || time===duration-204 && n>=4)){
+  // Give the player a clear approach before the warden appears. Later
+  // waves add a second pass between the flank and the final ground traps.
+  if(!s.boss && n>=2 && s.stage!==1 && (time===150 || n>=4 && time===Math.floor(duration*.68))){
+    flight(s,n,time!==150);
+  }
+  if(!s.boss && (time===60 && n>=6 || time===duration-204 && n>=4)){
     mark(s,s.x,s.y,50);
-    const lead=time===205?50:30+s.difficulty*15;
+    const lead=time===60?50:30+s.difficulty*15;
     if(s.running && !s.dashTicks) mark(s,s.x+s.vx*lead,s.y+s.vy*lead,55);
   }
   // Keep the opposite side open to let the player circle back for loot.
@@ -132,7 +149,9 @@ export function horde(s,events){
     const count=6+tier*2;
     for(let i=0;i<count && s.enemies.length<enemyLimit-1;i++){
       const a=flank+((i>>1)-(count/4))*.099+(i%2)*.046;
-      const kind=n>1 && i%5===1 ? area.native : n>3 && i%5===3 ? area.escort : i%4===0 ? row[0] : row[1];
+      const scout=n===1 && s.stage>=2 && !s.endless && i%2;
+      const kind=scout ? (i%4===1?'bat':'bone') : n>1 && i%5===1 ? area.native :
+        n>3 && i%5===3 ? area.escort : i%4===0 ? row[0] : row[1];
       spawn(s,kind,a,244+30*(i%2)+random(s)*14);
     }
   }
@@ -155,6 +174,18 @@ export function horde(s,events){
   s.next=Math.max(23,74-5*tier-Math.round(s.difficulty*10))+(s.boss?20:0);
 }
 
+// Fly along the current route, never re-aim after the warning. Each gap
+// has 36 units of safe space even after accounting for the hero's width.
+function flight(s,n,second){
+  const angle=Math.atan2(s.dirY,s.dirX)+(n%2?0:Math.PI)+(second?Math.PI*.36:0);
+  const ux=Math.cos(angle),uy=Math.sin(angle);
+  const windup=n<4?52:42;
+  for(let lane=-1;lane<=1;lane++){
+    const x=s.x-780*ux-lane*80*uy,y=s.y-780*uy+lane*80*ux;
+    s.hazards.push({kind:'flight',x,y,dx:13*ux,dy:13*uy,life:120,delay:windup,windup});
+  }
+}
+
 function orb(s,e,a,speed,delay){
   s.hazards.push({kind:'orb',x:e.x,y:e.y,dx:speed*Math.cos(a),dy:speed*Math.sin(a),life:136,delay});
 }
@@ -165,6 +196,16 @@ export const bossPhase=e=>e.hp*3>2*e.max ? 1 : e.hp*3>e.max ? 2 : 3;
 const reach={wolf:148,witch:224,iron:98,boss:285,boar:205,archer:265,
   sprig:120,idol:180,wisp:222,imp:202,toad:152,shade:215,scarab:139,crab:163};
 export function prepare(s,e,d){
+  // One spider in each group stops to lay a trap on the projected path.
+  // Avoid stacked traps when several spiders reach the player together.
+  if(e.kind==='spider' && e.id%3===0 && d<222 && --e.cast<=0){
+    e.cast=171;
+    if(s.hazards.some(h=>h.kind==='mark')) return;
+    const lead=s.dashTicks?0:54;
+    e.rooted=s.tick+34;
+    mark(s,s.x+s.vx*lead,s.y+s.vy*lead,44,58);
+    return;
+  }
   if((reach[e.kind] || e.elite) && --e.cast<=0 && d<(e.elite?245:reach[e.kind])) cast(s,e);
 }
 function charge(s,e,angle,velocity,duration){
@@ -179,6 +220,17 @@ function charge(s,e,angle,velocity,duration){
     if(i===1) e.rush=0;
     break;
   }
+}
+// Aim once. Solve |offset + playerVelocity*t| = projectileSpeed*t
+// from the end of the warning, capped at the projectile's lifetime.
+function intercept(s,e,velocity,delay){
+  if(!s.running || s.dashTicks) return Math.atan2(s.y-e.y,s.x-e.x);
+  const x=s.x-e.x+s.vx*(delay-1),y=s.y-e.y+s.vy*(delay-1);
+  const dot=x*s.vx+y*s.vy,d2=x*x+y*y;
+  const discriminant=dot*dot+d2*(velocity*velocity-s.vx*s.vx-s.vy*s.vy);
+  const closing=Math.sqrt(Math.max(0,discriminant))-dot;
+  const t=discriminant>=0 && closing>0 ? Math.min(136,d2/closing) : 136;
+  return Math.atan2(y+s.vy*t,x+s.vx*t);
 }
 // The warning holds its aim until impact, so a direction change can dodge it.
 function cast(s,e){
@@ -197,10 +249,12 @@ function cast(s,e){
     mark(s,e.x+e.dx*22,e.y+e.dy*22,49,73);
     e.cast=198;
   }else if(e.kind==='archer'){
-    for(let j=-1;j<=1;j++) orb(s,e,angle+j*.17,3.7,40);
+    const aim=intercept(s,e,4.2,34);
+    for(let j=-1;j<=1;j++) orb(s,e,aim+j*.21,4.2,34);
     e.cast=222;
   }else if(e.kind==='witch'){
-    orb(s,e,angle,2.35+intensity*.53,19);
+    const velocity=3.35+intensity*.55;
+    orb(s,e,intercept(s,e,velocity,26),velocity,26);
     e.cast=147-Math.floor(21*intensity);
   }else if(e.kind==='iron'){
     mark(s,e.x,e.y,73,52);

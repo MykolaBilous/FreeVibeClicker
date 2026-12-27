@@ -1,4 +1,4 @@
-import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
+import {campaignLength,lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
 import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extraWeapons,fireLimit,fireRadius,fireTime,
   isRelic,maxRank,migrateFusions,offer,powerTimers,recipes,
@@ -6,13 +6,15 @@ import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extr
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,siteCount,terrain} from './terrain.js';
-import {bossForm,bossPhase,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed} from './horde.js';
+import {bossForm,bossPhase,bossTime,edge,enemyLimit,flightRadius,horde,isRanged,period,populate,prepare,radius,random,speed,wave} from './horde.js';
 export {blazeTime,evolved,fireTime,maxRank,runes,skills,weapons} from './powers.js';
-export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
+export {bossInterval,bossPhase,bossTime,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
 export const generator=2;
 export const baseSeed=407733;
 export const range=sizeRange([3,4,5,6,7,8,9,10],8);
+// Introduce new formations as the timer grows, keeping waves near 20 seconds.
+range.stage=n=>n<=3?3:n<=8?4:n<=15?5:n<=30?6:n<=51?7:8;
 export const dashTime=12;
 export const hitGlowTime=24;
 export const dashRecharge=5*60;
@@ -22,7 +24,7 @@ export const gemLimit=180;
 const lootLimit=12;
 export const lost=s=>s.hp<=0;
 export const progress=s=>s.endless ? [0,1] :
-  [s.won ? s.size+1 : Math.min(s.size,Math.floor(s.tick/period(s))),s.size+1];
+  [s.won ? s.size+1 : s.tick>=bossTime(s)?s.size:Math.min(s.size-1,Math.floor(s.tick/period(s))),s.size+1];
 export const cost=s=>s.hits+s.hints;
 export const limit=s=>s.size+2;
 export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=limit(s)*2 ? 2 : 1;
@@ -80,6 +82,7 @@ export function migrate(campaign){
       for(const e of s.enemies) if(e?.kind==='boss') e.form=bossForm(s);
     }
     s.difficulty??=difficulty(s.size,stage);
+    s.stage??=s.moves?0:stage??0;
     s.relics??=[];
     s.fusions??=[];
     s.fires??=[];
@@ -130,7 +133,7 @@ export function create(size,seed,stage){
 
 function board(size,seed,stage,{hero,map}){
   const weapon=heroById.get(hero).weapon;
-  const s={size,seed,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
+  const s={size,seed,stage:stage??0,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
     difficulty:difficulty(size,stage),stats:runStats(),relics:[],relicPool:[],fusions:[],chestSize:0,chestLeft:0,...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
     siteCount,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
@@ -477,6 +480,9 @@ function separate(enemies,field){
 }
 function pursue(s,events){
   const field=terrain(s);
+  const n=wave(s);
+  const pressure=n===1?0:Math.min(1,.62+(n-2)*.13);
+  const tempo=1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty;
   for(const e of s.enemies){
     const d2=distance2(e,s);
     e.hit=Math.max(0,e.hit-1);
@@ -494,11 +500,22 @@ function pursue(s,events){
       e.rush--;
     }else{
       const ranged=isRanged(kind);
-      const pace=(e.elite?1.21:speed[kind])*(1+Math.min(.54,s.tick/(s.endless?49000:15000))+.15*s.difficulty)*
-        (ranged && d<158 || e.rooted>s.tick?0:1)*(kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
+      const hunter=kind==='bat'||kind==='bone'||kind==='spider'||kind==='slug';
+      // Ordinary pursuers accelerate after the opening. The bonus stays
+      // additive so the longest stages don't multiply it again by tempo.
+      const advance=(e.elite?1.21:speed[kind])*tempo+pressure*(hunter?.58:kind==='wolf'?.19:0);
+      const pace=(ranged && d<158 || e.rooted>s.tick?0:advance)*
+        (kind==='boss'?(d>210?3.2:1.06+.13*bossPhase(e)):e.chilled>s.tick?.2:s.frost>0?.46:1);
       const weave=target!==s ? 0 : kind==='bat' ? .53*Math.sin(s.tick*.078+e.id) :
         kind==='spider' ? .94*Math.sin(s.tick*.028+e.id) : 0;
-      field.move(e,pace*(dx+dy*weave),pace*(dy-dx*weave),r);
+      // Part of each pack cuts across the running line. Keep the flow field
+      // near walls and stop leading once the monster is in striking distance.
+      if(pressure && hunter && e.id%2 && target===s && d>55 && s.running && !s.dashTicks){
+        const lead=Math.min(52,d*.28);
+        const x=s.x+s.vx*lead-e.x,y=s.y+s.vy*lead-e.y;
+        const step=pace/Math.max(1,Math.hypot(x,y));
+        field.move(e,x*step,y*step,r);
+      }else field.move(e,pace*(dx+dy*weave),pace*(dy-dx*weave),r);
     }
     if(d<radius[kind]+10) hurt(s,kind==='boss'?27:kind==='iron'||e.rush?18:kind==='slug'?5:kind==='bone'?8:11,events);
   }
@@ -507,7 +524,16 @@ function pursue(s,events){
     const h=s.hazards[i];
     if(h.delay>0){h.delay--;continue;}
     h.life--;
-    if(h.kind==='orb'){
+    if(h.kind==='flight'){
+      // A fast pass can cross the hero between samples. Test the full
+      // movement segment and keep the flock flying after a hit or dodge.
+      const t=clamp(((s.x-h.x)*h.dx+(s.y-h.y)*h.dy)/(h.dx*h.dx+h.dy*h.dy),0,1);
+      if(!h.passed && (s.x-h.x-t*h.dx)**2+(s.y-h.y-t*h.dy)**2<flightRadius**2){
+        hurt(s,14,events);
+        h.passed=true;
+      }
+      h.x+=h.dx;h.y+=h.dy;
+    }else if(h.kind==='orb'){
       h.x+=h.dx;h.y+=h.dy;
       if(distance2(h,s)<17**2){
         if(has(s,'mirror') && !s.reflect && !s.dashTicks){
@@ -650,6 +676,7 @@ export function canResume(s){
   const point=p=>p && finite(p.x) && finite(p.y);
   const count=n=>Number.isSafeInteger(n) && n>=0;
   return s?.generator===generator && range.allows(s.size) && point(s) && Math.abs(s.x)<=edge && Math.abs(s.y)<=edge &&
+    count(s.stage) && s.stage<=campaignLength &&
     finite(s.difficulty) && s.difficulty>=0 && s.difficulty<=1 && Array.isArray(s.relics) &&
     [s.dashTicks,s.dashCooldown,s.blaze,s.draftDelay,s.banked].every(count) && s.dashTicks<=dashTime &&
     s.dashCooldown<=dashRecharge && s.blaze<=blazeTime && s.draftDelay<=draftPause && count(s.nextLoot) && typeof s.endless==='boolean' &&
@@ -684,5 +711,7 @@ export function canResume(s){
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
     s.items.every(item=>['chest','shrine','ember'].includes(item.kind)) &&
     s.bolts.every(b=>Array.isArray(b.hit) && finite(b.dx) && finite(b.dy) && b.life>0) &&
-    s.hazards.every(h=>h.life>0 && (h.kind==='mark' ? h.r>0 : finite(h.dx) && finite(h.dy)));
+    s.hazards.every(h=>h.life>0 && (h.kind==='mark' ? h.r>0 : finite(h.dx) && finite(h.dy) &&
+      (h.kind==='orb' || h.kind==='flight' && count(h.life) && h.life<=120 && count(h.delay) &&
+        count(h.windup) && h.windup>0 && h.delay<=h.windup && Math.hypot(h.dx,h.dy)>0)));
 }

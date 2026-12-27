@@ -130,7 +130,7 @@ for(const [index,place] of maps.entries()){
     const campaign=game.create(3,seed,index+1);
     game.start(campaign);
     assert.equal(campaign.map,place);
-    Object.assign(campaign,{tick:3*game.waveTime-1,enemies:[],next:120,bolt:120});
+    Object.assign(campaign,{tick:game.bossTime(campaign)-1,enemies:[],next:120,bolt:120});
     game.step(campaign,0,0);
     assert.equal(campaign.enemies.find(e=>e.kind==='boss').form,form);
   }

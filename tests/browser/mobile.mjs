@@ -2964,6 +2964,40 @@ function assertEmberStart(board,weapon){
   assert.ok(board.items.every(item=>item.kind!=='skill'));
 }
 
+test('Ember Watch counts down to each campaign boss and counts up in free runs',async t=>{
+  const page=await browser.newPage({viewport:{width:320,height:568},isMobile:true});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  const timers=await page.evaluate(async()=>{
+    const {painter}=await import('./games/ember/art.js');
+    const game=await import('./games/ember/model.js');
+    const {campaignBoard}=await import('./shared/campaign.js');
+    const canvas=document.body.appendChild(document.createElement('canvas'));
+    canvas.style.cssText='width:320px;height:568px';
+    const ctx=canvas.getContext('2d'),original=ctx.fillText;
+    const art=painter(canvas,()=>{},{matches:true}),times=[];
+    ctx.fillText=function(value,...args){
+      if(/^\d+:\d{2}$/.test(value)) times.push(value);
+      original.call(this,value,...args);
+    };
+    function read(s,...ticks){
+      game.start(s);
+      art.reset(s);
+      for(const tick of ticks){
+        s.tick=tick;
+        art.draw(s,[],null,false,'',0);
+      }
+    }
+    read(campaignBoard(game,1),0);
+    read(campaignBoard(game,2),0,59,60,3599,3600);
+    read(campaignBoard(game,84),0);
+    read(game.createFree(15),0,3600);
+    art.dispose();
+    return times;
+  });
+  assert.deepEqual(timers,['0:30','1:00','1:00','0:59','0:01','0:00','3:00','0:00','1:00']);
+});
+
 test('Ember Watch widens the world with Sniper and preserves HUD and damage text size',async t=>{
   const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,deviceScaleFactor:2});
   t.after(()=>page.close());
@@ -3426,7 +3460,7 @@ test('Ember Watch unlocks campaign heroes and keeps free run equipment and terra
   const last=emberModel.create(3,321,3);
   emberModel.start(last);
   const lich={...last.enemies[0],kind:'boss',form:'lich',x:100,y:0,hp:1,max:1100,cast:100};
-  Object.assign(last,{tick:3*emberModel.waveTime+1,enemies:[lich],boss:true,next:600});
+  Object.assign(last,{tick:emberModel.bossTime(last)+1,enemies:[lich],boss:true,next:600});
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:2,boards:{3:s}})),[key,last]);
   await tap('#play-ember');
   assert.equal(await page.innerText('.ember-next small'),'Далі · Рута');
