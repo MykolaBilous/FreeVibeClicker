@@ -1,4 +1,4 @@
-import {arsenal,evolved,fusionDelay,maxRank,recipes} from './powers.js';
+import {arsenal,evolved,fusionDelay,ignite,maxRank,recipes} from './powers.js';
 import {radius} from './horde.js';
 import {terrain} from './terrain.js';
 
@@ -147,7 +147,12 @@ function cast(s,parts,target,events,nearest,strike,rank,fusion=false){
         }
         break;
       }
-      case 'meteor': pulse(center,115,90);break;
+      case 'meteor': {
+        const r=115;
+        pulse(center,r,90);
+        ignite(s,center.x,center.y,r);
+        break;
+      }
       case 'frostRay': beam(angle,true);break;
       case 'fan': case 'quake': blades();break;
       case 'vine': pulse(center,49+rank*13,12+7*rank+bonus,weapon);break;

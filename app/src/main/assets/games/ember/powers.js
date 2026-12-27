@@ -8,6 +8,9 @@ export const skills=[...starters,...passives,...arsenal];
 export const maxRank=5;
 export const powerTimers={meteor:0,frostRay:0,...Object.fromEntries(arsenal.map(id=>[id,0]))};
 export const blazeTime=6*60;
+// At the smith's fastest recharge, five strikes and one fusion can coexist.
+export const fireTime=2*60,fireLimit=6,fireRadius=90;
+export const meteorRange=280;
 export const consumables=['heal','storm','vacuum','frost','blaze'];
 
 // Keep the original draft order, but always name a mixed pair weapon first.
@@ -113,17 +116,30 @@ export function applySkill(s,id){
   return true;
 }
 
+export function ignite(s,x,y,radius){
+  const r=Math.min(fireRadius,Math.round(radius*.64));
+  // Refresh a patch entirely covered by this strike. Partly overlapping
+  // patches retain their own expiry so the burning ground stays accurate.
+  for(let i=s.fires.length-1;i>=0;i--){
+    const f=s.fires[i];
+    if(r>=f.r && (x-f.x)**2+(y-f.y)**2<=(r-f.r)**2) s.fires.splice(i,1);
+  }
+  if(s.fires.length>=fireLimit) s.fires.shift();
+  s.fires.push({x,y,r,age:0});
+}
+
 export function extraWeapons(s,events,nearest,strike){
   const k=s.skills;
   if(k.regen && s.tick%300===0) s.hp=Math.min(s.maxHp,s.hp+k.regen);
   const rate=1+k.sand*.16;
   if(k.meteor && --s.meteor<=0){
-    const target=nearest(s,s,280);
+    const target=nearest(s,s,meteorRange);
     if(target){
       const {x,y}=target;
       const upgraded=evolved(s,'meteor');
       const r=(45+11*k.meteor)*(upgraded?Math.SQRT2:1);
       events.push({kind:'meteor',x,y,r});
+      ignite(s,x,y,r);
       for(const e of s.enemies){
         const d2=(e.x-x)**2+(e.y-y)**2;
         if(d2<=r*r) strike(s,e,(20+12*k.meteor)*(upgraded && d2<=r*r/4?2:1),events);

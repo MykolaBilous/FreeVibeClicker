@@ -136,6 +136,17 @@ public final class MainActivity extends Activity {
                     case "/games/ember/arsenal.webp":
                     case "/games/ember/wild.webp":
                     case "/games/ember/bestiary.webp":
+                    case "/games/ember/inferno.webp":
+                    case "/games/ember/arcana.webp":
+                    case "/games/ember/bloom.webp":
+                    case "/games/ember/currents.webp":
+                    case "/games/ember/missiles.webp":
+                    case "/games/ember/impacts.webp":
+                    case "/games/ember/states.webp":
+                    case "/games/ember/summons.webp":
+                    case "/games/ember/rays.webp":
+                    case "/games/ember/weapons.webp":
+                    case "/games/ember/trails.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
                     case "/games/jigsaw/cover.webp":
@@ -250,6 +261,7 @@ public final class MainActivity extends Activity {
                     case "/games/ember/landscape.js":
                     case "/games/ember/roster.js":
                     case "/games/ember/powers.js":
+                    case "/games/ember/ranged.js":
                     case "/games/ember/relics.js":
                     case "/games/ember/session.js":
                     case "/games/ember/sprites.js":

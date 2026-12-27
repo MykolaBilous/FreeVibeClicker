@@ -2964,6 +2964,55 @@ function assertEmberStart(board,weapon){
   assert.ok(board.items.every(item=>item.kind!=='skill'));
 }
 
+test('Ember Watch loads transparent combat frames and keeps ground fire visible between casts',async t=>{
+  const page=await browser.newPage({viewport:{width:360,height:680},isMobile:true});
+  t.after(()=>page.close());
+  await page.goto(origin+'/index.html');
+  const result=await page.evaluate(async()=>{
+    const {sprites,drawFrame,effectSheets}=await import('./games/ember/sprites.js');
+    const {effectsPainter}=await import('./games/ember/effects.js');
+    const {cache,dispose}=sprites(()=>{});
+    const deadline=performance.now()+8000;
+    while(!effectSheets.every(name=>cache[name])){
+      if(performance.now()>deadline) throw Error('Missing '+effectSheets.filter(name=>!cache[name]));
+      await new Promise(requestAnimationFrame);
+    }
+    const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    const frame=(...args)=>drawFrame(ctx,cache,...args);
+    for(const name of effectSheets){
+      for(let i=0;i<16;i++){
+        ctx.clearRect(0,0,80,80);
+        frame(name,Math.floor(i/4),i%4,40,40,80);
+        const pixels=ctx.getImageData(0,0,80,80).data;
+        let clear=0,paint=0;
+        for(let j=3;j<pixels.length;j+=4){
+          // A faint haze around luminous sprites survives downsampling.
+          if(pixels[j]<10) clear++;
+          const pixel=(j-3)/4;
+          if((pixel<80 || pixel>=6320 || pixel%80===0 || pixel%80===79) && pixels[j]>20){
+            throw Error('Clipped edge in '+name+' frame '+i);
+          }
+          if(pixels[j]>60) paint++;
+        }
+        if(clear<1000 || paint<30) throw Error('Missing artwork or alpha in '+name+' frame '+i);
+      }
+    }
+    const reduced={matches:false};
+    const effects=effectsPainter(()=>{},frame,null,reduced);
+    function sample(age,visible=true){
+      ctx.clearRect(0,0,144,144);
+      effects.ground(ctx,{tick:age,fires:[{x:72,y:72,age,r:41}]},()=>visible);
+      return ctx.canvas.toDataURL();
+    }
+    const hidden=sample(11,false),early=sample(21),late=sample(111);
+    reduced.matches=true;
+    const still=sample(21)===sample(111);
+    dispose();
+    return {still,animated:early!==late,visible:early!==hidden && late!==hidden};
+  });
+  assert.deepEqual(result,{still:true,animated:true,visible:true});
+});
+
 test('Ember Watch shows blood only on kills and keeps a still mark with reduced motion',async t=>{
   const page=await browser.newPage({viewport:{width:360,height:680},isMobile:true});
   t.after(()=>page.close());
@@ -2980,28 +3029,36 @@ test('Ember Watch shows blood only on kills and keeps a still mark with reduced 
   assert.equal(hits.length,2);
   const result=await page.evaluate(async hits=>{
     const {effectsPainter,effectLife}=await import('./games/ember/effects.js');
+    const {drawFrame}=await import('./games/ember/sprites.js');
     const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-    const cache={},reduced={matches:false},marks=new Set();
-    function draw(key,x,y,w,h=w){
-      if(key!=='blood' && key!=='droplet') return;
-      ctx.drawImage(cache[key],x-w/2,y-h/2,w,h);
-      marks.add(key);
-    }
-    const painter=effectsPainter(cache,draw,null,null,null,reduced);
+    const impacts=new Image(),reduced={matches:false};
+    impacts.src='games/ember/impacts.webp';
+    await impacts.decode();
+    const draws=[];
+    const painter=effectsPainter(()=>{},(...args)=>{
+      draws.push(args);
+      drawFrame(ctx,{impacts},...args);
+    },null,reduced);
     function sample(fatal,progress=.25){
       const hit=hits.find(e=>e.fatal===fatal),life=effectLife(hit);
       ctx.clearRect(0,0,128,128);
-      marks.clear();
       painter.spells(ctx,[{...hit,x:64,y:64,age:life*progress,life}],0,()=>true);
       const pixels=ctx.getImageData(0,0,128,128).data;
-      if(marks.size && !pixels.some((v,i)=>i%4===3 && v>0)) throw Error('Invisible kill mark');
-      return [...marks].sort();
+      let red=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i+3]>35 && pixels[i]>100 && pixels[i]>2.3*pixels[i+1] && pixels[i]>pixels[i+2]*1.5) red++;
+      }
+      return {red,frames:draws.splice(0)};
     }
-    const normal=sample(false),kill=sample(true),expired=sample(true,1);
+    const normal=sample(false),kill=sample(true),settled=sample(true,.65),expired=sample(true,1);
     reduced.matches=true;
-    return {normal,kill,expired,still:sample(true),survived:sample(false)};
+    return {normal,kill,settled,expired,still:sample(true),later:sample(true,.4),survived:sample(false)};
   },hits);
-  assert.deepEqual(result,{normal:[],kill:['blood','droplet'],expired:[],still:['blood'],survived:[]});
+  assert.equal(result.normal.red+result.expired.red+result.survived.red,0);
+  assert.ok(result.kill.red>30 && result.settled.red>30 && result.still.red>30);
+  assert.notDeepEqual(result.kill.frames,result.settled.frames);
+  // Opacity can fade, but the frame and location should stay put.
+  assert.deepEqual(result.still.frames,result.later.frames);
 });
 
 for (const locale of ['uk-UA','en-US']) {

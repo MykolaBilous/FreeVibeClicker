@@ -1,12 +1,13 @@
 import {lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extraWeapons,isRelic,maxRank,migrateFusions,offer,powerTimers,recipes,
+import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extraWeapons,fireLimit,fireRadius,fireTime,
+  isRelic,maxRank,migrateFusions,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,siteCount,terrain} from './terrain.js';
 import {bossForm,bossPhase,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed} from './horde.js';
-export {blazeTime,evolved,maxRank,runes,skills,weapons} from './powers.js';
+export {blazeTime,evolved,fireTime,maxRank,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
 
 export const generator=2;
@@ -81,6 +82,7 @@ export function migrate(campaign){
     s.difficulty??=difficulty(s.size,stage);
     s.relics??=[];
     s.fusions??=[];
+    s.fires??=[];
     s.relicPool??=relicIds.filter(id=>unlocked(collection,id));
     // Preserve an in-progress choice and the extra pick from an old horseshoe.
     s.chestSize??=s.reward==='chest' ? (s.bonusDraft?2:1) : 0;
@@ -132,7 +134,7 @@ function board(size,seed,stage,{hero,map}){
     difficulty:difficulty(size,stage),stats:runStats(),relics:[],relicPool:[],fusions:[],chestSize:0,chestLeft:0,...timers,
     hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
     siteCount,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
-    enemies:[],bolts:[],gems:[],hazards:[],items:[],offer:[],reward:'',boss:false,won:false,
+    enemies:[],bolts:[],gems:[],hazards:[],fires:[],items:[],offer:[],reward:'',boss:false,won:false,
     next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
   populate(s);
   return s;
@@ -259,7 +261,7 @@ export function blades(s,visit){
     if(evolved(s,'sickle')) visit(s.x+Math.cos(-a)*102,s.y+Math.sin(-a)*102,-a);
   }
 }
-function strike(s,e,base,events){
+function strike(s,e,base,events,knockback=true){
   if(e.hp<=0 || e.ward>0) return;
   const boss=e.kind==='boss';
   const execute=has(s,'fang') && e.hp<=.4*e.max;
@@ -280,7 +282,7 @@ function strike(s,e,base,events){
   }
   e.hp-=damage;
   e.hit=hitGlowTime;
-  if(e.hp>0 && !boss && !e.rush){
+  if(knockback && e.hp>0 && !boss && !e.rush){
     terrain(s).move(e,(e.x-s.x)*.025,(e.y-s.y)*.025,radius[e.kind]);
   }
   events.push({kind:'hit',x:e.x,y:e.y,value:damage,fatal:e.hp<=0});
@@ -289,9 +291,24 @@ function burst(s,events,r){
   events.push({kind:'nova',x:s.x,y:s.y,r});
   for(const e of s.enemies) if(distance2(e,s)<=r*r) strike(s,e,16+6*s.skills.nova,events);
 }
+function groundFire(s,events){
+  // Pulse before adding this tick's impacts, on the same clock as Sun.
+  // Walking through several flames still deals one hit per half-second.
+  if(s.tick%30===0){
+    for(const e of s.enemies){
+      for(const f of s.fires){
+        if(distance2(e,f)>f.r*f.r) continue;
+        strike(s,e,1+s.skills.meteor,events,false);
+        break;
+      }
+    }
+  }
+  for(let i=s.fires.length-1;i>=0;i--) if(++s.fires[i].age>=fireTime) s.fires.splice(i,1);
+}
 function weaponsFire(s,events){
   const k=s.skills;
   const rate=1+k.sand*.16;
+  if(s.fires.length) groundFire(s,events);
   if(s.fusions.length) fireFusions(s,events,nearest,strike);
   fireArsenal(s,events,nearest,strike,rate);
   if(k.bolt && --s.bolt<=0){
@@ -656,7 +673,9 @@ export function canResume(s){
     s.offer.filter(id=>recipes.has(id)).length<=1 && s.offer.filter(isRelic).length<=1 &&
     s.offer.every(id=>skills.includes(id) && s.skills[id]<maxRank || consumables.includes(id) ||
       canTakeRelic(s,id) || canTakeFusion(s,id)) &&
-    [s.enemies,s.gems,s.items,s.hazards,s.bolts].every(list=>Array.isArray(list) && list.every(point)) &&
+    [s.enemies,s.gems,s.items,s.hazards,s.bolts,s.fires].every(list=>Array.isArray(list) && list.every(point)) &&
+    s.fires.length<=fireLimit && s.fires.every(f=>s.skills.meteor && count(f.age) && f.age<fireTime &&
+      count(f.r) && f.r>0 && f.r<=fireRadius) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&
     s.enemies.every(e=>Object.hasOwn(speed,e.kind) && e.hp>0 && e.hp<=e.max && finite(e.cast) &&
       (e.exposed===undefined || count(e.exposed)) && (e.chilled===undefined || count(e.chilled)) &&

@@ -36,36 +36,21 @@ function makeGlow(color){
   return layer;
 }
 
-function gem(body,shade){
-  const layer=surface(36,44),ctx=layer.getContext('2d');
-  function shape(d,fill){
-    ctx.fillStyle=fill;ctx.fill(new Path2D(d));
-  }
-  shape('M18 0 35 19 18 44 1 19Z','#06315d');
-  shape('M18 3 32 19 18 40 4 19Z',body);
-  shape('M18 3 19 21 4 19Z','#edffff');
-  shape('M19 21 32 19 18 40Z',shade);
-  return layer;
-}
-
-function flame(){
-  const layer=surface(72,90),ctx=layer.getContext('2d');
-  for(const [path,fill] of [
-    ['M36 88C-5 79 0 47 12 25Q13 40 19 43C20 26 36 23 37 1Q56 16 53 42L64 29C74 56 64 82 36 88Z','#ff7624'],
-    ['M36 85Q8 78 16 51L23 57Q41 41 40 22Q55 40 49 57L57 48Q63 76 36 85Z','#ffdc52'],
-    ['M36 82Q19 75 34 58L38 47Q57 74 36 82Z','#fffedc']
-  ]){
-    ctx.fillStyle=fill;ctx.fill(new Path2D(path));
-  }
-  return layer;
+// Keep the original alpha and draw subrectangles directly from each decoded
+// sheet. A single session never creates canvases for individual VFX frames.
+export const effectSheets=['inferno','arcana','bloom','currents','missiles','impacts','states','summons','rays','weapons','trails'];
+export function drawFrame(ctx,cache,key,row,col,x,y,w,h=w){
+  const sheet=cache[key];
+  if(!sheet || w<=0 || h<=0) return;
+  const sw=sheet.naturalWidth/4,sh=sheet.naturalHeight/4;
+  ctx.drawImage(sheet,col*sw,row*sh,sw,sh,x-w/2,y-h/2,w,h);
 }
 
 // Prepare both facing directions on load. Flipping each sprite on every
 // frame would force many canvas transform changes in the middle of a swarm.
 export function sprites(redraw){
   const cache={gold:makeGlow('#ff8d22'),ice:makeGlow('#36d6fb'),red:makeGlow('#ff3555'),
-    green:makeGlow('#31ffc0'),violet:makeGlow('#c271ff'),shadow:makeGlow('#030910'),
-    gem:gem('#4cdcff','#0d7fcf'),rare:gem('#ec99ff','#a037de'),rich:gem('#ffe578','#f88c15'),flame:flame()};
+    green:makeGlow('#31ffc0'),violet:makeGlow('#c271ff'),shadow:makeGlow('#030910')};
   let live=true;
   function load(url,complete){
     const image=new Image();
@@ -103,6 +88,7 @@ export function sprites(redraw){
       }
     });
   }
+  for(const key of effectSheets) load('games/ember/'+key+'.webp',image=>{cache[key]=image;});
   sheet(actors,'actor',8,164,true);
   sheet(vanguard,'',12,164,true,['dancer','monk','storm']);
   sheet(sentinels,'',8,164,true,['smith','queen']);

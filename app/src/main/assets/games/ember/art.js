@@ -1,11 +1,11 @@
 import {fit} from '../../shared/canvas-session.js';
-import {sprites,skillKey} from './sprites.js';
+import {drawFrame,sprites,skillKey} from './sprites.js';
 import {landscape} from './landscape.js';
 import {effectsPainter} from './effects.js';
 import {terrain as terrainFor} from './terrain.js';
 import {isRanged} from './horde.js';
-import {maxRank,passives,recipes,weapons} from './powers.js';
-import {blades,blazeTime,bossPhase,dashTime,edge,experience,hitGlowTime,relicIds,scenery,waveTime} from './model.js';
+import {maxRank,meteorRange,passives,recipes,weapons} from './powers.js';
+import {blades,blazeTime,bossPhase,dashTime,edge,experience,hitGlowTime,nearest,relicIds,scenery,waveTime} from './model.js';
 import {language} from '../../shared/locale.js';
 
 const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59,iron:68,boss:128,
@@ -21,7 +21,11 @@ const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:
 const wrap=(x,n)=>x-n*Math.floor(x/n);
 export function painter(canvas,redraw,reduced){
   const {cache,fusionIcon,dispose}=sprites(redraw);
-  const effects=effectsPainter(cache,drawImage,line,disk,text,reduced);
+  const effects=effectsPainter(drawImage,frame,text,reduced);
+  function frame(key,row,col,x,y,width,height=width){
+    drawFrame(ctx,cache,key,row,col,x,y,width,height);
+  }
+  const loop=(tick,period=5)=>reduced.matches?0:Math.floor(tick/period)&3;
   const fusedSlots=new Map();
   let fusionCount=0;
   let ctx,w,h,unit,cx,cy,left,top,right,bottom,vignette,visitTrees,drawGround;
@@ -110,7 +114,7 @@ export function painter(canvas,redraw,reduced){
       }else{
         drawImage(key,x,y,scale*11);
         if(marsh) disk(x,y,scale*2,null,'#b6fff6a6');
-        else if(scale>1.2) drawImage('star',x,y,scale*2,scale*(fire?6:3));
+        else if(scale>1.2) frame('impacts',0,0,x,y,scale*2,scale*(fire?6:3));
       }
     }
   }
@@ -122,7 +126,7 @@ export function painter(canvas,redraw,reduced){
       const u=x+Math.sin(i*2.2+p*3)*21,v=y+16-p*69;
       const size=Math.sin(p*Math.PI);
       drawImage(key,u,v,size*26);
-      drawImage('star',u,v,size*11,size*15);
+      frame('impacts',0,0,u,v,size*11,size*15);
     }
   }
   function pickups(s,guide){
@@ -136,7 +140,7 @@ export function painter(canvas,redraw,reduced){
         disk(x,y,31,'#5814057e','#32170a',4);
         ctx.beginPath();ctx.arc(x,y,31,-tau/4,-tau/4+tau*(item.until-s.tick)/480);
         ctx.strokeStyle='#ffd979';ctx.lineWidth=3;ctx.stroke();
-        drawImage('flame',x,y-5*pulse,35,46);
+        effects.flame(x,y+12-5*pulse,55,s.tick);
         continue;
       }
       disk(x,y,32,chest?'#e783252a':'#4bffd42a',chest?'#fac25f88':'#60fcd488',1.5);
@@ -150,8 +154,8 @@ export function painter(canvas,redraw,reduced){
       const r=rich?22:rare?17:12;
       const twinkle=!reduced.matches && (s.tick+Math.floor(Math.abs(g.x+g.y)))%81;
       drawImage(rich?'gold':rare?'violet':'ice',g.x,g.y,r*2.4);
-      drawImage(rich?'rich':rare?'rare':'gem',g.x,g.y,r*.86,r);
-      if(twinkle>0 && twinkle<14) drawImage('star',g.x-r*.2,g.y-r*.18,r*Math.sin(twinkle*tau/28));
+      frame('weapons',2,rich?2:rare?1:0,g.x,g.y,r*1.55);
+      if(twinkle>0 && twinkle<14) frame('impacts',0,0,g.x-r*.2,g.y-r*.18,r*Math.sin(twinkle*tau/28));
     }
   }
   function warnings(s){
@@ -169,16 +173,14 @@ export function painter(canvas,redraw,reduced){
       if(h.delay>0 && visible(h.x,h.y,110)){
         const length=46-h.delay*.5;
         line(h.x,h.y,h.x+h.dx*length,h.y+h.dy*length,'#ff425e94',3);
-        disk(h.x+h.dx*length,h.y+h.dy*length,3.5,'#ffd4c1');
+        frame('impacts',3,0,h.x+h.dx*length,h.y+h.dy*length,20);
       }
       if(h.kind!=='mark' || !visible(h.x,h.y,h.r)) continue;
       const p=1-h.life/(h.duration??61);
       disk(h.x,h.y,h.r,'#f31c4247','#ff5566',2.2);
       disk(h.x,h.y,h.r*p,'#ff664a64','#ffc29d',1.4);
-      for(let j=0;j<8;j++){
-        const a=j*tau/8,co=Math.cos(a),si=Math.sin(a);
-        line(h.x+co*h.r*.84,h.y+si*h.r*.84,h.x+co*h.r,h.y+si*h.r,'#ffddb0',2.5);
-      }
+      // Keep the exact damage boundary and the countdown above the spells.
+      frame('impacts',3,2,h.x,h.y,h.r*(1.25+.88*p));
       for(const sign of [-1,1]) line(h.x-10,h.y+10*sign,h.x+10,h.y-10*sign,'#ffd0bd',3);
     }
   }
@@ -206,30 +208,33 @@ export function painter(canvas,redraw,reduced){
         drawImage('gold',x,y,size*1.58);
         ctx.beginPath();ctx.ellipse(x,y+21,37,12,0,0,tau);
         ctx.strokeStyle='#ffae43';ctx.lineWidth=2;ctx.stroke();
-        drawImage('flame',x-26,y+16+t*3,13,20);
-        drawImage('flame',x+26,y+16-t*3,13,20);
+        effects.flame(x-26,y+24+t*3,27,s.tick);
+        effects.flame(x+26,y+24-t*3,27,s.tick+10);
       }else if(kind==='boss'){
         drawImage('red',x,y,size*(1.55+.12*t));
         if(e.ward>0){
-          disk(x,y,62,'#8133c851','#ffe5ad',2);
-          for(let i=0;i<6;i++) disk(x+62*Math.cos(i*tau/6+cycle*.038),y+62*Math.sin(i*tau/6+cycle*.038),4,'#fffdd6');
+          frame('bloom',3,1,x,y,159);
+          frame('states',0,loop(s.tick,7),x,y,154);
         }
       }else if(s.frost>0 || e.chilled>s.tick) drawImage('ice',x,y,size*1.3);
       if(e.rush>0 && e.rush<=22 && !reduced.matches){
         ctx.globalAlpha=.28;
         drawImage(index+(e.face<0?'L':''),x-e.dx*4,y+dy-e.dy*4,size,height);
         ctx.globalAlpha=1;
+        ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(e.dy,e.dx));
+        frame('currents',3,Math.floor((22-e.rush)/6),size*.2,0,size*1.4);
+        ctx.restore();
       }
       drawImage(index+(e.face<0?'L':''),x,y+dy,kind==='slug'?size*(1-t*.06):size,height);
       if(!e.rush && e.cast>0 && e.cast<23 && (isRanged(kind)||kind==='boss')){
         const ready=1-e.cast/23;
         const tx=x+e.face*size*.28,ty=y+dy-size*.1;
-        drawImage('red',tx,ty,ready*size*1.2);drawImage('star',tx,ty,ready*size*.43);
+        drawImage('red',tx,ty,ready*size*1.2);frame('impacts',0,0,tx,ty,ready*size*.43);
       }
-      if(rooted) drawImage('roots',x,y+size*.23,size*.94,size*.47);
-      if(e.burning>s.tick) drawImage('flame',x-size*.26,y+size*.12,16,22);
-      if(e.exposed>s.tick) disk(x,y,12,null,'#edacff',2);
-      if(e.venom>=s.tick) disk(x+size*.31,y+size*.24,3.5,'#adff4a','#325122');
+      if(rooted) frame('states',1,reduced.matches?2:e.rooted-s.tick<8?3:1+loop(s.tick+e.id,14)%2,x,y+size*.23,size*1.16);
+      if(e.burning>s.tick) effects.flame(x-size*.24,y+size*.34,Math.min(45,size*.68),s.tick+e.id);
+      if(e.exposed>s.tick) frame('bloom',3,0,x,y,size*1.18);
+      if(e.venom>=s.tick) frame('states',2,loop(s.tick+e.id,8),x+size*.27,y+size*.14,size*.51);
       if(e.hit){
         ctx.globalAlpha=e.hit/hitGlowTime;
         drawImage('gold',x,y,size);
@@ -267,32 +272,32 @@ export function painter(canvas,redraw,reduced){
           drawImage(sprite+((f+i)%4)+(s.face<0?'L':''),x-s.dirX*d*i/3,y-8-s.dirY*d*i/3,79);
         }
         ctx.globalAlpha=1;
-        for(const i of [-2,-1,0,1,2]){
-          const offset=i*10,trail=d*(1-.11*Math.abs(i));
-          const px=x+s.dirY*offset,py=y-s.dirX*offset;
-          line(px,py,px-s.dirX*trail,py-s.dirY*trail,i%2?mint:'#b6fff3ad',i%2?2:3.5);
-        }
+        ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(s.dirY,s.dirX));
+        const length=d+56;
+        frame('trails',3,loop(s.tick,2),-.37*length,0,length,103);
+        ctx.restore();
       }
-      const a=Math.atan2(s.dirY,s.dirX);
-      ctx.beginPath();ctx.arc(x,y,32,a-1.4,a+1.4);ctx.lineWidth=4;ctx.strokeStyle=mint;ctx.stroke();
+      ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(s.dirY,s.dirX));
+      frame('currents',2,loop(s.tick,3),18,0,81);
+      ctx.restore();
     }
     if(s.blaze){
       drawImage('gold',x,y,120);
       for(let i=0;i<3;i++){
         const a=tau*i/3+(reduced.matches?0:s.tick*.076);
-        drawImage('flame',x+33*Math.cos(a),y+28*Math.sin(a),12,18);
+        effects.flame(x+33*Math.cos(a),y+28*Math.sin(a)+6,24,s.tick+7*i);
       }
     }
     drawImage(glow,x,y+3,104+idle*8);
     drawImage('shadow',x,y+21,76,30);
     ctx.beginPath();ctx.ellipse(x,y+19,23,8,0,0,tau);
     ctx.strokeStyle='#67ffaac4';ctx.lineWidth=1.7;ctx.stroke();
-    if(s.shield) disk(x,y,35,'#5cf6fa1a','#86fdff',2);
-    if(s.aegis>s.tick) disk(x,y,40,'#b652f62e','#f3baff',3);
+    if(s.shield) frame('states',0,loop(s.tick,7),x,y,89);
+    if(s.aegis>s.tick) frame('bloom',3,1,x,y,104);
     if(!reduced.matches && (s.shield || s.aegis>s.tick)){
       const r=s.aegis>s.tick?40:35;
       const a=s.tick*.042;
-      drawImage('star',x+Math.cos(a)*r,y+Math.sin(a)*r,17);
+      frame('impacts',0,0,x+Math.cos(a)*r,y+Math.sin(a)*r,17);
     }
     if(s.guard && !reduced.matches && s.tick%9<4) ctx.globalAlpha=.55;
     drawImage(sprite+f+(s.face<0?'L':''),x,y-8-idle*.7,81,81+idle*1.4);
@@ -305,41 +310,34 @@ export function painter(canvas,redraw,reduced){
         const u=x+dx-(s.running?s.dirX*t*30:0);
         const v=y+21-t*(s.running?20:56)-(s.running?s.dirY*t*30:0);
         drawImage(glow,u,v,Math.sin(t*Math.PI)*19);
-        drawImage('star',u,v,Math.sin(t*Math.PI)*6);
+        frame('impacts',0,0,u,v,Math.sin(t*Math.PI)*6);
       }
     }
     if(ending) drawImage(s.won?'gold':'red',x,y,80+ending*410);
   }
   function projectiles(s){
     blades(s,(x,y,a)=>{
-      if(!visible(x,y,28)) return;
-      if(!reduced.matches){
-        const r=Math.hypot(x-s.x,y-s.y);
-        const sign=r>90?-1:1;
-        ctx.beginPath();ctx.arc(s.x,s.y,r,a-sign*.83,a,sign<0);
-        ctx.lineWidth=7;ctx.strokeStyle='#31e8c33b';ctx.stroke();
-        ctx.beginPath();ctx.arc(s.x,s.y,r,a-sign*.53,a,sign<0);
-        ctx.lineWidth=2;ctx.strokeStyle='#63ffd7c0';ctx.stroke();
-      }
-      ctx.save();
-      ctx.translate(x,y);ctx.rotate(a);
+      if(!visible(x,y,42)) return;
+      ctx.save();ctx.translate(x,y);ctx.rotate(a);
+      const reverse=(x-s.x)**2+(y-s.y)**2>90**2;
+      if(reverse) ctx.scale(1,-1);
       drawImage('green',0,0,47);
-      drawImage('sickle',0,0,36,45);ctx.restore();
+      frame('weapons',3,loop(s.tick),-7,0,57);
+      ctx.restore();
     });
     for(const b of s.bolts){
-      if(!visible(b.x,b.y,48)) continue;
+      if(!visible(b.x,b.y,74)) continue;
       ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.dy,b.dx));
-      if(b.fire) line(-45,0,0,0,'#ff4a1366',9);
-      line(-30,0,0,0,b.fire?'#ff6932cc':'#ffb33b90',b.fire?6:3);
-      line(-19,0,0,0,'#fff1be',2);
+      const length=b.fire?83:64;
       drawImage('gold',0,0,b.fire?42:30);
-      drawImage('arrow',0,0,b.fire?29:24,b.fire?13:10);ctx.restore();
+      frame('missiles',b.fire?1:0,loop(s.tick,3),-length*.3,0,length);
+      ctx.restore();
     }
-    for(const h of s.hazards) if(h.kind==='orb' && !(h.delay>0) && visible(h.x,h.y,32)){
-      line(h.x-h.dx*9,h.y-h.dy*9,h.x,h.y,'#ff246c75',6);
-      line(h.x-h.dx*5,h.y-h.dy*5,h.x,h.y,'#ffafcea8',3);
-      drawImage('red',h.x,h.y,44);disk(h.x,h.y,7,'#ff1e61','#ffb5d7',1.7);
-      disk(h.x,h.y,3,'#ffefea');
+    for(const h of s.hazards) if(h.kind==='orb' && !(h.delay>0) && visible(h.x,h.y,56)){
+      ctx.save();ctx.translate(h.x,h.y);ctx.rotate(Math.atan2(h.dy,h.dx));
+      drawImage('red',0,0,49);
+      frame('missiles',2,loop(s.tick,4),-15,0,62);
+      ctx.restore();
     }
   }
   function pointer(s,target,guide){
@@ -365,7 +363,7 @@ export function painter(canvas,redraw,reduced){
       disk(px,py,3.5,color,'#100e1d',1);
     }
     if(target.kind==='chest') drawImage('foe5',px,py-17,24);
-    if(target.kind==='ember') drawImage('flame',px,py-14,15,20);
+    if(target.kind==='ember') effects.flame(px,py-5,27,s.tick);
     ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
     ctx.lineWidth=3;ctx.strokeStyle='#10182c';ctx.stroke();
@@ -374,7 +372,7 @@ export function painter(canvas,redraw,reduced){
   function skillSlot(s,id,fused,x,y,side,color){
     if(fused){
       drawImage(fusionIcon(fused,recipes.get(fused)),x,y,side);
-      if(!reduced.matches) drawImage('star',x+side*.4,y-side*.4,10+6*Math.sin(s.tick*.1));
+      if(!reduced.matches) frame('impacts',0,0,x+side*.4,y-side*.4,10+6*Math.sin(s.tick*.1));
       return;
     }
     const rank=s.skills[id],step=(side-1)/maxRank;
@@ -412,7 +410,7 @@ export function painter(canvas,redraw,reduced){
     text(s.hp+' / '+s.maxHp,center,39,12,'#ffede9');
     meter(x,51,width,7,Math.min(1,s.xp/experience(s.level)),'#35c5ff');
     if(s.blaze){
-      if(width>160) drawImage('flame',center+24,18,13,18);
+      if(width>160) effects.flame(center+24,25,21,s.tick);
       meter(x,58,width,5,s.blaze/blazeTime,amber);
     }
     if(boss){
@@ -480,9 +478,15 @@ export function painter(canvas,redraw,reduced){
     ctx.scale(unit,unit);ctx.translate(-left,-top);
     terrain();
     weather(s);
+    effects.ground(ctx,s,visible);
     pickups(s,guide);
-    enemies(s);
-    effects.spells(ctx,events,ending,visible);
+    effects.spells(ctx,events,ending,visible,enemies,s);
+    // Lead into the impact during the final ticks of the existing cooldown.
+    // No queued shot, extra damage or advancing the clock while paused.
+    if(s.skills.meteor && s.meteor>0 && s.meteor<=12 && !reduced.matches){
+      const target=nearest(s,s,meteorRange);
+      if(target && visible(target.x,target.y,220)) effects.descent(ctx,target,s.meteor/12);
+    }
     warnings(s);
     projectiles(s);
     hero(s,ending);
