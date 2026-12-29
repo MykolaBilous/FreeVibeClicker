@@ -10,7 +10,7 @@ import {menuIcon, progressTask} from '../../shared/game-markup.js';
 import {freshSeed} from '../../random.js';
 import {bastionEnglish} from './locales.js';
 import {bastionView} from './view.js';
-import {actionSound, createFeedback} from './effects.js';
+import {createFeedback} from './effects.js';
 import {
   ARENA_THEMES,
   challenges,
@@ -153,7 +153,6 @@ export function createSession(context) {
   const current = () => Math.min(campaignLength, campaign.completed + 1);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const feedback = createFeedback(audio, reduced);
-  const bastionCue = (kind, gain) => audio?.generated?.('bastion/' + kind, hz => actionSound(kind, hz), gain);
 
   let level = null;
   let state = null;
@@ -252,7 +251,7 @@ export function createSession(context) {
     if (!swapColors(state)) return;
     clearHint();
     if (settings.vibration) haptics.pulse(8);
-    if (!bastionCue('reload', 0.5)) audio?.shift?.();
+    audio?.shift?.();
     update();
     save();
   }
@@ -268,7 +267,7 @@ export function createSession(context) {
     hintSwapped = false;
     if (settings.vibration) haptics.pulse(12);
     if (proj.power) feedback.action('launch',state,proj);
-    else if (!bastionCue('cannon', 0.58)) audio?.arrowRelease?.(false);
+    else audio?.arrowRelease?.(false);
     view.animateCannonFire(angle);
     update();
     save();
@@ -319,9 +318,9 @@ export function createSession(context) {
           view.spawnPopEffect(ev, badge);
         } else if (ev.type === 'insert') {
           if (settings.vibration) haptics.pulse(8);
-          if (!bastionCue('clack', 0.52)) audio?.place?.();
+          audio?.place?.();
         } else if (ev.type === 'clack') {
-          if (!ev.mark && !bastionCue('clack', 0.46)) audio?.place?.();
+          if (!ev.mark) audio?.place?.();
         } else if (ev.type === 'loss') {
           if (settings.vibration) haptics.pulse(45);
         }
@@ -365,7 +364,7 @@ export function createSession(context) {
     clearHint();
     if (settings.vibration) haptics.pulse(12);
     if (state.powerArmed) feedback.action('arm',state);
-    else if (!bastionCue('reload', 0.46)) audio?.shift?.();
+    else audio?.shift?.();
     update();
     save();
   };
