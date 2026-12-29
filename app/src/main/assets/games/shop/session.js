@@ -20,8 +20,9 @@ const modeIcons={
   belt:'M4 7h16l-4-4M20 17H4l4 4'
 };
 const detail=record=>{
-  const {mode,locks,single}=rulesFor(record);
-  return [t(modeLabels[mode]),locks && t('Замки'),single && t('Одиночна полиця')].filter(Boolean).join(' · ');
+  const {mode,vertical,locks,single}=rulesFor(record);
+  const direction=mode==='belt' && t(vertical ? 'Вертикально' : 'Горизонтально');
+  return [t(modeLabels[mode]),direction,locks && t('Замки'),single && t('Одиночна полиця')].filter(Boolean).join(' · ');
 };
 const markup = {
   title:'Солодка крамниця',
@@ -34,6 +35,11 @@ const markup = {
       <input type="radio" class="sr-only" name="shop-mode" value="${mode}">
       <span>${menuIcon(modeIcons[mode])}<span>${modeLabels[mode]}</span></span>
     </label>`).join('')}</div>
+  </fieldset>
+  <fieldset id="shop-direction" hidden>
+    <legend class="sr-only">Напрямок руху</legend>
+    <label><input type="radio" class="sr-only" name="shop-direction" id="shop-horizontal" checked><span>Горизонтально</span></label>
+    <label><input type="radio" class="sr-only" name="shop-direction" id="shop-vertical"><span>Вертикально</span></label>
   </fieldset>
   <div id="shop-extras">
     <label><input type="checkbox" id="shop-locks"><span>Замки</span></label>
@@ -67,7 +73,7 @@ const markup = {
       rows: [
         [menuIcon(modeIcons.layers), 'Новий ряд', 'Звільни всю полицю, щоб дістатися до товарів позаду. Залиш місце для ходу, коли задній ряд вийде вперед.'],
         [menuIcon(modeIcons.fall), 'Падіння', 'Трійка або звільнена полиця опускає верхні полиці. Число над стовпчиком показує, скільки ще приховано.'],
-        [menuIcon(modeIcons.belt), 'Рухомі полиці', 'Ряди рухаються по колу. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.'],
+        [menuIcon(modeIcons.belt), 'Рухомі полиці', 'Полиці рухаються по колу вбік або вгору й униз. Вибери товар і дочекайся потрібної полиці. Підказка тимчасово зупиняє рух.'],
         [menuIcon('M7 10V7a5 5 0 0 1 10 0v3M4 10h16v12H4zM12 14v4'), 'Замки', 'Кожна трійка зменшує число на золотому замку. Коли полиця відкриється, черга перейде до наступної.'],
         [menuIcon('M3 20h18M8 9h8v8H8zM12 9V2m-3 3 3-3 3 3'), 'Одиночна полиця', 'Забери товар, щоб з’явився наступний. Число показує залишок разом із видимим товаром. Покласти сюди товар не можна.']
       ]
@@ -131,18 +137,22 @@ export function createSession(context) {
   const picker=get('shop-modes');
   const initial=rulesFor(free);
   picker.querySelector('[value="'+initial.mode+'"]').checked=true;
+  if(initial.vertical) get('shop-vertical').checked=true;
   get('shop-locks').checked=initial.locks;
   get('shop-single').checked=initial.single;
   function options(){
     const mode=picker.querySelector(':checked').value;
     return {
       mode,
+      vertical:mode==='belt' && get('shop-vertical').checked,
       locks:get('shop-locks').checked,
       single:mode!=='fall' && get('shop-single').checked
     };
   }
   function showExtras(){
-    const falling=picker.querySelector(':checked').value==='fall';
+    const mode=picker.querySelector(':checked').value;
+    const falling=mode==='fall';
+    get('shop-direction').hidden=mode!=='belt';
     get('shop-single-wrap').hidden=falling;
     get('fall-note').hidden=!falling;
   }

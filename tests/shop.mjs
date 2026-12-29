@@ -27,6 +27,7 @@ for (let level=1; level<=lastLevel; level++) {
   const size=level<=84 ? 4+2*Math.floor((level-1)*18/84) : 40+2*Math.floor((level-85)*6/16);
   assert.equal(board.slots.length,3*size);
   assert.equal(shopSizes.allows(size),level<=84);
+  if(board.belts) assert.equal(!!board.vertical,level%6===3);
   deals.add(JSON.stringify([board.slots,board.queues]));
   if(board.stacks) {
     assert.equal(board.queues,undefined);
@@ -76,10 +77,17 @@ for (const size of shelfSizes) {
   }
 }
 for(const size of shopSizes.open) {
+  const vertical={mode:'belt',vertical:true,locks:true,single:true};
+  const verticalBoard=freeBoard(size,42,vertical);
+  assert.deepEqual(rulesFor(verticalBoard),vertical);
+  assert.deepEqual(freeBoard(size,verticalBoard.seed,rulesFor(verticalBoard)),verticalBoard);
   for(const mode of ['layers','belt','fall']) {
     for(const locks of [false,true]) for(const single of [false,true]) {
       const rules={mode,locks,single};
       const board=freeBoard(size,42,rules);
+      if(mode==='belt' && locks && single) {
+        assert.deepEqual(board.slots,verticalBoard.slots);
+      }
       assert.deepEqual(rulesFor(board),mode==='fall' ? {mode,locks,single:false} : rules);
       assert.equal(board.slots.length,size*3);
       assert.ok(solutionLength(board)>0);

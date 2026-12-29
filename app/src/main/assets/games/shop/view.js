@@ -191,7 +191,7 @@ function drawInteriorWood(ctx) {
   ctx.strokeRect(rx+.75,ry+.75,rw-1.5,rh-1.5);
 }
 
-function buildShelfTexture(kind,texScale) {
+function buildShelfTexture(kind,texScale,direction) {
   const texW=shelfW+bodyPad*2, texH=shelfH+bodyPad*2;
   const canvas=document.createElement('canvas');
   canvas.width=Math.ceil(texW*texScale);
@@ -222,7 +222,7 @@ function buildShelfTexture(kind,texScale) {
     ctx.fillStyle=shade;
     ctx.fillRect(0,0,shelfW,10);
   } else {
-    // Belt shelf ('beltLeft' or 'beltRight') sized to exact pitchX/pitchY with matching seam bleed.
+    // Belt shelves meet at the edge of each cell.
     const outerT=frameT+seamBleed;
     const totalW=shelfW+outerT*2, totalH=shelfH+outerT*2;
     const frame=ctx.createLinearGradient(0,-outerT,0,shelfH+outerT);
@@ -264,29 +264,40 @@ function buildShelfTexture(kind,texScale) {
     inset.addColorStop(1,'rgba(48,23,12,0)');
     ctx.fillStyle=inset;
     ctx.fillRect(11,9,shelfW-22,13);
+  }
 
-    // Conveyor belt rail along bottom edge with periodic chevrons (8 per 150px pitchX).
-    const railX=-outerT, railY=shelfH-4.5, railW=totalW, railH=7.7;
+  if(direction) {
+    // Rotate just the rail onto the outer post of a vertical lane, keeping goods upright.
+    const vertical=direction==='up' || direction==='down';
+    if(vertical) {
+      if(direction==='up') ctx.transform(0,1,-1,0,shelfW,0);
+      else ctx.transform(0,1,1,0,0,0);
+    }
+    const length=vertical ? shelfH : shelfW;
+    const edge=vertical ? shelfW : shelfH;
+    const outerT=frameT+seamBleed;
+    const railX=-outerT, railY=edge-4.5, railW=length+outerT*2, railH=7.7;
     const rail=ctx.createLinearGradient(0,railY,0,railY+railH);
     rail.addColorStop(0,'#604130');
     rail.addColorStop(1,'#311a13');
     ctx.fillStyle=rail;
     ctx.fillRect(railX,railY,railW,railH);
 
-    // Flush dark base lip ending at shelfH + frameT so stationary rows below meet evenly.
+    // Flush lip where the rail meets the next shelf.
     ctx.fillStyle='#733210';
-    ctx.fillRect(railX,railY+railH,railW,shelfH+outerT-(railY+railH));
+    ctx.fillRect(railX,railY+railH,railW,edge+outerT-(railY+railH));
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(railX,railY,railW,railH);
     ctx.clip();
     ctx.fillStyle='#ffcc58';
-    const dir=kind==='beltRight' ? 1 : -1;
+    const dir=direction==='right' || direction==='down' ? 1 : -1;
     const midY=railY+railH/2;
-    const step=pitchX/8;
+    const marks=vertical ? 5 : 8;
+    const step=(length+gap)/marks;
     const baseX=dir>0 ? 0 : 4;
-    for(let k=0;k<8;k++) {
+    for(let k=0;k<marks;k++) {
       const x=baseX+k*step;
       ctx.beginPath();
       ctx.moveTo(x,railY);
@@ -340,8 +351,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       beltShadow:buildShadowTexture(true,target),
       regular:buildShelfTexture('regular',target),
       single:buildShelfTexture('single',target),
-      beltLeft:buildShelfTexture('beltLeft',target),
-      beltRight:buildShelfTexture('beltRight',target)
+      belts:{},singleBelts:{}
     };
   }
 
@@ -381,6 +391,23 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     }
   }
 
+  // Keep one ordered list of on-screen shelves for both draw passes and touch input.
+  function positionBelt(band,offset) {
+    const n=band.shelves.length;
+    band.offset=offset%n;
+    const shift=reduced.matches ? Math.round(band.offset) : band.offset;
+    const first=Math.floor(-shift);
+    band.visible.length=0;
+    for(let j=0;j<n;j++) {
+      const unit=first+shift+j;
+      const shelf=band.shelves[(first+j+n)%n];
+      shelf.x=band.x+unit*band.dx;
+      shelf.y=band.y+unit*band.dy;
+      shelf.visible=unit<band.span;
+      if(shelf.visible) band.visible.push(shelf);
+    }
+  }
+
   function tick() {
     frame=0;
     const now=performance.now();
@@ -388,8 +415,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       const dt=Math.max(0,Math.min(80,now-lastTime));
       lastTime=now;
       for(const band of belts) {
-        const step=band.ids.length>8 ? 2100 : 3200;
-        band.offset=(band.offset+band.direction*dt/step)%band.ids.length;
+        positionBelt(band,band.offset+band.sign*dt/band.stepMs);
       }
     }
     pruneAnimations(now);
@@ -481,6 +507,39 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     });
   }
 
+  function placeBelts(count,lanes) {
+    const vertical=state.vertical;
+    // Leave at least one shelf per lane off screen to enter as another exits.
+    // Taller vertical lanes keep the board at most three shelves wide on phones.
+    const span=vertical ? clamp(Math.floor((count-lanes)/3),3,5) : 3;
+    const capacity=vertical ? (3-lanes)*span : 9;
+    const fixed=Math.min(capacity,count-(span+1)*lanes);
+    const depth=Math.ceil(fixed/span);
+    for(let i=0;i<fixed;i++) {
+      const line=Math.floor(i/span);
+      const length=Math.min(span,fixed-line*span);
+      const along=i%span+(span-length)/2;
+      const col=vertical ? 1+line : along;
+      const row=vertical ? along : lanes+line;
+      fixedShelves.push({id:i,x:gap+col*pitchX,y:gap+row*pitchY});
+    }
+    for(let lane=0;lane<lanes;lane++) {
+      const shelves=[];
+      for(let id=fixed+lane;id<count;id+=lanes) shelves.push({id});
+      const band={
+        shelves,visible:[],span,
+        x:gap+(vertical && lane ? depth+1 : 0)*pitchX,
+        y:gap+(vertical ? 0 : lane)*pitchY,
+        dx:vertical ? 0 : pitchX,dy:vertical ? pitchY : 0,
+        direction:vertical ? (lane ? 'down' : 'up') : (lane ? 'right' : 'left'),
+        sign:lane ? 1 : -1,stepMs:shelves.length>8 ? 3150 : 4800
+      };
+      positionBelt(band,state.offsets?.[lane] ?? 0);
+      belts.push(band);
+    }
+    return vertical ? {columns:depth+lanes,rows:span} : {columns:span,rows:depth+lanes};
+  }
+
   function reset(record) {
     gestures.clear();
     stopLoop();
@@ -500,31 +559,28 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
 
     const count=state.slots.length/3;
     const lanes=state.belts || 0;
-    const columns=lanes || state.stacks ? 3 : count<=8 ? 2 : count<=18 ? 3 : count<=30 ? 4 : 5;
-    const fixed=lanes ? Math.min(9,count-4*lanes) : count;
-    let rows=Math.ceil(fixed/columns)+lanes;
+    let columns,rows;
     canvas.dataset.mode=state.stacks ? 'fall' : lanes ? 'belt' : 'layers';
 
     if(state.stacks) {
+      columns=3;
       rows=visibleRows;
       state.stacks.forEach((_,col)=>alignColumn(col));
+    } else if(lanes) {
+      ({columns,rows}=placeBelts(count,lanes));
     } else {
-      const tail=fixed%columns;
-      const offset=col=>tail && !lanes ? (col<tail ? 0 : .5) :
-        lanes ? 0 : state.layout===1 ? col%2*.5 : state.layout===2 ? Math.abs(col-(columns-1)/2)/3 :
+      columns=count<=8 ? 2 : count<=18 ? 3 : count<=30 ? 4 : 5;
+      rows=Math.ceil(count/columns);
+      const tail=count%columns;
+      const offset=col=>tail ? (col<tail ? 0 : .5) :
+        state.layout===1 ? col%2*.5 : state.layout===2 ? Math.abs(col-(columns-1)/2)/3 :
         state.layout===3 && !(col%2) ? .5 : 0;
       if(!tail) rows+=Math.max(...Array.from({length:columns},(_,i)=>offset(i)));
-      for(let i=0;i<fixed;i++) {
+      for(let i=0;i<count;i++) {
         const col=i%columns;
-        const center=lanes && i>=fixed-tail ? (columns-tail)/2 : 0;
-        const x=gap+(col+center)*pitchX;
-        const y=gap+(lanes+Math.floor(i/columns)+offset(col))*pitchY;
+        const x=gap+col*pitchX;
+        const y=gap+(Math.floor(i/columns)+offset(col))*pitchY;
         fixedShelves.push({id:i,x,y});
-      }
-      for(let row=0;row<lanes;row++) {
-        const band={row,ids:[],offset:state.offsets?.[row] ?? 0,direction:row ? 1 : -1};
-        for(let id=fixed+row;id<count;id+=lanes) band.ids.push(id);
-        belts.push(band);
       }
     }
     width=columns*pitchX+gap;
@@ -576,9 +632,9 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     if(hint) {
       hintPaused=true;
       for(const band of belts) {
-        const target=band.ids.indexOf(Math.floor(hint.to/3));
-        const source=band.ids.indexOf(Math.floor(hint.from/3));
-        if(target>=0 || source>=0) band.offset=1-(target>=0 ? target : source);
+        const target=band.shelves.findIndex(s=>s.id===Math.floor(hint.to/3));
+        const source=band.shelves.findIndex(s=>s.id===Math.floor(hint.from/3));
+        if(target>=0 || source>=0) positionBelt(band,Math.floor(band.span/2)-(target>=0 ? target : source));
       }
       scheduleDraw();
     } else {
@@ -586,13 +642,6 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       lastTime=performance.now();
       scheduleDraw();
     }
-  }
-
-  // Compute live logical coordinates of a belt shelf at index i in band.
-  function beltShelfX(band,i) {
-    const n=band.ids.length;
-    const off=reduced.matches ? Math.round(band.offset) : band.offset;
-    return ((i+off+1)%n+n)%n-1;
   }
 
   function getShelfPosition(id,now) {
@@ -616,18 +665,8 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       if(fixedShelves[i].id===id) return {id,x:fixedShelves[i].x,y:fixedShelves[i].y,direction:null,inert:false,visible:true};
     }
     for(const band of belts) {
-      const idx=band.ids.indexOf(id);
-      if(idx<0) continue;
-      const xUnit=beltShelfX(band,idx);
-      const outside=xUnit<=-1 || xUnit>=3;
-      return {
-        id,
-        x:gap+xUnit*pitchX,
-        y:gap+band.row*pitchY,
-        direction:band.direction>0 ? 'right' : 'left',
-        inert:outside,
-        visible:!outside
-      };
+      const shelf=band.shelves.find(s=>s.id===id);
+      if(shelf) return shelf;
     }
     return null;
   }
@@ -655,16 +694,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       fn(s.id,s.x,s.y,null,false);
     }
     for(const band of belts) {
-      const y=gap+band.row*pitchY;
-      const dir=band.direction>0 ? 'right' : 'left';
-      const visible=[];
-      for(let i=0;i<band.ids.length;i++) {
-        const xUnit=beltShelfX(band,i);
-        if(xUnit<=-1 || xUnit>=3) continue; // Frustum culling: skip offscreen shelves
-        visible.push({id:band.ids[i],x:gap+xUnit*pitchX});
-      }
-      visible.sort((a,b)=>a.x-b.x);
-      for(let i=0;i<visible.length;i++) fn(visible[i].id,visible[i].x,y,dir,false);
+      for(const s of band.visible) fn(s.id,s.x,s.y,band.direction,false);
     }
   }
 
@@ -929,9 +959,10 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
 
   function drawShelf(id,sx,sy,direction,now) {
     const isSingle=id===state.single;
-    const tex=isSingle ? shelfCache.single :
-      direction==='left' ? shelfCache.beltLeft :
-      direction==='right' ? shelfCache.beltRight : shelfCache.regular;
+    const cache=isSingle ? shelfCache.singleBelts : shelfCache.belts;
+    const tex=direction
+      ? cache[direction] ??= buildShelfTexture(isSingle ? 'single' : 'belt',cachedTexScale,direction)
+      : isSingle ? shelfCache.single : shelfCache.regular;
     drawCachedTex(tex,sx-bodyPad,sy-bodyPad);
 
     const flash=flashes.get(id);
@@ -1062,7 +1093,8 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
     if(clipBoard) {
       ctx.save();
       ctx.beginPath();
-      if(state.belts) ctx.rect(0,-8,width,height+20);
+      if(state.belts && state.vertical) ctx.rect(-8,0,width+24,height);
+      else if(state.belts) ctx.rect(0,-8,width,height+20);
       else ctx.rect(-8,0,width+24,height+20);
       ctx.clip();
     }
@@ -1279,13 +1311,7 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       } else {
         for(const s of fixedShelves) addShelf(s.id,s.x,s.y,null,false,true);
         for(const band of belts) {
-          const sy=gap+band.row*pitchY;
-          const dir=band.direction>0 ? 'right' : 'left';
-          for(let i=0;i<band.ids.length;i++) {
-            const xUnit=beltShelfX(band,i);
-            const outside=xUnit<=-1 || xUnit>=3;
-            addShelf(band.ids[i],gap+xUnit*pitchX,sy,dir,outside,!outside);
-          }
+          for(const s of band.shelves) addShelf(s.id,s.x,s.y,band.direction,!s.visible,s.visible);
         }
       }
     }
@@ -1301,9 +1327,10 @@ export function shelfView(area,canvas,{canInteract,pick,drop}) {
       shelves:shelfList,
       slots:slotList,
       belts:belts.map(b=>({
-        direction:b.direction>0 ? 'right' : 'left',
+        direction:b.direction,
         offset:b.offset,
-        firstX:beltShelfX(b,0)*pitchX
+        firstX:b.shelves[0].x-gap,
+        firstY:b.shelves[0].y-gap
       })),
       dragging:dragging ? {from:dragging.from,item:dragging.item,x:dragging.x,y:dragging.y} : null,
       bursts:bursts.map(b=>({shelf:b.shelf,item:b.item,rate:b.rate})),

@@ -115,26 +115,27 @@ export function recordBoard({size,seed,series,streak,board}){
   if(canContinue(board)) return board;
   const mode=variant(series,streak,modes);
   const single=mode!=='fall' && (streak%2===0 || !!seededRandom(seed)(2));
-  return freeBoard(size,seed,{mode,locks:true,single});
+  const vertical=Math.floor(streak/modes.length)%2===1;
+  return freeBoard(size,seed,{mode,locks:true,single,vertical});
 }
 
 export function campaignRules(level) {
   if(level<25) {
     const size=shelfCount(level);
     const mode=size<10 ? (level%3===0 && level>=6 ? 'belt' : 'layers') : ['belt','layers','fall'][level%3];
-    return {mode};
+    return mode==='belt' ? {mode,vertical:level%6===3} : {mode};
   }
   // Alternate modes and obstacles so falling columns also escalate with locks.
   const cycle=[
     {mode:'fall'},
     {mode:'layers',locks:true},
-    {mode:'belt'},
+    {mode:'belt',vertical:true},
     {mode:'layers',single:true},
     {mode:'fall',locks:true},
     {mode:'belt',locks:true},
     {mode:'fall'},
     {mode:'layers',locks:true,single:true},
-    {mode:'belt',single:true},
+    {mode:'belt',single:true,vertical:true},
     {mode:'layers',locks:true},
     {mode:'fall',locks:true},
     {mode:'belt',locks:true,single:true}
@@ -145,6 +146,7 @@ export function campaignRules(level) {
 export function rulesFor(board) {
   return {
     mode:board?.stacks ? 'fall' : board?.belts ? 'belt' : 'layers',
+    ...(board?.belts && board.vertical ? {vertical:true} : {}),
     locks:!!board?.locks?.length,
     single:board?.single!=null
   };
@@ -764,6 +766,7 @@ function buildLayeredCandidate(size,seed,rules,belts,level,campaignLevel,variety
     total:totalTriples,
     layout:campaignLevel===10 ? 1 : campaignLevel===11 ? 0 : seed%4,
     belts,
+    ...(belts && rules.vertical ? {vertical:true} : {}),
     history:[],
     moves:0
   };

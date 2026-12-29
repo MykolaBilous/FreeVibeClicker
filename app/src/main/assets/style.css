@@ -773,14 +773,16 @@ dialog::backdrop { background: #21192f66; }
 #shop-modes { padding:0; margin:12px 0 0; border:0; min-width:0; }
 #shop-modes legend { font-size:.85rem; color:var(--muted); padding:0; margin-bottom:7px; }
 #shop-modes div, #shop-extras { display:grid; gap:6px; grid-template-columns:repeat(3,minmax(0,1fr)); }
-#shop-modes label, #shop-extras label { cursor:pointer; }
-#shop-modes label > span {
+#shop-direction { padding:0; border:0; margin:8px 0 0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; min-width:0; }
+#shop-direction label > span { min-height:42px; align-items:center; }
+#shop-modes label, #shop-direction label, #shop-extras label { cursor:pointer; }
+:is(#shop-modes,#shop-direction) label > span {
   display:grid; justify-items:center; gap:5px; border-radius:12px; padding:9px 0;
   border:1px solid var(--line); font-size:.83rem; font-weight:650;
 }
 #shop-modes .menu-icon { width:22px; height:22px; }
-#shop-modes input:checked + span { background:var(--green); border-color:var(--green); color:#faffdc; }
-#shop-modes input:focus-visible + span { outline:3px solid #7050be; }
+:is(#shop-modes,#shop-direction) input:checked + span { background:var(--green); border-color:var(--green); color:#faffdc; }
+:is(#shop-modes,#shop-direction) input:focus-visible + span { outline:3px solid #7050be; }
 #shop-extras { grid-template-columns:auto 1fr; gap:16px; }
 #shop-extras label { display:flex; align-items:center; gap:6px; font-size:.86rem; min-height:48px; }
 #shop-extras input { accent-color:var(--green); width:19px; height:19px; margin:0; }

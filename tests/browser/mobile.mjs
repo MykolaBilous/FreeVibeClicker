@@ -1908,9 +1908,11 @@ test('Sweet Shop selects mode separately, conceals the next item and restores se
   await tap('#free-size');
   await tap('#size-grid [value="14"]');
   await mode('belt');
+  assert.ok(await page.isVisible('#shop-direction') && await page.isChecked('#shop-horizontal'));
   await tap('#shop-locks');
   await tap('#shop-single');
   await mode('fall');
+  assert.ok(await page.isHidden('#shop-direction'));
   assert.equal(await page.isVisible('#shop-extras'),true);
   assert.equal(await page.isVisible('#shop-single-wrap'),false);
   assert.equal(await page.isVisible('#fall-note'),true);
@@ -2030,6 +2032,7 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
     await page.tap('#free-size');
     await page.tap('#size-grid [value="'+size+'"]');
     await page.tap('#shop-modes [value="'+mode+'"] + span');
+    if(mode==='belt') await page.tap('#shop-vertical + span');
     await page.fill('#seed-input','0');
     await page.tap('#start-mode');
     const contents=async()=>(await shopInspect(page)).slots.map(s=>s.slot+'-'+s.item).sort();
@@ -2039,8 +2042,10 @@ for(const [size,mode] of [[12,'fall'],[14,'belt']]) {
     await page.tap('#pause');
     await page.tap('#leave');
     await open();
+    if(mode==='belt') assert.ok(await page.isChecked('#shop-vertical'));
     await page.tap('#resume-free');
     assert.deepEqual(await contents(),saved);
+    if(mode==='belt') assert.deepEqual((await shopInspect(page)).belts.map(b=>b.direction),['up','down']);
     let won=false;
     for(let i=0;i<220;i++) {
       if(!(await page.isHidden('#resume'))) { won=true; break; }
@@ -2085,11 +2090,13 @@ test('Sweet Shop falling columns block all free shelves when an emptied shelf dr
   assert.equal((await shopInspect(page)).slots.filter(s=>s.item===0).length,3);
 });
 
-test('Sweet Shop loops both lanes in opposite directions and freezes during pause',async t=>{
+test('Sweet Shop loops horizontal rows at one shelf per 4.8 seconds and freezes during pause',async t=>{
   const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640}});
   t.after(()=>page.close());
   page.setDefaultTimeout(5000);
-  await page.clock.install();
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
   await page.goto(origin+'/index.html');
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#free-tab');
@@ -2099,31 +2106,43 @@ test('Sweet Shop loops both lanes in opposite directions and freezes during paus
   await page.tap('#start-mode');
   const positions=async()=>(await shopInspect(page)).belts.map(b=>b.firstX);
   const initial=await positions();
-  await page.clock.runFor(600);
+  await page.clock.runFor(1200);
   const moved=await positions();
-  assert.ok(moved[0]<initial[0] && moved[1]>initial[1]);
+  assert.ok(Math.abs(moved[0]-initial[0]+150/4)<1);
+  assert.ok(Math.abs(moved[1]-initial[1]-150/4)<1);
   await page.tap('#pause');
   const paused=await positions();
   await page.clock.runFor(500);
   assert.deepEqual(await positions(),paused);
   await page.evaluate(()=>window.handleGameBack());
   await page.waitForSelector('#hint:enabled');
-  await page.clock.runFor(12500);
+  await page.clock.runFor(4*4800-1200);
   const wrapped=await positions();
-  assert.ok(wrapped.every((x,i)=>Math.abs(x-initial[i])<60));
+  assert.ok(wrapped.every((x,i)=>Math.abs(x-initial[i])<1));
 });
 
-test('Sweet Shop renders large moving belt boards on Canvas with zero shelf DOM nodes and culls offscreen shelves',async t=>{
+test('Sweet Shop moves large vertical belts in opposite directions on Canvas and culls offscreen shelves',async t=>{
   const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,viewport:{width:360,height:640},deviceScaleFactor:2});
   t.after(()=>page.close());
   page.setDefaultTimeout(5000);
+  const start=new Date('2026-04-10T12:00:00Z');
+  await page.clock.install({time:start});
+  await page.clock.pauseAt(new Date(+start+1000));
   await page.goto(origin+'/index.html');
   await page.tap('[data-game=sweet-shop] button');
   await page.tap('#free-tab');
   await page.tap('#free-size');
   await page.tap('#size-grid [value="38"]');
   await page.tap('#shop-modes [value="belt"] + span');
+  await page.tap('#shop-vertical + span');
   await page.tap('#start-mode');
+  const initial=(await shopInspect(page)).belts;
+  await page.clock.runFor(1200);
+  const moved=(await shopInspect(page)).belts;
+  assert.deepEqual(moved.map(b=>b.firstX),initial.map(b=>b.firstX));
+  const distance=94*1200/3150;
+  assert.ok(Math.abs(moved[0].firstY-initial[0].firstY+distance)<1);
+  assert.ok(Math.abs(moved[1].firstY-initial[1].firstY-distance)<1);
   const metrics=await page.evaluate(()=>{
     const area=document.querySelector('#shelf-area');
     const canvas=document.querySelector('#shelves');
@@ -2133,8 +2152,11 @@ test('Sweet Shop renders large moving belt boards on Canvas with zero shelf DOM 
     const inspect=canvas.inspect();
     const visible=inspect.shelves.filter(s=>s.visible).length;
     const culled=inspect.shelves.filter(s=>!s.visible).length;
+    const {y,height}=inspect.boardBounds;
+    const hitSlots=inspect.slots.filter(s=>s.visible && s.y>=y && s.y+s.height<=y+height);
     return {
       tag:canvas.tagName,
+      hits:hitSlots.filter(s=>inspect.hitTest(s.x+s.width/2,s.y+s.height/2)===s.slot).length,
       domChildren:area.querySelectorAll('*').length,
       svgCount:area.querySelectorAll('svg').length,
       painted,
@@ -2148,6 +2170,7 @@ test('Sweet Shop renders large moving belt boards on Canvas with zero shelf DOM 
   assert.equal(metrics.svgCount,0);
   assert.ok(metrics.painted>1000,'Canvas should draw shelf and item pixels');
   assert.equal(metrics.total,38);
+  assert.equal(metrics.hits,39,'All 13 fully visible shelves should accept touches in all three slots');
   assert.ok(metrics.culled>=20 && metrics.visible<=17,`Expected offscreen belt shelves to be culled (${metrics.visible} visible, ${metrics.culled} culled)`);
 });
 
