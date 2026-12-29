@@ -3861,6 +3861,56 @@ test('Last Legion completes a fresh campaign battle on one uninterrupted touch',
   assert.deepEqual(errors,[]);
 });
 
+test('Ember Watch rolls XP over and deals queued levels and a chest without resuming combat',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(7000);
+  const key='free-vibe-clickers:game:ember:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).boards[1],key);
+  const open=async()=>{
+    await page.tap('#play-ember');
+    await page.tap('#start-mode');
+    await page.waitForSelector('#ember-board[data-phase="offer"]');
+  };
+  await page.goto(origin+'/index.html');
+  const board=emberModel.create(3,123,1);
+  emberModel.start(board);
+  board.items=[{kind:'chest',x:0,y:0}];
+  board.gems=[1,2,3].map(n=>({x:0,y:0,value:emberModel.experience(n)}));
+  board.xp=5;
+  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
+  await open();
+  for(const level of [2,3,4]){
+    const draft=await read();
+    assert.equal(draft.level,4);
+    assert.equal(draft.xp,5);
+    assert.equal(draft.tick,1);
+    assert.equal(draft.reward,'level');
+    assert.equal(draft.pendingLevels,4-level);
+    assert.equal(draft.banked,1);
+    if(level===3){
+      await page.setViewportSize({width:568,height:320});
+      await page.reload();
+      await open();
+      assert.deepEqual((await read()).offer,draft.offer);
+    }
+    assert.equal(await page.innerText('#ember-title'),'Рівень '+level+' · Обери підсилення');
+    assert.equal(await page.innerText('#ember-pane header b'),'У черзі · '+(5-level));
+    await page.tap('#ember-choice-0');
+  }
+  const chest=await read();
+  assert.equal(chest.reward,'chest');
+  assert.equal(chest.banked,0);
+  for(let left=chest.chestSize;left>0;left--){
+    const draft=await read();
+    assert.equal(draft.tick,1);
+    assert.equal(draft.chestLeft,left);
+    await page.tap('#ember-choice-0');
+  }
+  await page.waitForSelector('#ember-board[data-phase="run"]');
+  assert.ok(await page.isHidden('#ember-pane'));
+});
+
 test('Ember Watch keeps a held stick through a draft and accepts a second finger for the dash',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:360,height:740},isMobile:true,hasTouch:true});
   t.after(()=>page.close());

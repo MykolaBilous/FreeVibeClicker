@@ -19,7 +19,6 @@ export const dashTime=12;
 export const hitGlowTime=24;
 export const dashRecharge=5*60;
 const dashSpeed=9;
-const draftPause=2*60;
 export const gemLimit=180;
 const lootLimit=12;
 export const lost=s=>s.hp<=0;
@@ -29,7 +28,9 @@ export const cost=s=>s.hits+s.hints;
 export const limit=s=>s.size+2;
 export const score=s=>cost(s)<=limit(s) ? 3 : cost(s)<=limit(s)*2 ? 2 : 1;
 export const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
-export const experience=level=>12+(level-1)*3+Math.max(0,level-9)*7+2*Math.max(0,level-12)**2;
+const previousExperience=level=>12+(level-1)*3+Math.max(0,level-9)*7+2*Math.max(0,level-12)**2;
+// Keep the first upgrade at twelve slugs. The premium stops growing at +5 XP.
+export const experience=level=>previousExperience(level)+Math.min(5,level-1);
 export const relicGoals={fang:6,spur:12,feather:15,lens:3,hammer:24,crown:1,cup:650,lantern:5,
   totem:4,ring:80,shoe:4,mirror:5,heart:1,horn:18,moon:3,compass:8};
 const earlierGoals={hammer:4,cup:120,lantern:3,totem:3,ring:15,mirror:3,moon:2};
@@ -37,7 +38,7 @@ export const relicIds=Object.keys(relicGoals);
 const has=(s,id)=>s.relics.includes(id);
 const difficulty=(size,stage)=>Math.min(1,stage ? (stage-1)/(lastOpenLevel-1) : (size-3)/5)**1.35;
 const runStats=()=>({run:0,streak:0,best:0,wolves:0,knights:0,blocks:0,gems:0,chests:0,shrines:0,bosses:0,revived:false});
-const timers={...powerTimers,nextLoot:600,dashTicks:0,dashCooldown:0,dirX:1,dirY:0,blaze:0,draftDelay:0,banked:0};
+const timers={...powerTimers,nextLoot:600,dashTicks:0,dashCooldown:0,dirX:1,dirY:0,blaze:0};
 export const unlocked=(collection,id)=>collection.progress[id]>=relicGoals[id];
 // Each trophy records a personal best for ONE run. This makes checkpoints
 // idempotent, including restored games and the final tick before a loss.
@@ -116,7 +117,17 @@ export function migrate(campaign){
     for(const id of skills) s.skills[id]??=0;
     s.endless=s===campaign.free || s===campaign.recordRun?.board;
     for(const [key,value] of Object.entries(timers)) s[key]??=value;
+    const oldProgress=s.pendingLevels===undefined;
+    s.banked??=0;
+    s.pendingLevels??=0;
+    delete s.draftDelay;
     migrateFusions(s);
+    // Older runs could hold several full XP bars behind a chest or a timer.
+    // Keep an open hand intact, including the RNG state until the next pick.
+    if(oldProgress && s.moves && canResume(s)){
+      creditLevels(s,previousExperience);
+      nextReward(s);
+    }
   }
   for(const [n,s] of Object.entries(campaign.boards)) restore(s,Number(n));
   restore(campaign.free);
@@ -142,7 +153,7 @@ function board(size,seed,stage,{hero,map}){
   const weapon=heroById.get(hero).weapon;
   const s={size,seed,stage:stage??0,hero,map,endless:false,generator,random:seed,serial:0,moves:0,tick:0,x:0,y:0,face:1,running:false,
     difficulty:difficulty(size,stage),stats:runStats(),relics:[],relicPool:[],fusions:[],chestSize:0,chestLeft:0,...timers,
-    hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,kills:0,points:0,
+    hp:100,maxHp:100,guard:0,hits:0,hints:0,level:1,xp:0,pendingLevels:0,banked:0,kills:0,points:0,
     siteCount,skills:Object.fromEntries(skills.map(id=>[id,Number(id===weapon)])),
     enemies:[],bolts:[],gems:[],hazards:[],fires:[],items:[],offer:[],reward:'',boss:false,won:false,
     next:9,bolt:1,nova:0,chain:0,second:0,shield:0};
@@ -201,10 +212,24 @@ export function dash(s,dx=0,dy=0){
   return true;
 }
 
-function levelUp(s){
-  // Bank rewards picked up together. Leave room to move after a draft,
-  // even when a shrine pulls several levels of crystals in one burst.
-  if(s.offer.length || s.draftDelay || s.dashTicks) return;
+function creditLevels(s,threshold=experience){
+  // The HUD always shows progress toward the next level, even mid-dash.
+  while(s.xp>=threshold(s.level)){
+    s.xp-=threshold(s.level);
+    s.level++;
+    s.pendingLevels++;
+  }
+}
+
+function nextReward(s){
+  if(s.offer.length || s.dashTicks) return;
+  // Apply level picks first so new rank V pairs qualify for a simultaneous
+  // chest. Only roll the next three cards after the previous pick is applied.
+  if(s.pendingLevels){
+    s.pendingLevels--;
+    offer(s,'level',random);
+    return;
+  }
   if(s.banked){
     s.banked--;
     const roll=random(s);
@@ -215,11 +240,7 @@ function levelUp(s){
     }
     s.chestSize=s.chestLeft=count;
     offer(s,'chest',random);
-    return;
   }
-  if(s.xp<experience(s.level)) return;
-  s.xp-=experience(s.level++);
-  offer(s,'level',random);
 }
 export function choose(s,id,regrip=false){
   if(!s.offer.includes(id) || lost(s) || s.won) return false;
@@ -240,7 +261,7 @@ export function choose(s,id,regrip=false){
     offer(s,'chest',random);
   }else{
     s.chestLeft=s.chestSize=0;
-    s.draftDelay=draftPause;
+    nextReward(s);
   }
   return true;
 }
@@ -599,7 +620,7 @@ function collect(s,events){
     const item=s.items[i];
     if(item.until<=s.tick){s.items.splice(i--,1);continue;}
     if(distance2(s,item)>32**2) continue;
-    s.items.splice(i,1);
+    s.items.splice(i--,1);
     if(item.kind==='chest'){
       s.stats.chests++;
       s.banked++;
@@ -614,9 +635,9 @@ function collect(s,events){
       s.hp=Math.min(s.maxHp,s.hp+35);
       events.push({kind:'ward',x:s.x,y:s.y,r:150});
     }
-    break;
   }
-  levelUp(s);
+  creditLevels(s);
+  nextReward(s);
 }
 
 function volley(s,n,offset){
@@ -645,7 +666,6 @@ export function step(s,dx,dy,events=[]){
   if(!s.moves || s.offer.length || s.won || lost(s)) return;
   s.tick++;
   if(s.frost>0) s.frost--;
-  if(s.draftDelay) s.draftDelay--;
   if(s.dashCooldown) s.dashCooldown--;
   if(s.blaze){
     if(s.blaze%60===0){
@@ -706,8 +726,8 @@ export function canResume(s){
   return s?.generator===generator && range.allows(s.size) && point(s) && Math.abs(s.x)<=edge && Math.abs(s.y)<=edge &&
     count(s.stage) && s.stage<=campaignLength &&
     finite(s.difficulty) && s.difficulty>=0 && s.difficulty<=1 && Array.isArray(s.relics) &&
-    [s.dashTicks,s.dashCooldown,s.blaze,s.draftDelay,s.banked].every(count) && s.dashTicks<=dashTime &&
-    s.dashCooldown<=dashRecharge && s.blaze<=blazeTime && s.draftDelay<=draftPause && count(s.nextLoot) && typeof s.endless==='boolean' &&
+    [s.dashTicks,s.dashCooldown,s.blaze,s.pendingLevels,s.banked].every(count) && s.dashTicks<=dashTime &&
+    s.dashCooldown<=dashRecharge && s.blaze<=blazeTime && s.pendingLevels<s.level && count(s.nextLoot) && typeof s.endless==='boolean' &&
     finite(s.dirX) && finite(s.dirY) && Math.abs(Math.hypot(s.dirX,s.dirY)-1)<1e-6 &&
     Array.isArray(s.relicPool) && s.relicPool.every(id=>relicIds.includes(id)) &&
     new Set(s.relicPool).size===s.relicPool.length &&
@@ -721,7 +741,7 @@ export function canResume(s){
     (s.aegis===undefined || count(s.aegis) && s.aegis<=s.tick+36) &&
     s.level>0 && s.hp>0 && s.hp<=s.maxHp && s.maxHp<=100+25*maxRank && !s.won &&
     [s.next,s.bolt,s.nova,s.second,s.chain].every(finite) && Object.keys(powerTimers).every(id=>count(s[id])) &&
-    (s.siteCount===undefined || s.siteCount===siteCount) &&
+    (s.siteCount===undefined || s.siteCount===22 || s.siteCount===siteCount) &&
     skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=maxRank) && validFusions(s) &&
     heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
@@ -729,6 +749,7 @@ export function canResume(s){
     s.offer.every(id=>skills.includes(id) && s.skills[id]<maxRank || consumables.includes(id) ||
       canTakeRelic(s,id) || canTakeFusion(s,id)) &&
     [s.enemies,s.gems,s.items,s.hazards,s.bolts,s.fires].every(list=>Array.isArray(list) && list.every(point)) &&
+    s.gems.every(g=>count(g.value) && g.value>0) &&
     s.fires.length<=fireLimit && s.fires.every(f=>s.skills.meteor && count(f.age) && f.age<fireTime &&
       count(f.r) && f.r>0 && f.r<=fireRadius) &&
     s.enemies.length<=enemyLimit && s.gems.length<=gemLimit &&

@@ -85,7 +85,7 @@ export const controls=[
       [icon(landmarks,1),label('Перешкоди','Obstacles'),label('Оминай стіни, скелі й зарості. Вони зупиняють навіть ривок. Вороги шукають прохід, а стріли й магія долають перешкоди.','Go around walls, rocks and thickets. They stop even a dash. Enemies look for a path, while bolts and magic pass through.')],
       [dashIcon,dashName,label('Натисни стрілки праворуч або пробіл. Однією рукою відпусти джойстик під час бігу й одразу торкнися того ж місця. Ривок діє в напрямку бігу. Базова перезарядка — 5 секунд.','Tap the chevrons on the right or press Space. With one hand, release the stick while running and immediately tap the same spot. Dash in your running direction. Base recharge is 5 seconds.')],
       [icon(icons,2),label('Вогняна відповідь','Fire counter'),label('Під час ривка тебе не можна поранити. Проскочи крізь ворога чи його атаку, щоб випустити вогняні стріли по колу.','You are invulnerable during a dash. Pass through an enemy or an attack to fire a ring of blazing bolts.')],
-      [icon(icons,10),label('Кристали досвіду','Experience crystals'),label('Пробігай біля кристалів. Фіолетові й золоті дають більше досвіду за блакитні. Коли смуга заповниться, обери підсилення.','Run near crystals to collect them. Purple and gold crystals give more experience than blue ones. Choose an upgrade when the bar fills.')],
+      [icon(icons,10),label('Кристали досвіду','Experience crystals'),label('Збирай кристали з ворогів. Фіолетові й золоті дають більше досвіду за блакитні. За кожну повну шкалу обери підсилення. Залишок досвіду переходить на наступний рівень.','Collect crystals from enemies. Purple and gold give more XP than blue. Pick an upgrade each time the bar fills. Extra XP carries over to the next level.')],
       [icon(foes,1),label('Прорив','Break through'),label('Веди орду по дузі та уникай зіткнень. Вовк завмирає перед ривком уздовж червоної лінії.','Lead the horde in a curve and avoid contact. Wolves stop before lunging along a red line.')]
     ]},
   {label:label('Зброя','Weapons'),example:[guideDiagram(backdrop+stamp(arsenal.icon(0),40,38,61)+stamp(arsenal.icon(5),116,38,61)),
@@ -106,7 +106,7 @@ export const controls=[
   {label:label('Здобич','Loot'),example:[guideDiagram(backdrop+stamp(night.icon(0),37,48,52)+
     stamp(foes.icon(5),37,15,27)+'<path d="M72 39h22l-8-8m8 8-8 8" fill="none" stroke="#ffdb99" stroke-width="4"/>'+stamp(foes.icon(5),126,38,55)),
     label('Значок над ворогом гарантує цю нагороду.','An icon above a foe guarantees that drop.')],rows:[
-    [icon(foes,5),label('Скрині','Chests'),label('Скриня дає ще один вибір. Шукай золотий покажчик. Скрині й святині зрідка випадають навіть зі звичайних ворогів.','Follow the gold pointer to a chest for another choice. Even unmarked enemies can occasionally drop chests and shrines.')],
+    [icon(foes,5),label('Скрині','Chests'),label('На мапі заховано від 1 до 4 скринь. Їх можна відкрити лише раз. Золотий покажчик веде до найближчої. Додаткові скрині й святині випадають з ворогів.','Each map has 1 to 4 hidden chests. You can open each only once. Follow the gold pointer to the nearest one. Enemies can drop more chests and shrines.')],
     [icon(foes,6),label('Святині','Shrines'),label('Зелений покажчик веде до святині. Вона лікує на 35 і притягує всі кристали.','Follow the green pointer to a shrine. It heals 35 and draws in every crystal.')],
     [icon(bestiary,11),label('Скарби','Treasure'),label('Звичайна скриня дає один вибір, рідкісна — два, легендарна — три. Після кожного вибору з’являються нові картки.','Common chests give one pick, rare chests two and legendary chests three. Each pick draws fresh cards.')],
     [icon(icons,4),label('Три картки','Three choices'),label('Картки випадкові. Вивчені навички трапляються частіше, доки не досягнуть V рангу.','Cards are random. Skills you know appear more often until they reach rank V.')],
@@ -185,6 +185,7 @@ const partnerNeeded=label('Для пари потрібна ще одна нав
 const pairReady=label('Пара V + V дає шанс на еволюцію в скрині.','A V + V pair can evolve through a chest card.');
 const relicBadge=label('Реліквія','Relic');
 const upgrade=label('Рівень {n} · Обери підсилення','Level {n} · Choose a power');
+const queued=label('У черзі · {n}','Queued · {n}');
 const treasure=[null,label('Скриня','Chest'),label('Рідкісна скриня','Rare chest'),label('Легендарна скриня','Legendary chest')];
 const element=(root,tag,attrs={})=>root.appendChild(Object.assign(document.createElement(tag),attrs));
 export function dashButton(canvas,t,trigger){
@@ -266,12 +267,13 @@ export function choices(canvas,t,choose){
     const tier=s.chestSize;
     pane.dataset.tier=String(tier);
     chest.hidden=!tier;
-    count.hidden=tier<2;
-    count.textContent=(tier-s.chestLeft+1)+' / '+tier;
-    title.textContent=t(tier?treasure[tier]:upgrade,{n:s.level});
+    const waiting=s.pendingLevels+s.banked;
+    count.hidden=tier<2 && !waiting;
+    count.textContent=tier>1 ? (tier-s.chestLeft+1)+' / '+tier : t(queued,{n:waiting});
+    title.textContent=t(tier?treasure[tier]:upgrade,{n:s.level-s.pendingLevels});
     if(s.offer!==lastOffer){
       pane.scrollTop=0;
-      pane.classList.toggle('ember-redeal',tier-s.chestLeft===1);
+      pane.classList.toggle('ember-redeal');
       lastOffer=s.offer;
     }
     const hasPartner=unfused(s).length>0;

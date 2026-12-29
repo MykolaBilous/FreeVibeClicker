@@ -70,16 +70,30 @@ for(let seed=0;seed<400;seed++){
   const board=game.createFree(seed);
   game.start(board,collection);
   assert.deepEqual(board.relics,[]);
-  board.items=[{kind:'chest',x:0,y:0}];
-  board.banked=2;
-  board.xp=game.experience(1);
+  board.items=Array.from({length:2},()=>({kind:'chest',x:0,y:0}));
+  board.xp=game.experience(1)-1;
+  board.gems=[{x:0,y:0,value:1},{x:0,y:0,value:game.experience(2)+7}];
   board.enemies=[];
   board.next=600;
   board.bolt=600;
   game.step(board,0,0);
-  assert.equal(board.level,1);
+  assert.equal(board.level,3);
+  assert.equal(board.xp,7);
   assert.equal(board.bolts.length,0);
   assert.equal(board.banked,2);
+  assert.equal(board.stats.chests,2);
+  for(const remaining of [1,0]){
+    assert.equal(board.reward,'level');
+    assert.equal(board.pendingLevels,remaining);
+    assert.equal(board.tick,1);
+    const save=structuredClone({boards:{},free:board,collection});
+    game.migrate(save);
+    assert.deepEqual(save.free,board);
+    const card=board.offer[0];
+    for(const run of [board,save.free]) assert.ok(game.choose(run,card));
+    assert.deepEqual(save.free,board);
+  }
+  assert.equal(board.banked,1);
   const total=board.chestSize;
   sizes.add(total);
   for(let left=total;left>0;left--){
@@ -99,12 +113,36 @@ for(let seed=0;seed<400;seed++){
     assert.ok(board.relics.length<=2);
     if(relic) assert.ok(board.relics.includes(relic.slice(6)));
   }
+  assert.equal(board.reward,'chest');
+  assert.equal(board.banked,0);
+  assert.equal(board.chestLeft,board.chestSize);
+  for(let i=board.chestSize;i>0;i--) assert.ok(game.choose(board,board.offer[0]));
   assert.ok(!board.offer.length && !board.chestLeft && !board.chestSize);
-  assert.equal(board.xp,game.experience(1));
+  assert.equal(board.xp,7);
+  assert.equal(board.tick,1);
   assert.ok(game.canResume(board));
 }
 assert.deepEqual(sizes,new Set([1,2,3]));
 assert.deepEqual(found,new Set(game.relicIds));
+
+// Old saves may contain levels earned at the former 12/15 XP thresholds.
+// Honor them immediately, once, even if a previous pick had started a timer.
+const delayed=game.create(3,42,1);
+game.start(delayed);
+delete delayed.pendingLevels;
+Object.assign(delayed,{draftDelay:119,banked:1,xp:27});
+const campaign={boards:{1:delayed}};
+game.migrate(campaign);
+assert.equal(delayed.level,3);
+assert.equal(delayed.xp,0);
+assert.equal(delayed.reward,'level');
+assert.equal(delayed.pendingLevels,1);
+assert.equal(delayed.banked,1);
+const restored=structuredClone(delayed);
+game.migrate(campaign);
+assert.deepEqual(delayed,restored);
+assert.ok(!game.canResume({...delayed,pendingLevels:-1}));
+assert.ok(!game.canResume({...delayed,pendingLevels:delayed.level}));
 
 // Keep the remaining bonus from an older double chest and remove loadouts.
 const old=game.create(3,4,1);

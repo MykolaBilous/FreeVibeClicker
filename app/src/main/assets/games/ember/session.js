@@ -29,8 +29,8 @@ const warden=label('Здолай вартового з короною','Defeat t
 const dodge=label('Вогняна відповідь','Fire counter');
 const win=label('Ніч пережито!','Night survived!');
 const loss=label('Жарина згасла','The ember faded');
-const spells={chain:'chain',frostRay:'chain',lance:'chain',frost:'chain',
-  tide:'nova',prism:'chain',bell:'ward',raven:'shot',lotus:'nova',comet:'nova',scythe:'shot',swarm:'chain',
+const spells={chain:'chain',frostRay:'ice',lance:'chain',frost:'ice',
+  tide:'nova',prism:'ice',bell:'ward',raven:'shot',lotus:'nova',comet:'nova',scythe:'shot',swarm:'chain',
   fan:'shot',quake:'nova',vine:'chain',sun:'nova',void:'nova',spirit:'chain',
   nova:'nova',meteor:'nova',radiance:'nova',sweep:'nova',volley:'nova',blast:'nova'};
 const notices={arrival:'boss',phase:'boss',warden:'boss',victory:'match',blaze:'match',ward:'ward'};
@@ -158,13 +158,15 @@ function view(options){
     }
     limitEffects(effects);
     const earned=(s.offer.length || s.won || model.lost(s) || Math.floor(before/15)!==Math.floor(s.tick/15)) && track();
-    if(s.won || model.lost(s) || s.offer.length || earned) return change(s.offer.length || earned?'match':undefined);
+    if(s.offer.length) return change('match',s.reward==='chest'?'chest':'match');
+    if(s.won || model.lost(s)) return change();
+    if(earned) return change('match','ward');
     if(s.hits!==hits || s.guard>guard && s.guard>10) return change('arrowBump',s.hits!==hits?'arrowBump':'ward');
     if(notice) sound(notice);
     else {
       if(attack && s.tick>=nextAttack){
         sound(attack);
-        nextAttack=s.tick+(attack==='shot'?3:8);
+        nextAttack=s.tick+(attack==='shot'?6:10);
       }
       if(impact && s.tick>=nextImpact){sound(impact);nextImpact=s.tick+18;}
     }
@@ -173,11 +175,11 @@ function view(options){
   }
   function accept(index){
     if(!canInteract() || !s.offer.length) return;
-    const id=s.offer[index],tier=s.chestSize;
+    const id=s.offer[index],tier=s.chestSize,lastPick=s.chestLeft===1;
     if(!model.choose(s,id,!inputX() && !inputY())) return;
     const fusion=recipes.has(id);
     if(fusion || !tier) showEffect({kind:fusion?'fusion':'upgrade',x:s.x,y:s.y,r:fusion?118:66});
-    if(tier && !s.offer.length) showEffect({kind:'treasure',tier,x:s.x,y:s.y,r:110});
+    if(lastPick) showEffect({kind:'treasure',tier,x:s.x,y:s.y,r:110});
     limitEffects(effects);
     if(!s.offer.length && (inputX() || inputY())){
       // Move on the first frame after the last card. Credit that step
@@ -187,7 +189,8 @@ function view(options){
     }
     track();
     if(fusion){toast=fusionText(id,t).name;until=s.tick+110;}
-    change('match');
+    const opening=s.reward==='chest' && s.chestLeft===s.chestSize;
+    change('match',opening?'chest':fusion?'fusion':'pick');
   }
   function run(){
     if(!s.moves || marked){

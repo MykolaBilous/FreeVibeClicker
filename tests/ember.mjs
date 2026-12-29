@@ -14,7 +14,7 @@ for(let level=1;level<=campaignLength;level++){
   assert.equal(ember.canResume(s),level<=lastOpenLevel);
   assert.ok(s.enemies.length>=10 && s.enemies.every(e=>e.kind==='slug' && e.hp<=7));
   assert.ok(s.items.every(i=>i.kind==='chest' && i.site));
-  assert.equal(s.items.length,22);
+  assert.equal(s.items.length,level<=3?1:level<=8?2:level<=15?3:4);
   assert.equal(s.level,1);
   assert.equal(Object.values(s.skills).reduce((a,b)=>a+b),1);
   assert.deepEqual(s.fusions,[]);
@@ -221,7 +221,7 @@ for(const size of [3,8]){
 // a player who is choosing an upgrade with a charged ward.
 const legacy=ember.create(3,79);
 delete legacy.stats;delete legacy.difficulty;delete legacy.relics;
-for(const key of ['dashTicks','dashCooldown','dirX','dirY','blaze','draftDelay','banked']) delete legacy[key];
+for(const key of ['dashTicks','dashCooldown','dirX','dirY','blaze','pendingLevels','banked']) delete legacy[key];
 legacy.skills.shield=2;
 Object.assign(legacy,{moves:1,shield:1,offer:['ruby','boots','sand'],reward:'level'});
 const campaign={boards:{12:legacy},free:saved(legacy),recordRun:{board:saved(legacy)}};
@@ -383,16 +383,20 @@ ember.dash(bank,1,0);
 while(bank.dashTicks){
   assert.equal(bank.offer.length,0);
   ember.step(bank,0,0);
+  assert.equal(bank.level,2);
+  assert.equal(bank.xp,0,'XP rolls over before landing');
 }
-assert.equal(bank.reward,'chest');
+assert.equal(bank.reward,'level');
 assert.equal(ember.dash({...bank,dashCooldown:0}),false);
+assert.ok(ember.choose(bank,bank.offer[0],true));
+assert.equal(bank.reward,'chest');
+assert.equal(bank.tick,ember.dashTime);
 while(bank.offer.length) ember.choose(bank,bank.offer[0],true);
 assert.equal(bank.guard,30);
-for(let i=1;i<120;i++) ember.step(bank,0,0);
-assert.equal(bank.offer.length,0);
+bank.gems=[{x:bank.x,y:bank.y,value:ember.experience(2)+4}];
 ember.step(bank,0,0);
-assert.equal(bank.reward,'level');
-assert.equal(bank.xp,0);
+assert.equal(bank.reward,'level','another pickup can level up on the very next step');
+assert.equal(bank.xp,4);
 
 const warden=arena();
 warden.tick=ember.waveTime+359;

@@ -90,7 +90,11 @@ export function populate(s){
   // Keep the combat stream of existing seeds, which used four rolls here.
   // Chest contents are rolled only when the player opens them.
   for(let i=0;i<4;i++) random(s);
-  for(const {x,y} of skillSites(s.seed,s.siteCount)) s.items.push({kind:'chest',site:true,x,y});
+  // Short stages use only the inner rings. Enemy loot remains available
+  // once these one-time map chests are gone.
+  const sites=skillSites(s.seed,s.siteCount);
+  const limit=!s.stage || s.stage>15 ? sites.length : s.stage<=3 ? 1 : s.stage<=8 ? 2 : 3;
+  for(const {x,y} of sites.slice(0,limit)) s.items.push({kind:'chest',site:true,x,y});
 }
 
 // Make room for scheduled encounters without deleting a boss or a carrier.

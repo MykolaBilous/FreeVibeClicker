@@ -1,7 +1,9 @@
 import {seededRandom} from '../../random.js';
 
 export const maps=['wood','ruins','frost','forge','fen','crypt','dunes','reef'];
-export const siteCount=22;
+// Four one-time chests, one per ring. Further loot comes from fighting.
+const chestRadii=[540,1120,1830,2650];
+export const siteCount=chestRadii.length;
 export const tileSize=96;
 export const heroRadius=12;
 const half=32,width=2*half+1,count=width*width;
@@ -19,6 +21,11 @@ export function random(s){
 // has collected them. Neither the walls nor the combat RNG change on resume.
 export function skillSites(seed,total=siteCount){
   const shift=random({random:seed})*tau;
+  if(total===siteCount) return chestRadii.map((r,i)=>{
+    const a=shift+i*2.4;
+    return {x:r*Math.cos(a),y:r*Math.sin(a)};
+  });
+  // Saved games with 16 or 22 cleared sites must keep their original walls.
   const sites=[];
   for(let i=0;i<total;i++){
     const a=shift+(i<4?i*2.4:i<8?(i-3.5)*tau/4:(i-8)*tau/(total-8));
@@ -122,7 +129,7 @@ const fields=new WeakMap();
 export function terrain(s){
   let field=fields.get(s);
   if(!field || field.map!==s.map || field.seed!==s.seed){
-    // Existing saves cleared exactly 16 pickup sites. Rebuild the same walls.
+    // Saves from before siteCount was recorded cleared 16 pickup sites.
     field=build(s.map,s.seed,s.siteCount??16);
     fields.set(s,field);
   }
