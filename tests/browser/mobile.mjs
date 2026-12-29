@@ -2623,16 +2623,24 @@ test('Game sounds decode, stay within their sprite, respect mute and stop when i
       p.local.hint();
     },id);
     await page.waitForFunction(()=>window.probe.sources.length>0);
-    const result=await page.evaluate(bank=>{
+    const result=await page.evaluate(({id,bank})=>{
       const {audio,settings,sources,local}=window.probe;
       const buffer=sources.pop().node.buffer;
       const data=buffer.getChannelData(0), unit=buffer.sampleRate/1000;
+      const checkEdges=['nectar','grove','orbit','starpaws','ember','skyfleet','jigsaw'].includes(id);
       let end=0;
       for(const [name,[offset,duration]] of Object.entries(bank)){
         if(offset<end || offset+duration>buffer.duration*1000) return name+' range';
         end=offset+duration;
         const clip=data.subarray(Math.round(offset*unit),Math.round(end*unit));
         if(!clip.some(v=>Math.abs(v)>.04) || !clip.every(v=>Math.abs(v)<1)) return name+' PCM';
+        if(checkEdges){
+          // Check the playable slice, since silence between cues cannot prevent a cut at start() boundaries.
+          const audible=v=>Math.abs(v)>.005;
+          if(clip.subarray(0,Math.round(2*unit)).some(audible)) return name+' abrupt start';
+          if(!clip.subarray(0,Math.round(50*unit)).some(audible)) return name+' delayed attack';
+          if(clip.subarray(-Math.round(7*unit)).some(audible)) return name+' abrupt end';
+        }
         if(name==='hint') continue;
         audio.stopEffects();
         if(!local[name]()) return name+' silent';
@@ -2651,7 +2659,7 @@ test('Game sounds decode, stay within their sprite, respect mute and stop when i
       audio.setBackground(false);
       if(audio.forGame('sudoku')!==audio) return 'leaked into other games';
       return 'ok';
-    },bank);
+    },{id,bank});
     assert.equal(result,'ok',id+' '+result);
   }
 });
