@@ -14,7 +14,7 @@ function checkDeal(s){
   assert.equal(s.trayCols,s.size<=2 ? 10 : 12);
   assert.equal(s.cells.length,n+s.trayCols*(s.size<=2 ? 3 : 4));
   assert.equal(inventory(s.cells),inventory(s.target));
-  const loose=new Set(),colors=new Set();
+  const loose=new Set(),sizes=new Map();
   for(let i=0;i<n;i++){
     if(s.target[i]===s.cells[i] || loose.has(i)) continue;
     const patch=group(s,i);
@@ -26,10 +26,13 @@ function checkDeal(s){
       assert.ok(!loose.has(j));
       loose.add(j);
     }
-    colors.add(s.cells[i]);
+    const color=s.cells[i];
+    if(!sizes.has(color)) sizes.set(color,new Set());
+    sizes.get(color).add(patch.length);
   }
-  assert.ok(colors.size>=2);
+  assert.ok(sizes.size>=2);
   assert.deepEqual(progress(s),[0,loose.size]);
+  return [...sizes.values()].some(lengths=>lengths.size>1);
 }
 
 function finish(s,wholeGroups=false){
@@ -76,11 +79,14 @@ assert.equal(score(kitten),3);
 while(kitten.moves) assert.equal(undo(kitten),'undo');
 assert.deepEqual(kitten,initial);
 
-const deals=new Set();
+const deals=new Set(),tiers=mosaic.range.open.map(()=>[]);
 for(let level=1;level<=campaignLength;level++){
   const s=campaignBoard(mosaic,level);
   const original=saved(s);
-  checkDeal(s);
+  const choice=checkDeal(s);
+  if(level===2) assert.equal(s.par,4,'The second level introduces a three-color exchange');
+  if(level>=3) assert.ok(choice,'Level '+level+' needs different sizes of the same color');
+  if(level<=lastOpenLevel) tiers[s.size-1].push(s.par);
   assert.equal(mosaic.range.allows(s.size),level<=lastOpenLevel);
   assert.equal(s.pattern,(level-1)%boards.length);
   assert.equal(s.variant,Math.floor((level-1)/boards.length));
@@ -94,6 +100,37 @@ for(let level=1;level<=campaignLength;level++){
   assert.deepEqual(s,original);
 }
 assert.equal(deals.size,campaignLength);
+const averages=tiers.map(moves=>moves.reduce((a,b)=>a+b,0)/moves.length);
+assert.ok(averages[0]>=5 && averages.at(-1)>=13);
+assert.ok(averages.every((n,i)=>i===0 || n>averages[i-1]),'Later tiers should take more moves on average');
+
+// The former level 3 was a single red/white swap. Keep its in-progress
+// layout and rating on resume, but give fresh starts the new exchanges.
+const rocket=campaignBoard(mosaic,3);
+const oldRocket=saved(rocket);
+delete oldRocket.shuffleVersion;
+oldRocket.par=3;
+oldRocket.cells=oldRocket.target.concat(Array(30).fill(null));
+for(const i of [733,734,735,736,737,769,770,771,772,773,805,806,807,808]) oldRocket.cells[i]='R';
+for(const i of [747,748,749,783,784,785,819,820,821,822,855,856,857,858]) oldRocket.cells[i]='W';
+assert.ok(!canResume(oldRocket));
+play(oldRocket,771,oldRocket.target.length);
+assert.ok(canResume(saved(oldRocket)));
+assert.ok(!canResume({...oldRocket,shuffleVersion:2}));
+finish(oldRocket,true);
+assert.equal(oldRocket.moves,3);
+assert.ok(rocket.par>oldRocket.par);
+
+// Either white group can fill the red group's sockets. Choosing the
+// smaller one first leaves a playable puzzle, including after a reload.
+const red=rocket.cells.findIndex((c,i)=>c==='R' && rocket.target[i]==='W');
+const small=rocket.cells.findIndex((c,i)=>c==='W' && rocket.target[i]==='B');
+const parked=play(rocket,red,rocket.target.length);
+const [exact]=hint(rocket);
+assert.equal(group(rocket,exact).length,parked.from.length);
+assert.ok(play(rocket,small,red).to.length<parked.from.length);
+assert.ok(canResume(saved(rocket)));
+finish(rocket);
 
 // Check all six builder difficulties for every picture.
 assert.equal(boards.length,25);

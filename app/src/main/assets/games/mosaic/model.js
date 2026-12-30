@@ -197,26 +197,49 @@ function shuffle(s,random){
   const border=new Set();
   const available=i=>colors.has(target[i]) && s.cells[i]===target[i] && !border.has(i);
 
-  // Never disturb the ink or fine details. Prefer large blocks, varying
-  // the order of similarly sized areas by seed. Leave tiny islands alone.
-  let remaining=Math.round(target.filter(c=>colors.has(c)).length*(.08+.055*s.size));
-  while(remaining>=12){
+  // Budget groups in the campaign, so even small pictures offer choices.
+  // The builder and pre-update saves keep their original tile budget.
+  const mixed=s.shuffleVersion===2;
+  let groups=s.level===2 ? 3 : 4+Math.floor((s.level+5)/10);
+  let tiles=mixed ? 0 : Math.round(target.filter(c=>colors.has(c)).length*(.08+.055*s.size));
+  let repeat,previous=0;
+  while(mixed ? groups>=2 : tiles>=12){
     const regions=patches(s,target,available,random(target.length));
-    const cap=16+random(9);
-    const weight=patch=>Math.min(cap,patch.length);
+    const cap=mixed ? 10+random(6) : 16+random(9);
+    const preferred=regions.get(repeat);
+    const weight=patch=>patch===preferred && patch.length>=8 ? cap+1 : Math.min(cap,patch.length);
     const order=[...regions.values()].sort((a,b)=>weight(b)-weight(a));
     if(order.length<2 || order[1].length<6) break;
-    const cycle=order.slice(0,remaining>=30 && order[2]?.length>=10 && random(3) ? 3 : 2);
-    const count=Math.min(Math.floor(remaining/cycle.length),weight(cycle.at(-1)));
+
+    let cycle,count;
+    if(mixed){
+      // Carry a color across exchanges. A group of the right color can
+      // fit only part of the open sockets, while another fits exactly.
+      const three=groups%2 || (groups>=6 && random(2));
+      cycle=order.slice(0,three && order[2]?.length>=6 ? 3 : 2);
+      count=Math.min(cap,...cycle.map(patch=>patch.length));
+      if(Math.abs(count-previous)<3 && count>=10) count=Math.max(7,previous-3);
+      previous=count;
+      const largest=cycle.reduce((a,b)=>a.length>=b.length ? a : b);
+      repeat=target[largest[0]];
+      groups-=cycle.length;
+    }else{
+      cycle=order.slice(0,tiles>=30 && order[2]?.length>=10 && random(3) ? 3 : 2);
+      count=Math.min(Math.floor(tiles/cycle.length),weight(cycle.at(-1)));
+      tiles-=count*cycle.length;
+    }
     const starts=cycle.map(patch=>patch.length>count*2 ? patch[random(patch.length)] : center(s,patch));
     // Leave a one-cell margin between cycles. Two adjacent exchanges
     // would merge into oversized groups and leave loose single gems.
     for(const i of rotate(s,starts,count,available)) neighbors(s,i,j=>border.add(j));
-    remaining-=count*cycle.length;
   }
 }
 
 export function create(size,seed,level=null,options){
+  return deal(size,seed,level,options,level>1);
+}
+
+function deal(size,seed,level,options,mixed){
   const random=seededRandom(seed);
   const chosen=level===null && Number.isInteger(options?.pattern) && !!boards[options.pattern];
   const pattern=level ? (level-1)%boards.length : chosen ? options.pattern : random(boards.length);
@@ -226,6 +249,7 @@ export function create(size,seed,level=null,options){
   const s={generator,size,level,seed,pattern,variant,options:chosen ? {pattern} : null,
     cols:rows[0].length,rows:rows.length,trayCols,target,
     cells:target.concat(Array(trayRows*trayCols).fill(null)),moves:0,history:[]};
+  if(mixed) s.shuffleVersion=2;
   shuffle(s,random);
   const preview={...s,cells:s.cells.slice(),history:[]};
   for(let step=hint(preview);step;step=hint(preview)) play(preview,...step);
@@ -238,7 +262,9 @@ const validSeed=seed=>Number.isInteger(seed) && seed>=0 && seed<=0xffffffff;
 export function canResume(s){
   if(s?.generator!==generator || !range.allows(s.size) || (s.level!==null && !levelOpen(s.level)) ||
     !validSeed(s.seed) || !Array.isArray(s.history) || s.moves!==s.history.length) return false;
-  const board=create(s.size,s.seed,s.level,s.options);
+  // Retain an unfinished campaign board, including its original star limit.
+  const mixed=s.level>1 && (s.shuffleVersion!==undefined || s.moves===0);
+  const board=deal(s.size,s.seed,s.level,s.options,mixed);
   if(s.moves>board.target.length*2) return false;
   for(const move of s.history){
     if(!play(board,move?.from?.[0],move?.to?.[0])) return false;
