@@ -4,6 +4,19 @@
 
 ## Варта жарини
 
+### [Мінібоси та суперскриня](../app/src/main/assets/games/ember/wardens.webp)
+
+Вбудований ImageGen створив аркуш із чотирьох спрайтів. У верхньому ряду зліва направо стоять вогняний лицар і примарний вартовий із косою. У нижньому ряду зображені кришталевий чарівник і суперскриня. Аркуш збережено у WebP із прозорістю, по 256 × 256 пікселів на клітинку.
+
+> Use case: stylized-concept
+> Asset type: an original square 2D dark fantasy action roguelite sprite atlas with actual transparency.
+> Compose exactly 4 completely separate cutout sprites arranged in a perfect 2 by 2 invisible grid, no other elements. Center one sprite per equal square cell at x=25% or 75% and y=25% or 75%. Each full silhouette, including weapons and flames, must fit entirely inside its cell with 10% transparent breathing room on every side. No ground, no cast shadows, no frames, no text, no letters, no labels, no grid lines, no background.
+> Hand-painted, hand-inked game art with bold dark outlines, strong bevel highlights, deep shadows, saturated light, rich gold rim lighting, big heads and chunky limbs. Fierce and menacing. Distinct compact graphic shapes easily readable at 60px on a dark forest map. Each miniboss in full body, three-quarter profile facing RIGHT, viewed from slightly above, in a dynamic attack stance.
+> TOP LEFT: massive horned knight in blackened steel and orange-gold plate armor with blazing orange fire erupting from the helmet, two gauntlets gripping a gigantic rectangular flaming maul.
+> TOP RIGHT: spectral warden in dark teal plate armor, a hood with brilliant cyan eyes, flowing ragged turquoise ghostly cloak. Wields a large curved silver scythe with a bright turquoise edge.
+> BOTTOM LEFT: a violet crystal sorcerer in deep purple robes with spiky faceted amethyst shoulders, levitating, an angular horned gold mask and glowing pink eyes, clutching a staff topped with a glowing purple diamond.
+> BOTTOM RIGHT: a lavish completely CLOSED treasure chest with an arched violet enamel lid, heavy ornate polished gold bands, gold feet and a single oversized glowing faceted pinkish violet diamond as the central clasp. Front three-quarter view, slightly from above. No loose coins or surrounding props.
+
 ### [Місцеві вороги, боси й скриня](../app/src/main/assets/games/ember/bestiary.webp)
 
 Аркуш із 12 спрайтів, 4 стовпці й 3 рядки. Вбудований ImageGen, експорт у WebP із прозорістю.
@@ -92,6 +105,19 @@
 > Row TWO: a heavy lightning warhammer crackling with azure sparks; a crown made of sharp ice crystals; an exquisite gilded chalice filled with crimson wine; a medieval lantern radiating emerald-green ghost flame.
 > Row THREE: an animal horned skull totem; a ring shaped like a coiled emerald green snake; bright golden horseshoe; an ornate obsidian black oval mirror reflecting violet light.
 > Row FOUR: magical bright scarlet flaming phoenix heart; carved Viking battle horn with brass bands; silver crescent sickle blade gleaming with moonlight; a golden and turquoise star compass with eight points. Each item entirely contained within its tile.
+
+### [Реліквії на полі бою](../app/src/main/assets/games/ember/finds.webp)
+
+Вбудований ImageGen створив 16 спрайтів для підбору на полі за зразком [піктограм колекції](../app/src/main/assets/games/ember/relics.webp). Кожна реліквія займає окрему прозору клітинку 192 × 192 пікселі. Порядок збігається з колекцією.
+
+> Use case: style-transfer
+> Redraw the 16 relics from the reference image as 16 bright hand-painted drop sprites for a dark fantasy action game. Match the exact 4 by 4 square grid order and iconic shapes but make each new object extremely clear at 35px. Give the relics bolder outlines, thicker forms, richer saturated hues, sparkling bevel highlights, strong gold or silver edge light, high contrast. Simplify tiny ornament. Render EACH as a separate actual transparent cutout. Replace all navy areas, including holes inside each sprite, with completely transparent alpha. No dark backdrop, no ground, no shadows, no decorations outside the silhouettes, no boxes, borders, letters or writing.
+> SQUARE atlas with EXACTLY FOUR COLUMNS and FOUR ROWS. Center every object in its own equal square cell. Place centers at x=12.5%, 37.5%, 62.5%, 87.5% and y=12.5%, 37.5%, 62.5%, 87.5%. Use only 78% of each cell's width or height to keep ample clear transparent gaps. No touching or cropped silhouettes.
+> Exact order left to right, one object per cell.
+> TOP ROW: curved ivory wolf fang with blood-red tip and gold mount, silver riding spur with star wheel, single luminous indigo raven feather, faceted blue crystal magnifying lens in a golden handle.
+> SECOND ROW: steel thunder warhammer with blue lightning, sharp ice crystal crown, gilded chalice filled with ruby red wine, black iron lantern of bright emerald ghost fire.
+> THIRD ROW: horned ram skull totem with dangling feathers, emerald green coiled serpent ring, gleaming golden horseshoe open on top, black oval obsidian mirror with violet reflection in silver gothic frame.
+> BOTTOM ROW: scarlet phoenix heart with golden wings of flame, curved ivory war horn with brass bands, crescent silver moon sickle with short handle, gold and turquoise compass with eight-pointed star.
 
 ## Останній легіон
 

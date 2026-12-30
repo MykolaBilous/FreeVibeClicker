@@ -180,8 +180,10 @@ function steer(s){
   return angle;
 }
 
-for(const size of [3,8]){
-  const s=ember.create(size,0);
+// With the Reaper's charge the first long route can clear its last chest
+// before a V + V pair is ready. Exercise a route with a late chest as well.
+for(const [size,seed] of [[3,0],[8,0],[8,1]]){
+  const s=ember.create(size,seed);
   s.relics=['feather','cup'];
   ember.start(s);
   const attacks=new Set(),types=new Set(),phases=new Set();
@@ -214,8 +216,7 @@ for(const size of [3,8]){
   assert.deepEqual(phases,new Set([1,2,3]));
   const common=['slug','bone','bat','wolf','iron','spider','boss','sprig'];
   assert.deepEqual(types,new Set(size===3?common:[...common,'witch','archer','boar']));
-  // A short campaign can now finish without drawing the same weapon twice.
-  if(size===8) assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
+  if(size===8 && seed===1) assert.ok(ember.weapons.some(id=>ember.evolved(s,id)));
 }
 // Restore every mode from the previous generator-2 save shape, including
 // a player who is choosing an upgrade with a charged ward.

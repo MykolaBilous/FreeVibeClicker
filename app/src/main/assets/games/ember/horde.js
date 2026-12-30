@@ -39,6 +39,7 @@ const regions={
 };
 const region=s=>regions[s.map]??regions.wood;
 export const bossForm=s=>region(s).boss;
+const wardens=['maul','reaper','oracle'];
 
 // Each row changes the leading pack, its reinforcements and the flank.
 // Later free waves cycle through different formations at increasing strength.
@@ -136,9 +137,10 @@ export function horde(s,events){
   if(!s.boss && n%2===0 && time===360 && reserve(s)){
     const knight=spawn(s,'iron',angle()+(s.seed%2?1:-1)*.54,191);
     knight.elite=true;
+    knight.form=wardens[(n/2-1)%wardens.length];
     knight.cast=48;
     knight.hp=knight.max=Math.round(64+n*(26+s.difficulty*14));
-    events.push({kind:'warden'});
+    events.push({kind:'warden',form:knight.form});
   }
   // Give the player a clear approach before the warden appears. Later
   // waves add a second pass between the flank and the final ground traps.
@@ -263,8 +265,17 @@ function cast(s,e){
   const angle=Math.atan2(s.y-e.y,s.x-e.x),intensity=s.difficulty;
   if(e.elite){
     const lead=s.dashTicks?0:26+20*intensity;
-    mark(s,s.x+s.vx*lead,s.y+s.vy*lead,57,57);
-    if(wave(s)>=4) for(const direction of [-1,1]) orb(s,e,angle+direction*.36,2.7,28);
+    if(e.form==='reaper'){
+      charge(s,e,angle,7.4,55);
+      mark(s,e.x+22*e.dx,e.y+22*e.dy,55,65);
+    }else{
+      mark(s,s.x+s.vx*lead,s.y+s.vy*lead,57,57);
+      if(e.form==='oracle'){
+        for(let i=-1;i<=1;i++) orb(s,e,angle+i*.4,2.7,36);
+      }else if(wave(s)>=4){
+        for(const direction of [-1,1]) orb(s,e,angle+direction*.36,2.7,28);
+      }
+    }
     e.cast=156;
   }else if(e.kind==='wolf'){
     const lead=!s.dashTicks && e.id%3 ? 26*intensity : 0;

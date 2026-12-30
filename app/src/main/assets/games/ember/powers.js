@@ -59,16 +59,13 @@ export function migrateFusions(s){
     s.fusions=keep;
   }
   if(!Array.isArray(s.offer)) return;
-  const slot=s.offer.findIndex(retired);
-  if(slot<0 || !validFusions(s)) return;
-  s.offer[slot]=skills.find(id=>s.skills[id]<maxRank && !s.offer.includes(id))
-    ?? consumables.find(id=>!s.offer.includes(id));
-}
-
-export const isRelic=id=>typeof id==='string' && id.startsWith('relic:');
-export function canTakeRelic(s,id){
-  return isRelic(id) && s.reward==='chest' && s.relics.length<2 &&
-    s.relicPool.includes(id.slice(6)) && !s.relics.includes(id.slice(6));
+  if(!validFusions(s)) return;
+  // Preserve the other choices and the random stream in a saved hand.
+  for(const [slot,id] of s.offer.entries()){
+    if(!retired(id) && !(typeof id==='string' && id.startsWith('relic:'))) continue;
+    s.offer[slot]=skills.find(key=>s.skills[key]<maxRank && !s.offer.includes(key))
+      ?? consumables.find(key=>!s.offer.includes(key));
+  }
 }
 
 export function offer(s,source,random){
@@ -78,10 +75,6 @@ export function offer(s,source,random){
   // One independent roll per chest pick, regardless of how many pairs qualify.
   const eligible=chest ? availableFusions(s) : [];
   if(eligible.length && random(s)<.55) cards.push(draw(eligible));
-  if(chest && s.relics.length<2 && s.relicPool.length && random(s)<.32){
-    const pool=s.relicPool.filter(id=>!s.relics.includes(id));
-    if(pool.length) cards.push('relic:'+draw(pool));
-  }
   // Weight the optional upgrade by the ranks already invested. This lets
   // players finish a pair while still seeing new skills in the other slots.
   const pool=skills.filter(id=>s.skills[id]<maxRank);

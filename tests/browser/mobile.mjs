@@ -3369,6 +3369,11 @@ for (const locale of ['uk-UA','en-US']) {
               assert.match(await panel.locator('figcaption').innerText(),uk?/Арбалет\sV \+ Блискавка\sV/:/Crossbow\sV \+ Lightning\sV/);
               assert.match(await panel.innerText(),uk?/скрин/i:/chest/i);
             }
+            if(tab===(uk?'Здобич':'Loot')){
+              const loot=await panel.innerText();
+              assert.match(loot,uk?/суперскрин/i:/super chest/i);
+              assert.match(loot,uk?/релікві/i:/relic/i);
+            }
           }
           assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth &&
             el.parentElement.scrollWidth<=el.parentElement.clientWidth &&
@@ -3410,13 +3415,14 @@ for (const locale of ['uk-UA','en-US']) {
     // makes the pair eligible on the second. Seed 3 gives just one pick.
     const multi=id==='bolt+spirit';
     const board=emberModel.create(3,multi?180:3,1);
-    emberModel.start(board);
+    const collection={version:3,progress:multi?{fang:6}:{}};
+    emberModel.start(board,collection);
     board.level=10;
     for(const skill of id.split('+')) board.skills[skill]=5;
     if(multi) board.skills.spirit=4;
     board.items=[{kind:'chest',x:0,y:0}];
     assert.ok(emberModel.canResume(board));
-    await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s}})),[key,board]);
+    await page.evaluate(([k,s,collection])=>localStorage.setItem(k,JSON.stringify({completed:0,boards:{1:s},collection})),[key,board,collection]);
     await open();
     const pane=page.locator('#ember-pane');
     const card=pane.locator('[data-evolution=true]');
@@ -3425,7 +3431,11 @@ for (const locale of ['uk-UA','en-US']) {
     assert.equal(first.chestSize,multi?3:1);
     if(multi){
       assert.equal(first.chestLeft,3);
-      assert.equal(await page.innerText('#ember-title'),uk?'Легендарна скриня':'Legendary chest');
+      assert.deepEqual(first.relics,['fang'],'The super chest awards a relic before the first pick');
+      assert.ok(first.offer.every(id=>!id.startsWith('relic:')));
+      assert.equal(await pane.locator('button[data-relic=true]').count(),0);
+      assert.equal(await page.innerText('#ember-title'),uk?'Суперскриня':'Super chest');
+      assert.equal(await pane.locator('.ember-bonus').innerText(),uk?'+ Вовче ікло':'+ Wolf fang');
       assert.equal(await pane.locator('header b').innerText(),'1 / 3');
       assert.equal(first.skills.spirit,4);
       assert.equal(await card.count(),0);
@@ -3442,7 +3452,9 @@ for (const locale of ['uk-UA','en-US']) {
       assert.ok(second.offer.includes(id) && emberModel.canResume(second));
       await page.reload();
       await open();
-      assert.deepEqual((await read()).offer,second.offer,'A reload keeps the unresolved chest draw');
+      const resumed=await read();
+      assert.deepEqual(resumed.offer,second.offer,'A reload keeps the unresolved chest draw');
+      assert.deepEqual(resumed.relics,['fang'],'Reopening a chest keeps the original bonus');
       assert.equal(await pane.locator('header b').innerText(),'2 / 3');
     }
     assert.equal(await card.count(),1);
@@ -3479,6 +3491,7 @@ for (const locale of ['uk-UA','en-US']) {
     await page.waitForSelector('#ember-board[data-phase="run"]');
     await page.tap('#pause');
     const saved=await read();
+    assert.deepEqual(saved.relics,multi?['fang']:[]);
     assert.deepEqual(saved.fusions.map(f=>f.id),[id]);
     for(const skill of id.split('+')) assert.equal(saved.skills[skill],5);
     assert.deepEqual(saved.offer,[]);
@@ -3487,7 +3500,7 @@ for (const locale of ['uk-UA','en-US']) {
   });
 }
 
-test('Ember Watch turns an old skill pickup into a chest and keeps its relic only for this run',async t=>{
+test('Ember Watch collects a ground relic alongside a legacy chest and keeps it only for this run',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   t.after(()=>page.close());
   page.setDefaultTimeout(6000);
@@ -3500,26 +3513,40 @@ test('Ember Watch turns an old skill pickup into a chest and keeps its relic onl
   delete board.relicPool;
   delete board.chestSize;
   delete board.chestLeft;
-  board.items=[{kind:'skill',skill:'chain',x:0,y:0}];
+  board.items=[{kind:'relic',id:'fang',x:0,y:0},{kind:'skill',skill:'chain',x:0,y:0}];
   await page.goto(origin+'/index.html');
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify({
     completed:0,boards:{1:s},collection:{version:2,progress:{fang:6},equipped:[]}
   })),[key,board]);
-  await page.tap('#play-ember');
-  await page.tap('#start-mode');
-  await page.waitForSelector('#ember-board[data-phase=offer]');
+  const open=async()=>{
+    await page.tap('#play-ember');
+    await page.tap('#start-mode');
+    await page.waitForSelector('#ember-board[data-phase=offer]');
+  };
+  await open();
   const draft=await read();
   assert.equal(draft.reward,'chest');
   assert.equal(draft.skills.chain,0);
-  assert.deepEqual(draft.relics,[]);
-  const index=draft.offer.indexOf('relic:fang');
-  assert.ok(index>=0);
-  const card=page.locator('#ember-choice-'+index);
-  assert.equal(await card.getAttribute('data-relic'),'true');
-  assert.match(await card.innerText(),/Вовче ікло/i);
-  await card.tap();
+  assert.deepEqual(draft.relics,['fang']);
+  assert.deepEqual(draft.items,[]);
+  assert.equal(draft.offer.length,3);
+  assert.ok(draft.offer.every(id=>!id.startsWith('relic:')));
+  assert.equal(await page.locator('#ember-pane button[data-relic=true]').count(),0);
+  await page.reload();
+  await open();
+  const resumed=await read();
+  assert.deepEqual(resumed.offer,draft.offer);
+  assert.deepEqual(resumed.relics,['fang']);
+  assert.deepEqual(resumed.items,[]);
+  await page.tap('#ember-choice-0');
   await page.waitForSelector('#ember-board[data-phase=run]');
   await page.tap('#pause');
+  assert.deepEqual((await read()).relics,['fang']);
+  await page.tap('#ember-menu-collection');
+  const vault=page.locator('#ember-vault[open]');
+  assert.equal(await vault.locator('[data-held=true]').getAttribute('data-relic'),'fang');
+  await vault.locator('[data-relic=heart]').tap();
+  await vault.locator('[data-close]').tap();
   assert.deepEqual((await read()).relics,['fang']);
   await page.tap('#restart');
   await page.tap('#confirm-replace');

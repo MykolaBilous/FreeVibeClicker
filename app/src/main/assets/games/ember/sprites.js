@@ -10,6 +10,7 @@ export const portraits={
 };
 export const foes=atlas('ember','foes',4,2);
 export const bestiary=atlas('ember','bestiary',4,3);
+export const wardens=atlas('ember','wardens',2,2);
 export const wild=atlas('ember','wild',4,2);
 export const wildIndex=Object.fromEntries(wildWeapons.map((id,i)=>[id,i]));
 export const night=atlas('ember','night',4,2);
@@ -19,6 +20,7 @@ export const sniperArt=atlas('ember','sniper',1,1);
 export const arsenal=atlas('ember','arsenal',3,2);
 export const arsenalIndex={fan:0,quake:1,vine:2,sun:3,void:4,spirit:5};
 export const relicArt=atlas('ember','relics',4,4);
+const finds=atlas('ember','finds',4,4);
 export const iconIndex={bolt:0,sickle:1,nova:2,chain:3,ruby:4,boots:5,magnet:6,sand:7,life:8,
   kills:9,xp:10,shield:11,storm:2,vacuum:6,heal:8,blaze:0};
 export const runeIndex={meteor:0,frostRay:1,hunter:2,armor:3,regen:4,haste:5,frost:1};
@@ -102,7 +104,7 @@ export function sprites(redraw){
         atlas.draw(ctx,image,i,pad,pad,size-2*pad,size-2*pad);
         // Build the rim and dark keyline once for each pose. These cached
         // silhouettes preserve the new art's detail against foliage and mobs.
-        if(rows || prefix==='bestiary' && i!==11 || prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
+        if(rows || atlas===wardens || prefix==='bestiary' && i!==11 || prefix==='actor' || prefix==='foe' && i<5 || prefix==='night' && i!==2 && i!==5){
           ctx.setTransform(1,0,0,1,0,0);
           ctx.globalCompositeOperation='lighter';
           const hero=!!rows || prefix==='actor' && i<4;
@@ -132,12 +134,14 @@ export function sprites(redraw){
   sheet(foes,'foe',8,204,true);
   sheet(night,'night',8,204,true);
   sheet(bestiary,'bestiary',12,176,true);
+  sheet(wardens,'warden',3,192,true);
   sheet(wild,'wild',8,80,false);
   sheet(icons,'skill',12,80,false);
   sheet(runeArt,'rune',6,80,false);
   load(sniperArt.url,image=>{cache.sniper=image;});
   sheet(arsenal,'arsenal',6,80,false);
   sheet(relicArt,'relic',16,68,false);
+  sheet(finds,'find',16,82,false);
   // Compose each acquired emblem once, after both source atlases are ready.
   function fusionIcon(id,parts){
     if(cache[id]) return id;

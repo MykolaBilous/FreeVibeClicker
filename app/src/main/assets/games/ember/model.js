@@ -1,11 +1,12 @@
 import {campaignLength,lastOpenLevel,sizeRange} from '../../shared/campaign.js';
 import {seededRandom} from '../../random.js';
-import {applySkill,blazeTime,canTakeFusion,canTakeRelic,consumables,evolved,extraWeapons,fireLimit,fireRadius,fireTime,
-  isRelic,maxRank,migrateFusions,offer,powerTimers,recipes,
+import {applySkill,blazeTime,canTakeFusion,consumables,evolved,extraWeapons,fireLimit,fireRadius,fireTime,
+  maxRank,migrateFusions,offer,powerTimers,recipes,
   skills,validFusions,weapons} from './powers.js';
 import {fireArsenal,fireFusions} from './fusion.js';
 import {assignment,availableHero,freeOptions,heroById} from './heroes.js';
 import {heroRadius,maps,siteCount,terrain} from './terrain.js';
+import {addRelic,dropRelic,superRelic,validRelicLoot} from './relic-loot.js';
 import {bossForm,bossPhase,bossTime,cancelCast,edge,enemyLimit,horde,isRanged,period,populate,prepare,radius,random,speed,wave} from './horde.js';
 export {blazeTime,evolved,fireTime,maxRank,runes,skills,weapons} from './powers.js';
 export {bossInterval,bossPhase,bossTime,edge,enemyLimit,period,radius,wave,waveTime} from './horde.js';
@@ -56,6 +57,12 @@ export function achievements(s,collection){
     if(values[id]<=(progress[id]??0) || unlocked(collection,id)) continue;
     progress[id]=Math.min(values[id],relicGoals[id]);
     if(unlocked(collection,id)) earned.push(id);
+  }
+  // A first-time player can hunt the first unlock immediately.
+  if(earned.length && s.moves && !s.won && !lost(s)){
+    const first=!s.relicPool.length;
+    s.relicPool=relicIds.filter(id=>unlocked(collection,id));
+    if(first) dropRelic(s);
   }
   return earned;
 }
@@ -191,8 +198,10 @@ export function scenery(seed,items=[]){
 }
 export function start(s,collection){
   if(lost(s) || s.won || s.offer.length) return false;
-  // Unlocks expand the chest pool. They never add an attack at spawn.
-  if(!s.moves && collection) s.relicPool=relicIds.filter(id=>unlocked(collection,id));
+  if(!s.moves && collection){
+    s.relicPool=relicIds.filter(id=>unlocked(collection,id));
+    dropRelic(s);
+  }
   s.moves=1;
   return true;
 }
@@ -239,6 +248,7 @@ function nextReward(s){
       s.shoeUsed=true;
     }
     s.chestSize=s.chestLeft=count;
+    if(count===3) superRelic(s);
     offer(s,'chest',random);
   }
 }
@@ -247,9 +257,6 @@ export function choose(s,id,regrip=false){
   if(recipes.has(id)){
     if(!canTakeFusion(s,id)) return false;
     s.fusions.push({id,cooldown:0});
-  }else if(isRelic(id)){
-    if(!canTakeRelic(s,id)) return false;
-    s.relics.push(id.slice(6));
   }else if(!applySkill(s,id)) return false;
   s.offer=[];
   s.reward='';
@@ -261,6 +268,7 @@ export function choose(s,id,regrip=false){
     offer(s,'chest',random);
   }else{
     s.chestLeft=s.chestSize=0;
+    delete s.chestRelic;
     nextReward(s);
   }
   return true;
@@ -461,6 +469,7 @@ function reap(s,events){
     if(e.elite){
       s.items.push({kind:'ember',x,y,until:s.tick+480});
       events.push({kind:'ember',x,y,r:78});
+      dropRelic(s,{x,y});
     }
     // A bat can die above a wall. Pull the crystal out rather than
     // leaving a reward there that cannot be reached on foot.
@@ -621,7 +630,11 @@ function collect(s,events){
     if(item.until<=s.tick){s.items.splice(i--,1);continue;}
     if(distance2(s,item)>32**2) continue;
     s.items.splice(i--,1);
-    if(item.kind==='chest'){
+    if(item.kind==='relic'){
+      addRelic(s,item.id);
+      // Filling both slots clears any other relics, including earlier ones.
+      i=-1;
+    }else if(item.kind==='chest'){
       s.stats.chests++;
       s.banked++;
       events.push({kind:'chest',x:item.x,y:item.y,r:64});
@@ -745,9 +758,9 @@ export function canResume(s){
     skills.every(id=>count(s.skills?.[id]) && s.skills[id]<=maxRank) && validFusions(s) &&
     heroById.has(s.hero) && s.skills[heroById.get(s.hero).weapon]>0 && (s.map==='open' || maps.includes(s.map)) &&
     Array.isArray(s.offer) && [0,3].includes(s.offer.length) && new Set(s.offer).size===s.offer.length &&
-    s.offer.filter(id=>recipes.has(id)).length<=1 && s.offer.filter(isRelic).length<=1 &&
+    s.offer.filter(id=>recipes.has(id)).length<=1 &&
     s.offer.every(id=>skills.includes(id) && s.skills[id]<maxRank || consumables.includes(id) ||
-      canTakeRelic(s,id) || canTakeFusion(s,id)) &&
+      canTakeFusion(s,id)) &&
     [s.enemies,s.gems,s.items,s.hazards,s.bolts,s.fires].every(list=>Array.isArray(list) && list.every(point)) &&
     s.gems.every(g=>count(g.value) && g.value>0) &&
     s.fires.length<=fireLimit && s.fires.every(f=>s.skills.meteor && count(f.age) && f.age<fireTime &&
@@ -759,7 +772,7 @@ export function canResume(s){
       (e.burning===undefined || count(e.burning)) && (e.rooted===undefined || count(e.rooted)) &&
       (!e.loot || e.loot==='shrine' || e.loot==='chest')) &&
     s.boss===s.enemies.some(e=>e.kind==='boss') &&
-    s.items.every(item=>['chest','shrine','ember'].includes(item.kind)) &&
+    validRelicLoot(s) &&
     s.bolts.every(b=>Array.isArray(b.hit) && finite(b.dx) && finite(b.dy) && b.life>0) &&
     s.hazards.every(h=>h.life>0 && (h.caster===undefined || count(h.caster)) &&
       (h.kind==='mark' ? h.r>0 : h.kind==='orb' && finite(h.dx) && finite(h.dy) &&

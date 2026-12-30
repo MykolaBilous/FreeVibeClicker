@@ -81,8 +81,8 @@
   background:linear-gradient(105deg,#32494d80,#15374390); border:1px solid #537071;
   font-size:1rem; line-height:1.23; border-radius:9px;
 }
-#ember-pane button[data-relic=true] { background:linear-gradient(110deg,#534124,#2e2419); border-color:#ffcf79; }
-#ember-pane [data-relic=true] .ember-fusion { color:#ffcf79; }
+#ember-pane[data-tier="3"] .ember-treasure::after { background:url("wardens.webp") 100% 100% / 200% 200%; }
+#ember-pane .ember-bonus { color:#edc3ff; font-weight:bold; }
 #ember-pane strong { color:#ffdb97; }
 #ember-pane small { display:block; margin-top:3px; font-size:.86rem; font-weight:500; }
 #ember-pane em { display:block; margin-top:4px; font:600 .77rem system-ui; color:#8ef3c8; }
@@ -91,7 +91,6 @@
   border-radius:8px; border:1px solid #ffdba14d; background-color:#0b1728;
 }
 .ember-art.wild-art { background-image:url("wild.webp"); background-size:400% 200%; }
-.ember-art.relic-art { background-image:url("relics.webp"); background-size:400% 400%; }
 .ember-art.rune-art { background-image:url("runes.webp"); background-size:300% 200%; }
 .ember-art.arsenal-art { background-image:url("arsenal.webp"); background-size:300% 200%; }
 .ember-art.sniper-art { background-image:url("sniper.webp"); background-size:100% 100%; }
@@ -272,6 +271,10 @@
 .relic-grid .relic-icon { width:100%; height:auto; aspect-ratio:1; position:relative; }
 .relic-grid .relic-icon[data-unlocked=false] { box-shadow:inset 0 0 0 60px #060a2359; border-color:#36475c; }
 .relic-grid .relic-icon[data-unlocked=true] { border-color:#f5c97d; }
+.relic-grid .relic-icon[data-held=true]::after {
+  content:'✓'; position:absolute; right:1px; bottom:1px; color:#201330; background:#e5b5ff;
+  border-radius:50%; width:16px; height:16px; font:bold 13px/16px system-ui;
+}
 .relic-grid .relic-icon[aria-pressed=true] { outline:2px solid #8dffe0; outline-offset:1px; }
 .relic-grid .relic-icon[data-unlocked=false]::after {
   content:''; position:absolute; right:4px; bottom:4px; width:10px; height:8px;

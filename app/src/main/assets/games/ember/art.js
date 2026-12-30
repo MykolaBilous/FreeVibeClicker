@@ -12,10 +12,12 @@ const sizes={slug:44,spider:51,archer:63,boar:72,bone:54,bat:44,wolf:57,witch:59
   sprig:48,idol:62,wisp:44,imp:51,toad:54,shade:52,scarab:42,crab:60};
 const foeIndex={bat:0,wolf:1,witch:2,iron:3,boss:4};
 const nightArt={slug:'night0',spider:'night1',archer:'night2',boar:'night3',
+  maul:'warden0',reaper:'warden1',oracle:'warden2',
   queen:'night4',lich:'night5',roots:'night6',axe:'night7',
   sprig:'bestiary0',idol:'bestiary1',wisp:'bestiary2',imp:'bestiary3',toad:'bestiary4',shade:'bestiary5',
   scarab:'bestiary6',crab:'bestiary7',king:'bestiary8',scorpion:'bestiary9',kraken:'bestiary10'};
 const tau=Math.PI*2,light='#ffe5a5',mint='#63ffca',amber='#ffb744',red='#ff4c58';
+const lilac='#e1a4ff';
 const aura={hunter:'gold',dancer:'green',monk:'gold',storm:'violet',smith:'red',queen:'ice'};
 const motes={wood:'gold',ruins:'gold',frost:'ice',forge:'red',fen:'green',crypt:'violet',dunes:'gold',reef:'ice'};
 const wrap=(x,n)=>x-n*Math.floor(x/n);
@@ -141,7 +143,16 @@ export function painter(canvas,redraw,reduced){
       if(!visible(item.x,item.y,63)) continue;
       const chest=item.kind==='chest',x=item.x,y=item.y;
       const pulse=guide ? 1 : reduced.matches ? .5 : .5+.5*Math.sin(s.tick*.065);
-      shimmer(s,x,y,item.kind==='shrine'?'green':'gold');
+      shimmer(s,x,y,item.kind==='shrine'?'green':item.kind==='relic'?'violet':'gold');
+      if(item.kind==='relic'){
+        const lift=y-4-pulse*5;
+        drawImage('violet',x,y,110+24*pulse);
+        disk(x,y,32,'#47247955',lilac,1.6);
+        disk(x,lift,25,'#1e0f38e8','#ffd78b',1.5);
+        drawImage('find'+relicIds.indexOf(item.id),x,lift,48);
+        frame('impacts',0,0,x+19,lift-19,12+pulse*6);
+        continue;
+      }
       if(item.kind==='ember'){
         drawImage('gold',x,y,115+pulse*23);
         disk(x,y,31,'#5814057e','#32170a',4);
@@ -170,8 +181,8 @@ export function painter(canvas,redraw,reduced){
       if(!(e.rush>22) || !visible(e.x,e.y,225)) continue;
       const boss=e.kind==='boss' || e.kind==='boar' || e.kind==='toad';
       const x=e.x+e.dx*22,y=e.y+e.dy*22;
-      const progress=1-(e.rush-22)/(boss?43:27);
-      line(e.x,e.y,x,y,'#fb133e5f',boss?76:40);
+      const progress=1-(e.rush-22)/(boss?43:e.elite?33:27);
+      line(e.x,e.y,x,y,'#fb133e5f',boss?76:e.elite?54:40);
       line(e.x,e.y,x,y,'#ff6b77',2);
       line(e.x,e.y,e.x+e.dx*22*progress,e.y+e.dy*22*progress,'#ffcf9b',3);
       for(const sign of [-1,1]) line(x,y,x-e.dx*2+sign*e.dy,y-e.dy*2-sign*e.dx,'#ffd8af',2.4);
@@ -353,7 +364,7 @@ export function painter(canvas,redraw,reduced){
     }
   }
   function pointer(s,target,guide){
-    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':red;
+    const color=target.kind==='chest'?amber:target.kind==='shrine'?mint:target.kind==='ember'?'#ff7835':target.kind==='relic'?lilac:red;
     // During play show the bearing. A paused hint follows the walkable
     // route until it reaches its target or exits the visible play area.
     const path=guide?terrainFor(s).route(s,target):null;
@@ -375,6 +386,10 @@ export function painter(canvas,redraw,reduced){
       disk(px,py,3.5,color,'#100e1d',1);
     }
     if(target.kind==='chest') drawImage('foe5',px,py-17,24);
+    if(target.kind==='relic'){
+      disk(px,py-18,14,'#1e0f38ec',lilac,1.5);
+      drawImage('find'+relicIds.indexOf(target.id),px,py-18,26);
+    }
     if(target.kind==='ember') effects.flame(px,py-5,27,s.tick);
     ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(y,x));
     ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-7,-7);ctx.lineTo(-4,0);ctx.lineTo(-7,7);ctx.closePath();
@@ -402,7 +417,7 @@ export function painter(canvas,redraw,reduced){
     const center=w/2,width=Math.min(240,w-191),x=center-width/2;
     const boss=s.enemies.find(e=>e.kind==='boss');
     if(boss) pointer(s,boss,guide);
-    else for(const kind of ['chest','shrine','ember']){
+    else for(const kind of ['chest','shrine','ember','relic']){
       let near,distance=Infinity;
       for(const item of s.items){
         if(item.kind!==kind) continue;
@@ -466,7 +481,7 @@ export function painter(canvas,redraw,reduced){
       const x=11+(passives.length+i+.5)*small,y=supportY,r=small*.46;
       ctx.fillStyle='#ffdc8e';ctx.fillRect(x-r,y-r,2*r,2*r);
       drawImage('relic'+relicIds.indexOf(id),x,y,r*2-2);
-      if(id==='heart' && s.stats.revived) line(x-r,y+r,x+r,y-r,red,3);
+      if(id==='heart' && s.stats.revived || id==='shoe' && s.shoeUsed) line(x-r,y+r,x+r,y-r,red,3);
     }
     if(message){
       const lower=h<420?h-94:h-148;

@@ -2,10 +2,9 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons} from '../../shared/game-icons.js';
 import {stamp} from '../../shared/scene.js';
 import {label} from './catalog.js';
-import {actors,arsenal,arsenalIndex,bestiary,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex,sniperArt,wild,wildIndex} from './sprites.js';
+import {actors,arsenal,arsenalIndex,bestiary,foes,icons,iconIndex,landmarks,night,portraits,relicArt,runeArt,runeIndex,sniperArt,wardens,wild,wildIndex} from './sprites.js';
 import {relics} from './relics.js';
-import {relicIds} from './model.js';
-import {isRelic,maxRank,passives,recipes,unfused,weapons} from './powers.js';
+import {maxRank,passives,recipes,unfused,weapons} from './powers.js';
 
 const icon=(source,index)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${source.icon(index)}</svg>`;
 const backdrop='<rect width="160" height="76" rx="12" fill="#102131"/>';
@@ -108,9 +107,9 @@ export const controls=[
     label('Значок над ворогом гарантує цю нагороду.','An icon above a foe guarantees that drop.')],rows:[
     [icon(foes,5),label('Скрині','Chests'),label('На мапі заховано від 1 до 4 скринь. Їх можна відкрити лише раз. Золотий покажчик веде до найближчої. Додаткові скрині й святині випадають з ворогів.','Each map has 1 to 4 hidden chests. You can open each only once. Follow the gold pointer to the nearest one. Enemies can drop more chests and shrines.')],
     [icon(foes,6),label('Святині','Shrines'),label('Зелений покажчик веде до святині. Вона лікує на 35 і притягує всі кристали.','Follow the green pointer to a shrine. It heals 35 and draws in every crystal.')],
-    [icon(bestiary,11),label('Скарби','Treasure'),label('Звичайна скриня дає один вибір, рідкісна — два, легендарна — три. Після кожного вибору з’являються нові картки.','Common chests give one pick, rare chests two and legendary chests three. Each pick draws fresh cards.')],
+    [icon(wardens,3),label('Суперскриня','Super chest'),label('Звичайна скриня дає один вибір, рідкісна — два. Шанс отримати суперскриню з трьома виборами становить 8%. Якщо є місце, вона одразу дасть і доступну реліквію.','Common chests give one pick and rare ones give two. Each chest has an 8% chance to be a super chest with three picks. If you have room, you also get an available relic automatically.')],
     [icon(icons,4),label('Три картки','Three choices'),label('Картки випадкові. Вивчені навички трапляються частіше, доки не досягнуть V рангу.','Cards are random. Skills you know appear more often until they reach rank V.')],
-    [icon(relicArt,0),label('Реліквії','Relics'),label('Виконуй завдання колекції. З наступного забігу відкриті реліквії можуть випасти в скринях. За забіг можна вибрати дві.','Complete collection challenges. Unlocked relics may appear in chests starting next run. Pick up to two per run.')],
+    [icon(relicArt,0),label('Реліквії','Relics'),label('Виконуй завдання колекції. Шукай відкриті реліквії за фіолетовим покажчиком або біля переможених мінібосів. Пробіжи по знахідці, щоб отримати її силу. До двох за забіг.','Complete collection challenges. Follow the purple pointer or defeat minibosses to find unlocked relics. Run over a relic to gain its power. Keep up to two per run.')],
     [actionIcons.hint,'Підказка',label('Зупиняє час і показує шлях до здобичі. Торкнися поля, щоб продовжити.','Stops time and marks the way to loot. Touch the field to continue.')]
   ]},
   {label:label('Ніч','Night'),rows:[
@@ -121,7 +120,9 @@ export const controls=[
     [icon(foes,0),label('Наліт кажанів','Bat flyby'),label('Стеж за зграєю. Прослизни між кажанами або збий одного в польоті, щоб звільнити прохід.','Watch the flock. Slip between the bats or shoot one down to open a gap.')],
     [icon(night,2),label('Пастки й залпи','Traps and volleys'),label('Павуки ставлять пастки попереду. Лучники й відьми ціляться на випередження. Здолай ворога до удару, щоб зірвати атаку. Від випущених снарядів ухиляйся.','Spiders set traps ahead. Archers and witches lead their shots. Defeat the attacker to interrupt a wind-up. Dodge shots already in flight.')],
     [icon(night,3),label('Броньований вепр','Armored boar'),label('Зійди з червоної смуги. У кінці ривка вепр б’є по площі.','Step out of the red stripe. A boar slams the ground at the end of its charge.')],
-    [icon(foes,3),label('Вартовий жарини','Ember warden'),label('На парних хвилях з’являється лицар із короною. Здолай його й підбери жарину за 8 секунд. Отримаєш ривок і 6 вогняних залпів по колу.','A crowned knight arrives on even waves. Defeat it and collect the ember within 8 seconds. Your dash recharges and you fire six circular volleys.')],
+    [icon(wardens,0),label('Вартові жарини','Ember wardens'),label('На парних хвилях виходить мінібос із короною. З нього може випасти реліквія. Підбери жарину за 8 секунд, щоб відновити ривок і випустити 6 залпів по колу.','A crowned miniboss arrives on even waves and can drop a relic. Grab the ember within 8 seconds to recharge your dash and fire six circular volleys.')],
+    [icon(wardens,1),label('Жнець','Reaper'),label('Вийди зі смуги ривка й омини вибух у кінці його шляху.','Dodge the charge lane and the blast at the end of it.')],
+    [icon(wardens,2),label('Оракул','Oracle'),label('Прослизни між трьома кулями й залиши позначене коло.','Slip between the three orbs and leave the marked circle.')],
     [icon(foes,4),label('Боси кампанії','Campaign bosses'),label('Бос приходить через 30 с на першому рівні й через хвилину на другому. Далі час поступово зростає. Після втрати третини здоров’я бос ненадовго отримує щит.','The boss arrives after 30 seconds on stage one and a minute on stage two. Later stages last longer. The boss shields briefly after losing each third of its health.')],
     [actionIcons.stars,'Три зірки',label('Не перевищ ліміт влучань по тобі та підказок. Щит блокує влучання.','Stay within the limit of hits taken plus hints. A shield blocks a hit.')]
   ]},
@@ -183,10 +184,9 @@ export function fusionText(id,t){
 const evolution=label('Еволюція','Evolution');
 const partnerNeeded=label('Для пари потрібна ще одна навичка V рангу.','A pair needs a second rank V skill.');
 const pairReady=label('Пара V + V дає шанс на еволюцію в скрині.','A V + V pair can evolve through a chest card.');
-const relicBadge=label('Реліквія','Relic');
 const upgrade=label('Рівень {n} · Обери підсилення','Level {n} · Choose a power');
 const queued=label('У черзі · {n}','Queued · {n}');
-const treasure=[null,label('Скриня','Chest'),label('Рідкісна скриня','Rare chest'),label('Легендарна скриня','Legendary chest')];
+const treasure=[null,label('Скриня','Chest'),label('Рідкісна скриня','Rare chest'),label('Суперскриня','Super chest')];
 const element=(root,tag,attrs={})=>root.appendChild(Object.assign(document.createElement(tag),attrs));
 export function dashButton(canvas,t,trigger){
   const button=element(canvas.parentElement,'button',{id:'ember-dash',type:'button'});
@@ -211,13 +211,12 @@ export function dashButton(canvas,t,trigger){
 }
 function cardIcon(image,id){
   image.classList.toggle('sniper-art',id==='sniper');
-  const rune=id in runeIndex,extra=id in arsenalIndex,rare=id in wildIndex,relic=isRelic(id);
-  const index=rare?wildIndex[id]:relic?relicIds.indexOf(id.slice(6)):extra?arsenalIndex[id]:rune?runeIndex[id]:iconIndex[id];
-  const cols=rune||extra?3:4,rows=relic?4:rune||extra||rare?2:3;
+  const rune=id in runeIndex,extra=id in arsenalIndex,rare=id in wildIndex;
+  const index=rare?wildIndex[id]:extra?arsenalIndex[id]:rune?runeIndex[id]:iconIndex[id];
+  const cols=rune||extra?3:4,rows=rune||extra||rare?2:3;
   image.classList.toggle('arsenal-art',extra);
   image.classList.toggle('rune-art',rune);
   image.classList.toggle('wild-art',rare);
-  image.classList.toggle('relic-art',relic);
   image.style.backgroundPosition=id==='sniper'?'center':(index%cols*100/(cols-1))+'% '+Math.floor(index/cols)*100/(rows-1)+'%';
 }
 export function choices(canvas,t,choose){
@@ -225,7 +224,9 @@ export function choices(canvas,t,choose){
   const header=element(pane,'header');
   const chest=element(header,'i',{className:'ember-treasure'});
   chest.setAttribute('aria-hidden','true');
-  const title=element(header,'h2',{id:'ember-title'});
+  const heading=element(header,'div');
+  const title=element(heading,'h2',{id:'ember-title'});
+  const bonus=element(heading,'small',{className:'ember-bonus'});
   const count=element(header,'b');
   pane.setAttribute('aria-labelledby',title.id);
   const list=element(pane,'div');
@@ -271,6 +272,8 @@ export function choices(canvas,t,choose){
     count.hidden=tier<2 && !waiting;
     count.textContent=tier>1 ? (tier-s.chestLeft+1)+' / '+tier : t(queued,{n:waiting});
     title.textContent=t(tier?treasure[tier]:upgrade,{n:s.level-s.pendingLevels});
+    bonus.hidden=!s.chestRelic;
+    bonus.textContent=s.chestRelic ? '+ '+t(relics[s.chestRelic][0]) : '';
     if(s.offer!==lastOffer){
       pane.scrollTop=0;
       pane.classList.toggle('ember-redeal');
@@ -279,10 +282,9 @@ export function choices(canvas,t,choose){
     const hasPartner=unfused(s).length>0;
     rows.forEach(({item,image,inset,badge,name,desc,note},i)=>{
       item.disabled=!enabled;
-      const id=s.offer[i],ingredients=recipes.get(id),relic=isRelic(id);
+      const id=s.offer[i],ingredients=recipes.get(id);
       item.dataset.fusion=item.dataset.evolution=String(!!ingredients);
-      item.dataset.relic=String(relic);
-      badge.hidden=!ingredients && !relic;
+      badge.hidden=!ingredients;
       inset.hidden=!ingredients;
       cardIcon(image,ingredients?.[0]??id);
       if(ingredients){
@@ -293,12 +295,6 @@ export function choices(canvas,t,choose){
         desc.textContent=text.effect;
         note.hidden=false;
         note.textContent=text.ingredients;
-      }else if(relic){
-        const [title,,effect]=relics[id.slice(6)];
-        badge.textContent=t(relicBadge);
-        name.textContent=t(title);
-        desc.textContent=t(effect);
-        note.hidden=true;
       }else{
         name.textContent=(t(names[id])+' '+(rank[s.skills[id]+1] ?? '')).trim();
         desc.textContent=t(info[id]);
