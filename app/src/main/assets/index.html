@@ -22,7 +22,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 42; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 43; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -46,7 +46,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('games/orbit/', 'art catalog formations guide model session');
   modules('games/reef/', 'art catalog model session');
   modules('games/shop/', 'art locales model session view');
-  modules('games/skyfleet/', 'art catalog guide model session view');
+  modules('games/skyfleet/', 'art bridge catalog guide model session view');
   modules('games/solitaire/', 'art catalog deals model motion session view');
   modules('games/starpaws/', 'art catalog markup model sectors session view');
   modules('games/sudoku/', 'art locales model session view');
