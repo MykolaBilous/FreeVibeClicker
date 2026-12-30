@@ -32,7 +32,7 @@ const mix=(x,y,k)=>x+(y-x)*k;
 
 export function view({canvas,get,change,canInteract,canReview,finishReview,sound}){
   const back=get('mosaic-undo'),eye=get('mosaic-preview'),reset=get('mosaic-fit'),zoomIn=get('mosaic-zoom');
-  const finish=get('mosaic-finish');
+  const area=get('mosaic-area'),finish=get('mosaic-finish'),zoomOut=get('mosaic-out');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const still=document.createElement('canvas'),layer=still.getContext('2d');
   let s,screen,width,height,map,rect,slots,art;
@@ -66,7 +66,7 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
 
   function status(){
     const {title,detail}=prompt();
-    return title+' · '+detail;
+    return plan ? title+' · '+detail : detail;
   }
 
   function home(){
@@ -84,8 +84,17 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     slots=map.slots.map((p,i)=>i>=s.target.length ? p : {
       x:board.x+dx+(p.x-board.x)*zoom,y:board.y+dy+(p.y-board.y)*zoom,w:p.w*zoom
     });
-    reset.hidden=zoom===1;
-    zoomIn.hidden=!reset.hidden;
+    zoomButtons();
+  }
+
+  function zoomButtons(){
+    const solved=!plan && !flight;
+    const active=solved ? canReview() : canInteract();
+    zoomOut.hidden=!solved;
+    reset.hidden=!solved && zoom===1;
+    zoomIn.hidden=!solved && zoom>1;
+    zoomOut.disabled=reset.disabled=!active || zoom===1;
+    zoomIn.disabled=!active || zoom>=3.5;
   }
 
   function pan(mx,my){
@@ -117,7 +126,10 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     still.width=canvas.width;
     still.height=canvas.height;
     layer.setTransform(screen.ctx.getTransform());
-    map=layout(width,height,s);
+    if(!plan && !flight){
+      const side=Math.min(width,height)-10;
+      map={board:{x:width/2,y:height/2,w:side,h:side},clip:{x:0,y:0,w:width,h:height},slots:[]};
+    }else map=layout(width,height,s);
     // Build one high-resolution picture for the current puzzle and reuse it during pan.
     const size=Math.min(1800,Math.ceil(map.board.w*screen.ctx.getTransform().a*2));
     if(!art || art.width<size) art=artwork(s.pattern,s.variant,size);
@@ -202,7 +214,7 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     }
     if(from!=null) layer.globalAlpha=.48;
     layer.drawImage(art,board.x+dx-side/2,board.y+dy-side/2,side,side);
-    if(!preview){
+    if(!preview && (plan || flight)){
       const looseGems=new Set();
       for(let i=0;i<n;i++){
         if(s.cells[i]===s.target[i] && !flight?.landing.has(i)) continue;
@@ -235,7 +247,7 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
         }
       }
     }
-    caption(cue);
+    if(plan || flight) caption(cue);
     finger=null;
     if(cue.guide!=null && visible(cue.guide)){
       const {x,y,w}=slots[cue.guide];
@@ -280,7 +292,9 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     flight.elapsed=ms;
     if(ms<flight.duration) return draw();
     flight=null;
-    paint();
+    // Keep the tray coordinates until the last gem lands, then expand the picture.
+    if(!plan) sync();
+    else paint();
   }
 
   function animate(now){
@@ -300,12 +314,16 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
 
   function sync(){
     cancelAnimationFrame(frame);
-    const active=canInteract() || canReview();
-    finish.hidden=!canReview();
-    eye.hidden=back.hidden=canReview();
+    const solved=!plan && !flight;
+    const expand=solved && !area.classList.contains('solved');
+    area.classList.toggle('solved',solved);
+    finish.hidden=!solved;
+    finish.disabled=!canReview();
+    eye.hidden=back.hidden=solved;
     if(!canInteract()) controls.clear();
-    back.disabled=!active || !s.moves;
-    eye.disabled=reset.disabled=zoomIn.disabled=!active;
+    back.disabled=!canInteract() || !s.moves;
+    eye.disabled=!canInteract();
+    zoomButtons();
     const {guide}=prompt();
     if(guide==null) delete canvas.dataset.guideIndex;
     else canvas.dataset.guideIndex=guide;
@@ -313,11 +331,12 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     if(target!=null) canvas.dataset.target=target;
     else delete canvas.dataset.target;
     get('game-announcement').textContent=status();
-    if(flight && active){
+    if(flight && (canInteract() || canReview())){
       flight.last=performance.now();
       frame=requestAnimationFrame(animate);
     }
-    paint();
+    if(expand) resize();
+    else paint();
   }
 
   function choose(i){
@@ -390,9 +409,10 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
   }
 
   const controls=bindGestures(canvas,{
-    canInteract:()=>screen && (canInteract() || canReview()),
-    startDrag(e){pressed=hit(e);},
+    canInteract:()=>screen && (canInteract() || (canReview() && !flight)),
+    startDrag(e){if(plan) pressed=hit(e);},
     drag(mx,my,e){
+      if(!plan) return pan(mx,my);
       if(!dragging){
         if(preview || !group(s,pressed).length) return pan(mx,my);
         choose(pressed);
@@ -438,8 +458,12 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     camera();
     sync();
   };
+  function reviewZoom(factor){
+    if(canReview() && !flight) magnify(factor,rect.left+map.board.x,rect.top+map.board.y);
+  }
+  zoomOut.onclick=()=>reviewZoom(1/1.6);
   zoomIn.onclick=()=>{
-    if(!canInteract() && !canReview()) return;
+    if(!canInteract()) return reviewZoom(1.6);
     const guide=prompt().guide ?? options.values().next().value ?? from ?? plan?.[0];
     const anchor=guide!=null && guide<s.target.length ? slots[guide] : map.board;
     zoom=clamp(26/slots[0].w,2.1,3.5);
@@ -458,6 +482,7 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     start(record){
       controls.clear();
       clear();
+      area.classList.remove('solved');
       s=record;
       art=null;
       plan=hint(s);

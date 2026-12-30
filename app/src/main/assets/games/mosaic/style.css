@@ -1,4 +1,5 @@
 .board:has(#mosaic-board) {
+  --picture-title:#503267;
   background:radial-gradient(ellipse at 50% 43%,#fffdf6 12%,#fff4e4 46%,#f5e6fa 76%,#e4d5ff 100%);
   color:#30214f;
 }
@@ -40,10 +41,15 @@
   background:#ffdb70; color:#583406; border-color:#edb743; box-shadow:0 2px 0 #d39631;
 }
 #mosaic-area ~ .game-footer .game-footer-actions button { padding:5px; }
-#game #mosaic-area ~ .game-footer #mosaic-finish {
-  padding:6px 15px; background:#7544d1; border-color:#6135b1; color:#fff;
-  box-shadow:0 3px #502483; font-size:.9rem;
+#mosaic-area:not(.solved) ~ .game-footer .game-footer-actions span {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
 }
+#mosaic-area.solved ~ .game-footer .game-footer-help { display:none; }
+#mosaic-area.solved ~ .game-footer .game-footer-actions button {
+  display:flex; flex-direction:column; min-width:0; min-height:48px; gap:2px; padding:3px;
+  font-size:.8rem; font-weight:650; line-height:1.14; white-space:nowrap;
+}
+#mosaic-area.solved ~ .game-footer .menu-icon { width:21px; height:21px; }
 #mosaic-area ~ .game-footer .menu-icon { width:22px; height:22px; }
 #mosaic-area ~ .game-footer button[aria-pressed=true] { background:#48306a; color:white; }
 #mosaic-area ~ .game-footer button:disabled { opacity:.54; }
@@ -64,13 +70,23 @@
 #mosaic-picker :is(canvas,svg) { width:65px; height:65px; margin-bottom:3px; }
 
 @media (max-width:370px) {
+  #mosaic-area.solved ~ .game-footer .game-footer-actions button { font-size:.75rem; }
   #game #mosaic-area ~ .game-topbar { gap:6px; }
   #mosaic-area ~ .game-topbar .task-title { font-size:.63rem; }
   #mosaic-area ~ .game-topbar .task-count { font-size:.73rem; }
   #mosaic-area ~ .game-footer button { font-size:.78rem; padding-inline:6px; }
   #mosaic-area ~ .game-footer .game-footer-actions { gap:5px; }
 }
+@media (orientation:portrait) and (min-width:560px) {
+  #mosaic-area.solved ~ .game-footer .game-footer-actions button { min-height:56px; }
+}
+@media (orientation:portrait) and (max-height:660px) {
+  #mosaic-area.solved ~ .game-footer .game-footer-actions button { min-height:43px; }
+}
 @media (orientation:landscape) {
+  #mosaic-area.solved ~ .game-footer .game-footer-actions button {
+    min-height:50px; font-size:clamp(.66rem,1.35vw,.83rem); padding-inline:1px;
+  }
   #game .board #mosaic-area {
     inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
       calc(142px + env(safe-area-inset-left));
@@ -85,6 +101,7 @@
   #mosaic-area ~ .game-footer .game-footer-help { width:100%; padding-inline:4px; font-size:.8rem; }
 }
 @media (orientation:landscape) and (max-height:390px) {
+  #mosaic-area.solved ~ .game-footer .game-footer-actions button { min-height:44px; }
   #mosaic-area ~ .game-topbar :is(.task-title,progress) { display:none; }
   #mosaic-area ~ .game-topbar .level-task { justify-content:space-between; }
   #mosaic-area ~ .game-topbar .level-readout { font-size:.74rem; }

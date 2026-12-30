@@ -6,6 +6,15 @@ export {menuIcon} from './game-icons.js';
 
 export const recenterButton = `<button id="recenter" type="button">${actionIcons.recenter}Відцентрувати</button>`;
 export const taskCheck = menuIcon('m5 12 4 4L19 6');
+
+export function pictureActions(id,label,zoomKey='in'){
+  return `
+    <button type="button" id="${id}-out">${actionIcons.zoomOut}<span>${label('Віддалити','Zoom out')}</span></button>
+    <button type="button" id="${id}-fit">${actionIcons.fit}<span>${label('Усе поле','Fit board')}</span></button>
+    <button type="button" id="${id}-${zoomKey}">${actionIcons.zoom}<span>${label('Наблизити','Zoom in')}</span></button>
+    <button type="button" id="${id}-finish" hidden>${actionIcons.accept}<span>${label('Закінчити рівень','Finish level')}</span></button>`;
+}
+
 const controlsLabel = menuIcon('M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01') + 'Керування';
 const mapIcon = menuIcon('M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15');
 const favorite = id => `<button type="button" id="${id}" class="icon-button favorite" aria-pressed="false" aria-label="Вподобане">${actionIcons.heart}</button>`;

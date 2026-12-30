@@ -156,6 +156,38 @@ button.primary span { margin-left: 4px; color: #dcf397; }
   padding: 6px 10px; font-size: .875rem; pointer-events: auto;
 }
 .game-footer .menu-icon { width: 18px; height: 18px; }
+
+/* Jigsaw and Mosaic share the same full-screen picture review. */
+#game .board :is(#jigsaw-area,#mosaic-area).solved {
+  inset:env(safe-area-inset-top) env(safe-area-inset-right)
+    calc(126px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+:is(#jigsaw-area,#mosaic-area).solved ~ .game-topbar { display:none; }
+:is(#jigsaw-area,#mosaic-area).solved ~ .game-footer { display:flex; justify-content:center; width:auto; }
+:is(#jigsaw-area,#mosaic-area).solved ~ .game-footer .game-footer-actions {
+  display:grid; width:min(100%,480px); grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px;
+}
+:is(#jigsaw-area,#mosaic-area).solved ~ .game-footer :is(#jigsaw-finish,#mosaic-finish) {
+  grid-column:1/-1; flex-direction:row; gap:8px; min-height:49px;
+  font-size:1.05rem; font-weight:750; color:#573412; border-color:#fff1ad;
+  background:linear-gradient(#ffefa0,#ffc45a); box-shadow:0 3px #956126;
+}
+@media (orientation:portrait) and (min-height:520px) {
+  #game .board :is(#jigsaw-area,#mosaic-area).solved { top:calc(52px + env(safe-area-inset-top)); }
+  :is(#jigsaw-area,#mosaic-area).solved ~ #game-announcement {
+    top:calc(12px + env(safe-area-inset-top)); left:3%; width:94%; height:auto;
+    clip-path:none; text-align:center; color:var(--picture-title,#ffefbc); font:800 1.4rem "FreeVibe Pop",system-ui;
+    text-overflow:ellipsis;
+  }
+}
+@media (orientation:landscape) and (min-width:480px) {
+  #game .board :is(#jigsaw-area,#mosaic-area).solved { bottom:calc(66px + env(safe-area-inset-bottom)); }
+  :is(#jigsaw-area,#mosaic-area).solved ~ .game-footer .game-footer-actions {
+    width:min(100%,600px); grid-template-columns:repeat(3,1fr) 2.2fr;
+  }
+  :is(#jigsaw-area,#mosaic-area).solved ~ .game-footer :is(#jigsaw-finish,#mosaic-finish) { grid-column:auto; }
+}
+
 #overlay {
   position: absolute; inset: 0; display: grid; place-content: center; gap: 17px;
   padding: 16px; text-align: center; background: #f5edffd9; backdrop-filter: blur(7px);

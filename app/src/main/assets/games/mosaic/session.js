@@ -1,6 +1,7 @@
 import {canvasSession} from '../../shared/canvas-session.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons,menuIcon} from '../../shared/game-icons.js';
+import {pictureActions} from '../../shared/game-markup.js';
 import {mosaic,label} from './catalog.js';
 import * as model from './model.js';
 import {patterns} from './patterns.js';
@@ -11,7 +12,6 @@ const gem='M3 9l5-6h8l5 6-9 12Zm0 0h18M8 3l4 18 4-18';
 const eye=menuIcon('M2 12Q12-3 22 12Q12 27 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
 const preview=label('Зразок','Preview');
 const undo=label('Скасувати хід','Undo move');
-const zoom=menuIcon('M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM16 16l6 6M6 10h8m-4-4v8');
 const tray=menuIcon('M3 6h18v13H3zM7 10h2m6 0h2M7 15h2m6 0h2');
 const diagram=guideDiagram(`
   <rect x="101" y="10" width="57" height="55" rx="10" fill="#fff9ee" stroke="#ad90b7" stroke-width="3"/>
@@ -39,10 +39,10 @@ const controls=[
   {label:label('Огляд','View'),rows:[
     [eye,preview,label('Око показує готовий малюнок. Торкнися його, щоб повернутися до гри.',
       'The eye shows the finished picture. Tap the picture to return.')],
-    [zoom,'Масштаб',label('Натисни лупу або розведи два пальці. Посунь збільшений малюнок двома пальцями.',
-      'Tap the magnifier or spread two fingers. Pan with two fingers.')],
-    [actionIcons.recenter,'Відцентрувати',label('Натисни рамку, щоб знову бачити весь малюнок.',
-      'Tap the frame to see the entire picture again.')]
+    [actionIcons.zoom,'Масштаб',label('Натисни лупу або розведи два пальці. Рамка повертає весь малюнок на екран.',
+      'Tap the magnifier or spread two fingers. Tap the frame to fit the entire picture.')],
+    [actionIcons.accept,label('Закінчити рівень','Finish level'),label('Роздивляйся готову мозаїку скільки хочеш. Натисни жовту кнопку, щоб побачити зірки.',
+      'Take your time looking at the finished mosaic. Tap the yellow button to see your stars.')]
   ]},
   {label:'Поради',rows:[
     [actionIcons.stars,'Три зірки',label('Вкладися в кількість ходів біля зірки. Перенесення групи займає один хід.',
@@ -66,11 +66,9 @@ const picker=`<fieldset id="mosaic-picker">
 export function createSession(context){
   const session=canvasSession(context,{
     ...mosaic,model,view,controls,reviewWin:true,
-    actions:`<button id="mosaic-zoom" type="button" aria-label="${label('Збільшити','Zoom in')}">${zoom}</button>
-      <button id="mosaic-fit" hidden type="button" aria-label="Відцентрувати">${actionIcons.recenter}</button>
+    actions:`${pictureActions('mosaic',label,'zoom')}
       <button id="mosaic-preview" type="button" aria-pressed="false" aria-label="${preview}">${eye}</button>
-      <button id="mosaic-undo" type="button" aria-label="${undo}">${actionIcons.undo}</button>
-      <button id="mosaic-finish" hidden type="button">${label('Далі','Continue')}</button>`,
+      <button id="mosaic-undo" type="button" aria-label="${undo}">${actionIcons.undo}</button>`,
     sizeLabel:label('Складність','Difficulty'), freeFields:picker,
     readFreeOptions:()=>({pattern:Number(context.root.querySelector('[name=picture]:checked').value)}),
     goal:label('На місці','Placed'),icon:gem,

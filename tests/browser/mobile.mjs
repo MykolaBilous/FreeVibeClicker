@@ -6548,10 +6548,41 @@ test('Mosaic guides red gems to the tray, orange gems to the head and red gems b
   const won=await read();
   assert.equal(won.boards[1],undefined);
   assert.equal(won.stars[1],3);
-  await page.waitForSelector('#mosaic-finish:visible');
-  assert.equal(await page.isVisible('#victory-stars'),false);
-  await page.tap('#mosaic-finish');
+  const finish=page.getByRole('button',{name:'Закінчити рівень'});
+  await finish.waitFor();
+  assert.ok(await page.isHidden('.game-topbar'));
+  assert.ok(await page.isHidden('#controls-help'));
+  // Inspect the completed picture in either orientation without dismissing it.
+  for(const [w,h] of [[320,568],[568,320]]){
+    await page.setViewportSize({width:w,height:h});
+    await board.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const picture=await board.boundingBox(),button=await finish.boundingBox();
+    const [out,fit,zoom]=await Promise.all(['out','fit','zoom'].map(id=>page.locator('#mosaic-'+id).boundingBox()));
+    assert.ok(Math.abs(picture.x+picture.width/2-w/2)<1 && picture.width>=w-2 && picture.height>h*.65);
+    assert.ok(picture.y+picture.height<=out.y && out.x+out.width<=fit.x && fit.x+fit.width<=zoom.x);
+    assert.ok(button.x>=0 && button.x+button.width<=w && button.y+button.height<=h);
+    if(w<h){
+      assert.ok(button.y>=zoom.y+zoom.height && Math.abs(button.x-out.x)<1);
+      assert.ok(Math.abs(button.x+button.width-zoom.x-zoom.width)<1);
+    }else{
+      assert.ok(button.x>=zoom.x+zoom.width && Math.abs(button.y-zoom.y)<1);
+    }
+    const image=()=>board.evaluate(canvas=>canvas.toDataURL());
+    await board.tap();
+    const fitted=await image();
+    await page.tap('#mosaic-zoom');
+    const enlarged=await image();
+    assert.ok(enlarged!==fitted);
+    await page.tap('#mosaic-out');
+    assert.ok((await image())!==enlarged);
+    await page.tap('#mosaic-zoom');
+    await page.tap('#mosaic-fit');
+    assert.ok((await image())===fitted);
+    assert.ok(await page.isHidden('#overlay'));
+  }
+  await finish.tap();
   await page.waitForSelector('#victory-stars:visible');
+  assert.deepEqual(await read(),won);
 });
 
 test('Mosaic offers free hints, resumes after rotation and supports pinch and drag',async t=>{
@@ -6613,7 +6644,8 @@ test('Mosaic offers free hints, resumes after rotation and supports pinch and dr
     state=(await read()).boards[1];
     if(step+1<saved.par) assert.equal(state.moves,step+1);
   }
-  await page.tap('#mosaic-finish');
+  assert.ok(await page.isHidden('#overlay'));
+  await page.getByRole('button',{name:'Finish level'}).tap();
   await page.waitForSelector('#victory-stars:visible');
   const won=await read();
   assert.equal(won.completed,1);
@@ -6621,6 +6653,8 @@ test('Mosaic offers free hints, resumes after rotation and supports pinch and dr
   assert.equal(won.boards[1],undefined);
   await page.tap('#resume');
   await page.waitForFunction(()=>document.querySelector('#level-count').textContent==='2 / 100');
+  assert.ok(await page.isHidden('#mosaic-finish'));
+  assert.ok(await page.isVisible('#mosaic-preview'));
   await page.tap('#pause');
   await page.tap('#leave');
   await page.tap('#play-mosaic');

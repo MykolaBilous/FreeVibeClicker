@@ -1,6 +1,7 @@
 import {canvasSession} from '../../shared/canvas-session.js';
 import {guideDiagram} from '../../shared/control-guide.js';
 import {actionIcons,menuIcon} from '../../shared/game-icons.js';
+import {pictureActions} from '../../shared/game-markup.js';
 import {jigsaw} from './catalog.js';
 import {label,titles} from './locales.js';
 import {pictures} from './art.js';
@@ -21,14 +22,11 @@ const glass=`<svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focus
 </svg>`;
 const turn=menuIcon('M19 9a8 8 0 1 0 .4 5M19 3v6h-6M9 9h6v6H9z');
 const area=menuIcon('M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z');
-const zoom=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6m-3-3v6');
-const zoomOut=menuIcon('M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6');
-const fit=menuIcon('M3 5h18v14H3zM3 12h5m-2-2 2 2-2 2m15-2h-5m2-2-2 2 2 2');
+const {zoom,fit,accept}=actionIcons;
 const toggle=menuIcon('M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6ZM8 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6Z');
 const tray=menuIcon('M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z');
 const smaller=menuIcon('M4 4l6 6M10 5v5H5m15 10-6-6m0 5v-5h5M15 3h6v6M3 15v6h6');
 const bigger=menuIcon('M10 10 3 3m0 6V3h6m5 11 7 7m0-6v6h-6M15 3h6v6M3 15v6h6');
-const accept=menuIcon('M4 12l5 5L20 6');
 const close=menuIcon('M6 6l12 12M6 18 18 6');
 const tab='M0 0h38v14c0 4 11-5 11 5s-11 1-11 5v14H24c-4 0 5 11-5 11s-1-11-5-11H0Z';
 const diagram=guideDiagram(`
@@ -99,10 +97,7 @@ const actions=`
     <div id="jigsaw-size"><b id="jigsaw-measure"></b><span>Рамка</span></div>
     <button type="button" id="jigsaw-bigger" aria-label="Збільшити рамку">${bigger}<span>Більше</span></button>
   </div>
-  <button type="button" id="jigsaw-out">${zoomOut}<span>Віддалити</span></button>
-  <button type="button" id="jigsaw-fit">${fit}<span>Усе поле</span></button>
-  <button type="button" id="jigsaw-in">${zoom}<span>Наблизити</span></button>
-  <button type="button" id="jigsaw-finish" hidden>${accept}<span>${label('Закінчити рівень','Finish level')}</span></button>
+  ${pictureActions('jigsaw',label)}
   <div id="jigsaw-styles" hidden>
     <div role="group" aria-label="Стиль картинки">
       ${styles.map(([name,title,icon])=>`<button type="button" id="jigsaw-${name}" aria-pressed="false">${icon}<span>${title}</span></button>`).join('')}
