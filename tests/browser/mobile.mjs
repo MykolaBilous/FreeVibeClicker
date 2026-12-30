@@ -6363,7 +6363,7 @@ test('Jigsaw lets a phone zoom, pan and confirm reopening occupied areas of a 25
   assert.equal(await page.innerText('#goal-count'),'6 / 2500');
 });
 
-test('Mosaic drags to the tray, undoes, resumes a hinted move and wins after rotation',async t=>{
+test('Mosaic resumes a hinted move, wins after rotation and supports pinch and drag',async t=>{
   const {hint,play}=await import('../../app/src/main/assets/games/mosaic/model.js');
   const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');
   const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},
@@ -6392,22 +6392,19 @@ test('Mosaic drags to the tray, undoes, resumes a hinted move and wins after rot
   const expected=structuredClone(initial);
   play(expected,from,tray);
   assert.ok(expected.cells[tray]);
-  const cdp=await page.context().newCDPSession(page);
-  const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
-  await touch('touchStart',point(from));
-  await touch('touchMove',point(tray));
-  await touch('touchEnd');
-  await page.waitForSelector('#mosaic-undo:enabled');
-  assert.deepEqual((await read()).boards[1].cells,expected.cells);
-  await page.click('#mosaic-undo');
-  await page.waitForSelector('#mosaic-undo:disabled');
-  assert.deepEqual((await read()).boards[1].cells,initial.cells);
-
   await page.tap('#hint');
   await page.waitForSelector('#mosaic-board[data-target]');
   assert.equal(await board.getAttribute('data-target'),String(tray));
   const tap=({x,y})=>page.touchscreen.tap(x,y);
   await tap(point(tray));
+  await page.waitForSelector('#mosaic-undo:enabled');
+  assert.deepEqual((await read()).boards[1].cells,expected.cells);
+  await page.tap('#mosaic-undo');
+  await page.waitForSelector('#mosaic-undo:disabled');
+  assert.deepEqual((await read()).boards[1].cells,initial.cells);
+  await tap(point(from));
+  await tap(point(tray));
+  await page.waitForSelector('#mosaic-undo:enabled');
   const saved=(await read()).boards[1];
   assert.deepEqual(saved.cells,expected.cells);
   assert.equal(saved.moves,1);
@@ -6449,12 +6446,24 @@ test('Mosaic drags to the tray, undoes, resumes a hinted move and wins after rot
   assert.match(await page.textContent('#game-announcement'),/Steam train/);
   await page.touchscreen.tap(320,155);
   await page.waitForSelector('#mosaic-preview[aria-pressed=false]');
+  // Keep native gestures together. Chrome can consume the first tap
+  // immediately following a fast synthetic swipe to stop its momentum.
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   await touch('touchStart',{id:1,x:290,y:155},{id:2,x:350,y:155});
   await touch('touchMove',{id:1,x:230,y:155},{id:2,x:410,y:155});
   await touch('touchEnd');
-  await cdp.detach();
   await page.click('#mosaic-fit');
   await page.waitForSelector('#mosaic-fit',{state:'hidden'});
+  assert.deepEqual((await read()).free,free);
+  const spot=await positions(free);
+  const [source,destination]=hint(free);
+  await touch('touchStart',spot(source));
+  await touch('touchMove',spot(destination));
+  await touch('touchEnd');
+  await cdp.detach();
+  await page.waitForSelector('#mosaic-undo:enabled');
+  play(free,source,destination);
   assert.deepEqual((await read()).free,free);
   assert.deepEqual(errors,[]);
 });
