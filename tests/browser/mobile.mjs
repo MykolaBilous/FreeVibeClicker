@@ -13,6 +13,8 @@ import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js'
 import {gameCues, gameMusic} from '../../app/src/main/assets/shared/game-sounds.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
 import {layout as tideLayout} from '../../app/src/main/assets/games/tide/view.js';
+import * as tideModel from '../../app/src/main/assets/games/tide/model.js';
+import {campaignBoard as campaignLevel} from '../../app/src/main/assets/shared/campaign.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
 import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
 import * as emberModel from '../../app/src/main/assets/games/ember/model.js';
@@ -5620,6 +5622,49 @@ test('Tidebound captures by drag and reinforces by tap after a paused rotation',
     assert.equal(support.units,Math.floor(captured.islands[to].units/2));
     assert.deepEqual(errors,[]);
   }
+});
+
+test('Tidebound pauses a head-on battle, then lands only the surviving fleet',async t=>{
+  const viewport={width:360,height:740};
+  const page=await browser.newPage({locale:'uk-UA',viewport,isMobile:true,hasTouch:true});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.clock.install({time:0});
+  await page.clock.pauseAt(1000);
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:tide:v1';
+  const s=campaignLevel(tideModel,1);
+  // Leave just one attractive target for the actual AI, the vacated blue port.
+  for(const p of s.islands)p.units=p.owner===1?26:p.owner===2?12:50;
+  s.orders[0]=.1;
+  const from=s.islands.findIndex(p=>p.owner===1),to=s.islands.findIndex(p=>p.owner===2);
+  await page.evaluate(({key,s})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:s}})),{key,s});
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  await page.tap('#play-tide');
+  await page.tap('#start-mode');
+  const ports=tideLayout(viewport.width,viewport.height,s.islands).ports;
+  for(const i of [from,to])await page.touchscreen.tap(ports[i].x,ports[i].y);
+  await page.clock.runFor(1650);
+  await page.click('#pause');
+  const locked=(await read()).boards[1];
+  assert.deepEqual(locked.fleets.map(f=>f.units),[26,12]);
+  assert.ok(locked.fleets.every(f=>f.battleUntil>locked.time));
+  await page.clock.runFor(1200);
+  assert.deepEqual((await read()).boards[1],locked);
+  await page.click('#back');
+  await page.waitForSelector('#tide-send:enabled');
+  await page.clock.runFor(750);
+  await page.click('#pause');
+  const after=(await read()).boards[1];
+  assert.deepEqual(after.fleets.map(f=>[f.owner,f.units,f.to]),[[1,14,to]]);
+  assert.equal(after.islands[to].owner,2);
+  await page.click('#back');
+  await page.waitForSelector('#tide-send:enabled');
+  await page.clock.runFor(2500);
+  assert.equal((await read()).completed,1);
+  assert.deepEqual(errors,[]);
 });
 
 test('Desktop Play opens every game when an older victory module is cached',async t=>{

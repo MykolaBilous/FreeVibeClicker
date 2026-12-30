@@ -10,6 +10,7 @@ const drag=label('Проведи від синього порту до цілі'
 const aim=label('Обери ціль · Флот {n}','Choose a target · Fleet {n}');
 const wait=label('Зачекай на поповнення','Wait for more ships');
 const underway=label('Флот у дорозі','Fleet underway');
+const battling=label('Зустрічний бій на морі','Fleets are fighting at sea');
 const objective=label('Захопи порти суперників','Take the rival ports');
 const suggested=label('Слідуй за стрілкою','Follow the arrow');
 const portion=label('Відправити {n}% флоту','Send {n}% of the fleet');
@@ -21,7 +22,7 @@ function view({canvas,get,change,update,canInteract,sound}){
   const send=get('tide-send'), info=get('tide-info'), strength=get('tide-strength');
   const counts=[...strength.children];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let s, selected=[], target=-1, pointer, gesture, tip, owners, ripples=[];
+  let s, selected=[], target=-1, pointer, gesture, tip, owners, ripples=[], outcomes=[];
   let fraction=1, frame, timer, previous, savedAt;
 
   function status(){
@@ -31,6 +32,7 @@ function view({canvas,get,change,update,canInteract,sound}){
     }
     if(!s.moves)return t(drag);
     if(tip)return t(suggested);
+    if(s.fleets.some(f=>f.battleUntil))return t(battling);
     return t(s.fleets.some(f=>f.owner===1)?underway:objective);
   }
   function hud(){
@@ -49,7 +51,7 @@ function view({canvas,get,change,update,canInteract,sound}){
     });
   }
   function draw(){
-    board.draw(selected,target,pointer,tip,ripples);
+    board.draw(selected,target,pointer,tip,ripples,outcomes,reduced.matches);
   }
   function resetInput(){
     gesture=pointer=null;
@@ -65,7 +67,7 @@ function view({canvas,get,change,update,canInteract,sound}){
   function schedule(){
     if(!s.moves || frame!=null || timer!=null)return;
     previous??=performance.now();
-    if(s.fleets.length || ripples.length)frame=requestAnimationFrame(tick);
+    if(s.fleets.length || ripples.length || outcomes.length)frame=requestAnimationFrame(tick);
     else timer=setTimeout(()=>tick(performance.now()),200);
   }
   function tick(now){
@@ -74,9 +76,14 @@ function view({canvas,get,change,update,canInteract,sound}){
     const dt=Math.min(.25,(now-previous)/1000);
     previous=now;
     const sailing=s.fleets.length;
-    model.advance(s,dt);
+    const before=outcomes.length;
+    model.advance(s,dt,outcomes);
+    const settled=outcomes.length>before;
+    for(let i=outcomes.length-1;i>=0;i--){
+      if(s.time-outcomes[i].time>=model.battleDuration)outcomes.splice(i,1);
+    }
     let cue;
-    ripples=ripples.filter(r=>s.time-r.time<.58);
+    if(ripples.length)ripples=ripples.filter(r=>s.time-r.time<.58);
     for(let i=0;i<owners.length;i++){
       const owner=s.islands[i].owner;
       if(owners[i]===owner)continue;
@@ -88,9 +95,10 @@ function view({canvas,get,change,update,canInteract,sound}){
       if(tip && (tip.from===i || tip.to===i))tip=null;
     }
     const [defeated,enemies]=model.progress(s);
-    if(cue || model.lost(s) || defeated===enemies || s.time-savedAt>=1){
+    const impact=s.fleets.some(f=>f.battleUntil && f.battleUntil-model.battleDuration>s.time-dt+1e-9);
+    if(cue || impact || settled || model.lost(s) || defeated===enemies || s.time-savedAt>=1){
       savedAt=s.time;
-      update(cue);
+      update(cue || (impact ? 'arrowBump' : undefined));
     }else{
       if(!sailing || s.fleets.length!==sailing || Math.trunc(s.time*10)!==Math.trunc((s.time-dt)*10))hud();
       draw();
@@ -168,7 +176,7 @@ function view({canvas,get,change,update,canInteract,sound}){
     start(record){
       stop();s=record;
       owners=s.islands.map(p=>p.owner);
-      ripples=[];savedAt=s.time;
+      ripples=[];outcomes=[];savedAt=s.time;
       tip=!s.moves && s.level<=2?model.suggestion(s):null;
       setFraction(1);
       board.start(s);

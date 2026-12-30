@@ -341,6 +341,7 @@ public final class MainActivity extends Activity {
                     case "/games/prism/session.js":
                     case "/games/prism/sky.js":
                     case "/games/tide/art.js":
+                    case "/games/tide/battle.js":
                     case "/games/tide/catalog.js":
                     case "/games/tide/guide.js":
                     case "/games/tide/model.js":

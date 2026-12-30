@@ -1,5 +1,6 @@
-import {heraldry,sea,sheet,islandSprite,shipSprite} from './art.js';
-import {forEachShip} from './model.js';
+import {heraldry,sea,sheet,islandSprite,shipSprite,harborMotion} from './art.js';
+import {battleArt} from './battle.js';
+import {forEachShip,battleDuration} from './model.js';
 
 const tau=2*Math.PI;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
@@ -27,7 +28,7 @@ export function layout(w,h,islands){
     }
   });
   k=Math.max(.48,k);
-  return {wide,ports,k,horizontal,vertical};
+  return {w,h,wide,ports,k,horizontal,vertical};
 }
 
 function badge(c,port,owner,units,k){
@@ -71,6 +72,7 @@ function route(c,a,b,k,color,arrow){
 export function renderer(canvas){
   const c=canvas.getContext('2d',{alpha:false});
   const ships=heraldry.map((_,i)=>shipSprite(i));
+  const animatePort=harborMotion(), battles=battleArt();
   let s,chart,water,w,h,ratio;
   let tiles=[];
   // Repaint a port only on capture or resize. Ship counts are drawn last
@@ -105,13 +107,14 @@ export function renderer(canvas){
     });
     return best;
   }
-  function draw(selected,target,pointer,tip,ripples){
+  function draw(selected,target,pointer,tip,ripples,outcomes,reduced){
     if(!chart)return;
     const {wide,ports,k,horizontal,vertical}=chart;
     c.drawImage(water,0,0,w,h);
     for(let i=0;i<ports.length;i++){
       const {x,y}=ports[i];
       c.drawImage(tile(i),x-68*k,y-68*k,136*k,136*k);
+      animatePort(c,x,y,k,s.islands[i],reduced?0:s.time,i);
     }
     for(const {id,time} of ripples){
       const age=(s.time-time)/.58;
@@ -134,14 +137,21 @@ export function renderer(canvas){
       const a=ports[fleet.from],b=ports[fleet.to];
       const angle=Math.atan2(b.y-a.y,b.x-a.x);
       const cos=Math.cos(angle)*size,sin=Math.sin(angle)*size;
+      // Push the two bows apart in time with the cannon volleys.
+      let recoil=0;
+      if(fleet.battleUntil){
+        const phase=(fleet.battleUntil-s.time)/battleDuration;
+        recoil=11+(reduced?0:5*Math.sin(phase*3*Math.PI)**2);
+      }
       forEachShip(s,fleet,(u,v)=>{
-        const x=horizontal(wide?v:u),y=vertical(wide?u:v);
+        const x=horizontal(wide?v:u)-cos*recoil,y=vertical(wide?u:v)-sin*recoil;
         if(x< -20 || x>w+20 || y< -20 || y>h+20)return;
         c.setTransform(cos*ratio,sin*ratio,-sin*ratio,cos*ratio,x*ratio,y*ratio);
         c.drawImage(ships[fleet.owner],-16,-10,28,20);
       });
     }
     c.setTransform(ratio,0,0,ratio,0,0);
+    battles(c,chart,s,outcomes,reduced);
     for(let i=0;i<ports.length;i++){
       const island=s.islands[i];
       badge(c,ports[i],island.owner,island.units,k);

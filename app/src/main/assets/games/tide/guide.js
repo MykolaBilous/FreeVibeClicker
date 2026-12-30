@@ -18,6 +18,25 @@ const route=guideDiagram(`
 `);
 
 const icon=content=>`<svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#14365d" stroke-linejoin="round" stroke-linecap="round" stroke-width="2">${content}</svg>`;
+const duel=guideDiagram(`
+  <rect width="160" height="76" rx="15" fill="#1b9db0"/>
+  <path d="M8 17h21m-10 6h19m79 39h14m-4 -6h22M56 65h17" stroke="#9df5f2" stroke-width="3" stroke-linecap="round"/>
+  <g stroke="#fff8e3" stroke-width="2.5">
+    <path d="M11 39L47 24 41 39 47 54Z" fill="#1554be" transform="rotate(180 29 39)"/>
+    <path d="M149 39L113 24 119 39 113 54Z" fill="#cc2839" transform="rotate(180 131 39)"/>
+    <path d="M81 10L88 27 103 18 97 35 113 42 94 46 98 61 82 52 71 65 70 49 51 52 64 39 53 26 72 29Z" fill="#ffb428"/>
+  </g>
+  <path d="M70 38L79 34 82 23 86 35 97 41 85 42 81 52 78 43Z" fill="#fff8d0"/>
+  <g font-size="16" font-weight="900" font-family="sans-serif" text-anchor="middle" fill="#fff">
+    <text x="31" y="18">18</text><text x="130" y="18">11</text>
+  </g>`);
+const clash=icon(`
+  <path d="M3 2L10 5 29 27 26 30 4 9Z" fill="#6cdaff"/>
+  <path d="M33 2L26 5 7 27 10 30 32 9Z" fill="#ff8474"/>
+  <path d="M4 22L14 32M32 22L22 32M9 27L4 32M27 27L32 32" stroke="#ba6a20" stroke-width="4"/>`);
+const even=icon(`
+  <circle cx="18" cy="18" r="15" fill="#f8edc9"/>
+  <path d="M10 14H26M10 22H26" stroke-width="4"/>`);
 const tap=icon(`
   <circle cx="14" cy="12" r="10" fill="#54d4ff"/>
   <path fill="#ffdbaf" d="M12 32L4 23Q3 18 8 20L11 22V11Q14 6 17 11V18Q19 15 22 17Q25 15 27 18Q32 17 32 23L29 32Z"/>`);
@@ -51,6 +70,15 @@ export const controls=[
       'Drag through several blue ports, then release on your target.')],
     [half,label('Розмір флоту','Fleet size'),label('Кнопкою під картою обери, чи відправити з кожного порту всі кораблі, чи лише половину.',
       'Use the button below the map to send all the ships from each port or just half.')]
+  ]},
+  {label:label('Бій','Battle'),example:[duel,label('18 проти 11. До цілі пливуть 7 синіх кораблів.',
+    '18 against 11. Seven blue ships sail on.')],rows:[
+    [clash,label('Зустрічна атака','Head-on attack'),label('Ворожі флоти на зустрічних курсах між двома островами зупиняються для бою. Кожен корабель знищує один ворожий.',
+      'Opposing fleets sailing between the same two islands stop to fight. Each ship takes out one enemy ship.')],
+    [even,label('Рівні сили','Equal forces'),label('Якщо кораблів порівну, обидва флоти тонуть. Порти залишаються у своїх власників.',
+      'If the fleets are equal, both sink. Neither port changes hands.')],
+    [sail,label('Оборона','Defence'),label('Щоб перехопити напад, надішли кораблі до порту, звідки вийшов ворог.',
+      'To intercept an attack, send ships back towards the port it came from.')]
   ]},
   {label:label('Острови','Islands'),rows:[
     [sail,label('Захоплення','Capture'),label('Кожен корабель знищує одного захисника. Коли їх не лишиться, наступний корабель захопить порт.',

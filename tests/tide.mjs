@@ -124,3 +124,110 @@ for(let level=1;level<=3;level++){
     assert.equal(tide.score(board)>0,!idle);
   }
 }
+
+// Mirror a dispatch to order a counterattack at a precise point in the voyage.
+function duel(blue,red,delay=0,split=false){
+  const board=tide.create(5,2026,1), ports=board.islands;
+  board.orders[0]=100;
+  const a=ports.findIndex(p=>p.owner===1), b=ports.findIndex(p=>p.owner===2);
+  ports[a].units=blue;
+  ports[b].units=red;
+  assert.ok(tide.dispatch(board,[a],b,split ? .5 : 1));
+  const reverse={...board.fleets[0],owner:2,from:b,to:a};
+  if(delay)tide.advance(board,delay);
+  const units=ports[b].units;
+  ports[b].units=0;
+  board.fleets.push({...reverse,units,total:units,ships:Math.min(27,units)});
+  if(split)assert.ok(tide.dispatch(board,[a],b));
+  return {board,a,b,travel:reverse.travel};
+}
+
+// Evenly matched fleets used to pass through one another and swap islands.
+const tie=duel(25,25);
+tide.advance(tie.board,tie.travel/2-.1);
+assert.ok(tie.board.fleets.every(f=>f.battleUntil==null));
+tide.advance(tie.board,.2);
+const [left,right]=tie.board.fleets;
+assert.ok(left.battleUntil>tie.board.time);
+assert.equal(left.battleUntil,right.battleUntil);
+assert.deepEqual([left.units,right.units],[25,25]);
+const contact=[left.age,right.age];
+tide.advance(tie.board,tide.battleDuration/3);
+assert.deepEqual([left.age,right.age],contact);
+const frozen=copy(tie.board);
+assert.ok(tide.canResume(frozen));
+assert.ok(!tide.canResume({...frozen,fleets:[frozen.fleets[0]]}));
+tide.advance(tie.board,0);
+assert.deepEqual(tie.board,frozen);
+for(const board of [tie.board,frozen]){
+  tide.advance(board,4.21-board.time);
+  assert.equal(board.fleets.length,0);
+  assert.deepEqual([tie.a,tie.b].map(i=>[board.islands[i].owner,board.islands[i].units]),[[1,8],[2,8]]);
+}
+assert.deepEqual(frozen,tie.board);
+
+// Both sides draw the maximum 27 hulls. Actual troops decide the winner,
+// which keeps its original target and sails only the remaining half-route.
+for(const winner of [1,2]){
+  const {board,a,b,travel}=winner===1 ? duel(49,31) : duel(31,49);
+  const destination=winner===1 ? b : a;
+  tide.advance(board,travel/2+tide.battleDuration+.1);
+  assert.deepEqual(board.fleets.map(f=>[f.owner,f.units,f.to]),[[winner,18,destination]]);
+  assert.notEqual(board.islands[destination].owner,winner);
+  tide.advance(board,travel/2+1);
+  assert.equal(board.islands[destination].owner,winner);
+}
+
+// A late counter must fight only the remainder of a partially landed stream.
+const late=duel(25,31,tie.travel+.12);
+const [incoming,reply]=late.board.fleets;
+assert.ok(incoming.landed>0 && incoming.units>0);
+const survivors=reply.units-incoming.units;
+tide.advance(late.board,.1);
+assert.ok(reply.battleUntil>late.board.time);
+tide.advance(late.board,tide.battleDuration);
+assert.deepEqual(late.board.fleets.map(f=>[f.owner,f.units]),[[2,survivors]]);
+
+// Two half-orders against one equal full order cannot count any ship twice.
+const waves=duel(48,48,0,true);
+tide.advance(waves.board,6);
+assert.equal(waves.board.fleets.length,0);
+assert.deepEqual([waves.a,waves.b].map(i=>waves.board.islands[i].units),[12,12]);
+
+// Two waves on both sides reach the line together. Only the leading
+// convoys fight first, even when all four orders share a timestamp.
+const queue=duel(50,25,0,true);
+queue.board.fleets.push({...queue.board.fleets[1]});
+const results=[];
+tide.advance(queue.board,queue.travel/2+.2,results);
+assert.equal(queue.board.fleets.filter(f=>f.battleUntil).length,2);
+assert.ok(tide.canResume(queue.board));
+tide.advance(queue.board,3,results);
+assert.deepEqual(results.map(r=>r.survivors),[0,0]);
+assert.equal(queue.board.fleets.length,0);
+
+// Friendly reinforcements and unrelated routes crossing on the chart pass freely.
+for(const friendly of [true,false]){
+  const board=tide.create(5,2026,1);
+  board.orders[0]=100;
+  const [a,b,c,d]=board.islands;
+  for(const [port,x,y,owner] of [[a,80,100,1],[b,280,400,1],[c,280,100,1],[d,80,400,2]]){
+    Object.assign(port,{x,y,owner,units:20});
+  }
+  assert.ok(tide.dispatch(board,[0],1));
+  assert.ok(tide.dispatch(board,[friendly ? 1 : 2],friendly ? 0 : 3));
+  if(!friendly)board.fleets[1].owner=2;
+  tide.advance(board,board.fleets[0].travel/2+.1);
+  assert.deepEqual(board.fleets.map(f=>[f.units,f.battleUntil]),[[20,undefined],[20,undefined]]);
+}
+
+// Admirals use the same starting ceiling and half/full orders as the player.
+for(const p of campaign(84).islands)if(p.owner>1)assert.ok(p.units<=22);
+const admiral=campaign(1);
+const rival=admiral.islands.find(p=>p.owner===2);
+rival.units=41;
+admiral.moves=1;
+admiral.orders[0]=0;
+tide.advance(admiral,.02);
+assert.ok([20,41].includes(admiral.fleets[0].units));
+assert.equal(rival.units+admiral.fleets[0].units,41);

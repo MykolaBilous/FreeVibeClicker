@@ -39,7 +39,7 @@ export function create(size=15,seed,level=1+7*(size-5)){
   for(let i=0;i<=enemies;i++){
     const home=islands[starts[i]];
     home.owner=i+1;
-    home.units=i===0 ? 22 : Math.min(24,17+Math.floor(level/10));
+    home.units=i===0 ? 22 : Math.min(22,17+Math.floor(level/10));
   }
   if(level>=3){
     const center={x:180,y:270};
@@ -70,9 +70,12 @@ export const score=s=>!won(s) ? 0 : s.moves<=limit(s) ? 3 : s.moves<=limit(s)*2 
 // Each convoy has up to 27 staggered ships. Large armies share hulls,
 // keeping both saved state and frame work bounded by the number of orders.
 const speed=138, interval=.052, dock=21, lanes=[0,-10,10];
+export const battleDuration=.6;
 const crossing=(a,b)=>(distance(a,b)-2*dock)/speed;
-function sail(s,from,to,units){
+function sail(s,from,to,fraction){
   const a=s.islands[from], b=s.islands[to];
+  const units=Math.floor(a.units*fraction);
+  if(!units)return;
   a.units-=units;
   s.fleets.push({from,to,owner:a.owner,units,total:units,ships:Math.min(27,units),
     travel:crossing(a,b),age:0,landed:0});
@@ -84,8 +87,7 @@ export function dispatch(s,sources,to,fraction=1){
   for(const from of new Set(sources)){
     const port=s.islands[from];
     if(!Number.isInteger(from) || from===to || port?.owner!==1) continue;
-    const units=Math.floor(port.units*fraction);
-    if(units) sail(s,from,to,units);
+    sail(s,from,to,fraction);
   }
   if(s.fleets.length===count) return false;
   s.moves++;
@@ -110,6 +112,83 @@ function land(p,owner,units){
     p.owner=owner;
     p.units=units-p.units;
     p.growth=0;
+  }
+}
+
+// The front is the first hull still at sea, even if earlier hulls have
+// already landed. Measure both directions in seconds along the same route.
+const front=f=>f.age-f.landed*interval;
+const opposite=(a,b)=>a.from===b.to && a.to===b.from;
+export const battlePosition=f=>(dock+front(f)*speed)/(2*dock+f.travel*speed);
+
+// Each contested route has exactly two locked fronts. Keeping them in the
+// fleet list preserves strength, last-fleet survival and JSON checkpoints.
+export function forEachBattle(s,visit){
+  for(const a of s.fleets){
+    if(!a.battleUntil || a.from>a.to)continue;
+    const b=s.fleets.find(f=>f.battleUntil===a.battleUntil && opposite(a,f));
+    visit(a,b);
+  }
+}
+
+function engage(s,a,b){
+  const overshoot=(front(a)+front(b)-a.travel)/2;
+  const contact=Math.max(0,Math.min(a.travel,front(a)-overshoot));
+  a.age=contact+a.landed*interval;
+  b.age=a.travel-contact+b.landed*interval;
+  a.battleUntil=b.battleUntil=s.time+battleDuration;
+}
+
+function resolve(a,b){
+  const damage=Math.min(a.units,b.units);
+  for(const f of [a,b]){
+    delete f.battleUntil;
+    f.units-=damage;
+    // Remove hulls at the rear so the surviving front resumes in place.
+    f.ships=Math.min(f.ships,f.landed+f.units);
+  }
+}
+
+function moveFleets(s,dt,outcomes){
+  const fleets=s.fleets;
+  for(const f of fleets)if(!f.battleUntil)f.age+=dt;
+  // Orders are appended chronologically. A following wave may reach a
+  // fight, but it cannot slip past either side or spend the same ships twice.
+  for(let i=0;i<fleets.length;i++){
+    const a=fleets[i];
+    if(a.battleUntil)continue;
+    for(let j=i+1;j<fleets.length;j++){
+      const b=fleets[j];
+      if(b.battleUntil || a.owner===b.owner || !opposite(a,b))continue;
+      if(front(a)+front(b)<a.travel-1e-9)continue;
+      if(fleets.some(f=>f.battleUntil && opposite(a,f)))break;
+      engage(s,a,b);
+      break;
+    }
+  }
+  forEachBattle(s,(a,b)=>{
+    for(const f of fleets){
+      if(f.battleUntil)continue;
+      const lead=opposite(f,a)?b:opposite(f,b)?a:null;
+      if(lead)f.age=Math.min(f.age,Math.max(0,front(lead)-interval)+f.landed*interval);
+    }
+    if(s.time>=a.battleUntil-1e-9){
+      outcomes?.push({from:a.from,to:a.to,at:battlePosition(a),time:s.time,
+        owner:a.units===b.units ? 0 : a.units>b.units ? a.owner : b.owner,
+        survivors:Math.abs(a.units-b.units)});
+      resolve(a,b);
+    }
+  });
+  for(let k=fleets.length-1;k>=0;k--){
+    const f=fleets[k];
+    if(f.battleUntil)continue;
+    while(f.landed<f.ships && front(f)>=f.travel){
+      const units=Math.ceil(f.units/(f.ships-f.landed));
+      land(s.islands[f.to],f.owner,units);
+      f.units-=units;
+      f.landed++;
+    }
+    if(!f.units)fleets.splice(k,1);
   }
 }
 
@@ -151,33 +230,23 @@ function command(s,owner){
   if(!order) return;
   const {from,to,need}=order;
   const units=s.islands[from].units;
-  if(units>=need+1) sail(s,from,to,Math.max(need+1,Math.floor(units*.75)));
+  if(units>=need+1) sail(s,from,to,Math.floor(units/2)>=need+1 ? .5 : 1);
   else if(units>=45){
     // Break a stalemate at the production cap by pooling two garrisons.
     const support=s.islands.findIndex((p,i)=>i!==from && p.owner===owner && p.units>=12);
-    if(support>=0) sail(s,support,from,s.islands[support].units-5);
-    else sail(s,from,to,units);
+    if(support>=0) sail(s,support,from,.5);
+    else sail(s,from,to,1);
   }
 }
 
-function step(s,dt){
+function step(s,dt,outcomes){
   s.time+=dt;
   for(const p of s.islands){
     if(!p.owner || p.units>=50) continue;
     p.growth+=dt*(p.beacon ? 4 : 2);
     if(p.growth>=1-1e-9){p.units++;p.growth=Math.max(0,p.growth-1);}
   }
-  for(let k=s.fleets.length-1;k>=0;k--){
-    const f=s.fleets[k];
-    f.age+=dt;
-    while(f.landed<f.ships && f.age>=f.travel+interval*f.landed){
-      const units=Math.ceil(f.units/(f.ships-f.landed));
-      land(s.islands[f.to],f.owner,units);
-      f.units-=units;
-      f.landed++;
-    }
-    if(!f.units) s.fleets.splice(k,1);
-  }
+  if(s.fleets.length)moveFleets(s,dt,outcomes);
   for(let i=0;i<s.enemies;i++){
     s.orders[i]-=dt;
     if(s.orders[i]>0) continue;
@@ -186,11 +255,11 @@ function step(s,dt){
   }
 }
 
-export function advance(s,dt){
+export function advance(s,dt,outcomes){
   if(!s.moves || !Number.isFinite(dt) || dt<=0 || lost(s) || won(s)) return false;
   while(dt>0){
     const slice=Math.min(dt,1/30);
-    step(s,slice);
+    step(s,slice,outcomes);
     dt-=slice;
     if(lost(s) || won(s)) break;
   }
@@ -207,5 +276,8 @@ export function canResume(s){
     Array.isArray(s.fleets) && s.fleets.every(f=>f && f.owner && owner(f.owner) && f.from!==f.to &&
       integer(f.from) && f.from<s.size && integer(f.to) && f.to<s.size && integer(f.units) && f.units>0 &&
       integer(f.landed) && integer(f.ships) && f.landed<f.ships && f.ships<=27 &&
-      Number.isFinite(f.age) && Number.isFinite(f.travel));
+      Number.isFinite(f.age) && Number.isFinite(f.travel) &&
+      (f.battleUntil===undefined || (Number.isFinite(f.battleUntil) && f.battleUntil>s.time &&
+        f.battleUntil<=s.time+battleDuration && s.fleets.filter(g=>g && opposite(f,g) &&
+          g.owner!==f.owner && g.battleUntil===f.battleUntil).length===1)));
 }
