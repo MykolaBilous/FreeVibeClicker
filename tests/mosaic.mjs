@@ -1,123 +1,175 @@
 import assert from 'node:assert/strict';
-import {seededRandom} from '../app/src/main/assets/random.js';
 import {campaignBoard,campaignLength,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
+import {campaignStars} from '../app/src/main/assets/shared/campaign-stars.js';
 import {patterns} from '../app/src/main/assets/games/mosaic/patterns.js';
-import {numbers} from '../app/src/main/assets/games/mosaic/art.js';
+import {layout,pigment,position} from '../app/src/main/assets/games/mosaic/art.js';
 import * as mosaic from '../app/src/main/assets/games/mosaic/model.js';
 
-const {create,progress,play,group,destinations,hint,undo,canResume,score,limit}=mosaic;
+const {create,progress,colorOf,left,current,paint,undo,canResume,score,migrate}=mosaic;
 const saved=s=>JSON.parse(JSON.stringify(s));
-const inventory=cells=>cells.filter(Boolean).sort().join('');
 
 function finish(s){
-  const [,total]=progress(s);
-  for(let step=hint(s);step;step=hint(s)){
-    assert.ok(s.moves<2*total,'A gem can be parked and locked at most once');
-    const [from,to]=step;
-    assert.ok(group(s,from).length && destinations(s,from).includes(to));
-    const move=play(s,from,to);
-    assert.ok(move.from.length>0);
-    assert.equal(move.from.length,move.to.length);
-    assert.ok(move.to.every(i=>i>=s.target.length || s.cells[i]===s.target[i]));
-  }
-  assert.deepEqual(progress(s),[total,total]);
-  assert.deepEqual(s.cells.slice(0,s.target.length),s.target);
-  assert.ok(s.cells.slice(s.target.length).every(color=>color===null));
-}
-
-const boards=new Set();
-for(let level=1;level<=campaignLength;level++){
-  const s=campaignBoard(mosaic,level);
   const original=saved(s);
-  const [done,total]=progress(s);
-  const digits=numbers(s.target);
-  const colors=[...new Set(s.target)].filter(c=>c!=='.');
-  assert.ok(colors.every(c=>Number.isInteger(digits[c]) && digits[c]>0));
-  assert.equal(new Set(colors.map(c=>digits[c])).size,colors.length);
-  assert.deepEqual(mosaic.placements(s),[0,total-done]);
-  assert.equal(mosaic.range.allows(s.size),level<=lastOpenLevel);
-  assert.equal(s.pattern,(level-1)%patterns.length);
-  assert.ok(done>0 && done<total);
-  if(level===1) assert.ok(total-done>=16 && total-done<=25);
-  assert.equal(s.cols*s.rows,s.target.length);
-  assert.equal(inventory(s.cells),inventory(s.target));
-  boards.add(s.cells.join(''));
-  const step=hint(s);
-  assert.deepEqual(s,original,'Getting a hint must not change the board');
-  play(s,...step);
-  assert.deepEqual(mosaic.placements(s),[0,total-done],'The tray only parks gems');
-  assert.equal(canResume(saved(s)),level<=lastOpenLevel);
-  finish(s);
-  assert.deepEqual(mosaic.placements(s),[total-done,total-done]);
-  assert.equal(s.moves,s.par);
-  assert.equal(score(s),3);
-  while(s.moves) assert.equal(undo(s),'undo');
-  assert.deepEqual(mosaic.placements(s),[0,total-done]);
+  const total=s.zones.length;
+  assert.deepEqual(progress(s),[0,total]);
+  assert.equal(new Set(s.zones).size,total);
+  assert.deepEqual(new Set(s.colors),new Set(s.zones.map(i=>colorOf(s,i))));
+  assert.equal(new Set(s.colors).size,s.colors.length);
+  assert.deepEqual(left(s,'unknown'),[]);
+  for(const color of s.colors){
+    const targets=s.zones.filter(i=>colorOf(s,i)===color);
+    assert.equal(current(s),color);
+    assert.deepEqual(left(s,color),targets);
+    // A color can be filled in any order. It stays active until its last pane.
+    for(const i of targets.reverse()){
+      assert.equal(current(s),color);
+      assert.equal(paint(s,i),true);
+      assert.equal(paint(s,i),false);
+      assert.equal(left(s,color).includes(i),false);
+      assert.deepEqual(progress(s),[s.moves,total]);
+      assert.equal(score(s),3);
+    }
+    assert.deepEqual(left(s,color),[]);
+  }
+  assert.equal(current(s),undefined);
+  assert.deepEqual(progress(s),[total,total]);
+  assert.equal(mosaic.cost(s),mosaic.limit(s));
+  for(const i of [...s.history].reverse()) assert.equal(undo(s),i);
+  assert.equal(undo(s),undefined);
   assert.deepEqual(s,original);
 }
-assert.equal(boards.size,campaignLength);
 
-// Any mix of legal moves, including filling the tray, can be finished by hints.
-const random=seededRandom(294);
-for(const size of mosaic.range.open){
-  for(const seed of [0,37,0xffffffff]){
-    const s=create(size,seed);
-    assert.deepEqual(s,create(size,seed));
-    for(let n=0;n<20 && hint(s);n++){
-      const start=random(s.cells.length);
-      for(let j=0;j<s.cells.length;j++){
-        const from=(start+j)%s.cells.length;
-        const targets=destinations(s,from);
-        if(!targets.length) continue;
-        assert.ok(play(s,from,targets[random(targets.length)]));
-        break;
-      }
-      assert.equal(inventory(s.cells),inventory(s.target));
+const pages=new Set();
+for(let level=1;level<=campaignLength;level++){
+  const s=campaignBoard(mosaic,level);
+  assert.equal(s.pattern,(level-1)%patterns.length);
+  assert.equal(s.variant,Math.floor((level-1)/patterns.length));
+  pages.add(s.pattern+'-'+s.variant);
+  assert.equal(mosaic.range.allows(s.size),level<=lastOpenLevel);
+  assert.ok(paint(s,s.zones[0]));
+  const before=saved(s);
+  assert.equal(canResume(before),level<=lastOpenLevel);
+  assert.deepEqual(s,before,'Resume validation must leave a save unchanged');
+  assert.equal(undo(s),s.zones[0]);
+  finish(s);
+}
+assert.equal(pages.size,campaignLength);
+
+// Inspect every numbered region at full difficulty on small portrait and
+// landscape canvases. Each needs its own readable badge and matching swatch.
+assert.equal(patterns.length,25);
+for(const [pattern,art] of patterns.entries()){
+  assert.ok(art.uk && art.en && art.uk!==art.en);
+  const zones=[];
+  for(const [i,layer] of art.layers.entries()){
+    assert.ok(layer.length===2 || layer.length===4,art.en);
+    const [key,path,x,y]=layer;
+    assert.match(path,/^M/);
+    assert.doesNotMatch(path,/NaN|undefined|Infinity/);
+    for(let variant=0;variant<4;variant++){
+      assert.match(pigment(key.replace(/^!/,''),variant),/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i,art.en);
     }
+    if(layer.length===2) continue;
+    assert.match(key,/^[A-Z]$/);
+    assert.ok(Number.isFinite(x) && Number.isFinite(y),art.en);
+    zones.push(i);
+  }
+  const full=create(mosaic.range.open.at(-1),18,null,{pattern});
+  assert.deepEqual(new Set(full.zones),new Set(zones));
+  assert.ok(full.colors.length>=3,art.en);
+  for(const [w,h] of [[320,400],[426,320]]){
+    const {board,clip,swatches}=layout(w,h,full);
+    assert.deepEqual(swatches.map(b=>b.color),full.colors);
+    for(const {x,y,w:size} of swatches){
+      assert.ok(size>=44 && Math.min(x,w-x,y,h-y)>=size/2,art.en);
+    }
+    const r=board.w*.046;
+    const centers=[];
+    for(const i of zones){
+      const {x,y}=position(board,art.layers[i]);
+      assert.ok(x-r>=clip.x && x+r<=clip.x+clip.w && y-r>=clip.y && y+r<=clip.y+clip.h,art.en);
+      for(const p of centers) assert.ok(Math.hypot(x-p.x,y-p.y)>2*r+2,art.en+' badges overlap');
+      centers.push({x,y});
+    }
+  }
+  let previous=[];
+  for(const size of mosaic.range.open){
+    const s=create(size,18,null,{pattern});
+    assert.equal(s.pattern,pattern);
+    assert.deepEqual(s.options,{pattern});
+    assert.deepEqual(create(size,s.seed,null,s.options),s);
+    assert.ok(previous.every(i=>s.zones.includes(i)),art.en+' lost a region on higher difficulty');
+    previous=s.zones;
     assert.ok(canResume(saved(s)));
     finish(s);
   }
 }
-
-for(const [pattern,art] of patterns.entries()){
-  assert.ok(art.en && art.uk);
-  assert.ok(art.rows.every(row=>row.length===art.rows[0].length && /^[.KWRPOYGTBVLC]+$/.test(row)));
-  const s=create(2,18,undefined,{pattern});
-  assert.equal(s.pattern,pattern);
-  assert.deepEqual(s.options,{pattern});
-  assert.ok(canResume(saved(s)));
-  assert.deepEqual(create(s.size,s.seed,undefined,s.options),s);
+for(const size of mosaic.range.open){
+  for(const seed of [0,37,0xffffffff]){
+    const s=create(size,seed);
+    assert.equal(s.options,null);
+    assert.deepEqual(create(size,seed),s);
+    assert.ok(canResume(saved(s)));
+    finish(s);
+  }
 }
-assert.deepEqual(create(2,18,undefined,{pattern:-1}),create(2,18));
+for(const pattern of [-1,1.5,patterns.length]) assert.deepEqual(create(2,18,null,{pattern}),create(2,18));
 
-const sample={cols:3,target:[...'RRRGGG'],cells:[...'GGGRRR',null,null],history:[],moves:0};
-const start=saved(sample);
-for(const [a,b] of [[0,0],[0,1],[6,7],[-1,6],[0,8],[2.5,6],[2,null]]) assert.ok(!play(sample,a,b));
-assert.deepEqual(sample,start);
-assert.deepEqual(play(sample,2,7),{from:[2,1],to:[7,6],color:'G'});
-assert.ok(!play(sample,7,1),'Wrong socket color');
-assert.deepEqual(play(sample,3,1),{from:[3,4],to:[1,2],color:'R'});
-assert.deepEqual(group(sample,2),[],'Correct gems stay locked');
-assert.deepEqual(play(sample,7,3),{from:[7,6],to:[3,4],color:'G'});
-finish(sample);
-while(sample.moves) undo(sample);
-assert.deepEqual(sample,start);
-const edge={cols:4,target:[...'RRRRRRR.'],cells:[...'GRRGGRR.']};
-assert.deepEqual(group(edge,3),[3],'Groups cannot wrap around the edge');
-assert.deepEqual(group(edge,0),[0,4]);
-assert.deepEqual(group(edge,7),[]);
-
-const s=create(3,45);
-play(s,...hint(s));
-s.hints=limit(s)-s.moves;
-assert.equal(score(s),3);
-s.hints++;
-assert.equal(score(s),2);
-s.hints+=limit(s);
-assert.equal(score(s),1);
-assert.ok(canResume(s));
+// On the kitten the heart comes first, then the ears and paws. Starting
+// another color is free. Returning to a partly painted color costs one star.
+const kitten=campaignBoard(mosaic,1);
+assert.deepEqual(kitten.colors,['R','P','W']);
+assert.deepEqual(kitten.colors.map(c=>left(kitten,c).length),[1,2,2]);
+const [heart]=left(kitten,'R'),[ear,ear2]=left(kitten,'P'),[paw,paw2]=left(kitten,'W');
+const unpainted=saved(kitten);
+const detail=patterns[kitten.pattern].layers.findIndex(layer=>layer.length===2);
+const colored=patterns[kitten.pattern].layers.findIndex(layer=>layer.length===4 && layer[0]==='O');
+for(const i of [-1,null,undefined,ear+.5,String(ear),detail,colored]){
+  assert.equal(paint(kitten,i),false);
+}
+assert.deepEqual(kitten,unpainted);
+for(const [zone,next,stars] of [[ear,'P',3],[paw,'W',3],[ear2,'R',2],[paw2,'R',1],[heart,undefined,1]]){
+  assert.ok(paint(kitten,zone));
+  assert.equal(current(kitten),next);
+  assert.equal(score(kitten),stars);
+  assert.equal(mosaic.cost(kitten),stars);
+}
+for(const stars of [1,2,3]){
+  undo(kitten);
+  assert.equal(score(kitten),stars);
+}
+assert.ok(canResume(saved(kitten)));
 for(const bad of [null,{},...[
-  {pattern:-1},{options:{pattern:-1}},{cols:0},{seed:-1},{level:100},{history:[null]},
-  {history:[{from:[0],to:[1]}]},{target:[]},{cells:[]},{hints:-1},{moves:0},{par:0}
-].map(change=>({...s,...change}))]) assert.ok(!canResume(bad));
-console.log('Mosaic campaign, free boards, tray capacity, hints, scoring and save recovery passed');
+  {generator:1},{pattern:-1},{options:{pattern:-1}},{variant:3},{seed:-1},{seed:0x100000000},
+  {size:0},{level:lastOpenLevel+1},{zones:[]},{colors:[]},{moves:1},{history:null},
+  {history:[ear,ear]},{history:[ear,null]},{history:[ear,-1]},{history:[ear,{from:[0],to:[1]}]}
+].map(change=>({...kitten,...change}))]) assert.equal(canResume(bad),false);
+
+// Color the entire sunflower one pane per color at a time. The score has
+// a floor of one star even after several switches back to unfinished colors.
+const mixed=create(6,18,null,{pattern:1});
+while(current(mixed)){
+  for(const color of mixed.colors){
+    const [next]=left(mixed,color);
+    if(next!=null) assert.ok(paint(mixed,next));
+  }
+}
+assert.equal(score(mixed),1);
+assert.deepEqual(progress(mixed),[mixed.zones.length,mixed.zones.length]);
+
+// An old tray move has no corresponding pane. Keep earned stars, progress,
+// builder settings and any new-format boards alongside legacy records.
+const old={generator:1,size:4,seed:37,options:{pattern:6},moves:1,history:[{from:[0],to:[1]}]};
+const campaign={completed:7,stars:{1:3,2:2},boards:{1:saved(kitten),8:saved(old)},free:saved(old)};
+migrate(campaign);
+assert.deepEqual(campaign,{completed:7,stars:{1:3,2:2},boards:{1:kitten},free:create(4,37,null,{pattern:6})});
+assert.ok(paint(campaign.free,campaign.free.zones[0]));
+const migrated=saved(campaign);
+migrate(campaign);
+assert.deepEqual(campaign,migrated);
+const stars=campaignStars(campaign,score);
+for(const i of [ear2,paw2,heart]) paint(kitten,i);
+assert.equal(stars.finish(1,kitten),1);
+assert.equal(stars.best(1),3);
+assert.equal(stars.best(2),2);
+console.log('Mosaic illustrations, badges, campaign, painting, scoring, undo and legacy saves passed');

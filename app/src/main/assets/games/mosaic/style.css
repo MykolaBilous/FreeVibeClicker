@@ -1,6 +1,6 @@
 .board:has(#mosaic-board) {
-  background:radial-gradient(ellipse at 50% 40%,#fff 5%,#f1f8f7 56%,#dceceb 100%);
-  color:#173351;
+  background:radial-gradient(ellipse at 50% 43%,#fffdf6 12%,#fff4e4 46%,#f5e6fa 76%,#e4d5ff 100%);
+  color:#30214f;
 }
 #game .board #mosaic-area {
   inset:calc(103px + env(safe-area-inset-top)) env(safe-area-inset-right)
@@ -14,25 +14,25 @@
 #mosaic-area ~ .game-topbar .hud-actions button { flex:1; }
 #mosaic-area ~ .game-topbar :is(.level-tasks,.icon-button),
 #mosaic-area ~ .game-footer button {
-  background:#fff; color:#1d3956; border:1px solid #cbdae1;
-  box-shadow:0 2px 0 #bacdd6,0 4px 8px #1d355212;
+  background:#fff; color:#352758; border:1px solid #d7cce9;
+  box-shadow:0 2px 0 #c9b7df,0 4px 8px #48306a12;
 }
 #mosaic-area ~ .game-topbar .level-readout {
   grid-template-columns:auto auto; justify-content:center; align-items:center;
-  text-align:center; color:#173351; gap:5px; padding:4px 0;
+  text-align:center; color:#30214f; gap:5px; padding:4px 0;
   font-size:.78rem; font-weight:700; line-height:1.1; background:none;
 }
 #mosaic-area ~ .game-topbar .level-tasks { max-width:340px; }
 #mosaic-area ~ .game-topbar .level-tasks-toggle {
-  border:0; background:#e2f2ee; color:#214b53; min-height:26px; padding:4px 9px;
+  border:0; background:#eee4ff; color:#53387c; min-height:26px; padding:4px 9px;
 }
 #mosaic-area ~ .game-topbar .level-tasks ul { gap:4px; padding:5px 8px; }
-#mosaic-area ~ .game-topbar .task-mark { color:#007757; background:#dff5ec; }
+#mosaic-area ~ .game-topbar .task-mark { color:#804bd5; background:#eddfff; }
 #mosaic-area ~ .game-topbar #rating-task .task-mark { color:#87420f; background:#ffecb6; }
-#mosaic-area ~ .game-topbar .task-count { color:#192e47; font-size:.78rem; font-weight:800; }
+#mosaic-area ~ .game-topbar .task-count { color:#322549; font-size:.78rem; font-weight:800; }
 #mosaic-area ~ .game-topbar .task-progress { margin:0; flex:1; justify-content:flex-end; }
-#mosaic-area ~ .game-topbar progress::-webkit-progress-bar { background:#d6e7e9; }
-#mosaic-area ~ .game-topbar progress::-webkit-progress-value { background:#069375; }
+#mosaic-area ~ .game-topbar progress::-webkit-progress-bar { background:#ece3f5; }
+#mosaic-area ~ .game-topbar progress::-webkit-progress-value { background:#8653d6; }
 #mosaic-area ~ .game-topbar .level-tasks:not(.is-collapsed) #goal-task .task-body {
   display:flex; align-items:center; gap:5px;
 }
@@ -41,7 +41,7 @@
 }
 #mosaic-area ~ .game-footer .game-footer-actions button { padding:5px; }
 #mosaic-area ~ .game-footer .menu-icon { width:22px; height:22px; }
-#mosaic-area ~ .game-footer button[aria-pressed=true] { background:#1d3552; color:white; }
+#mosaic-area ~ .game-footer button[aria-pressed=true] { background:#48306a; color:white; }
 #mosaic-area ~ .game-footer button:disabled { opacity:.54; }
 #mosaic-picker { border:none; min-width:0; margin:6px 0; padding:0; }
 #mosaic-picker legend { font-size:.88rem; font-weight:700; }
@@ -51,17 +51,17 @@
 #mosaic-picker label { position:relative; flex:none; cursor:pointer; scroll-snap-align:start; }
 #mosaic-picker input { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 #mosaic-picker span {
-  width:84px; height:92px; display:grid; justify-items:center; align-content:center; text-align:center;
+  width:92px; height:102px; display:grid; justify-items:center; align-content:center; text-align:center;
   background:#e7efff; color:#3b3765; border:2px solid transparent; border-radius:14px;
   font:650 .71rem/1.12 system-ui;
 }
 #mosaic-picker :checked + span { background:#fcf3ff; border-color:#7940c8; box-shadow:0 2px 0 #a57be7; }
 #mosaic-picker :focus-visible + span { outline:2px solid currentColor; outline-offset:-5px; }
-#mosaic-picker :is(canvas,svg) { width:58px; height:58px; margin-bottom:3px; }
+#mosaic-picker :is(canvas,svg) { width:65px; height:65px; margin-bottom:3px; }
 
 @media (max-width:370px) {
   #game #mosaic-area ~ .game-topbar { gap:6px; }
-  #mosaic-area ~ .game-topbar .task-title { font-size:.68rem; }
+  #mosaic-area ~ .game-topbar .task-title { font-size:.63rem; }
   #mosaic-area ~ .game-topbar .task-count { font-size:.73rem; }
   #mosaic-area ~ .game-footer button { font-size:.78rem; padding-inline:6px; }
   #mosaic-area ~ .game-footer .game-footer-actions { gap:5px; }
