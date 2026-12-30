@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { after, before, test } from 'node:test';
+import {hint as auroraHint,play as auroraPlay} from '../../app/src/main/assets/games/aurora/model.js';
+import {cellCenter} from '../../app/src/main/assets/games/aurora/renderer.js';
 import * as reefModel from '../../app/src/main/assets/games/reef/model.js';
 import * as cards from '../../app/src/main/assets/games/solitaire/model.js';
 import {layout as cardLayout} from '../../app/src/main/assets/games/solitaire/art.js';
@@ -187,9 +189,9 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 17);
+  assert.equal((await results()).length, 18);
   for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar'],
-    ['самоцвіт','mosaic'],['pixel art','mosaic'],['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
+    ['самоцвіт','mosaic'],['pixel art','mosaic'],['match-3','aurora'],['три в ряд','aurora'],['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
     await page.fill('#search',query);
     assert.deepEqual(await results(),[id]);
   }
@@ -1143,6 +1145,113 @@ test('Campaign victory animates three stars, plays chimes and clears effects on 
   assert.equal(await page.innerText('#level-count'), '1 / 100');
   assert.equal(await page.locator('dialog[open]').count(), 0);
 });
+
+test('Aurora Lights swaps, saves, upgrades the valley and replays seeded missions',async t=>{
+  const key='free-vibe-clickers:game:aurora:v1';
+  for(const [locale,width,height] of [['uk-UA',320,568],['en-US',667,320]]){
+    const page=await browser.newPage({locale,viewport:{width,height},isMobile:true,hasTouch:true,
+      reducedMotion:locale==='uk-UA' ? 'no-preference' : 'reduce'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(6000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const tap=id=>page.tap('#'+id);
+    const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const idle=()=>page.waitForSelector('#aurora-board[aria-busy=false]');
+    const board=page.locator('#aurora-board');
+    const point=async i=>{
+      const {x,y,width,height}=await board.boundingBox();
+      const [u,v]=cellCenter(i);
+      return [x+u*width,y+v*height];
+    };
+    const start=async()=>{
+      await tap('play-aurora');
+      await tap('start-mode');
+      await idle();
+    };
+    await page.goto(origin+'/index.html');
+    await start();
+    assert.equal(await page.isVisible('#aurora-area canvas'),true);
+    for(const viewport of [{width:height,height:width},{width,height}]){
+      await page.setViewportSize(viewport);
+      const bounds=await board.boundingBox();
+      assert.ok(bounds.width>=270 && Math.abs(bounds.width-bounds.height)<2);
+      assert.ok(await board.evaluate(el=>{
+        const a=el.getBoundingClientRect();
+        return [...document.querySelectorAll('.game-topbar button,.game-footer button,.aurora-mission')].every(node=>{
+          const b=node.getBoundingClientRect();
+          return b.right<=a.left || b.left>=a.right || b.bottom<=a.top || b.top>=a.bottom;
+        });
+      }));
+      await tap('controls-help');
+      for(const tab of await page.locator('.guide-tabs button').all()){
+        await tab.tap();
+        assert.equal(await tab.getAttribute('aria-selected'),'true');
+        assert.ok(await page.locator('#controls-dialog .sheet-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
+        if(locale==='en-US') assert.doesNotMatch(await page.innerText('#controls-dialog'),/[а-яіїєґ]/i);
+      }
+      await page.tap('#controls-dialog [data-close]');
+    }
+    const initial=(await read()).boards[1];
+    const [a,b]=auroraHint(initial);
+    await page.mouse.move(...await point(a));
+    await page.mouse.down();
+    await page.mouse.move(...await point(b),{steps:4});
+    await page.mouse.up();
+    const moved=(await read()).boards[1];
+    assert.deepEqual(moved,auroraPlay(initial,a,b).game);
+    await tap('pause');
+    await tap('leave');
+    await start();
+    assert.deepEqual((await read()).boards[1],moved);
+    let game=moved;
+    while(game.status==='playing'){
+      await tap('hint');
+      const [from,to]=auroraHint(game);
+      await page.touchscreen.tap(...await point(from));
+      if(from!==to) await page.touchscreen.tap(...await point(to));
+      game=auroraPlay(game,from,to).game;
+      await idle();
+      if(game.status==='playing') assert.deepEqual((await read()).boards[1].board,game.board);
+    }
+    await page.waitForSelector('#overlay.is-victory');
+    assert.equal((await read()).completed,1);
+    await tap('aurora-village-win');
+    await tap('aurora-build');
+    const built=(await read()).village;
+    assert.equal(built.reduce((a,b)=>a+b,0),1);
+    await page.evaluate(()=>window.handleGameBack());
+    await tap('resume');
+    await tap('aurora-town');
+    assert.ok(await page.isDisabled('#aurora-build'));
+    assert.deepEqual((await read()).village,built);
+    await page.evaluate(()=>window.handleGameBack());
+    await tap('pause');
+    await tap('leave');
+    await tap('play-aurora');
+    await tap('free-tab');
+    await tap('free-size');
+    await page.tap('#size-grid [value="16"]');
+    await page.fill('#seed-input','0');
+    await tap('start-mode');
+    const free=(await read()).free;
+    assert.equal(free.level,16);
+    assert.equal(free.seed,0);
+    await tap('aurora-hammer');
+    await page.touchscreen.tap(...await point(free.board.indexOf(9)));
+    await idle();
+    const result=(await read()).free;
+    assert.equal(result.moves,0);
+    assert.equal(result.hammer,0);
+    assert.ok(result.goals[9]<free.goals[9]);
+    await tap('pause');
+    await tap('restart');
+    await idle();
+    assert.deepEqual((await read()).free,free);
+    assert.deepEqual(errors,[]);
+  }
+});
+
 
 test('Every game has an illustrated, navigable mobile controls guide', async t => {
   for (const [locale, width, height] of [['uk-UA', 360, 640], ['en-US', 667, 320]]) {
@@ -2263,7 +2372,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'jigsaw', 'mosaic', 'color-bastion', 'ember', 'skyfleet', 'nectar',
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'aurora', 'jigsaw', 'mosaic', 'color-bastion', 'ember', 'skyfleet', 'nectar',
     'reef', 'grove', 'orbit', 'starpaws', 'prism',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
@@ -5431,7 +5540,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),17);
+  assert.equal(await cards.count(),18);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');

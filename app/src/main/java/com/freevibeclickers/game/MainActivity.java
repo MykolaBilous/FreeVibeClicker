@@ -151,6 +151,9 @@ public final class MainActivity extends Activity {
                     case "/games/ember/weapons.webp":
                     case "/games/ember/trails.webp":
                     case "/games/mosaic/cover.webp":
+                    case "/games/aurora/cover.webp":
+                    case "/games/aurora/valley.webp":
+                    case "/games/aurora/village.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
                     case "/games/jigsaw/cover.webp":
@@ -229,6 +232,8 @@ public final class MainActivity extends Activity {
                     case "/winter/pass.css":
                     case "/games/ember/style.css":
                     case "/games/mosaic/style.css":
+                    case "/games/aurora/style.css":
+                    case "/games/aurora/village.css":
                     case "/games/nectar/style.css":
                     case "/games/prism/style.css":
                     case "/games/jigsaw/style.css":
@@ -286,6 +291,14 @@ public final class MainActivity extends Activity {
                     case "/games/mosaic/patterns.js":
                     case "/games/mosaic/session.js":
                     case "/games/mosaic/view.js":
+                    case "/games/aurora/art.js":
+                    case "/games/aurora/catalog.js":
+                    case "/games/aurora/guide.js":
+                    case "/games/aurora/model.js":
+                    case "/games/aurora/renderer.js":
+                    case "/games/aurora/session.js":
+                    case "/games/aurora/view.js":
+                    case "/games/aurora/village.js":
                     case "/games/nectar/art.js":
                     case "/games/nectar/catalog.js":
                     case "/games/nectar/liquid.js":

@@ -1,0 +1,118 @@
+#aurora-village, #aurora-village-win {
+  --pop:800 1.1rem/1.12 "FreeVibe Pop",system-ui,sans-serif;
+  --trim:#ffe094;
+  color:#fffae9;
+  border:2px solid var(--trim);
+  font:var(--pop);
+}
+#aurora-village {
+  --scene:min(490px,calc(100vw - 24px),calc(100dvh - 253px));
+  width:calc(var(--scene) + 4px);
+  margin:auto;
+  padding:0;
+  border-radius:22px;
+  background:linear-gradient(160deg,#32559a,#1d2862 80%);
+  box-shadow:inset 0 0 0 3px #fdcd6133,0 12px 42px #080f4f91;
+}
+#aurora-village::backdrop { background:#0b103ebd; }
+#aurora-valley {
+  width:var(--scene);
+  height:var(--scene);
+  touch-action:manipulation;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.aurora-village-panel {
+  display:grid;
+  padding:10px 12px 12px;
+  gap:10px;
+  border-top:2px solid var(--trim);
+  text-align:center;
+}
+.aurora-village-panel header, .aurora-site, .aurora-lights,
+#aurora-build, #aurora-build b, #aurora-village-win {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+}
+.aurora-village-panel h2 {
+  margin:0 auto 0 0;
+  font-size:clamp(1.05rem,5.2vw,1.48rem);
+  text-align:left;
+  color:var(--trim);
+  text-shadow:0 2px #1b1640;
+}
+.aurora-lights, #aurora-build b {
+  border-radius:22px;
+  background:#142454;
+  box-shadow:inset 0 2px 2px #0a1034;
+  padding:2px 10px 2px 4px;
+  color:#ffdf83;
+  gap:1px;
+}
+#aurora-village svg, #aurora-village-win svg { flex:none; width:30px; height:30px; }
+.aurora-site { justify-content:space-between; }
+.aurora-site strong, .aurora-site small { display:block; }
+.aurora-site small { color:#a1f5f3; margin-top:4px; font:700 .86rem/1.1 system-ui,sans-serif; }
+.aurora-village-panel p {
+  margin:0;
+  color:#cee4ff;
+  font:600 .84rem/1.25 system-ui,sans-serif;
+}
+#aurora-village button:not(#aurora-build) {
+  min-width:44px;
+  min-height:44px;
+  width:44px;
+  height:44px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  border:1px solid var(--trim);
+  background:linear-gradient(#4569ac,#233573);
+  box-shadow:inset 0 2px #ffffff30,0 2px #161b49;
+}
+.aurora-site button::before {
+  content:"";
+  width:10px;
+  height:10px;
+  border:solid var(--trim);
+  border-width:4px 4px 0 0;
+  transform:translateX(-2px) rotate(45deg);
+}
+#aurora-prev-site::before { transform:translateX(2px) rotate(-135deg); }
+#aurora-build, #aurora-village-win {
+  font:var(--pop);
+  padding:5px 14px;
+  gap:10px;
+  border:2px solid var(--trim);
+  background:linear-gradient(#12bca6,#00797d);
+  text-shadow:0 2px #065667;
+  box-shadow:inset 0 2px #ffffff36,0 3px #10204b;
+}
+#aurora-build:disabled {
+  background:linear-gradient(#486199,#33457d);
+  border-color:#7791c8;
+  text-shadow:0 2px #24335f;
+  opacity:1;
+}
+@media (orientation:landscape) and (min-width:500px) {
+  #aurora-village {
+    --scene:min(480px,calc(100dvh - 32px),calc(100vw - 280px));
+    width:min(calc(var(--scene) + 310px),calc(100vw - 32px));
+  }
+  #aurora-village[open] { display:grid; grid-template-columns:var(--scene) 1fr; }
+  .aurora-village-panel {
+    border-top:0;
+    border-left:2px solid var(--trim);
+    align-content:space-evenly;
+    padding-inline:9px;
+  }
+  .aurora-village-panel h2 { font-size:1.18rem; }
+  .aurora-site strong { font-size:1rem; }
+}
+@media (max-height:420px) {
+  #aurora-area ~ #overlay.is-victory { gap:5px; padding:4px; }
+  #aurora-area ~ #overlay #aurora-village-win { min-height:38px; padding:2px 12px; font-size:1rem; }
+}
