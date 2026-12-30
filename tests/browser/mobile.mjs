@@ -3838,12 +3838,12 @@ test('Last Legion completes a fresh campaign battle on one uninterrupted touch',
   const partial=Number(await field.getAttribute('data-archers'));
   assert.ok(partial>1 && partial<28);
   elapsed=830;
-  for(const [ms,target] of [[1700,center],[5600,left],[7850,center],[11200,left],[13150,center],
+  for(const [ms,target] of [[3100,center],[5600,left],[7850,center],[11200,left],[13150,center],
     [16300,left],[18500,center],[21500,left],[23400,center],[26700,left],[29100,center],
     [31900,right],[34000,center]]){
     await page.clock.runFor(ms-elapsed);
     assert.equal(await field.getAttribute('data-phase'),'battle');
-    if(ms===1700) assert.equal(await field.getAttribute('data-archers'),'28');
+    if(ms===3100) assert.equal(await field.getAttribute('data-archers'),'28');
     if(ms===7850) assert.equal(await field.getAttribute('data-armament'),'power');
     if(ms===18500) assert.equal(await field.getAttribute('data-armament'),'pierce');
     for(let step=1;step<=5;step++){

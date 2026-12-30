@@ -16,8 +16,12 @@ const bridge='<rect width="160" height="76" rx="9" fill="#60c5dc"/>'+
   '<path d="M51 2H109L121 74H39Z" fill="#fdefcf"/><path d="M51 2L39 74M109 2L121 74" stroke="#a67d4d" stroke-width="2"/>';
 const line=[4,5,6].map((pose,i)=>art(pose,63+i*17,14,26,actors)).join('');
 const archers=[[72,49],[88,49],[64,62],[80,62],[96,62]].map(([x,y],i)=>art(i%2+1,x,y,24,actors)).join('');
-const example=guideDiagram(bridge+art(4,34,15,28)+art(4,27,35,35)+art(3,130,34,38)+line+
-  '<path d="M69 26L73 40M91 26L87 40M80 24V40" stroke="#126391" stroke-width="2.4"/>'+archers+
+const standard='<path d="M2 3H34L33 19L18 22L3 19Z" fill="#0874db" stroke="#ffc964" stroke-width="2"/>'+
+  '<path d="M7 12H17M12 7V17M21 10L25 7V17" fill="none" stroke="white" stroke-width="3"/>';
+const banner=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})">${standard}</g>`;
+const example=guideDiagram(bridge+banner(19,5,.8)+banner(9,24,1)+art(3,130,34,38)+line+
+  art(6,63,31,19)+art(6,97,31,19)+
+  '<path d="M74 23L76 39M86 23L84 39M80 24V40" stroke="#126391" stroke-width="2.4"/>'+archers+
   '<circle cx="21" cy="60" r="9" fill="#fff" stroke="#074b72" stroke-width="3"/>'+
   '<path d="M21 60H50M43 53L50 60L43 67" stroke="#074b72" fill="none" stroke-width="4" stroke-linecap="round"/>');
 const barrels=guideDiagram(bridge+line+art(3,27,42,45)+art(3,133,42,45)+
@@ -33,12 +37,12 @@ export const controls=[
   {label:label('Рух','Move'),example:[example,
     label('Збери загін ліворуч. Веди в центр і стримуй орду.',
       'Recruit on the left. Drag to the center to stop the horde.')],rows:[
-    [actionIcons.tap,label('Початок','Start'),label('Торкнися лівої смуги й залиш приціл під синіми штандартами. Починаєш з одного лучника, а після семи штандартів матимеш 28.',
-      'Tap the left lane and stay under the blue banners. You start with one archer. All seven banners bring your squad to 28.')],
+    [actionIcons.tap,label('Початок','Start'),label('Торкнися лівої смуги. Кожен синій штандарт +1 додає лучника. На першій хвилі загін може зрости з 1 до 28 бійців.',
+      'Tap the left lane. Each blue +1 banner adds an archer. Grow your squad from 1 to 28 in the first wave.')],
     [slide,label('Приціл','Aim'),label('Веди пальцем ліворуч або праворуч. У центрі загін сам стріляє по орді. На клавіатурі тримай ← або →, A або D.',
       'Drag left or right. In the center, your archers fire at the horde automatically. On a keyboard, hold ← or →, A or D.')],
-    [icon(4),label('Штандарти','Banners'),label('Під час набору загін не стріляє. Повертайся в центр, щойно збереш усіх або коли вороги підійдуть близько. Решту можна забрати до кінця хвилі.',
-      'Archers stop firing while recruiting. Return to the center after the last banner or sooner if enemies get close. You can collect the rest before the wave ends.')],
+    [`<svg aria-hidden="true" viewBox="0 0 36 24" width="38" height="38">${standard}</svg>`,label('Штандарти','Banners'),label('Під час набору лучники обстрілюють ближній фланг орди. Коли смуга спорожніє, стрільба припиниться. Повертайся в центр.',
+      'While recruiting, archers fire at the nearest flank of the horde. Once the lane is empty, they stop firing. Drag back to the center.')],
     [actionIcons.hint,label('Підказка','Hint'),label('Лампочка зупиняє бій. Золоте вістря показує, куди навести приціл. Торкнися мосту, щоб продовжити.',
       'The bulb pauses combat. A gold arrow shows where to aim. Tap the bridge to resume.')]
   ]},
@@ -57,29 +61,31 @@ export const controls=[
   {label:label('Здобич','Loot'),rows:[
     [icon(3),label('Бочки','Barrels'),label('На смузі з бочкою загін стріляє тільки в неї. Число показує, скільки влучань залишилось. За хвилю можна розбити дві бочки з припасами.',
       'In a barrel lane, your archers target only the barrel. Its number counts down the hits left. If neither barrel holds a weapon, you can break both.')],
-    [icon(1,actors),weaponNames.recruit,label(`Число з плюсом показує, скільки бійців приєднається. Коли в строю ${maxArchers} лучників, наступний штандарт подвоїть темп стрільби на 3 секунди.`,
-      `The number after + shows how many archers will join. With ${maxArchers} archers, the next banner doubles your firing rate for 3 seconds.`)],
-    [icon(7),weaponNames.fire,label('На 6 секунд потроює шкоду. Щитоносці й полководець захищені від вогню.',
-      'Triple your damage for 6 seconds. Shield bearers and the warlord resist the fire bonus.')],
+    [icon(1,actors),weaponNames.recruit,label(`Збери до ${maxArchers} лучників. У повному строю наступний штандарт подвоїть темп стрільби на 3 секунди.`,
+      `Recruit up to ${maxArchers} archers. At full strength, the next banner doubles your firing rate for 3 seconds.`)],
+    [icon(7),weaponNames.fire,label('На 6 секунд потроює шкоду. Ворожі щитоносці й полководець захищені від вогню.',
+      'Triple your damage for 6 seconds. Enemy shield bearers and the warlord resist fire.')],
     [double,weaponNames.double,label('На 6 секунд стрільба стає вдвічі частішою. Поєднуй із вогнем.',
       'Fire twice as often for 6 seconds. Combine with fire.')],
-    [icon(6),weaponNames.shield,label('Зупиняє один удар. Можна нести лише один щит. На хвилі перед полководцем завжди є щит і лучники.',
-      'Block one hit. The wave before the warlord always offers a shield and archers. Shields do not stack.')],
+    [icon(6),weaponNames.shield,label('Відновлює обох щитоносців і блокує один удар по лучниках. Можна нести лише один щит.',
+      'Restore both shield bearers and block one hit on your archers. Shields do not stack.')],
     [horn,weaponNames.horn,label('Відкидає орду, перериває замахи та ритуали. Повернись у центр, поки вороги оговтуються.',
       'Push the horde back and interrupt attacks and rituals. Return to the center while enemies recover.')]
   ]},
   {label:label('Бій','Fight'),rows:[
+    [icon(6),label('Союзні щитоносці','Allied shield bearers'),label('Кожен тримає свою позицію й витримує шість ударів. Цілься туди, де орда відтісняє щитоносця. Полководець проходить повз них.',
+      'Each holds a separate position for six hits. Aim where the horde is pushing a shield bearer back. The warlord walks past them.')],
     [icon(2,actors),label('Стрій','Formation'),label(`За один залп стріляють до ${volley} бійців. У більшому загоні лучники стріляють по черзі. Нові хвилі підходять без пауз.`,
       `Up to ${volley} archers fire per volley. In larger squads, archers take turns. New waves arrive without a break.`)],
     [icon(5,actors),label('Ближній бій','Melee'),label('Ворог, що дістався до строю, б’є знову й знову. Повертайся в центр, щойно почнеться замах.',
       'Enemies that reach your ranks keep striking. Return to the center as soon as they wind up.')],
-    [icon(0),label('Щитоносці','Shield bearers'),label('Щит затримує стріли й болти. Баліста пробиває його та вражає бійців позаду.',
+    [icon(0),label('Ворожі щитоносці','Enemy shield bearers'),label('Щит затримує стріли й болти. Баліста пробиває його та вражає бійців позаду.',
       'Shields stop arrows and bolts. The ballista can pierce them and hit the ranks behind.')],
     [icon(1),label('Некромант','Necromancer'),label('Знищ некроманта, поки фіолетове коло не заповнилося. Інакше він викличе трьох скелетів.',
       'Defeat the necromancer before the violet ring fills or it will summon three skeletons.')],
     [icon(2),label('Полководець','Warlord'),label('Спершу добий варту, тоді переведи вогонь на полководця. Його удар забирає 4 бійців. На половині здоров’я він прискорюється і забирає вже 6.',
       'Finish off the guards, then focus fire on the warlord. A strike costs 4 archers. At half health he speeds up and takes 6 per hit.')],
-    [actionIcons.stars,'Три зірки',label('Переможи без втрат. Один удар із втратами залишає дві зірки, наступний — одну. Втрата останнього бійця означає поразку.',
-      'Win without losses. One hit that costs archers leaves two stars, a second leaves one. Lose your last archer and the battle ends.')]
+    [actionIcons.stars,'Три зірки',label('Переможи без втрат серед лучників. Перший удар із втратами залишає дві зірки, другий — одну. Загибель останнього лучника означає поразку.',
+      'Win without losing archers. One hit that costs archers leaves two stars, a second leaves one. Lose your last archer and the battle ends.')]
   ]}
 ];

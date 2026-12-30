@@ -4,25 +4,37 @@ import {clamp,rowDepth} from './model.js';
 // the same vanishing point for scenery, targets, arrow tips and touch input.
 export function camera(w,h,unit){
   const wide=w>h;
-  const span=Math.min(.76*w,1.54*h);
-  const near=h*(wide ? .66 : .71);
+  const span=Math.min(.96*w,1.56*h);
+  const near=h*(wide ? .66 : .735);
   const range=near-Math.min(h*.135,76*unit);
-  const k=wide ? 1.45 : .94;
+  const k=wide ? 1.36 : .87;
   const slope=k/(1+k)/range;
-  const rowHeight=Math.min(span*.035,(h-near-57*unit)/10);
+  const rowHeight=Math.min(span*.042,(h-near-60*unit)/10);
   const scaleAt=y=>1+slope*(y-near);
-  // Keep melee within a sword's reach on tall screens. Blend back into
-  // normal depth by mid-bridge. Behind the line, reserve room for all rows.
-  const close=clamp((h/w-1)*.86,0,.78);
+  // Compress the last few metres of the approach on tall phones. This
+  // puts an attacking swordsman within reach of the first rank.
+  const close=clamp((h/w-1)*.72,0,.72);
   function Y(d){
     if(d<0) return near-d*rowHeight/rowDepth;
-    const z=d<.5 ? d*(1-close*(1-2*d)**2) : d;
+    const z=d*(1-close*(1-d)**2);
     return near-range*(1+k)*z/(1+k*z);
   }
   const scale=d=>scaleAt(Y(d));
   const X=(x,d=0)=>w/2+(x-.5)*span*scale(d);
   const aim=(x,y=near)=>.5+(x-w/2)/(span*scaleAt(clamp(y,0,near)));
-  return {w,h,span,near,range,scale,scaleAt,X,Y,aim};
+  // Follow the trailing ranks. On the far road taps select a visible
+  // target. Near the archers the drag uses a fixed width so a stationary
+  // finger keeps its aim through the camera's movement.
+  const controlSpan=span*.77;
+  const pad=Math.ceil(span*.12);
+  const pan=x=>clamp((.5-x)*span*.28,-pad,pad);
+  function steerAt(x,y,offset){
+    const drag=clamp((y/near-.57)/.24,0,1);
+    const target=aim(x-offset,y);
+    const control=.5+(x-w/2)/controlSpan;
+    return target+(control-target)*drag;
+  }
+  return {w,h,span,near,range,scale,scaleAt,X,Y,aim,pan,pad,steerAt,controlSpan};
 }
 
 // Paint once per resize. Water beyond the original parapets uses overlapping
@@ -49,10 +61,11 @@ function sea(c,w,h){
 }
 
 export function paintBridge(field,art,projection){
-  const {w,h,span,near,scaleAt}=projection;
+  const {w,h,span,near,scaleAt,pad}=projection;
   const c=field.getContext('2d');
-  c.setTransform(field.width/w,0,0,field.height/h,0,0);
-  sea(c,w,h);
+  c.setTransform(field.width/(w+2*pad),0,0,field.height/h,0,0);
+  sea(c,w+2*pad,h);
+  c.translate(pad,0);
   const road=document.createElement('canvas');
   road.width=900;road.height=1599;
   const g=road.getContext('2d');
@@ -90,6 +103,6 @@ export function paintBridge(field,art,projection){
   const shade=c.createLinearGradient(0,0,0,h);
   shade.addColorStop(0,'#07264c95');shade.addColorStop(.23,'#21101b00');
   shade.addColorStop(.75,'#170a0500');shade.addColorStop(1,'#0123479c');
-  c.fillStyle=shade;c.fillRect(0,0,w,h);
+  c.fillStyle=shade;c.fillRect(-pad,0,w+2*pad,h);
   return fires;
 }

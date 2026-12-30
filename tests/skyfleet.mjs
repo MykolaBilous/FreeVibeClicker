@@ -28,6 +28,17 @@ const first=campaignBoard(game,1);
 for(const [w,h] of [[320,568],[360,740],[568,320],[915,412],[768,1024]]){
   const view=camera(w,h,game.clamp(Math.min(w/360,h/452),.84,1.8));
   assert.ok(view.scale(1)<.55 && view.Y(1)<view.Y(.5) && view.Y(.5)<view.near);
+  // Taps still hit either supply column during a pan. Dragging near the
+  // archers always returns to the centre with the finger at mid-screen.
+  for(const trail of [.025,.105,.5,.895,.975]){
+    const offset=view.pan(trail);
+    assert.ok(Math.abs(offset)<=view.pad);
+    assert.equal(view.steerAt(w/2,view.near,offset),.5);
+    for(const x of [.105,.895]) for(const d of [0,.08,.14,.22,.38,.62,1]){
+      const aim=view.steerAt(view.X(x,d)+offset,view.Y(d),offset);
+      assert.equal(game.lane(aim),game.lane(x));
+    }
+  }
   for(const x of [.105,.27,.5,.68,.895]){
     for(const d of [0,.14,.62,1]){
       const aim=view.aim(view.X(x,d),view.Y(d));
@@ -46,16 +57,25 @@ assert.ok(first.units.every(u=>game.lane(u.x)===0));
 assert.equal(first.units.length,game.waveStats(first).count);
 assert.deepEqual(first.gifts.map(g=>game.lane(g.x)),[-1,1]);
 assert.ok(game.standards(first.gifts[0]) && !game.barrel(first.gifts[0]));
-assert.deepEqual(first.gifts[0].groups,[1,2,3,4,5,6,6]);
-const opening=aim(first,.105,95);
+assert.deepEqual(first.gifts[0].groups,Array(27).fill(1));
+const opening=aim(first,.105,15);
+assert.equal(first.archers,1);
+for(let i=1;i<=27;i++){
+  opening.push(...advance(first,1));
+  assert.equal(first.archers,i+1);
+  if(i<27) opening.push(...advance(first,5));
+}
+assert.equal(first.tick,172);
 assert.equal(first.archers,28);
-assert.equal(first.kills,0);
+assert.ok(first.kills>0 && opening.some(e=>e.kind==='volley'));
 assert.deepEqual(opening.filter(e=>e.kind==='join').map(e=>e.value),ready.gifts[0].groups);
-assert.ok(!opening.some(e=>e.kind==='volley') && !first.arrows.length);
-assert.equal(first.points,100+27*20);
+assert.ok(first.arrows.length && first.arrows.every(a=>a.flank===-1 && !a.side));
+assert.equal(first.points,100+27*20+opening.reduce((n,e)=>n+(e.kind==='fall' ? (e.unit ? 20 : 5) : 0),0));
+assert.ok(first.guards.every(g=>g.hit>0 && g.hp<g.max && g.d<ready.guards[0].d));
 assert.ok(first.units[0].d<ready.units[0].d);
 assert.ok(game.canResume(first));
 for(const bad of [{archers:game.maxArchers+1},{units:[{}]},{boss:{}},{weapon:{speed:8}},{arrows:[{x:-1}]},
+  {guards:[{...first.guards[0],hp:7}]},{arrows:[{...first.arrows[0],side:1,flank:1}]},
   {armament:'unknown'},{volley:3},{trail:-.1}]){
   assert.ok(!game.canResume({...first,...bad}));
 }
@@ -75,9 +95,9 @@ assert.equal(partial.gifts[0].hold,waiting.hold);
 assert.deepEqual(partial.gifts[0].groups,waiting.groups);
 const restart=snapshot(partial);
 assert.ok(game.canResume(restart));
-const remaining=aim(restart,.105,90);
+const remaining=aim(restart,.105,150);
 assert.deepEqual(remaining.filter(e=>e.kind==='join').map(e=>e.value),waiting.groups);
-assert.deepEqual(remaining,aim(partial,.105,90));
+assert.deepEqual(remaining,aim(partial,.105,150));
 assert.deepEqual(partial,restart);
 assert.equal(partial.archers,28);
 const expiring=snapshot(ready);
@@ -86,35 +106,64 @@ expiring.x=.105;
 aim(expiring,.105,60);
 assert.ok(expiring.gifts[0].taken && expiring.archers===1);
 
-// In-flight version 5 recruit barrels keep their original hit count.
+// Version 5 barrels keep their original hit count. Partial columns keep
+// exactly the unclaimed recruits and the fraction of a standard reached.
 const legacy=snapshot(ready);
+legacy.generator=5;
+delete legacy.guards;
 legacy.archers=16;
 legacy.gifts[0]={...legacy.gifts[1],kind:'recruit',x:.105,hp:19,max:30,value:12};
+const grouped=snapshot(legacy);
+grouped.archers=7;
+grouped.x=.105;
+grouped.gifts[0]={...ready.gifts[0],groups:[4,5,6,6],hold:10};
+game.migrate({boards:{1:legacy,2:grouped}});
+assert.ok(game.canResume(grouped));
+assert.deepEqual(grouped.gifts[0].groups,Array(21).fill(1));
+assert.equal(grouped.gifts[0].hold,5);
+assert.equal(aim(grouped,.105,1).filter(e=>e.kind==='join').length,1);
+advance(grouped,120);
+assert.equal(grouped.archers,28);
 assert.ok(game.canResume(legacy) && game.barrel(legacy.gifts[0]));
 assert.equal(aim(legacy,.105,90).filter(e=>e.kind==='join').length,1);
 assert.equal(legacy.archers,28);
 
-// A volley fired down an outside lane cannot clear the centre on its way
-// across. Likewise aiming through the centre cannot collect either reward.
+// Barrels claim the whole volley. Standards permit fire at the near flank.
 for(const x of [.025,.18,.82,.975]){
   const s=snapshot(ready);
   s.x=x;
   const crate=s.gifts.find(g=>game.weaponAim(g,x));
-  const hp=s.units.map(u=>u.hp);
+  const hp=new Map(s.units.map(u=>[u.id,u.hp]));
   aim(s,x,27);
-  if(game.standards(crate)) assert.equal(s.archers,4);
+  if(game.standards(crate)) assert.equal(s.archers,5);
   else assert.ok(crate.hp>0 && crate.hp<crate.max);
-  advance(s,72);
+  advance(s,140);
   assert.ok(crate.taken);
-  assert.deepEqual(s.units.map(u=>u.hp),hp);
-  assert.ok(s.gifts.some(g=>!g.taken && (game.standards(g) ? !g.hold && g.groups.length===7 : g.hp===g.max)));
+  if(game.standards(crate)) assert.ok(s.kills>0);
+  else assert.deepEqual(new Map(s.units.map(u=>[u.id,u.hp])),hp);
+  assert.ok(s.gifts.some(g=>!g.taken && (game.standards(g) ? !g.hold && g.groups.length===27 : g.hp===g.max)));
+}
+// The blast radius spans both targets. The shot is locked to the near
+// flank even if the player moves to the centre while it is in flight.
+for(const side of [-1,1]){
+  const s=isolated(.5+side*.02,.49,200);
+  s.x=.5+side*.395;
+  s.armament='power';
+  s.gifts=[{...snapshot(ready.gifts[0]),x:s.x}];
+  const near=s.units[0],far={...near,id:2,x:.5-side*.02};
+  s.units.push(far);
+  aim(s,s.x,1);
+  assert.ok(s.arrows.length && s.arrows.every(a=>a.flank===side));
+  assert.ok(aim(s,.5,26).some(e=>e.kind==='blast'));
+  assert.ok(near.hp<near.max);
+  assert.equal(far.hp,far.max);
 }
 const center=snapshot(ready);
 aim(center,.5,180);
 assert.ok(center.kills>0 && center.archers===1 && center.gifts[1].hp===center.gifts[1].max);
 assert.deepEqual(center.gifts[0].groups,ready.gifts[0].groups);
 const both=snapshot(ready);
-aim(both,.105,87);
+aim(both,.105,172);
 assert.ok(aim(both,.895,90).some(e=>e.kind==='fire'));
 assert.equal(both.archers,28);
 assert.ok(both.fire>0 && both.gifts.every(g=>g.taken));
@@ -220,6 +269,30 @@ advance(mark,3);
 assert.deepEqual(mark.units.map(u=>u.hp),[2,3]);
 assert.equal(mark.arrows.length,0);
 assert.equal(mark.x,.54);
+
+// Only enemies directly behind a shield are delayed. The other shield
+// remains untouched and an exposed attacker continues down the road.
+const defense=isolated(.42,.391,1000);
+const held=defense.units[0],bypass={...held,id:2,x:.30};
+defense.units.push(bypass);
+const contact=aim(defense,.105,25);
+assert.ok(held.d>bypass.d);
+assert.equal(contact.filter(e=>e.kind==='guard').length,1);
+assert.equal(defense.guards[0].hp,5);
+assert.ok(defense.guards[0].d<defense.guards[1].d);
+const contested=snapshot(defense);
+assert.ok(game.canResume(contested));
+const pressure=advance(defense,135);
+assert.deepEqual(pressure,advance(contested,135));
+assert.deepEqual(defense,contested);
+assert.equal(pressure.filter(e=>e.kind==='guard').length,5);
+assert.deepEqual(defense.guards.map(g=>g.hp),[0,6]);
+assert.equal(defense.hits,0);
+defense.gifts=[{...ready.gifts[1],kind:'shield',x:.105,hp:1}];
+assert.ok(advance(defense,20).some(e=>e.kind==='shield'));
+assert.ok(defense.shield);
+assert.deepEqual(defense.guards,ready.guards);
+assert.ok(held.d<defense.guards[0].d);
 
 // Forced breaches cause repeated melee hits. An extra shield only stops one.
 const breach=isolated(.32,.05,1000,1);

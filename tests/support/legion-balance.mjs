@@ -2,6 +2,7 @@
 import {fileURLToPath} from 'node:url';
 import {campaignBoard,lastOpenLevel} from '../../app/src/main/assets/shared/campaign.js';
 import * as game from '../../app/src/main/assets/games/skyfleet/model.js';
+import {camera} from '../../app/src/main/assets/games/skyfleet/bridge.js';
 import {seededRandom} from '../../app/src/main/assets/random.js';
 
 const order=['power','pierce','speed'];
@@ -38,7 +39,8 @@ function control(style){
 export function play(level,style,{reaction=33,error=14,width=360}={}){
   const s=campaignBoard(game,level),decide=control(style);
   const noise=seededRandom(s.seed);
-  const span=width*.76,margin=(width-span)/2;
+  const view=camera(width,740,1);
+  const span=view.controlSpan,margin=(width-span)/2;
   const events=[];
   let goal,from,to,look=0,start=0,travel=1,finger=width/2;
   let picked=0,contact=false,empty=0;
@@ -59,7 +61,7 @@ export function play(level,style,{reaction=33,error=14,width=360}={}){
     if(tick>=start && tick<start+travel){
       const p=(tick-start+1)/travel;
       finger=from+(to-from)*p*p*(3-2*p);
-      game.steer(s,(finger-margin)/span);
+      game.steer(s,view.steerAt(finger,view.near,view.pan(s.trail??s.x)));
     }
     events.length=0;
     game.step(s,events);

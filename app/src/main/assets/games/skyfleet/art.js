@@ -1,5 +1,29 @@
 import {atlas} from '../../shared/scene.js';
 
+// A column can occupy the entire visible lane. Lay out and light the
+// bronze-edged cloth and its inscription once, even while it scrolls.
+function reinforcement(){
+  return tile(180,100,c=>{
+    const cloth=new Path2D('M-83 -40Q0 -50 83 -40L79 30L0 46L-79 30Z');
+    const dye=c.createLinearGradient(0,-42,0,45);
+    dye.addColorStop(0,'#63edff');dye.addColorStop(.18,'#1599f9');
+    dye.addColorStop(.64,'#0864d7');dye.addColorStop(1,'#123484');
+    c.lineJoin='round';c.lineWidth=12;c.strokeStyle='#552403';c.stroke(cloth);
+    c.lineWidth=8;c.strokeStyle='#ffce69';c.stroke(cloth);
+    c.fillStyle=dye;c.fill(cloth);
+    c.fillStyle='#fef191';
+    for(const sign of [-1,1]){
+      c.save();c.scale(sign,1);
+      c.fill(new Path2D('M47 18L65 -18L77 -24L61 5L73 -3L65 11L50 21Z'));
+      c.restore();
+    }
+    c.textAlign='center';c.textBaseline='middle';
+    c.font='900 71px Arial,sans-serif';
+    c.lineWidth=9;c.strokeStyle='#073269';c.strokeText('+1',0,0);
+    c.fillStyle='#fff';c.fillText('+1',0,0);
+  });
+}
+
 export const actors=atlas('skyfleet','actors',4,2);
 export const siege=atlas('skyfleet','siege',4,2);
 export const gear=atlas('skyfleet','gear',4,1);
@@ -33,6 +57,40 @@ function stamp(sheet,image,index){
       c.restore();
     }
     sheet.draw(c,image,index,-size/2,-size/2,size,size);
+  });
+}
+
+// The guard grips a pilum in his lowered right hand. The raised bow arm
+// is hidden by the shield, leaving the crest and blue cloak visible.
+function guard(art,actorSheet){
+  return tile(192,192,c=>{
+    c.translate(-96,-96);
+    c.drawImage(art.shadow,10,148,165,44);
+    c.lineJoin=c.lineCap='round';
+    c.save();
+    c.translate(152,130);c.rotate(.13);
+    const shaft=new Path2D('M0 -87V36');
+    for(const [width,color] of [[10,'#311709'],[6,'#b76520'],[2,'#ffce6d']]){
+      c.lineWidth=width;c.strokeStyle=color;c.stroke(shaft);
+    }
+    const tip=new Path2D('M0 -126L-12 -93L0 -84L12 -93Z');
+    c.lineWidth=4;c.strokeStyle='#301b14';c.stroke(tip);
+    c.fillStyle='#697ba1';c.fill(tip);
+    c.fillStyle='#fff4d2';c.fill(new Path2D('M0 -126L-12 -93L0 -87Z'));
+    for(const y of [-87,-78,31]){
+      c.fillStyle='#663609';c.fillRect(-7,y-2,14,10);
+      c.fillStyle='#ffb91d';c.fillRect(-6,y,12,6);
+      c.fillStyle='#fff4b1';c.fillRect(-4,y,5,5);
+    }
+    c.restore();
+    // Mask out the bow, string and spare arrow on the atlas cell's grid.
+    c.save();c.translate(-4,-24);c.scale(212/256,212/256);
+    c.clip(new Path2D('M108 38H201V191L182 194L179 190V255H67V174L91 158L97 139L83 135L88 111H108Z'));
+    actors.draw(c,actorSheet,0,0,0,256,256);
+    c.restore();
+    c.translate(54,104);c.rotate(-.16);
+    c.drawImage(art.shadow,-51,-50,116,126);
+    c.drawImage(art.siege[6],-54,-59,108,118);
   });
 }
 
@@ -145,7 +203,7 @@ function arrow(flame,trailColor,head){
 // All animation frames and lighting accents are cached once per session.
 export function createArt(refresh){
   const art={
-    actors:[],siege:[],gear:[],ready:false,horn:horn(),border:border(),
+    actors:[],siege:[],gear:[],ready:false,horn:horn(),border:border(),reinforcement:reinforcement(),
     shadow:tile(96,96,c=>glow(c,['#120800bb','#25100866','#25100800'],48)),
     stave:tile(24,68,c=>{
       c.fillStyle='#542007';c.fillRect(-10,-32,20,64);
@@ -174,18 +232,24 @@ export function createArt(refresh){
     arrow:arrow(false),torch:arrow(true),bolt:arrow(false,'#00d9ff','#124369'),
     heavy:arrow(false,'#ffb916','#82210e'), lance:arrow(false,'#ff5829','#771821')
   };
-  let remaining=4;
+  let remaining=4,actorSheet;
   const load=(url,onload)=>{
     const img=new Image();
     img.onload=()=>{
       onload(img);
-      if(!--remaining){art.ready=true;refresh();}
+      if(!--remaining){
+        art.guard=guard(art,actorSheet);
+        actorSheet=null;
+        art.ready=true;
+        refresh();
+      }
     };
     img.src=url;
   };
   for(const [sheet,key] of [[actors,'actors'],[siege,'siege']]){
     load(sheet.url,img=>{
       for(let i=0;i<8;i++) art[key].push(stamp(sheet,img,i));
+      if(sheet===actors) actorSheet=img;
       if(sheet===siege) art.warlord=warlord(img);
     });
   }

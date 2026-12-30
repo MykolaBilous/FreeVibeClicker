@@ -29,19 +29,19 @@ const spoils={
   summon:label('Підмога орді!','More undead!'),
   fire:label('Вогонь · Шкода ×3','Fire · Damage ×3'),
   double:label('Залп · Темп ×2','Volley · Speed ×2'),
-  shield:label('Щит · Один удар','Shield · One hit'),
+  shield:label('Щитоносці · Блок','Guards · Block'),
   block:label('Щит спрацював','Hit blocked'),
   horn:label('Сурма · Відсіч','Horn · Knockback'),
   rage:label('Полководець · Лють','Warlord · Enraged')
 };
-const duration={fall:25,spark:11,burst:54,blast:19,strike:34,slash:16,damage:43,arrival:33,rage:48,miss:18,summon:36,horn:40};
+const duration={fall:25,guard:16,spark:11,burst:54,blast:19,strike:34,slash:16,damage:43,arrival:33,rage:48,miss:18,summon:36,horn:40};
 
 function view({canvas,get,canInteract,change,update,sound}){
   const t=translator(skyfleet.resources);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const scene=painter(canvas,reduced,draw);
   let s,guide,drag,frame,previous,notice,until,ending=0,balance=0;
-  let nextVolley,nextImpact,nextSummon;
+  let nextVolley,nextImpact,nextSummon,nextRecruit;
   const keys=new Set();
   const effects=[],events=[];
   function translateNames(){
@@ -134,7 +134,21 @@ function view({canvas,get,canInteract,change,update,sound}){
       }
       // One impact for a cluster of arrows, with priority for explosive bolts.
       if(e.kind==='blast') impact='blast';
-      else if(e.kind==='spark' || e.kind==='fall') impact??='hit';
+      else if(e.kind==='spark' || e.kind==='fall' || e.kind==='guard') impact??='hit';
+      // The counter and the joining archer update on every pickup. Group
+      // the confirmation sound and save writes during a continuous run.
+      if(e.standard && e.kind==='join'){
+        if(s.tick>=nextRecruit || !s.gifts.some(g=>model.standards(g) && !g.taken)){
+          reward=true;
+          nextRecruit=s.tick+model.standardTicks*5;
+        }
+        if(!reduced.matches){
+          e.age=0;
+          e.life=model.standardTicks;
+          effects.push(e);
+        }
+        continue;
+      }
       if(spoils[e.kind]){
         notice=e;
         until=s.tick+(e.rank ? 94 : 68);
@@ -199,7 +213,7 @@ function view({canvas,get,canInteract,change,update,sound}){
       guide=null;
       if(get('level-tasks-toggle').getAttribute('aria-expanded')==='true') get('level-tasks-toggle').click();
       until=balance=ending=effects.length=0;
-      nextVolley=nextImpact=nextSummon=0;
+      nextVolley=nextImpact=nextSummon=nextRecruit=0;
       resize();
     },
     resize,sync,status,
