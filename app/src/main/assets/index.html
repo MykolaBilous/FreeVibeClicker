@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="games/mosaic/style.css?v=1">
 <link rel="stylesheet" href="games/nectar/style.css?v=1">
 <link rel="stylesheet" href="games/prism/style.css?v=1">
+<link rel="stylesheet" href="games/tide/style.css?v=1">
 <link rel="stylesheet" href="games/jigsaw/style.css?v=6">
 <link rel="stylesheet" href="games/aurora/style.css?v=1">
 <link rel="stylesheet" href="games/aurora/village.css?v=1">
@@ -26,7 +27,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 47; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 48; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -57,6 +58,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('games/solitaire/', 'art catalog deals model motion session view');
   modules('games/starpaws/', 'art catalog markup model sectors session view');
   modules('games/sudoku/', 'art locales model session view');
+  modules('games/tide/', 'art catalog guide model session view');
   const map = document.createElement('script');
   map.type = 'importmap';
   map.textContent = JSON.stringify({imports});

@@ -236,6 +236,7 @@ public final class MainActivity extends Activity {
                     case "/games/aurora/village.css":
                     case "/games/nectar/style.css":
                     case "/games/prism/style.css":
+                    case "/games/tide/style.css":
                     case "/games/jigsaw/style.css":
                     case "/games/skyfleet/style.css":
                     case "/theme.css":
@@ -339,6 +340,12 @@ public final class MainActivity extends Activity {
                     case "/games/prism/renderer.js":
                     case "/games/prism/session.js":
                     case "/games/prism/sky.js":
+                    case "/games/tide/art.js":
+                    case "/games/tide/catalog.js":
+                    case "/games/tide/guide.js":
+                    case "/games/tide/model.js":
+                    case "/games/tide/session.js":
+                    case "/games/tide/view.js":
                     case "/games/solitaire/art.js":
                     case "/games/solitaire/catalog.js":
                     case "/games/solitaire/deals.js":

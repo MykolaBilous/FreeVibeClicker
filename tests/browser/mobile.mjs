@@ -12,6 +12,7 @@ import * as groveModel from '../../app/src/main/assets/games/grove/model.js';
 import {layout as reefLayout} from '../../app/src/main/assets/games/reef/art.js';
 import {gameCues, gameMusic} from '../../app/src/main/assets/shared/game-sounds.js';
 import * as orbitModel from '../../app/src/main/assets/games/orbit/model.js';
+import {layout as tideLayout} from '../../app/src/main/assets/games/tide/view.js';
 import * as paws from '../../app/src/main/assets/games/starpaws/model.js';
 import * as legionModel from '../../app/src/main/assets/games/skyfleet/model.js';
 import * as emberModel from '../../app/src/main/assets/games/ember/model.js';
@@ -189,7 +190,9 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 18);
+  assert.equal((await results()).length, 19);
+  await page.fill('#search','захоплення територій');
+  assert.deepEqual(await results(),['tide']);
   for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar'],
     ['самоцвіт','mosaic'],['pixel art','mosaic'],['match-3','aurora'],['три в ряд','aurora'],['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
     await page.fill('#search',query);
@@ -206,7 +209,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#filters [value=arcade]');
   await tap('#filters [value=az]');
   await tap('#filters .primary');
-  assert.deepEqual(await results(), ['ember','orbit','color-bastion','starpaws','skyfleet','prism']);
+  assert.deepEqual(await results(), ['ember','orbit','color-bastion','starpaws','skyfleet','tide','prism']);
   await tap('#account');
   await tap('#tycoon');
   await back();
@@ -217,7 +220,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.equal(await page.innerText('#level-name'), 'Level 0');
   assert.equal(await page.textContent('#profile .preference strong'), 'Tycoon mode');
   assert.equal(await page.innerText('#story'), 'Story');
-  assert.deepEqual(await results(), ['color-bastion','ember','skyfleet','prism','orbit','starpaws']);
+  assert.deepEqual(await results(), ['color-bastion','ember','skyfleet','prism','orbit','starpaws','tide']);
   await page.setViewportSize({width:667,height:320});
   await tap('#filter');
   assert.doesNotMatch(await page.innerText('#filters'), /[а-яіїєґ]/i);
@@ -2373,7 +2376,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
   assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'aurora', 'jigsaw', 'mosaic', 'color-bastion', 'ember', 'skyfleet', 'nectar',
-    'reef', 'grove', 'orbit', 'starpaws', 'prism',
+    'reef', 'grove', 'orbit', 'starpaws', 'prism', 'tide',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
@@ -4341,7 +4344,7 @@ test('All games start record runs without configuration or builder saves',async 
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');
-    const moving=['starpaws','color-bastion','orbit','ember','skyfleet','prism'].includes(id);
+    const moving=['starpaws','color-bastion','orbit','ember','skyfleet','prism','tide'].includes(id);
     assert.equal(await page.isVisible('#record-ready'),moving,id);
     await page.tap('#pause');
     await page.tap('#leave');
@@ -5524,6 +5527,90 @@ test('Prism Flight turns on release, pauses on rotation and retries after a cras
   }
 });
 
+test('Tidebound captures by drag and reinforces by tap after a paused rotation',async t=>{
+  const portrait={width:320,height:568},landscape={width:568,height:320};
+  for(const locale of ['uk-UA','en-US']){
+    const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(6000);
+    const errors=[],uk=locale==='uk-UA';
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.clock.install({time:0});
+    await page.goto(origin+'/index.html');
+    await page.tap('#play-tide');
+    await page.tap('#start-mode');
+    assert.equal(await page.innerText('#title-tide'),uk?'Острови припливу':'Tidebound');
+    for(const viewport of [portrait,landscape]){
+      await page.setViewportSize(viewport);
+      await page.tap('#controls-help');
+      const dialog=page.locator('#controls-dialog');
+      const tabs=await dialog.getByRole('tab').all();
+      assert.ok(tabs.length>=2);
+      for(const tab of tabs){
+        await tab.tap();
+        const panel=dialog.getByRole('tabpanel');
+        assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk);
+        assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      }
+      await dialog.locator('[data-close]').tap();
+    }
+
+    await page.clock.pauseAt(60000);
+    const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:tide:v1')).boards[1]);
+    const ports=async islands=>{
+      const box=await page.locator('#tide-board').boundingBox();
+      return tideLayout(box.width,box.height,islands).ports.map(({x,y})=>({x:x+box.x,y:y+box.y}));
+    };
+    const send=page.locator('#tide-send');
+    assert.match(await send.textContent(),/100%/);
+    await send.tap();
+    assert.match(await send.textContent(),/50%/);
+    await send.tap();
+    assert.match(await send.textContent(),/100%/);
+    const start=await read();
+    assert.equal(start.moves,0);
+    const points=await ports(start.islands);
+    const from=start.islands.findIndex(i=>i.owner===1);
+    const distance=i=>Math.hypot(points[i].x-points[from].x,points[i].y-points[from].y);
+    const [to]=start.islands.map((_,i)=>i).filter(i=>!start.islands[i].owner).sort((a,b)=>distance(a)-distance(b));
+    const input=await page.context().newCDPSession(page);
+    // Instantaneous CDP swipes can trigger Chrome's fling suppression of
+    // the next tap. Give the drag and release distinct input timestamps.
+    const end=Date.now()/1000;
+    const touch=(type,timestamp,...touchPoints)=>input.send('Input.dispatchTouchEvent',{type,timestamp,touchPoints});
+    await touch('touchStart',end-.6,points[from]);
+    await touch('touchMove',end-.3,points[to]);
+    await touch('touchEnd',end);
+    await page.clock.runFor(160);
+    await page.tap('#pause');
+    assert.ok(await page.isVisible('#tools'));
+    const saved=await read();
+    assert.equal(saved.moves,1);
+    assert.ok(saved.time>0 && saved.time<.2);
+    const convoy=saved.fleets.find(f=>f.owner===1 && f.from===from && f.to===to);
+    assert.equal(convoy.units,start.islands[from].units);
+    await page.setViewportSize(portrait);
+    await page.clock.runFor(3000);
+    assert.deepEqual(await read(),saved);
+    await page.tap('#back');
+    await page.clock.runFor(3000);
+    await page.tap('#pause');
+    const captured=await read();
+    assert.equal(captured.islands[to].owner,1);
+    await page.tap('#back');
+    await send.tap();
+    const p=await ports(captured.islands);
+    await page.touchscreen.tap(p[to].x,p[to].y);
+    await page.touchscreen.tap(p[from].x,p[from].y);
+    await page.tap('#pause');
+    const reinforced=await read();
+    assert.equal(reinforced.moves,2);
+    const support=reinforced.fleets.find(f=>f.owner===1 && f.from===to && f.to===from);
+    assert.equal(support.units,Math.floor(captured.islands[to].units/2));
+    assert.deepEqual(errors,[]);
+  }
+});
+
 test('Desktop Play opens every game when an older victory module is cached',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:1366,height:768}});
   t.after(()=>page.close());
@@ -5540,7 +5627,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),18);
+  assert.equal(await cards.count(),19);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');
