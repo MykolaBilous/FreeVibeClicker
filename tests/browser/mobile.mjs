@@ -5582,8 +5582,17 @@ test('Tidebound captures by drag and reinforces by tap after a paused rotation',
     await touch('touchMove',end-.3,points[to]);
     await touch('touchEnd',end);
     await page.clock.runFor(160);
-    await page.tap('#pause');
-    assert.ok(await page.isVisible('#tools'));
+    const pauseBattle=async()=>{
+      await page.click('#pause');
+      await page.waitForSelector('#tools[open]');
+    };
+    const resumeBattle=async()=>{
+      await page.click('#back');
+      // The dialog's asynchronous close event restarts the simulation.
+      // Wait for it before advancing the mocked animation clock.
+      await page.waitForSelector('#tide-send:enabled');
+    };
+    await pauseBattle();
     const saved=await read();
     assert.equal(saved.moves,1);
     assert.ok(saved.time>0 && saved.time<.2);
@@ -5592,17 +5601,19 @@ test('Tidebound captures by drag and reinforces by tap after a paused rotation',
     await page.setViewportSize(portrait);
     await page.clock.runFor(3000);
     assert.deepEqual(await read(),saved);
-    await page.tap('#back');
+    await resumeBattle();
     await page.clock.runFor(3000);
-    await page.tap('#pause');
+    await pauseBattle();
     const captured=await read();
+    assert.ok(captured.time>saved.time+2.5);
     assert.equal(captured.islands[to].owner,1);
-    await page.tap('#back');
-    await send.tap();
+    await resumeBattle();
+    await send.click();
+    assert.match(await send.textContent(),/50%/);
     const p=await ports(captured.islands);
     await page.touchscreen.tap(p[to].x,p[to].y);
     await page.touchscreen.tap(p[from].x,p[from].y);
-    await page.tap('#pause');
+    await pauseBattle();
     const reinforced=await read();
     assert.equal(reinforced.moves,2);
     const support=reinforced.fleets.find(f=>f.owner===1 && f.from===to && f.to===from);
