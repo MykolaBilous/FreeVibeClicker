@@ -160,12 +160,24 @@ export function foundation(s,from){
 }
 
 export function finishMoves(s){
-  if(s.id==='spider' || s.hidden.some(Boolean) || s.piles[STOCK].length) return null;
+  if(s.id==='spider' || s.hidden.some(Boolean)) return null;
   const copy={...s,piles:s.piles.map(p=>p.slice()),hidden:s.hidden.slice(),history:[]};
+  let recycled=false;
   while(progress(copy)[0]<52){
     const from=copy.piles.findIndex((p,i)=>p.length && !home(i) && foundation(copy,i));
-    if(from<0) return null;
-    play(copy,foundation(copy,from));
+    if(from>=0){
+      play(copy,foundation(copy,from));
+      recycled=false;
+      continue;
+    }
+    // A complete pass without progress repeats the same draw packets.
+    // Never commit a partial finish or reach under a blocked waste card.
+    if(s.id!=='klondike') return null;
+    if(!copy.piles[STOCK].length){
+      if(recycled) return null;
+      recycled=true;
+    }
+    if(!play(copy,[STOCK])) return null;
   }
   return copy.history.length ? copy.history : null;
 }

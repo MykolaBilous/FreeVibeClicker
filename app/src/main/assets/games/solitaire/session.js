@@ -55,8 +55,12 @@ function guide(id){
         'The bulb selects a card and marks the target in gold. Tap the target to play.')],
       [actionIcons.undo,undo,label('Поверни попередню позицію. Можна скасувати кілька ходів поспіль.',
         'Restore the previous position. You can undo several moves in a row.')],
-      ...spider ? [] : [[collectIcon,finish,label('Коли всі карти відкриті й решту можна перенести на основи, кнопка «Зібрати» завершить партію.',
-        'When all cards are face up and can go straight to the foundations, tap Finish to complete the game.')]],
+      ...spider ? [] : [free ?
+        [collectIcon,finish,label('Коли всі карти відкриті й решту можна перенести на основи, кнопка «Зібрати» завершить партію.',
+          'When all cards are face up and can go straight to the foundations, tap Finish to complete the game.')] :
+        [collectIcon,label('Автозавершення','Auto-finish'),
+          label('Коли всі карти в стовпчиках відкриті й залишилися лише добір та ходи на основи, гра сама завершить партію.',
+            'Once all columns are face up, the game finishes automatically if only draws and moves to the foundations remain.')]],
       [actionIcons.stars,'Три зірки',label('Використай не більше трьох підказок. Скасування ходів на оцінку не впливає.',
         'Use at most three hints. Undoing moves does not affect your rating.')]
     ]}

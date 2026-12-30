@@ -4939,7 +4939,8 @@ for(const locale of ['uk-UA','en-US']){
         await tap('hint');
         const goal=cardLayout(state,bounds.width,bounds.height).rect(next[1]);
         await page.touchscreen.tap(bounds.x+goal.x+goal.w/2,bounds.y+goal.y+goal.h/2);
-      }else await tap('cards-finish');
+      }else if(id==='freecell') await tap('cards-finish');
+      else assert.ok(await page.isHidden('#cards-finish'));
       await page.waitForSelector('#overlay.is-victory');
       assert.equal((await read()).completed,1);
       assert.equal((await read()).stars[1],3);
@@ -5139,6 +5140,42 @@ test('All four card games animate the deal, a move and undo, then stop on the or
     await page.tap('#pause');
     await page.tap('#leave');
   }
+  assert.deepEqual(errors,[]);
+});
+
+test('Klondike automatically finishes after the last flip, including a stock draw, without spending hints',async t=>{
+  const page=await browser.newPage({locale:'uk-UA',isMobile:true,hasTouch:true,
+    viewport:{width:360,height:720},reducedMotion:'no-preference'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const key='free-vibe-clickers:game:klondike:v1';
+  const read=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).free,key);
+  const free=cards.create('klondike',3,42);
+  // Moving the top card of column seven to its foundation reveals the last face-down card.
+  for(let i=0;i<78;i++) assert.ok(cards.play(free,cards.hint(free)));
+  assert.equal(cards.finishMoves(free),null);
+  await page.addInitScript(({key,free})=>localStorage.setItem(key,JSON.stringify({
+    completed:0,boards:{},preferredMode:'free',free
+  })),{key,free});
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-klondike');
+  await page.tap('#resume-free');
+  assert.deepEqual(await read(),free);
+  const canvas=page.locator('#klondike-board');
+  const b=await canvas.boundingBox(), table=cardLayout(free,b.width,b.height);
+  for(const i of [6,cards.HOME]){
+    const r=table.rect(i);
+    await page.touchscreen.tap(b.x+r.x+r.w/2,b.y+r.y+r.h/2);
+  }
+  assert.ok(cards.play(free,[6,cards.HOME,1]));
+  const finish=cards.finishMoves(free);
+  assert.ok(finish?.some(([from])=>from===cards.STOCK));
+  for(const move of finish) assert.ok(cards.play(free,move));
+  await page.waitForSelector('#overlay.is-victory');
+  assert.deepEqual(cards.progress(free),[52,52]);
+  assert.deepEqual(await read(),free);
   assert.deepEqual(errors,[]);
 });
 

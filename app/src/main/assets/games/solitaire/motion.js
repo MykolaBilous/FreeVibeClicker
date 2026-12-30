@@ -106,6 +106,19 @@ function phase(before,after,board,moves,drag){
   };
 }
 
+// The victory clock scales the whole sequence to a single, bounded finale.
+export function sequence(steps){
+  return {
+    duration:steps.reduce((total,step)=>total+step.duration,0),
+    draw(ctx,elapsed,sprite){
+      for(const step of steps){
+        if(elapsed<=step.duration) return step.draw(ctx,elapsed,sprite);
+        elapsed-=step.duration;
+      }
+    }
+  };
+}
+
 // Reconstruct the instant between landing and sweeping a completed suit.
 // The model has already committed the whole move, even during animation.
 export function transition(before,after,board,moves,drag){
@@ -133,11 +146,5 @@ export function transition(before,after,board,moves,drag){
   }
   const play=phase(before,landing,board,moves,drag);
   const sweep=phase(landing,after,board,clears);
-  return {
-    duration:play.duration+sweep.duration,
-    draw(ctx,elapsed,sprite){
-      if(elapsed<play.duration) play.draw(ctx,elapsed,sprite);
-      else sweep.draw(ctx,elapsed-play.duration,sprite);
-    }
-  };
+  return sequence([play,sweep]);
 }

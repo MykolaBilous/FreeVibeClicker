@@ -3,7 +3,7 @@ import {translator} from '../../shared/locale.js';
 import {label,resources} from './catalog.js';
 import {background,box,cardArt,layout,paintCard,text} from './art.js';
 import {HOME,CELL,STOCK,WASTE,capacity,foundation,movable,play,progress,touchMoves,hint,finishMoves,undo} from './model.js';
-import {deal,position,transition} from './motion.js';
+import {deal,position,sequence,transition} from './motion.js';
 
 const blocked=label('Спочатку заповни всі стовпчики','Fill all columns first');
 const invalid=label('Сюди не можна покласти карту','You can’t play that here');
@@ -26,7 +26,7 @@ export function view({canvas,canInteract,change,get,sound}){
   const t=translator(resources);
   const undoButton=get('cards-undo'), finish=get('cards-finish');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  let s,board,surface,sprite,selected,options=new Map(),mark,press,drag,message,frame,motion,auto,ending;
+  let s,board,surface,sprite,selected,options=new Map(),mark,press,drag,message,frame,motion,finishPlan,ending;
   const status=()=>message ? t(message) : mark ? t(mark[0]===STOCK ? stockTip : targetTip) :
     selected ? t(selectedCount,{n:drag?.n ?? selected.n}) :
     (s.id==='freecell' ? t(cells,{n:s.piles.slice(CELL,CELL+s.size).filter(p=>!p.length).length}) :
@@ -116,8 +116,8 @@ export function view({canvas,canInteract,change,get,sound}){
     else if(!canInteract()) cancel();
     if(surface) board=layout(s,board.width,board.height);
     undoButton.disabled=!canInteract() || !s.moves;
-    auto=finishMoves(s);
-    finish.hidden=!auto;
+    finishPlan=s.id==='freecell' && finishMoves(s);
+    finish.hidden=!finishPlan;
     finish.disabled=!canInteract();
     draw();
   }
@@ -127,6 +127,34 @@ export function view({canvas,canInteract,change,get,sound}){
   }
   function animate(plan,reverse=false){
     motion={...plan,reverse,time:performance.now()};
+  }
+  function collect(moves,first){
+    clear();
+    const steps=first ? [first] : [];
+    let before=board && !reduce.matches && position(s);
+    // Foundation moves can fly together. A draw or recycle changes the
+    // visible waste, so it needs its own snapshot between cascades.
+    for(let i=0;i<moves.length;){
+      const start=i;
+      play(s,moves[i++]);
+      if(moves[start][0]!==STOCK){
+        while(i<moves.length && moves[i][0]!==STOCK) play(s,moves[i++]);
+      }
+      if(before){
+        const after=position(s);
+        steps.push(transition(before,after,board,moves.slice(start,i)));
+        before=after;
+      }
+    }
+    if(steps.length) animate(sequence(steps));
+    change('match','finish');
+  }
+  function autoFinish(before,move,drop){
+    if(s.id!=='klondike') return false;
+    const moves=finishMoves(s);
+    if(!moves) return false;
+    collect(moves,before && transition(before,position(s),board,[move],drop));
+    return true;
   }
   function act(move){
     const [from,to]=move, hidden=s.hidden[from];
@@ -138,6 +166,7 @@ export function view({canvas,canInteract,change,get,sound}){
       message=from===STOCK && s.id==='spider' ? blocked : invalid;
       return change('arrowBump');
     }
+    if(autoFinish(before,move,drop)) return;
     if(before) animate(transition(before,s,board,[move],drop));
     // A foundation or completed Spider run takes precedence over the draw or flip.
     if(effect==='match') return change(effect);
@@ -156,12 +185,8 @@ export function view({canvas,canInteract,change,get,sound}){
     change(effect);
   };
   finish.onclick=()=>{
-    if(!canInteract() || !auto) return;
-    clear();
-    const before=!reduce.matches && position(s);
-    for(const move of auto) play(s,move);
-    if(before) animate(transition(before,s,board,auto));
-    change('match','finish');
+    if(!canInteract() || !finishPlan) return;
+    collect(finishPlan);
   };
 
   function rejected(n,to){
@@ -262,7 +287,8 @@ export function view({canvas,canInteract,change,get,sound}){
       sprite??=cardArt(s.id);
       clear();
       resize();
-      if(!board || s.moves) return;
+      if(s.moves) return autoFinish();
+      if(!board) return;
       sound('deal');
       if(!reduce.matches) animate(deal(s,board));
     },

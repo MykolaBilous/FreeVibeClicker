@@ -125,6 +125,31 @@ for(const id of ['klondike','freecell','spider']){
   model.migrate(save);
   assert.equal(save.free.size,1);
 }
+// The same endgame requires recycling the waste in draw-one, but a
+// draw-three packet keeps the jack buried. Even the playable king must
+// stay put unless the entire finish has been verified.
+for(const size of [1,3]){
+  const s=create('klondike',size,42);
+  s.hidden.fill(0);
+  for(const pile of s.piles) pile.length=0;
+  for(const [i,count] of [10,12,13,13].entries()){
+    s.piles[HOME+i]=Array.from({length:count},(_,j)=>13*i+j);
+  }
+  s.piles[0]=[25];
+  s.piles[WASTE]=[10,11,12];
+  s.wasteCount=size;
+  const before=structuredClone(s);
+  const moves=finishMoves(s);
+  assert.deepEqual(s,before);
+  if(size===3){
+    assert.equal(moves,null);
+  }else{
+    assert.ok(moves.some(([from])=>from===STOCK));
+    for(const move of moves) assert.ok(play(s,move));
+    assert.ok(won(s));
+    assert.equal(finishMoves(s),null);
+  }
+}
 // Only the newest packet should fan out, and only its top card plays.
 for(const size of [1,3]){
   const s=create('klondike',size,77);
