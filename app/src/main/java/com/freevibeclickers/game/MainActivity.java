@@ -281,6 +281,7 @@ public final class MainActivity extends Activity {
                     case "/games/nectar/session.js":
                     case "/games/nectar/view.js":
                     case "/games/skyfleet/art.js":
+                    case "/games/skyfleet/bridge.js":
                     case "/games/skyfleet/catalog.js":
                     case "/games/skyfleet/guide.js":
                     case "/games/skyfleet/model.js":
