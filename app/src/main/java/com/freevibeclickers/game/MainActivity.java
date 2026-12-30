@@ -228,6 +228,7 @@ public final class MainActivity extends Activity {
                     case "/winter/pass.css":
                     case "/games/ember/style.css":
                     case "/games/nectar/style.css":
+                    case "/games/prism/style.css":
                     case "/games/jigsaw/style.css":
                     case "/games/skyfleet/style.css":
                     case "/theme.css":
@@ -311,6 +312,12 @@ public final class MainActivity extends Activity {
                     case "/games/orbit/guide.js":
                     case "/games/orbit/model.js":
                     case "/games/orbit/session.js":
+                    case "/games/prism/catalog.js":
+                    case "/games/prism/guide.js":
+                    case "/games/prism/model.js":
+                    case "/games/prism/renderer.js":
+                    case "/games/prism/session.js":
+                    case "/games/prism/sky.js":
                     case "/games/solitaire/art.js":
                     case "/games/solitaire/catalog.js":
                     case "/games/solitaire/deals.js":

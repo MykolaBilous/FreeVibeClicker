@@ -187,9 +187,9 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 15);
+  assert.equal((await results()).length, 16);
   for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar'],
-    ['пазли','jigsaw'],['jigsaw','jigsaw']]) {
+    ['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
     await page.fill('#search',query);
     assert.deepEqual(await results(),[id]);
   }
@@ -204,7 +204,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#filters [value=arcade]');
   await tap('#filters [value=az]');
   await tap('#filters .primary');
-  assert.deepEqual(await results(), ['ember','orbit','color-bastion','starpaws','skyfleet']);
+  assert.deepEqual(await results(), ['ember','orbit','color-bastion','starpaws','skyfleet','prism']);
   await tap('#account');
   await tap('#tycoon');
   await back();
@@ -215,7 +215,7 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   assert.equal(await page.innerText('#level-name'), 'Level 0');
   assert.equal(await page.textContent('#profile .preference strong'), 'Tycoon mode');
   assert.equal(await page.innerText('#story'), 'Story');
-  assert.deepEqual(await results(), ['color-bastion','ember','skyfleet','orbit','starpaws']);
+  assert.deepEqual(await results(), ['color-bastion','ember','skyfleet','prism','orbit','starpaws']);
   await page.setViewportSize({width:667,height:320});
   await tap('#filter');
   assert.doesNotMatch(await page.innerText('#filters'), /[а-яіїєґ]/i);
@@ -2264,7 +2264,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
   assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'jigsaw', 'color-bastion', 'ember', 'skyfleet', 'nectar',
-    'reef', 'grove', 'orbit', 'starpaws',
+    'reef', 'grove', 'orbit', 'starpaws', 'prism',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
 
@@ -4232,7 +4232,7 @@ test('All games start record runs without configuration or builder saves',async 
     await page.tap('#play-'+id);
     assert.match(await page.innerText('#start-mode'),/^Продовжити ·/);
     await page.tap('#start-mode');
-    const moving=['starpaws','color-bastion','orbit','ember','skyfleet'].includes(id);
+    const moving=['starpaws','color-bastion','orbit','ember','skyfleet','prism'].includes(id);
     assert.equal(await page.isVisible('#record-ready'),moving,id);
     await page.tap('#pause');
     await page.tap('#leave');
@@ -5359,6 +5359,62 @@ test('Orbit reports the score and preserves the best result on replay',async t=>
   assert.equal(saved.boards[1].points,0);
 });
 
+test('Prism Flight turns on release, pauses on rotation and retries after a crash',async t=>{
+  const key='free-vibe-clickers:game:prism:v1';
+  for(const locale of ['uk-UA','en-US']){
+    const page=await browser.newPage({locale,viewport:{width:320,height:568},isMobile:true,
+      hasTouch:true,reducedMotion:'reduce'});
+    t.after(()=>page.close());
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.clock.install({time:0});
+    await page.goto(origin+'/index.html');
+    await page.tap('#play-prism');
+    await page.tap('#start-mode');
+    const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[1],key);
+    const uk=locale==='uk-UA';
+    assert.equal(await page.innerText('#title-prism'),uk?'Політ призми':'Prism Flight');
+    for(const viewport of [{width:320,height:568},{width:568,height:320}]){
+      await page.setViewportSize(viewport);
+      await page.tap('#controls-help');
+      const dialog=page.locator('#controls-dialog');
+      const tabs=dialog.getByRole('tab');
+      assert.equal(await tabs.count(),3);
+      for(const tab of await tabs.all()){
+        await tab.tap();
+        const panel=dialog.getByRole('tabpanel');
+        assert.equal(/[а-яіїєґ]/i.test(await panel.innerText()),uk);
+        assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      }
+      await dialog.locator('[data-close]').tap();
+    }
+    await page.clock.pauseAt(60000);
+    const input=await page.context().newCDPSession(page);
+    const touch=(type,touchPoints=[])=>input.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await touch('touchStart',[{x:200,y:180}]);
+    await page.clock.runFor(400);
+    await touch('touchEnd');
+    await page.clock.runFor(250);
+    await page.tap('#pause');
+    const saved=await read();
+    assert.ok(saved.x>80 && saved.y<180 && !saved.up && saved.coins===1);
+    await page.setViewportSize({width:320,height:568});
+    await page.clock.runFor(500);
+    assert.deepEqual(await read(),saved);
+    await page.tap('#back');
+    await page.tap('#hint');
+    assert.equal((await read()).hints,1);
+    await page.keyboard.down('Space');
+    await page.clock.runFor(2600);
+    await page.keyboard.up('Space');
+    const retry=await read();
+    assert.equal(retry.crashes,1);
+    assert.equal(retry.x,0);
+    assert.equal(retry.coins,0);
+    assert.deepEqual(errors,[]);
+  }
+});
+
 test('Desktop Play opens every game when an older victory module is cached',async t=>{
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:1366,height:768}});
   t.after(()=>page.close());
@@ -5375,7 +5431,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),15);
+  assert.equal(await cards.count(),16);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');

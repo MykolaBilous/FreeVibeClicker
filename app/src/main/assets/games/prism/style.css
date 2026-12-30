@@ -1,0 +1,33 @@
+#game .board #prism-area { inset:0; background:#100d31; }
+#prism-area ~ .game-topbar :is(.level-tasks,button,.level-readout),
+#prism-area ~ .game-footer button, #prism-status {
+  background:#1e1a4ae8; border:1px solid #8877d6; color:#f4eeff; box-shadow:none;
+}
+#prism-area ~ .game-topbar .level-tasks-toggle {
+  min-height:38px; border:0; border-bottom:1px solid #544784; color:#cac1ff;
+}
+#prism-area ~ .game-topbar .task-mark { background:#45307c; color:#a3fff7; }
+#prism-area ~ .game-topbar :is(#rating-task .task-mark,#hint) { color:#ffda70; }
+#prism-area ~ .game-topbar .task-count { color:#fff; font-size:.75rem; }
+#prism-area ~ .game-topbar progress::-webkit-progress-bar { background:#4e4684; }
+#prism-area ~ .game-topbar progress::-webkit-progress-value { background:#44fbe1; }
+#prism-area ~ .game-footer .game-footer-actions { flex-wrap:nowrap; }
+#prism-status {
+  padding:10px 14px; font-size:clamp(.8rem,3.8vw,1rem); font-weight:750;
+  text-align:center; color:#acfff6; border-color:#38dacc85; border-radius:15px;
+  white-space:pre-wrap; pointer-events:none;
+}
+@media (max-width:460px), (orientation:landscape) {
+  #prism-area ~ .game-footer .game-footer-help { padding:0; font-size:0; gap:0; }
+  #prism-area ~ .game-footer .game-footer-help svg { width:24px; height:24px; }
+}
+@media (orientation:landscape) {
+  #game #prism-area ~ .game-topbar { grid-template-columns:1fr min(44%,330px); }
+  #prism-area ~ .game-topbar .hud { display:flex; align-items:center; }
+  #prism-area ~ .game-topbar .level-tasks:not(.is-folding) ul { display:flex; gap:12px; }
+  #prism-area ~ .game-topbar .task-progress { margin:0; }
+  #prism-area ~ .game-topbar .task-title { font-size:.7rem; }
+  #prism-area ~ .game-topbar .level-tasks:not(.is-collapsed) .level-task { flex:1; }
+  #prism-area ~ .game-topbar .level-tasks:not(.is-collapsed) .level-tasks-toggle { min-height:30px; padding-block:5px; }
+  #prism-area ~ .game-topbar .level-tasks:not(.is-collapsed) ul { padding-block:4px; }
+}

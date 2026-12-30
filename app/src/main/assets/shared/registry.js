@@ -2,6 +2,7 @@ import {reef} from '../games/reef/catalog.js';
 import {cardGames} from '../games/solitaire/catalog.js';
 import {grove} from '../games/grove/catalog.js';
 import {orbit} from '../games/orbit/catalog.js';
+import {prism} from '../games/prism/catalog.js';
 import {starpaws} from '../games/starpaws/catalog.js';
 import {ember} from '../games/ember/catalog.js';
 import {skyfleet} from '../games/skyfleet/catalog.js';
@@ -34,4 +35,5 @@ games.push({
 });
 games.push(ember,skyfleet,nectar);
 games.push({...reef,genre:'cards'},{...grove,genre:'puzzle'},{...orbit,genre:'arcade'},starpaws);
+games.push(prism);
 games.push(...cardGames);
