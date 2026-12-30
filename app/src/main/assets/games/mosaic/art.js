@@ -1,17 +1,17 @@
 import {patterns} from './patterns.js';
-import {colorOf,left} from './model.js';
+import {boards} from './boards.js';
 
 const ink='#242544';
 const paints={
-  R:['#ff405d','#e72255','#d53b3a','#ff546b'],
-  O:['#ffa438','#ff9949','#f79050','#ffb450'],
+  R:['#ff1842','#e72255','#d53b3a','#ff546b'],
+  O:['#ff9c21','#ff9949','#f79050','#ffb450'],
   Y:['#ffd53e','#ffe563','#ffcb32','#fff16b'],
   G:['#66cc58','#6ee397','#8bc83b','#48cb86'],
   T:['#27d2c8','#2bcab0','#0bc1c8','#54e0d3'],
   B:['#4c99ff','#6b79ef','#228dda','#709aff'],
   V:['#a46afb','#8851df','#b960dd','#8d74ec'],
   P:['#ff8cbe','#ff87db','#ff9c96','#ff7fa8'],
-  W:['#ffebc6','#fff6e4','#ffe3a3','#ffead9'],
+  W:['#ffeaca','#fff6e4','#ffe3a3','#ffead9'],
   C:['#ba653c','#ac644b','#ad5234','#c7774c']
 };
 export function pigment(key,variant){
@@ -26,27 +26,28 @@ export function path(d){
 
 export function layout(width,height,s){
   const wide=width>height*1.13;
-  const count=s.colors.length;
-  const step=Math.min(74,((wide ? height : width)-34)/count,(wide ? width : height)*.165);
-  const bar=step+16;
-  const header=height<390 ? 42 : 54;
-  const w=width-(wide ? bar+12 : 0);
-  const h=height-header-(wide ? 0 : bar+10);
-  const side=Math.min(w-4,h-4,680);
-  const board={x:w/2,y:header+h/2,w:side};
-  const clip={x:0,y:header,w,h};
-  const rack={x:wide ? width-bar/2-6 : w/2,y:wide ? height/2 : height-bar/2-6,
-    w:wide ? bar : step*count+16,h:wide ? step*count+16 : bar};
-  const swatches=s.colors.map((color,i)=>{
-    const d=(i+.5-count/2)*step;
-    return {color,x:rack.x+(wide ? 0 : d),y:rack.y+(wide ? d : 0),w:step};
+  const banner=height<385 ? 43 : 54;
+  const n=s.target.length,rows=(s.cells.length-n)/s.trayCols;
+  const short=wide ? height-banner : width,long=wide ? width : height-banner;
+  const cell=Math.min(40,(short-36)/s.trayCols,long/(rows+11));
+  const span=cell*s.trayCols;
+  const rack=rows*cell;
+  const w=(wide ? rack : span)+18,h=(wide ? span : rack)+18;
+  const side=Math.min(short-10,long-(wide ? w : h)-23,660);
+  const gap=Math.max(0,long-(wide ? w : h)-23-side);
+  const center=6+side/2+gap*.36;
+  const board={x:wide ? center : width/2,y:wide ? short/2 : banner+center,w:side,h:side};
+  const tray={x:wide ? width-w/2-7-gap*.28 : board.x,y:wide ? board.y : height-h/2-7-gap*.28,w,h};
+  const clip=wide ? {x:0,y:0,w:tray.x-w/2-5,h:short} :
+    {x:0,y:banner,w:width,h:tray.y-h/2-banner-5};
+  const slots=s.cells.map((_,i)=>{
+    if(i<n) return {x:board.x+((i%s.cols+.5)/s.cols-.5)*side,
+      y:board.y+((Math.floor(i/s.cols)+.5)/s.rows-.5)*side,w:side/s.cols};
+    const a=((i-n)%s.trayCols+.5)*cell-span/2;
+    const b=(Math.floor((i-n)/s.trayCols)+.5)*cell-rack/2;
+    return {x:tray.x+(wide ? b : a),y:tray.y+(wide ? a : b),w:cell};
   });
-  return {board,clip,rack,swatches,header,wide};
-}
-
-export function position(board,layer){
-  const [, ,x,y]=layer;
-  return {x:board.x+(x-200)*board.w/400,y:board.y+(y-200)*board.w/400};
+  return {board,clip,tray,slots,banner,caption:wide ? height-banner/2 : banner/2};
 }
 
 export function box(ctx,x,y,w,h,r,fill,stroke,lineWidth=2){
@@ -76,150 +77,134 @@ export function sparkle(c,x,y,r,color){
   c.restore();
 }
 
-function polish(c,shape,x,y){
-  c.save();
-  c.clip(shape);
-  c.translate(x,y);
-  c.fillStyle='#ffffff27';
-  c.fill(path('M-200-100H60L-95 50H-200ZM-8 38L100-68V-30L30 38Z'));
-  c.fillStyle='#4c174817';
-  c.fill(path('M-130 75L14 22L96 47L97 124H-130Z'));
-  c.restore();
-}
 
-// Render the original vector silhouette behind the ink as a die-cut sticker.
-export function illustration(c,art,variant=0,empty=new Set(),active){
-  c.save();
+// Tile the fixed artwork once on a transparent surface. The enamel outlines
+// and small facial features stay sharp even when neighboring gems are moved.
+function illustration(c,art,variant){
   c.lineJoin='round';
   c.lineCap='round';
-  for(const [offset,shade] of [[5,'#dacdec'],[0,'#fff']]){
-    c.save();
-    c.translate(0,offset);
-    c.strokeStyle=shade;
-    c.lineWidth=19;
-    for(const [fill,d] of art.layers) if(fill[0]!=='!') c.stroke(path(d));
-    c.restore();
-  }
-  for(const [i,[key,d,x,y]] of art.layers.entries()){
-    const plain=key[0]==='!';
+  for(const [key,d] of art.layers){
+    const plain=key.startsWith('!');
     const shape=path(d);
-    const tint=pigment(plain ? key.slice(1) : key,variant);
-    const open=empty.has(i),focus=open && key===active;
-    c.fillStyle=open ? '#fffefe' : tint;
+    c.fillStyle=pigment(plain ? key.slice(1) : key,variant);
     c.fill(shape);
-    if(focus){
-      c.fillStyle=tint+'63';
-      c.fill(shape);
-      c.save();
-      c.clip(shape);
-      c.lineWidth=18;
-      c.strokeStyle=tint;
-      c.stroke(shape);
-      c.restore();
-    }else if(!open && x!=null){
-      polish(c,shape,x,y);
-    }
     if(!plain){
-      c.lineWidth=5;
+      c.lineWidth=6;
       c.strokeStyle=ink;
       c.stroke(shape);
     }
   }
-  c.restore();
 }
 
-export function picture(c,board,art,variant,empty,active){
+function cut(c){
+  const outside=path('M25 2H75L98 25V75L75 98H25L2 75V25Z');
+  c.fillStyle='#24153658';
+  c.fill(new Path2D('M0 0H100V100H0ZM25 2H75L98 25V75L75 98H25L2 75V25Z'),'evenodd');
+  c.strokeStyle='#290f434a';
+  c.lineWidth=3;
+  c.stroke(outside);
   c.save();
-  c.translate(board.x-board.w/2,board.y-board.w/2);
-  c.scale(board.w/400,board.w/400);
-  illustration(c,art,variant,empty,active);
+  c.translate(50,50);
+  for(const color of ['#ffffff8c','#fff4ff50','#240f4025','#370d464f','#21103e48','#33063524','#ffeefc33','#ffffffad']){
+    c.fillStyle=color;
+    c.fill(path('M-25-48H25L15-30H-15Z'));
+    c.rotate(Math.PI/4);
+  }
   c.restore();
+  c.fillStyle='#ffffff83';
+  c.fill(path('M13 34L32 14L50 13L17 46Z'));
+}
+
+const stamps=new Map();
+function tile(kind,color,variant){
+  const key=kind+color+variant;
+  if(stamps.has(key)) return stamps.get(key);
+  const surface=document.createElement('canvas');
+  surface.width=surface.height=100;
+  const c=surface.getContext('2d');
+  if(kind==='texture'){
+    cut(c);
+  }else if(kind==='tray' || kind==='hole'){
+    const slot=kind==='tray';
+    const tint=slot ? '#d7ccde' : pigment(color,variant);
+    box(c,3,5,94,94,27,slot ? '#fff' : tint);
+    box(c,5,3,90,90,26,slot ? '#927d9e' : '#321b43');
+    box(c,10,13,80,77,23,tint);
+    box(c,10,13,80,77,23,slot ? '#401c6416' : '#38184338');
+    box(c,15,22,70,66,20,slot ? '#e8deed' : tint+'a0');
+  }else{
+    const picked=kind==='picked';
+    const outer=path('M26 3H74L97 26V74L74 97H26L3 74V26Z');
+    c.fillStyle=ink;
+    c.fill(outer);
+    c.save();
+    c.clip(outer);
+    c.fillStyle=pigment(color,variant);
+    c.fillRect(0,0,100,100);
+    cut(c);
+    c.fillStyle='#ffffff25';
+    c.fill(path('M8 70L70 8H97L16 89Z'));
+    c.restore();
+    c.strokeStyle=picked ? '#ffea67' : '#300e4455';
+    c.lineWidth=picked ? 7 : 3;
+    c.stroke(outer);
+    sparkle(c,23,21,12,'#fff');
+  }
+  stamps.set(key,surface);
+  return surface;
+}
+
+export function stamp(c,color,kind,x,y,w,variant=0){
+  c.drawImage(tile(kind,color,variant),x-w/2,y-w/2,w,w);
+}
+
+// Rasterize from paths at the current screen scale, never from a thumbnail.
+// Cache one board per active session. Only its viewport changes while panning.
+export function artwork(index,variant,size){
+  const art=patterns[index],grid=boards[index];
+  const side=Math.ceil(size/grid.length)*grid.length;
+  const cell=side/grid.length;
+  const surface=document.createElement('canvas');
+  surface.width=surface.height=side;
+  const c=surface.getContext('2d');
+  c.scale(side/400,side/400);
+  illustration(c,art,variant);
+  c.resetTransform();
+  c.globalCompositeOperation='source-atop';
+  c.globalAlpha=.52;
+  const crystal=tile('texture','',0);
+  for(let y=0;y<side;y+=cell) for(let x=0;x<side;x+=cell) c.drawImage(crystal,x,y,cell,cell);
+  c.globalAlpha=1;
+  c.globalCompositeOperation='destination-over';
+  c.scale(side/400,side/400);
+  for(const [offset,shade] of [[0,'#fff'],[4,'#b19cce']] ){
+    c.save();
+    c.translate(0,offset);
+    c.strokeStyle=shade;
+    c.lineWidth=17;
+    for(const [fill,d] of art.layers) if(!fill.startsWith('!')) c.stroke(path(d));
+    c.restore();
+  }
+  return surface;
 }
 
 export function thumbnail(canvas,art){
   const c=canvas.getContext('2d');
-  c.setTransform(canvas.width/400,0,0,canvas.height/400,0,0);
-  illustration(c,art);
+  c.drawImage(artwork(patterns.indexOf(art),0,216),0,0,canvas.width,canvas.height);
 }
 
-const gems=new Map();
-function gem(c,key,variant,x,y,size){
-  const id=key+variant;
-  if(!gems.has(id)){
-    const image=document.createElement('canvas');
-    image.width=image.height=140;
-    const g=image.getContext('2d');
-    g.translate(70,70);
-    const outer=path('M-26-58H26L58-26V26L26 58H-26L-58 26V-26Z');
-    g.lineJoin='round';
-    g.lineWidth=9;
-    g.strokeStyle=ink;
-    g.stroke(outer);
-    g.fillStyle=pigment(key,variant);
-    g.fill(outer);
-    for(const shade of ['#ffffff96','#ffffff45','#27123420','#27123455','#27123450','#2712342b','#ffffff55','#ffffffbf']){
-      g.fillStyle=shade;
-      g.fill(path('M-25-58H25L16-38H-16Z'));
-      g.rotate(Math.PI/4);
-    }
-    sparkle(g,-34,-35,12,'#fff');
-    gems.set(id,image);
-  }
-  c.drawImage(gems.get(id),x-size/2,y-size/2,size,size);
+export function trayFrame(c,{x,y,w,h},active){
+  const a=x-w/2,b=y-h/2;
+  box(c,a,b+4,w,h,16,active ? '#8052ab' : '#b19bc4');
+  box(c,a,b,w,h,16,active ? '#ffeb91' : '#fff6e9',active ? '#7a448a' : '#d6bfd3');
+  box(c,a+5,b+5,w-10,h-10,12,active ? '#fff8c3' : '#fff');
 }
 
-function digit(c,x,y,n,r,priority){
-  circle(c,x,y+1,r+1,'#252445');
-  circle(c,x,y,r,priority ? '#292844' : '#76758c');
-  circle(c,x,y,r-2,'#fff');
-  c.textBaseline='middle';
-  c.textAlign='center';
-  c.fillStyle=priority ? ink : '#585875';
-  c.font='800 '+Math.round(r*1.32)+'px system-ui';
-  c.fillText(n,x,y-r*.05);
-}
-
-export function labels(c,s,board,clip,empty,active){
-  const r=Math.min(20,Math.max(10,board.w*.046));
-  const layers=patterns[s.pattern].layers;
-  for(const i of empty){
-    const {x,y}=position(board,layers[i]);
-    if(x+r<0 || x-r>clip.w || y+r<clip.y || y-r>clip.y+clip.h) continue;
-    const key=colorOf(s,i);
-    const focus=active===key;
-    if(focus) circle(c,x,y,r+4,'#ffe351');
-    digit(c,x,y,s.colors.indexOf(key)+1,focus ? r : r*.85,focus);
-  }
-}
-
-export function palette(c,s,{rack,swatches},active){
-  const {x,y,w,h}=rack;
-  box(c,x-w/2,y-h/2+3,w,h,25,'#d3c4e9');
-  box(c,x-w/2,y-h/2,w,h,25,'#fff','#e4dbef',1.5);
-  swatches.forEach(({x,y,w,color},i)=>{
-    const on=color===active,done=!left(s,color).length;
-    const size=w*(on ? .91 : .78);
-    if(on) box(c,x-w*.5,y-w*.5,w,w,w*.29,'#fff3b5','#edac29',2.5);
-    gem(c,color,s.variant,x,y,size);
-    if(done){
-      circle(c,x,y,w*.21,ink);
-      c.save();
-      c.translate(x,y);
-      c.scale(w/62,w/62);
-      c.strokeStyle='#fff';
-      c.lineCap='round';
-      c.lineWidth=3.3;
-      c.stroke(path('M-6 0L-1 5L7-5'));
-      c.restore();
-    }else digit(c,x,y,i+1,size*.218,true);
-  });
-}
-
-// Printed glove next to a target, drawn last so the finger never hides its number.
-export function hand(c,x,y,size,direction){
+// A small glove points at the edge of the recommended group.
+export function hand(c,x,y,size,direction,vertical){
   c.save();
   c.translate(x,y);
-  c.scale(direction*size/52,size/52);
+  c.scale(direction*size/52,vertical*size/52);
   c.rotate(-.33);
   const glove=path('M0 28V5C0-3 11-3 11 5V17C12 12 21 12 22 19C24 15 31 16 32 21C36 19 42 20 42 27V36Q42 45 35 53H9L-10 34C-15 28-9 22-4 26L0 30Z');
   c.fillStyle='#fff';

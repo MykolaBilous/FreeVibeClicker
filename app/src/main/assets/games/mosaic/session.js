@@ -12,25 +12,29 @@ const eye=menuIcon('M2 12Q12-3 22 12Q12 27 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 
 const preview=label('Зразок','Preview');
 const undo=label('Скасувати хід','Undo move');
 const zoom=menuIcon('M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM16 16l6 6M6 10h8m-4-4v8');
+const tray=menuIcon('M3 6h18v13H3zM7 10h2m6 0h2M7 15h2m6 0h2');
 const diagram=guideDiagram(`
-  <path d="M32 62C-26 21 21 5 32 23C43 5 90 21 32 62Z" fill="#ffe4e6" stroke="#272441" stroke-width="3"/>
-  <circle cx="32" cy="35" r="13" fill="#fff" stroke="#302354" stroke-width="2"/>
-  <path d="M28 32l5-5v16M68 37h24m-9-9 9 9-9 9" fill="none" stroke="#302354" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M128 62C70 21 117 5 128 23C139 5 186 21 128 62Z" fill="#ff405d" stroke="#272441" stroke-width="3"/>
-  <path d="M109 30Q111 24 118 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`);
+  <rect x="101" y="10" width="57" height="55" rx="10" fill="#fff9ee" stroke="#ad90b7" stroke-width="3"/>
+  ${[0,25].map(x=>[0,25].map(y=>`<g transform="translate(${x} ${y})">
+    <rect x="107" y="16" width="20" height="19" rx="6" fill="#dfd2e7" stroke="#aa94bf" stroke-width="1.5"/>
+    <path d="M13 14h11l6 6v10l-6 6H13l-6-6V20Z" fill="#ff2343" stroke="#751241" stroke-width="2"/>
+    <path d="M10 22l5-6h7l-6 6Z" fill="#ffafaf"/>
+    <path d="M15 33h8l5-5v-5Z" fill="#b00038"/>
+  </g>`).join('')).join('')}
+  <path d="M65 38h26m-10-10 10 10-10 10" fill="none" stroke="#462764" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`);
 
 const controls=[
-  {label:label('Малювання','Coloring'),example:[diagram,label('Торкнися цифри на малюнку. Колір з’явиться сам.',
-    'Tap a number in the picture. The color fills in automatically.')],rows:[
-    [actionIcons.tap,label('Один дотик','One tap'),
-      label('Торкайся ділянок із цифрами в будь-якому порядку. Коли всі цифри зникнуть, малюнок готовий.',
-        'Tap numbered areas in any order. Finish the picture by clearing all the numbers.')],
-    [menuIcon(gem),label('Палітра','Palette'),
-      label('Торкнися самоцвіта, щоб підсвітити його цифри. Галочка означає, що цей колір готовий.',
-        'Tap a gem to highlight its numbers. A check mark means the color is complete.')],
-    [actionIcons.notes,label('Одним рухом','One stroke'),
-      label('Проведи пальцем від однієї цифри до такої самої. Ділянки з іншими цифрами не зафарбуються.',
-        'Swipe from one number to another of the same kind. Other numbers stay untouched.')]
+  {label:label('Ходи','Moves'),example:[diagram,label('Торкнися групи з білим краєм, потім вільного місця в лотку.',
+    'Tap a white-rimmed group, then an empty tray slot.')],rows:[
+    [actionIcons.tap,label('Вибери камінці','Pick up gems'),
+      label('Сусідні камінці одного кольору піднімуться разом. Торкнися їх ще раз, щоб зняти вибір.',
+        'Touch one gem to lift its neighbors of the same color. Tap again to cancel.')],
+    [tray,label('Звільни гнізда','Uncover sockets'),
+      label('Відклади групу в лоток. На її місці побачиш, який колір тут потрібен.',
+        'Park a group in the tray. The exposed sockets show which color belongs there.')],
+    [menuIcon(gem),label('Поверни колір','Match the color'),
+      label('Візьми потрібні камінці з поля чи лотка й торкнися підсвіченого місця. Можна також перетягнути групу.',
+        'Pick matching gems from the picture or tray, then tap the highlighted sockets. You can also drag a group there.')]
   ]},
   {label:label('Огляд','View'),rows:[
     [eye,preview,label('Око показує готовий малюнок. Торкнися його, щоб повернутися до гри.',
@@ -41,12 +45,12 @@ const controls=[
       'Tap the frame to see the entire picture again.')]
   ]},
   {label:'Поради',rows:[
-    [actionIcons.stars,'Три зірки',label('Зафарбуй усі однакові цифри поспіль. Якщо повернешся до пропущеної цифри пізніше, втратиш зірку.',
-      'Finish one number before starting another. Coming back to an unfinished number costs a star.')],
-    [actionIcons.hint,'Підказка',label('Лампочка покаже наступну цифру. Це не впливає на зірки.',
-      'The bulb points to the next number without costing a star.')],
-    [actionIcons.undo,undo,label('Скасуй останній дотик, щоб виправити помилку й повернути зірку.',
-      'Undo the last stroke to correct a mistake and recover a star.')]
+    [actionIcons.stars,'Три зірки',label('Вкладися в кількість ходів біля зірки. Перенесення групи займає один хід.',
+      'Stay within the move count by the star. Moving a group takes one move.')],
+    [actionIcons.hint,'Підказка',label('Лампочка вибирає групу й показує, куди її перенести. Підказки безкоштовні.',
+      'The bulb picks a group and points to its destination. Hints are free.')],
+    [actionIcons.undo,undo,label('Поверни камінці на попереднє місце. Можеш скасувати кілька ходів поспіль.',
+      'Return the last group to its previous spot. You can undo multiple moves.')]
   ]}
 ];
 
@@ -65,12 +69,13 @@ export function createSession(context){
     actions:`<button id="mosaic-zoom" type="button" aria-label="${label('Збільшити','Zoom in')}">${zoom}</button>
       <button id="mosaic-fit" hidden type="button" aria-label="Відцентрувати">${actionIcons.recenter}</button>
       <button id="mosaic-preview" type="button" aria-pressed="false" aria-label="${preview}">${eye}</button>
-      <button id="mosaic-undo" type="button" aria-label="${undo}">${actionIcons.undo}</button>`,
+      <button id="mosaic-undo" type="button" aria-label="${undo}">${actionIcons.undo}</button>
+      <button id="mosaic-finish" hidden type="button">${label('Далі','Continue')}</button>`,
     sizeLabel:label('Складність','Difficulty'), freeFields:picker,
     readFreeOptions:()=>({pattern:Number(context.root.querySelector('[name=picture]:checked').value)}),
-    goal:label('Зафарбовано','Colored'),icon:gem,
-    rating:label('Зірки','Stars'),
-    win:label('Малюнок готовий!','Picture complete!')
+    goal:label('На місці','Placed'),icon:gem,
+    rating:label('Ходи','Moves'),
+    win:label('Мозаїку зібрано!','Mosaic complete!')
   });
   context.root.querySelectorAll('#mosaic-picker canvas').forEach((canvas,i)=>thumbnail(canvas,patterns[i]));
   return session;

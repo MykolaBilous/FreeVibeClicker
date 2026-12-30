@@ -3,42 +3,70 @@ import {bindGestures} from '../../shared/gestures.js';
 import {language,translator} from '../../shared/locale.js';
 import {label,resources} from './catalog.js';
 import {patterns} from './patterns.js';
-import {current,colorOf,left,paint,undo} from './model.js';
-import {box,hand,labels,layout,palette,path,picture,position,sparkle} from './art.js';
+import {destinations,group,hint,play,undo} from './model.js';
+import {artwork,box,circle,hand,layout,pigment,sparkle,stamp,trayFrame} from './art.js';
 
-const heart=label('Торкнися «1» на серці','Tap 1 on the heart');
-const ears=label('Торкнися «2» на вушках','Tap 2 on the ears');
-const paws=label('Торкнися «3» на лапках','Tap 3 on the paws');
-const tap=label('Торкнися «{n}» на малюнку','Tap {n} in the picture');
-const again=label('Знайди ще «{n}»','Find another {n}');
-const previewText=label('Зразок · {name}','Preview · {name}');
-const close=label('Торкнися, щоб повернутися','Tap to return');
-const goal=label('Розфарбуй усі цифри','Color all the numbers');
-const bonus=label('Фарбуй однакові цифри поспіль','Color matching numbers in a row');
-const ready=label('Малюнок готовий!','Picture complete!');
-const next=label('Далі','Continue');
+const pick=label('Вибери групу камінців','Pick a group of gems');
+const red=label('Торкнися червоної групи','Tap the red group');
+const orange=label('Візьми помаранчеві камінці','Pick up the orange gems');
+const take=label('Візьми камінці з лотка','Pick up gems from the tray');
+const park=label('Торкнися лотка','Tap the tray');
+const open=label('Перенеси групу в лоток.','Move the group to the tray.');
+const uncover=label('Так відкриються кольорові гнізда.','This uncovers colored sockets.');
+const find=label('Знайди камінці такого ж кольору','Find gems of the same color');
+const pair=label('Постав їх у гнізда того ж кольору.','Fill the matching sockets.');
+const fill=label('Торкнися підсвічених гнізд','Tap the highlighted sockets');
+const place=label('Група переміститься разом.','The group will move together.');
+const noRoom=label('Лоток повний. Заповни гнізда.','Tray full. Fill a socket first.');
+const noMatch=label('Спочатку відкрий гнізда цього кольору.','Uncover matching sockets first.');
+const wrong=label('Потрібні гнізда того ж кольору.','Choose sockets of the same color.');
+const fixed=label('Ці камінці вже на місці.','These gems are already in place.');
+const loose=label('Вибери групу з білим краєм.','Choose a group with a white rim.');
+const offscreen=label('Посунь малюнок або зменш масштаб.','Pan the picture or zoom out.');
+const sample=label('Зразок · {name}','Preview · {name}');
+const close=label('Торкнися поля, щоб повернутися.','Tap the picture to return.');
+const done=label('Усі самоцвіти на місці!','All jewels in place!');
 const t=translator(resources);
-const clamp=(v,a,b)=>Math.min(b,Math.max(v,a));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const mix=(x,y,k)=>x+(y-x)*k;
 
 export function view({canvas,get,change,canInteract,canReview,finishReview,sound}){
-  const undoButton=get('mosaic-undo'),eye=get('mosaic-preview'),reset=get('mosaic-fit'),zoomIn=get('mosaic-zoom');
+  const back=get('mosaic-undo'),eye=get('mosaic-preview'),reset=get('mosaic-fit'),zoomIn=get('mosaic-zoom');
+  const finish=get('mosaic-finish');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const still=document.createElement('canvas'),layer=still.getContext('2d');
-  let s,art,width,height,screen,rect,map,board,empty,active,guide,preview;
-  let zoom=1,dx=0,dy=0,press,brush,burst,frame;
+  let s,screen,width,height,map,rect,slots,art;
+  let zoom=1,dx=0,dy=0,preview=false,from,target,note,dragging,pressed,flight,frame;
+  let selected=new Set(),options=new Set();
+  let plan,finger;
 
-  function caption(){
-    const name=art[language];
-    if(preview) return [t(previewText,{name}),t(close)];
-    if(!active) return [t(ready),name];
-    const n=s.colors.indexOf(active)+1;
-    const action=s.level===1 ? [heart,ears,paws][n-1] :
-      s.history.some(i=>colorOf(s,i)===active) ? again : tap;
-    return [t(action,{n}),t(s.level===1 ? goal : bonus)];
+  function prompt(){
+    const name=patterns[s.pattern][language];
+    if(preview) return {title:t(sample,{name}),detail:t(close)};
+    if(!plan) return {title:t(done),detail:name};
+    const tutorial=s.level===1,choosing=from==null;
+    const source=from ?? plan[0];
+    const color=s.cells[source];
+    const destination=choosing || selected.has(plan[0]) ? plan[1] : options.values().next().value;
+    const parking=destination>=s.target.length;
+    const guide=target ?? (tutorial ? (choosing ? source : destination) : null);
+    let title=parking ? park : fill;
+    let detail=parking ? uncover : place;
+    if(choosing){
+      title=parking ? pick : find;
+      detail=parking ? open : pair;
+      if(source>=s.target.length) title=take;
+      else if(tutorial) title=color==='R' ? red : orange;
+    }
+    if(note) detail=note;
+    if(zoom>1 && ((guide!=null && !visible(guide)) ||
+        (!choosing && !parking && ![...options].some(i=>i<s.target.length && visible(i))))) detail=offscreen;
+    return {title:t(title),detail:t(detail),guide,color,parking};
   }
 
   function status(){
-    return caption().join(' · ');
+    const {title,detail}=prompt();
+    return title+' · '+detail;
   }
 
   function home(){
@@ -46,45 +74,41 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     dx=dy=0;
   }
 
+  // Cache screen positions after camera changes. Tray slots never zoom or pan.
   function camera(){
-    const {board:base,clip}=map;
-    const w=base.w*zoom;
-    const maxX=Math.max(0,(w-clip.w)/2+12),maxY=Math.max(0,(w-clip.h)/2+12);
-    dx=clamp(dx,-maxX,maxX);
-    dy=clamp(dy,-maxY,maxY);
-    board={x:base.x+dx,y:base.y+dy,w};
+    const {board,clip}=map;
+    const limitX=Math.max(0,(board.w*zoom-clip.w)/2+14);
+    const limitY=Math.max(0,(board.h*zoom-clip.h)/2+14);
+    dx=clamp(dx,-limitX,limitX);
+    dy=clamp(dy,-limitY,limitY);
+    slots=map.slots.map((p,i)=>i>=s.target.length ? p : {
+      x:board.x+dx+(p.x-board.x)*zoom,y:board.y+dy+(p.y-board.y)*zoom,w:p.w*zoom
+    });
     reset.hidden=zoom===1;
-    zoomIn.hidden=zoom!==1;
+    zoomIn.hidden=!reset.hidden;
   }
 
-  function centerOn(i){
-    if(i==null || zoom===1) return;
-    const p=position(map.board,art.layers[i]);
-    dx=(map.board.x-p.x)*zoom;
-    dy=(map.board.y-p.y)*zoom;
-    camera();
-  }
-
-  function pan(x,y){
+  function pan(mx,my){
     if(zoom===1) return;
-    dx+=x;
-    dy+=y;
+    dx+=mx;
+    dy+=my;
     camera();
-    render();
+    paint();
   }
 
   function magnify(factor,x,y){
-    const base=map.board,next=clamp(zoom*factor,1,3.5);
-    dx+=(x-rect.left-base.x-dx)*(1-next/zoom);
-    dy+=(y-rect.top-base.y-dy)*(1-next/zoom);
+    const {board}=map;
+    const next=clamp(zoom*factor,1,3.5);
+    dx+=(x-rect.left-board.x-dx)*(1-next/zoom);
+    dy+=(y-rect.top-board.y-dy)*(1-next/zoom);
     zoom=next;
     if(zoom===1) home();
     camera();
-    render();
+    paint();
   }
 
   function resize(){
-    gestures.clear();
+    controls.clear();
     width=canvas.clientWidth;
     height=canvas.clientHeight;
     if(!width || !height) return;
@@ -94,241 +118,335 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
     still.height=canvas.height;
     layer.setTransform(screen.ctx.getTransform());
     map=layout(width,height,s);
+    // Build one high-resolution picture for the current puzzle and reuse it during pan.
+    const size=Math.min(1800,Math.ceil(map.board.w*screen.ctx.getTransform().a*2));
+    if(!art || art.width<size) art=artwork(s.pattern,s.variant,size);
     home();
     camera();
-    render();
+    paint();
   }
 
-  function header(){
-    const [title,detail]=caption();
-    const {clip,header:h}=map;
-    const x=clip.w/2,w=Math.min(clip.w-14,370);
+  function visible(i){
+    if(i>=s.target.length) return true;
+    const {clip}=map, {x,y,w}=slots[i];
+    return x+w/2>clip.x && x-w/2<clip.x+clip.w && y+w/2>clip.y && y-w/2<clip.y+clip.h;
+  }
+
+  function caption({title,detail,color}){
+    const y=map.caption,small=map.banner<50,w=Math.min(430,width-16);
+    const x=(width-w)/2;
+    const offset=color ? 53 : 0;
+    const center=width/2+offset/2;
+    const h=map.banner-4;
+    box(layer,x,y-h/2,w,h,17,'#fffcff','#d5c6ec',1.5);
+    if(color) stamp(layer,color,'free',x+29,y,h*.83,s.variant);
     layer.textAlign='center';
     layer.textBaseline='middle';
+    layer.font='800 '+(small ? 15 : 17)+'px system-ui';
     layer.fillStyle='#30214f';
-    layer.font='800 '+(w<300 ? 17 : 20)+'px system-ui';
-    layer.fillText(title,x,h*.32,w-6);
-    layer.font='600 '+(h<50 ? 12 : 13)+'px system-ui';
-    layer.fillStyle='#66547e';
-    layer.fillText(detail,x,h*.78,w-6);
+    layer.fillText(title,center,y-8,w-offset-16);
+    layer.font='600 '+(small ? 11 : 12)+'px system-ui';
+    layer.fillStyle=note ? '#a03930' : '#66547e';
+    layer.fillText(detail,center,y+10,w-offset-16);
   }
 
-  function render(){
+  // Draw a common contour around a patch instead of a label on every chip.
+  function outline(i,group,color,thickness){
+    const {x,y,w}=slots[i],r=w/2;
+    layer.beginPath();
+    for(const [a,b,dx,dy,j] of [[-1,-1,2,0,i-s.cols],[1,1,-2,0,i+s.cols],[-1,1,0,-2,i-1],[1,-1,0,2,i+1]]){
+      if(group.has(j) && (dy===0 || Math.floor(i/s.cols)===Math.floor(j/s.cols))) continue;
+      layer.moveTo(x+a*r,y+b*r);
+      layer.lineTo(x+(a+dx)*r,y+(b+dy)*r);
+    }
+    layer.lineCap='round';
+    layer.lineWidth=thickness+1.7;
+    layer.strokeStyle='#38274e';
+    layer.stroke();
+    layer.lineWidth=thickness;
+    layer.strokeStyle=color;
+    layer.stroke();
+  }
+
+  function cell(i,focus){
+    const {x,y,w}=slots[i];
+    const tint=s.target[i];
+    const gem=flight?.landing.has(i) ? null : s.cells[i];
+    const picked=selected.has(i);
+    if(!gem){
+      layer.fillStyle=pigment(tint,s.variant);
+      layer.fillRect(x-w/2,y-w/2,w+.5,w+.5);
+      stamp(layer,tint,'hole',x,y,w,s.variant);
+      if(focus) circle(layer,x,y,w*.18,'#fff9df');
+    }else{
+      layer.fillStyle=picked ? '#ffe365' : '#322548';
+      layer.fillRect(x-w/2,y-w/2,w+.5,w+.5);
+      stamp(layer,gem,picked ? 'picked' : 'free',x,y-(picked ? w*.18 : 0),w*(picked ? 1.08 : .97),s.variant);
+    }
+  }
+
+  function paint(){
     if(!screen) return;
-    const {clip}=map;
+    const {clip,tray,board}=map,n=s.target.length,cue=prompt();
+    const parking=from!=null && cue.parking;
     layer.clearRect(0,0,width,height);
-    header();
     layer.save();
     layer.beginPath();
     layer.rect(clip.x,clip.y,clip.w,clip.h);
     layer.clip();
+    const side=board.w*zoom;
     if(zoom===1){
-      for(const [x,y,r,tint] of [[.12,.15,11,'#ffbf32'],[.84,.08,8,'#b394ff'],[.86,.83,12,'#ffbe38'],[.10,.74,8,'#f694bc'],[.92,.34,6,'#a599ee']]){
-        sparkle(layer,clip.w*x,clip.y+clip.h*y,r,tint);
+      for(const [a,b,r,color] of [[.07,.12,9,'#ffbe37'],[.94,.9,9,'#ec91ba'],[.89,.07,6,'#9974dc'],[.12,.84,6,'#a594ff']]){
+        sparkle(layer,clip.w*a,clip.y+clip.h*b,r,color);
       }
     }
-    picture(layer,board,art,s.variant,preview ? new Set() : empty,active);
+    if(from!=null) layer.globalAlpha=.48;
+    layer.drawImage(art,board.x+dx-side/2,board.y+dy-side/2,side,side);
     if(!preview){
-      labels(layer,s,board,clip,empty,active);
-      if(guide!=null){
-        const {x,y}=position(board,art.layers[guide]);
-        const r=Math.min(20,Math.max(10,board.w*.046));
-        const sign=x>clip.w*.70 ? -1 : 1;
-        const size=Math.min(49,clip.h*.135);
-        hand(layer,x+sign*r*.62,y+r*.57,size,sign);
+      const looseGems=new Set();
+      for(let i=0;i<n;i++){
+        if(s.cells[i]===s.target[i] && !flight?.landing.has(i)) continue;
+        if(!visible(i)) continue;
+        if(s.cells[i] && s.cells[i]!==s.target[i]) looseGems.add(i);
+        if(!selected.has(i) && !options.has(i)) cell(i,false);
+      }
+      if(from!=null){
+        layer.globalAlpha=1;
+        for(const i of options) if(i<n && visible(i)) cell(i,true);
+        for(const i of selected) if(i<n && visible(i)) cell(i,true);
+        for(const i of selected) if(i<n && visible(i)) outline(i,selected,'#ffeb77',2);
+        for(const i of options) if(i<n && visible(i)) outline(i,options,'#ffeb55',3);
+      }else{
+        for(const i of looseGems) outline(i,looseGems,'#fff',1.6);
       }
     }
     layer.restore();
-    if(preview || !active){
-      const {rack}=map;
-      const w=map.wide ? rack.w-6 : Math.min(width-32,220);
-      box(layer,rack.x-w/2,rack.y-21,w,48,21,preview ? '#dcd0f2' : '#472986');
-      box(layer,rack.x-w/2,rack.y-25,w,48,21,preview ? '#fff' : '#7041cb',preview ? '#dcd0f2' : '#5527a0');
-      layer.fillStyle=preview ? '#463365' : '#fff';
-      layer.font='750 17px system-ui';
-      const text=preview ? (map.wide ? '↩' : t(close)) : t(next)+(map.wide ? '' : '  →');
-      layer.fillText(text,rack.x,rack.y-2,w-10);
-    }else palette(layer,s,map,active);
+    if(plan && !preview){
+      trayFrame(layer,tray,parking);
+      for(let i=n;i<slots.length;i++){
+        const {x,y,w}=slots[i];
+        const color=flight?.landing.has(i) ? null : s.cells[i];
+        stamp(layer,'','tray',x,y,w*.92);
+        if(color){
+          const picked=selected.has(i);
+          stamp(layer,color,picked ? 'picked' : 'free',x,y-(picked ? w*.14 : 0),w*(picked ? 1 : .87),s.variant);
+        }else if(parking){
+          box(layer,x-w*.34,y-w*.34,w*.68,w*.68,w*.2,'#fff9c8','#efa833',1.2);
+        }
+      }
+    }
+    caption(cue);
+    finger=null;
+    if(cue.guide!=null && visible(cue.guide)){
+      const {x,y,w}=slots[cue.guide];
+      const d=x>width*.67 ? -1 : 1;
+      const size=clamp(board.w*.125,30,48);
+      const vertical=cue.guide<n && y<board.y && y>clip.y+size*1.3 ? -1 : 1;
+      const tipX=x+d*w*.24,tipY=y+vertical*w*.14;
+      circle(layer,x,y,Math.min(w*.77,14),'#ffdc4a50');
+      layer.strokeStyle='#ffec68';
+      layer.lineWidth=2.3;
+      layer.stroke();
+      hand(layer,tipX,tipY,size,d,vertical);
+      finger={index:cue.guide,x:tipX+d*size*.42,y:tipY+vertical*size*.5,r:size*.46};
+    }
     draw();
   }
 
-  function draw(k=0){
+  function draw(){
     const {ctx}=screen;
     ctx.clearRect(0,0,width,height);
     ctx.drawImage(still,0,0,width,height);
-    if(!burst || k>=1) return;
-    const {x,y}=position(board,art.layers[burst.i]);
-    ctx.save();
-    ctx.globalAlpha=1-k;
-    const {clip}=map;
-    ctx.beginPath();
-    ctx.rect(clip.x,clip.y,clip.w,clip.h);
-    ctx.clip();
-    for(let i=0;i<9;i++){
-      const angle=i*2*Math.PI/9,d=(i%2 ? 55 : 41)*(1-(1-k)**3);
-      sparkle(ctx,x+Math.cos(angle)*d,y+Math.sin(angle)*d-15*k,7-k*4,i%3===0 ? '#fff' : '#ffcb32');
+    if(dragging){
+      const [x,y]=dragging;
+      stamp(ctx,s.cells[from],'picked',x,y-23,38,s.variant);
     }
-    ctx.restore();
+    if(!flight) return;
+    const {color,elapsed,delay}=flight;
+    for(const [j,i] of flight.to.entries()){
+      const a=slots[flight.from[j]],b=slots[i];
+      const k=clamp((elapsed-delay*j)/275,0,1),p=k*k*(3-2*k);
+      const arc=Math.sin(k*Math.PI);
+      const x=mix(a.x,b.x,p),y=mix(a.y,b.y,p)-arc*Math.min(42,a.w*1.6);
+      const w=mix(a.w,b.w,p);
+      if(x+w<0 || y+w<0 || x-w>width || y-w>height) continue;
+      const landed=k===1 && i<s.target.length;
+      stamp(ctx,color,'free',x,y,w*(1+arc*.52),s.variant);
+      if(landed) sparkle(ctx,x-w*.2,y-w*.24,w*.46,'#fff');
+    }
+  }
+
+  function advance(ms){
+    flight.elapsed=ms;
+    if(ms<flight.duration) return draw();
+    flight=null;
+    paint();
   }
 
   function animate(now){
-    const k=clamp((now-burst.start)/440,0,1);
-    draw(k);
-    if(k<1) frame=requestAnimationFrame(animate);
-    else burst=null;
+    const dt=Math.max(0,now-flight.last);
+    flight.last=now;
+    advance(flight.elapsed+dt);
+    if(flight) frame=requestAnimationFrame(animate);
+  }
+
+  function clear(){
+    cancelAnimationFrame(frame);
+    note=from=target=flight=dragging=null;
+    selected.clear();
+    options.clear();
+    preview=false;
   }
 
   function sync(){
     cancelAnimationFrame(frame);
-    const enabled=canInteract() || canReview();
-    if(!enabled) gestures.clear();
-    undoButton.disabled=!canInteract() || !s.moves;
-    eye.disabled=!canInteract();
-    zoomIn.disabled=reset.disabled=!enabled;
+    const active=canInteract() || canReview();
+    finish.hidden=!canReview();
+    eye.hidden=back.hidden=canReview();
+    if(!canInteract()) controls.clear();
+    back.disabled=!active || !s.moves;
+    eye.disabled=reset.disabled=zoomIn.disabled=!active;
+    const {guide}=prompt();
+    if(guide==null) delete canvas.dataset.guideIndex;
+    else canvas.dataset.guideIndex=guide;
     eye.setAttribute('aria-pressed',String(preview));
-    if(guide!=null && !preview) canvas.dataset.target=guide;
+    if(target!=null) canvas.dataset.target=target;
     else delete canvas.dataset.target;
     get('game-announcement').textContent=status();
-    render();
-    if(enabled && burst) frame=requestAnimationFrame(animate);
-  }
-
-  function select(color,show=false){
-    active=color;
-    guide=active && (show || s.level===1) ? left(s,color)[0] : null;
-    if(!color) home();
-    camera();
-    if(zoom>1 && color){
-      const next=left(s,color);
-      const visible=next.some(i=>{
-        const p=position(board,art.layers[i]);
-        return inside(p.x,p.y,12);
-      });
-      if(!visible || show) centerOn(next[0]);
+    if(flight && active){
+      flight.last=performance.now();
+      frame=requestAnimationFrame(animate);
     }
+    paint();
   }
 
-  function fill(i){
-    if(!paint(s,i)) return;
-    empty.delete(i);
-    burst=reduced.matches ? null : {i,start:performance.now()};
-    select(current(s));
-    change('match');
+  function choose(i){
+    clear();
+    selected=new Set(group(s,i));
+    if(!selected.size){
+      if(s.cells[i] && s.cells[i]!=='.') note=fixed;
+      return;
+    }
+    options=new Set(destinations(s,i));
+    if(!options.size){
+      selected.clear();
+      note=i>=s.target.length ? noMatch : noRoom;
+      return;
+    }
+    from=i;
   }
 
-  function inside(x,y,margin=0){
-    const {clip}=map;
-    return x>=margin && x<=clip.w-margin && y>=clip.y+margin && y<=clip.y+clip.h-margin;
+  function transfer(i){
+    const move=play(s,from,i);
+    if(!move) return;
+    clear();
+    plan=hint(s);
+    if(!plan){
+      home();
+      camera();
+    }
+    if(!reduced.matches){
+      const delay=Math.min(37,265/move.from.length);
+      flight={...move,landing:new Set(move.to),delay,elapsed:0,duration:375+delay*(move.from.length-1)};
+    }
+    change(i<s.target.length ? 'match' : 'place');
   }
 
   function hit(event){
-    const [x,y]=screen.point(event,rect);
-    if(!inside(x,y)){
-      const swatch=map.swatches.find(p=>Math.abs(x-p.x)<p.w/2 && Math.abs(y-p.y)<p.w/2);
-      return swatch ? {color:swatch.color} : {};
-    }
-    // Give the printed digits a generous tap area, including on a small phone.
-    const radius=Math.max(17,Math.min(24,board.w*.057));
-    let best=radius,index;
-    for(const i of empty){
-      const p=position(board,art.layers[i]);
-      if(!inside(p.x,p.y)) continue;
-      const d=Math.hypot(x-p.x,y-p.y);
-      if(d<best){index=i;best=d;}
-    }
-    if(index!=null) return {index};
-    const a=200+(x-board.x)*400/board.w,b=200+(y-board.y)*400/board.w;
-    if(a<0 || b<0 || a>400 || b>400) return {};
-    const {ctx}=screen;
-    ctx.save();
-    ctx.resetTransform();
-    for(let i=art.layers.length-1;i>=0;i--){
-      const [key,d]=art.layers[i];
-      if(key[0]==='!' || !ctx.isPointInPath(path(d),a,b)) continue;
-      if(empty.has(i)) index=i;
-      break;
-    }
-    ctx.restore();
-    if(index==null && guide!=null){
-      const p=position(board,art.layers[guide]);
-      if(Math.hypot(x-p.x,y-p.y)<52) index=guide;
-    }
-    return {index};
-  }
-
-  function guideNext(){
-    if(preview) preview=false;
-    burst=null;
-    select(active,true);
-    sync();
-  }
-
-  function choose(color){
-    if(!left(s,color).length) return guideNext();
-    burst=null;
-    select(color,true);
-    sound('shift');
-    sync();
-  }
-
-  function tapAt(event){
-    if(canReview()) return finishReview();
-    if(preview) return eye.onclick();
-    const {color,index}=hit(event);
-    if(color) choose(color);
-    else if(index!=null) fill(index);
-    else guideNext();
-  }
-
-  // A swipe colors matching numbers only. Crossing a different color
-  // never breaks the player's streak by accident.
-  function stroke(event){
-    const {index}=hit(event);
-    if(index!=null && colorOf(s,index)===brush) fill(index);
-  }
-
-  const gestures=bindGestures(canvas,{
-    canInteract:()=>screen && (canInteract() || canReview()),tap:tapAt,pan,magnify,
-    startDrag(event){
-      press=hit(event);
-      brush=null;
-    },
-    drag(dx,dy,event){
-      if(canReview() || preview || (!press.color && press.index==null)) return pan(dx,dy);
-      if(!brush){
-        brush=press.color ?? colorOf(s,press.index);
-        if(press.color) choose(press.color);
-        else fill(press.index);
+    const [x,y]=screen.point(event,rect),{clip,tray}=map;
+    const overPicture=x>=clip.x && x<=clip.x+clip.w && y>=clip.y && y<=clip.y+clip.h;
+    let best=-1,distance=Infinity;
+    for(let i=0;i<slots.length;i++){
+      if((i<s.target.length)!==overPicture || s.cells[i]==='.' || !visible(i)) continue;
+      const p=slots[i],d=Math.max(Math.abs(x-p.x),Math.abs(y-p.y));
+      // Give small legal targets some tolerance without stealing a direct hit.
+      const actionable=options.has(i) || (s.cells[i] && s.cells[i]!==s.target[i]);
+      if(actionable && d<=p.w/2) return i;
+      if(!actionable && d<=p.w/2 && best===-1) best=i;
+      if(actionable && d<=Math.max(p.w*.53,12) && d<distance){
+        best=i;
+        distance=d;
       }
-      if(canInteract()) stroke(event);
+    }
+    if(finger && Math.hypot(x-finger.x,y-finger.y)<finger.r) return finger.index;
+    if(best<0 && from!=null && Math.abs(x-tray.x)<tray.w/2 && Math.abs(y-tray.y)<tray.h/2) return [...options].find(i=>i>=s.target.length) ?? -1;
+    return best;
+  }
+
+  function tap(event){
+    if(canReview()) return;
+    const i=hit(event);
+    if(preview || selected.has(i) || i<0) clear();
+    else if(options.has(i)) return transfer(i);
+    else if(!s.cells[i] || s.cells[i]===s.target[i]){
+      note=s.cells[i] ? fixed : from==null ? loose : wrong;
+      sound('arrowBump');
+    }
+    else{
+      choose(i);
+      sound(from==null ? 'lockTick' : 'shift');
+    }
+    sync();
+  }
+
+  const controls=bindGestures(canvas,{
+    canInteract:()=>screen && (canInteract() || canReview()),
+    startDrag(e){pressed=hit(e);},
+    drag(mx,my,e){
+      if(!dragging){
+        if(preview || !group(s,pressed).length) return pan(mx,my);
+        choose(pressed);
+        sync();
+        if(from==null) return;
+      }
+      dragging=screen.point(e,rect);
+      draw();
     },
-    drop(event){if(brush) stroke(event);brush=null;},
-    cancel(){brush=null;}
+    drop(e){
+      if(!dragging) return;
+      dragging=null;
+      const i=hit(e);
+      if(options.has(i)) transfer(i);
+      else{
+        if(i>=0 && !selected.has(i)) note=wrong;
+        sync();
+      }
+    },
+    cancel(){
+      if(dragging){
+        dragging=null;
+        draw();
+      }
+    },
+    tap,pan,magnify
   });
 
-  undoButton.onclick=()=>{
+  finish.onclick=finishReview;
+  back.onclick=()=>{
     if(!canInteract() || !s.moves) return;
-    preview=false;
-    burst=null;
-    const i=undo(s);
-    empty.add(i);
-    select(colorOf(s,i),true);
-    change('undo');
+    clear();
+    const effect=undo(s);
+    plan=hint(s);
+    change(effect);
   };
   eye.onclick=()=>{
     if(!canInteract()) return;
-    preview=!preview;
-    burst=null;
+    const show=!preview;
+    clear();
+    preview=show;
     home();
     camera();
     sync();
   };
   zoomIn.onclick=()=>{
     if(!canInteract() && !canReview()) return;
-    zoom=1.95;
+    const guide=prompt().guide ?? options.values().next().value ?? from ?? plan?.[0];
+    const anchor=guide!=null && guide<s.target.length ? slots[guide] : map.board;
+    zoom=clamp(26/slots[0].w,2.1,3.5);
+    dx=(map.board.x-anchor.x)*zoom;
+    dy=(map.board.y-anchor.y)*zoom;
     camera();
-    if(!preview) centerOn(guide ?? left(s,active)[0]);
-    sync();
+    paint();
   };
   reset.onclick=()=>{
     home();
@@ -338,22 +456,30 @@ export function view({canvas,get,change,canInteract,canReview,finishReview,sound
 
   return {
     start(record){
-      gestures.clear();
+      controls.clear();
+      clear();
       s=record;
-      art=patterns[s.pattern];
-      empty=new Set(s.zones.filter(i=>!s.history.includes(i)));
-      preview=false;
-      burst=null;
-      active=current(s);
-      guide=s.level===1 ? left(s,active)[0] : null;
+      art=null;
+      plan=hint(s);
       resize();
     },
     resize,sync,status,
-    hint(){guideNext();return false;},
-    endFrame(k){draw(Math.min(1,k*2));},
+    hint(){
+      home();
+      camera();
+      if(target!=null){
+        paint();
+        return false;
+      }
+      const [a,b]=plan;
+      choose(a);
+      target=b;
+      sync();
+      return false;
+    },
     dispose(){
-      gestures.dispose();
-      cancelAnimationFrame(frame);
+      controls.dispose();
+      clear();
       screen=null;
     }
   };

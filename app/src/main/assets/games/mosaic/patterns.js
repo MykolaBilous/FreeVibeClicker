@@ -2,8 +2,8 @@ import {critters} from './critters.js';
 import {nature} from './nature.js';
 import {toys} from './toys.js';
 
-// Each layer is [fill, path, optional badge x, y]. Only layers with a badge
-// participate in play. A leading ! omits the ink outline on small details.
+// Each layer is [fill, path, optional interior x, y]. Playable cells are
+// sampled from the paths. A leading ! omits the ink on small details.
 function oval(x,y,rx,ry=rx){
   return 'M'+(x-rx)+' '+y+'a'+rx+' '+ry+' 0 1 0 '+2*rx+' 0a'+rx+' '+ry+' 0 1 0 '+(-2*rx)+' 0';
 }
@@ -41,7 +41,7 @@ const kitten={uk:'Кошеня',en:'Kitten',layers:[
   ['#f17286','M165 202L182 195L199 202Q198 222 182 222Q166 222 165 202Z'],
   ['!#242544','M179 183H185C184 204 206 203 211 193C212 210 191 212 182 200C173 212 152 210 153 193C158 203 180 204 179 183Z'],
   ['!#242544','M71 207L20 211Q12 215 21 216ZM79 219L35 237Q29 242 38 241ZM293 207L344 211Q352 215 343 216ZM285 219L329 237Q335 242 326 241Z'],
-  // The large central heart is always the first target.
+  // The central heart receives the last group in the tutorial.
   ['R','M182 254C151 215 99 236 106 284C111 316 149 345 182 366C215 345 253 316 258 284C265 236 213 215 182 254Z',182,296],
   ['!#ffffffaf','M121 265Q128 240 153 247Q133 250 127 268Q121 274 121 265Z'],
   ['!#901a5130','M132 322Q194 360 255 284Q245 319 182 362Z'],

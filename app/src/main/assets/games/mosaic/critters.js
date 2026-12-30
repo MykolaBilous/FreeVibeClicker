@@ -1,5 +1,4 @@
-// Each picture is a stack of closed paths. Only the numbered shapes carry
-// a badge position. The eyes, smiles and tiny glints stay visible throughout.
+// Closed paths with fixed eyes, smiles and tiny glints above the color fields.
 const ink='!#242544',shine='!#ffffff',light='!#ffffff66',shade='!#44236a29';
 const oval=(x,y,w,h=w)=>`M${x-w} ${y}a${w} ${h} 0 1 0 ${w*2} 0a${w} ${h} 0 1 0 ${-w*2} 0Z`;
 const star=(x,y,r)=>`M${x} ${y-r}q2 ${r-2} ${r} ${r}q${2-r} 2 ${-r} ${r}q-2 ${2-r} ${-r} ${-r}q${r-2} -2 ${r} ${-r}Z`;

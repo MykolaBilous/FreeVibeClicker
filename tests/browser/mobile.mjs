@@ -6430,9 +6430,9 @@ test('Jigsaw lets a phone zoom, pan and confirm reopening occupied areas of a 25
   assert.equal(await page.innerText('#goal-count'),'6 / 2500');
 });
 
-test('Mosaic colors the kitten with five direct taps and lets players inspect the completed picture',async t=>{
-  const {layout,position}=await import('../../app/src/main/assets/games/mosaic/art.js');
-  const {patterns}=await import('../../app/src/main/assets/games/mosaic/patterns.js');
+test('Mosaic guides red gems to the tray, orange gems to the head and red gems back to the heart',async t=>{
+  const {play,progress}=await import('../../app/src/main/assets/games/mosaic/model.js');
+  const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');
   const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
     isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   t.after(()=>page.close());
@@ -6441,89 +6441,128 @@ test('Mosaic colors the kitten with five direct taps and lets players inspect th
   await page.goto(origin+'/index.html');
   await page.tap('#play-mosaic');
   await page.tap('#start-mode');
-  const canvas=page.locator('#mosaic-board');
-  await page.waitForSelector('#mosaic-board[data-target]');
-  const s=(await read()).boards[1];
-  assert.equal(await page.innerText('#goal-count'),'0 / 5');
-  assert.match(await page.textContent('#game-announcement'),/1.+серці/);
-  const {x,y,width,height}=await canvas.boundingBox();
-  const {board,rack}=layout(width,height,s);
-  const layers=patterns[s.pattern].layers;
-  for(const [step,key] of [...'RPPWW'].entries()){
-    const i=Number.parseInt(await canvas.getAttribute('data-target'),10);
-    assert.equal(layers[i][0],key);
-    const p=position(board,layers[i]);
-    await page.touchscreen.tap(x+p.x,y+p.y);
-    assert.equal(await page.innerText('#goal-count'),(step+1)+' / 5');
-    if(step<4) assert.equal((await read()).boards[1].history.at(-1),i);
-  }
-  assert.equal((await read()).stars[1],3);
-  assert.equal((await read()).boards[1],undefined);
-  assert.match(await page.textContent('#game-announcement'),/Малюнок готовий/);
-  assert.equal(await page.isVisible('#victory-stars'),false);
+  const board=page.locator('#mosaic-board');
+  await page.waitForSelector('#mosaic-board[data-guide-index]');
+  const state=(await read()).boards[1];
+  const [,total]=progress(state);
+  assert.equal(await page.innerText('#goal-count'),'0 / '+total);
+  assert.match(await page.textContent('#game-announcement'),/[а-яіїєґ]/i);
   await page.tap('#mosaic-zoom');
   await page.tap('#mosaic-fit');
-  await page.touchscreen.tap(x+rack.x,y+rack.y);
+  await page.waitForSelector('#mosaic-fit',{state:'hidden'});
+
+  const {x,y,width,height}=await board.boundingBox();
+  const {slots}=layout(width,height,state);
+  const tray=state.target.length;
+  const touch=i=>page.touchscreen.tap(x+slots[i].x,y+slots[i].y);
+  async function follow(){
+    const i=Number.parseInt(await board.getAttribute('data-guide-index'),10);
+    assert.ok(slots[i] && slots[i].x>0 && slots[i].x<width && slots[i].y>0 && slots[i].y<height,
+      'The guide must point to a visible slot');
+    await touch(i);
+    return i;
+  }
+  // Choosing a different group and a different tray slot is always allowed.
+  const first=Number.parseInt(await board.getAttribute('data-guide-index'),10);
+  assert.equal(state.cells[first],'R');
+  assert.equal(state.target[first],'O');
+  const other=state.cells.findIndex((c,i)=>c && c!==state.target[i] && c!==state.cells[first]);
+  assert.ok(other>=0 && other<tray);
+  await touch(other);
+  await touch(tray+state.trayCols);
+  const parked=(await read()).boards[1];
+  assert.equal(parked.cells[tray+state.trayCols],state.cells[other]);
+  assert.equal(await page.innerText('#goal-count'),'0 / '+total);
+  await page.tap('#mosaic-undo');
+  assert.deepEqual((await read()).boards[1],state);
+  assert.equal(Number(await board.getAttribute('data-guide-index')),first);
+
+  const expected=structuredClone(state);
+  for(const [color,fromTray,toTray] of [['R',false,true],['O',false,false],['R',true,false]]){
+    const from=await follow();
+    assert.equal(from>=tray,fromTray);
+    assert.equal(expected.cells[from],color);
+    // Selecting a group alone must not paint the picture or spend a move.
+    assert.deepEqual((await read()).boards[1],expected);
+    const to=await follow();
+    assert.equal(to>=tray,toTray);
+    if(!toTray) assert.equal(expected.target[to],color);
+    const move=play(expected,from,to);
+    assert.ok(move.from.length>1,'Matching neighbors should move together');
+    const [placed]=progress(expected);
+    assert.equal(await page.innerText('#goal-count'),placed+' / '+total);
+    if(placed<total) assert.deepEqual((await read()).boards[1],expected);
+  }
+  assert.deepEqual(progress(expected),[total,total]);
+  const won=await read();
+  assert.equal(won.boards[1],undefined);
+  assert.equal(won.stars[1],3);
+  await page.waitForSelector('#mosaic-finish:visible');
+  assert.equal(await page.isVisible('#victory-stars'),false);
+  await page.tap('#mosaic-finish');
   await page.waitForSelector('#victory-stars:visible');
 });
 
-test('Mosaic supports free color choice, undo, resume, rotation, zoom and swipe coloring',async t=>{
-  const {current,left,paint}=await import('../../app/src/main/assets/games/mosaic/model.js');
-  const {layout,position}=await import('../../app/src/main/assets/games/mosaic/art.js');
-  const {patterns}=await import('../../app/src/main/assets/games/mosaic/patterns.js');
+test('Mosaic offers free hints, resumes after rotation and supports pinch and drag',async t=>{
+  const {hint,play}=await import('../../app/src/main/assets/games/mosaic/model.js');
+  const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');
   const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},
     isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(6000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const canvas=page.locator('#mosaic-board');
+  const board=page.locator('#mosaic-board');
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:mosaic:v1')));
   async function launch(){
     await page.tap('#play-mosaic');
     await page.tap('#start-mode');
-    await canvas.waitFor();
+    await board.waitFor();
     return (await read()).boards[1];
   }
   async function positions(s){
-    const {x,y,width,height}=await canvas.boundingBox();
-    const {board,swatches,rack}=layout(width,height,s);
-    const at=p=>({x:x+p.x,y:y+p.y});
-    return {zone:i=>at(position(board,patterns[s.pattern].layers[i])),swatch:i=>at(swatches[i]),rack:at(rack)};
+    const {x,y,width,height}=await board.boundingBox();
+    const {slots}=layout(width,height,s);
+    return i=>({x:x+slots[i].x,y:y+slots[i].y});
   }
-  const tap=({x,y})=>page.touchscreen.tap(x,y);
   await page.goto(origin+'/index.html');
-  const initial=await launch(),first=await positions(initial);
-  const [a,b]=left(initial,'P');
-  await tap(first.swatch(1));
-  assert.match(await page.textContent('#game-announcement'),/ears/);
-  assert.deepEqual((await read()).boards[1],initial);
-  await tap(first.zone(b));
-  await page.waitForSelector('#mosaic-undo:enabled');
+  const initial=await launch(),point=await positions(initial);
+  const [from,tray]=hint(initial);
+  assert.ok(from<initial.target.length && tray>=initial.target.length);
   const expected=structuredClone(initial);
-  paint(expected,b);
-  assert.deepEqual((await read()).boards[1],expected);
+  play(expected,from,tray);
+  assert.ok(expected.cells[tray]);
   await page.tap('#hint');
-  assert.equal(await canvas.getAttribute('data-target'),String(a));
+  await page.waitForSelector('#mosaic-board[data-target]');
+  assert.equal(await board.getAttribute('data-target'),String(tray));
+  assert.deepEqual((await read()).boards[1],initial);
+  const tap=({x,y})=>page.touchscreen.tap(x,y);
+  await tap(point(tray));
+  await page.waitForSelector('#mosaic-undo:enabled');
+  assert.deepEqual((await read()).boards[1],expected);
   await page.tap('#mosaic-undo');
   await page.waitForSelector('#mosaic-undo:disabled');
   assert.deepEqual((await read()).boards[1],initial);
-  // A different number from the highlighted one works without selecting a swatch.
-  await tap(first.zone(left(initial,'R')[0]));
+  await tap(point(from));
+  await tap(point(tray));
+  await page.waitForSelector('#mosaic-undo:enabled');
   const saved=(await read()).boards[1];
+  assert.deepEqual(saved,expected);
   assert.equal(saved.moves,1);
   await page.reload();
   let state=await launch();
   assert.deepEqual(state,saved);
   await page.setViewportSize({width:640,height:360});
-  await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await board.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const rotated=await positions(state);
-  for(let step=1;step<saved.zones.length;step++){
-    await tap(rotated.zone(left(state,current(state))[0]));
+  for(let step=1;step<saved.par;step++){
+    const [a,b]=hint(state);
+    await tap(rotated(a));
+    await tap(rotated(b));
     state=(await read()).boards[1];
-    if(step+1<saved.zones.length) assert.equal(state.moves,step+1);
+    if(step+1<saved.par) assert.equal(state.moves,step+1);
   }
-  await tap(rotated.rack);
+  await page.tap('#mosaic-finish');
   await page.waitForSelector('#victory-stars:visible');
   const won=await read();
   assert.equal(won.completed,1);
@@ -6539,7 +6578,7 @@ test('Mosaic supports free color choice, undo, resume, rotation, zoom and swipe 
   await page.locator('#mosaic-picker label').last().tap();
   await page.fill('#seed-input','61');
   await page.tap('#start-mode');
-  await canvas.waitFor();
+  await board.waitFor();
   const {free}=await read();
   assert.equal(free.pattern,24);
   assert.equal(free.seed,61);
@@ -6548,6 +6587,8 @@ test('Mosaic supports free color choice, undo, resume, rotation, zoom and swipe 
   assert.match(await page.textContent('#game-announcement'),/Macaw/);
   await page.touchscreen.tap(320,155);
   await page.waitForSelector('#mosaic-preview[aria-pressed=false]');
+  // Keep native gestures together. Chrome can consume the first tap
+  // immediately following a fast synthetic swipe to stop its momentum.
   const cdp=await page.context().newCDPSession(page);
   const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
   await touch('touchStart',{id:1,x:290,y:155},{id:2,x:350,y:155});
@@ -6557,13 +6598,13 @@ test('Mosaic supports free color choice, undo, resume, rotation, zoom and swipe 
   await page.waitForSelector('#mosaic-fit',{state:'hidden'});
   assert.deepEqual((await read()).free,free);
   const spot=await positions(free);
-  const firstColor=current(free),target=left(free,firstColor)[0];
-  await touch('touchStart',spot.swatch(0));
-  await touch('touchMove',spot.zone(target));
+  const [source,destination]=hint(free);
+  await touch('touchStart',spot(source));
+  await touch('touchMove',spot(destination));
   await touch('touchEnd');
   await cdp.detach();
   await page.waitForSelector('#mosaic-undo:enabled');
-  paint(free,target);
+  play(free,source,destination);
   assert.deepEqual((await read()).free,free);
   assert.deepEqual(errors,[]);
 });

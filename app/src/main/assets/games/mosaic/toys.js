@@ -1,4 +1,4 @@
-// Sticker artwork in a 400 by 400 view box. Only numbered areas have anchors.
+// Sticker artwork and optional color-field anchors use a 400 × 400 view box.
 const light='!#ffffffa8',shade='!#27224f29',ink='!#242544';
 const oval=(x,y,r,h=r)=>`M${x-r} ${y}A${r} ${h} 0 1 1 ${x+r} ${y}A${r} ${h} 0 1 1 ${x-r} ${y}Z`;
 function twinkle(x,y,r){

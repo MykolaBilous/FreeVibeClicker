@@ -40,6 +40,10 @@
   background:#ffdb70; color:#583406; border-color:#edb743; box-shadow:0 2px 0 #d39631;
 }
 #mosaic-area ~ .game-footer .game-footer-actions button { padding:5px; }
+#game #mosaic-area ~ .game-footer #mosaic-finish {
+  padding:6px 15px; background:#7544d1; border-color:#6135b1; color:#fff;
+  box-shadow:0 3px #502483; font-size:.9rem;
+}
 #mosaic-area ~ .game-footer .menu-icon { width:22px; height:22px; }
 #mosaic-area ~ .game-footer button[aria-pressed=true] { background:#48306a; color:white; }
 #mosaic-area ~ .game-footer button:disabled { opacity:.54; }

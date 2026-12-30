@@ -1,5 +1,4 @@
-// Each path is in a 400 × 400 drawing. Only the broad color fields carry
-// a badge position. Faces, reflections and small ornaments stay visible.
+// Coordinates and optional color-field anchors use a 400 × 400 view box.
 const ink='!#242544',shine='!#ffffffbf',shadow='!#28195c25';
 
 function oval(x,y,w,h=w){
@@ -9,9 +8,9 @@ function oval(x,y,w,h=w){
 
 // Transforms for paths made of absolute point pairs (M, L, Q, C).
 function place(layers,project){
-  return layers.map(([fill,d,...badge])=>[
+  return layers.map(([fill,d,...anchor])=>[
     fill,d.replace(/(-?\d+) (-?\d+)/g,(_,x,y)=>project(+x,+y).join(' ')),
-    ...badge.length ? project(...badge) : []
+    ...anchor.length ? project(...anchor) : []
   ]);
 }
 const mirror=layers=>[...layers,...place(layers,(x,y)=>[400-x,y])];

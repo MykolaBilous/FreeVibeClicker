@@ -287,6 +287,7 @@ public final class MainActivity extends Activity {
                     case "/games/ember/session.js":
                     case "/games/ember/sprites.js":
                     case "/games/mosaic/art.js":
+                    case "/games/mosaic/boards.js":
                     case "/games/mosaic/catalog.js":
                     case "/games/mosaic/critters.js":
                     case "/games/mosaic/model.js":
