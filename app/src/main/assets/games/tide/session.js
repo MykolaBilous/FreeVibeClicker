@@ -18,6 +18,8 @@ const suggested=label('Слідуй за стрілкою','Follow the arrow');
 const portion=label('Відправити {n}% флоту','Send {n}% of the fleet');
 const total=label('Сили флотів','Fleet strength');
 const t=translator(resources);
+// Scale only elapsed play time. Saved voyages and orders stay in game seconds.
+const gameSecondsPerSecond=.5;
 
 function view({canvas,get,change,update,canInteract,sound}){
   const board=renderer(canvas);
@@ -78,7 +80,7 @@ function view({canvas,get,change,update,canInteract,sound}){
   function tick(now){
     frame=timer=null;
     if(!canInteract())return stop();
-    const dt=Math.min(.25,(now-previous)/1000);
+    const dt=Math.min(.25,(now-previous)/1000)*gameSecondsPerSecond;
     previous=now;
     const sailing=s.fleets.length;
     const before=outcomes.length;
@@ -101,7 +103,7 @@ function view({canvas,get,change,update,canInteract,sound}){
     }
     const [defeated,enemies]=model.progress(s);
     const impact=s.fleets.some(f=>f.battleUntil && f.battleUntil-model.battleDuration>s.time-dt+1e-9);
-    if(cue || impact || settled || model.lost(s) || defeated===enemies || s.time-savedAt>=1){
+    if(cue || impact || settled || model.lost(s) || defeated===enemies || s.time-savedAt>=gameSecondsPerSecond){
       savedAt=s.time;
       update(cue || (impact ? 'arrowBump' : undefined));
     }else{

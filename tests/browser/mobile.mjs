@@ -5580,7 +5580,7 @@ test('Tidebound starts once on a high-DPI desktop and accepts the first order',a
   assert.deepEqual(errors,[]);
 });
 
-test('Tidebound captures by drag and reinforces by tap after a paused rotation',async t=>{
+test('Tidebound runs at half speed across a pause, rotation and touch orders',async t=>{
   const portrait={width:320,height:568},landscape={width:568,height:320};
   for(const locale of ['uk-UA','en-US']){
     const page=await browser.newPage({locale,viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:'reduce'});
@@ -5656,17 +5656,21 @@ test('Tidebound captures by drag and reinforces by tap after a paused rotation',
     await pauseBattle();
     const saved=await read();
     assert.equal(saved.moves,1);
-    assert.ok(saved.time>0 && saved.time<.2);
+    assert.ok(Math.abs(saved.time-.08)<.01);
     const convoy=saved.fleets.find(f=>f.owner===1 && f.from===from && f.to===to);
     assert.equal(convoy.units,start.islands[from].units);
+    assert.equal(convoy.age,saved.time);
     await page.setViewportSize(portrait);
     await page.clock.runFor(3000);
     assert.deepEqual(await read(),saved);
     await resumeBattle();
-    await page.clock.runFor(3000);
+    await page.clock.runFor(6000);
     await pauseBattle();
     const captured=await read();
-    assert.ok(captured.time>saved.time+2.5);
+    // Six real seconds advance three game seconds, within one idle tick.
+    assert.ok(Math.abs(captured.time-saved.time-3)<.11);
+    assert.ok(Math.abs(start.orders[0]-captured.orders[0]-captured.time)<1e-6);
+    assert.equal(captured.islands[from].units,Math.floor(captured.time*2));
     assert.equal(captured.islands[to].owner,1);
     await resumeBattle();
     await send.click();
@@ -5708,7 +5712,7 @@ test('Tidebound pauses a head-on battle, then lands only the surviving fleet',as
   await page.tap('#start-mode');
   const ports=tideLayout(viewport.width,viewport.height,s.islands).ports;
   for(const i of [from,to])await page.touchscreen.tap(ports[i].x,ports[i].y);
-  await page.clock.runFor(1050);
+  await page.clock.runFor(2100);
   await page.click('#pause');
   const locked=(await read()).boards[1];
   assert.deepEqual(locked.fleets.map(f=>f.units),[22,8]);
@@ -5717,14 +5721,14 @@ test('Tidebound pauses a head-on battle, then lands only the surviving fleet',as
   assert.deepEqual((await read()).boards[1],locked);
   await page.click('#back');
   await page.waitForSelector('#tide-send:enabled');
-  await page.clock.runFor(750);
+  await page.clock.runFor(1500);
   await page.click('#pause');
   const after=(await read()).boards[1];
   assert.deepEqual(after.fleets.map(f=>[f.owner,f.units,f.to]),[[1,14,to]]);
   assert.equal(after.islands[to].owner,2);
   await page.click('#back');
   await page.waitForSelector('#tide-send:enabled');
-  await page.clock.runFor(2500);
+  await page.clock.runFor(5000);
   assert.equal((await read()).completed,1);
   assert.deepEqual(errors,[]);
 });
