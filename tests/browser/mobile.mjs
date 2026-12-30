@@ -2771,6 +2771,7 @@ test('Game sounds decode, stay within their sprite, respect mute and stop when i
         end=offset+duration;
         const clip=data.subarray(Math.round(offset*unit),Math.round(end*unit));
         if(!clip.some(v=>Math.abs(v)>.04) || !clip.every(v=>Math.abs(v)<1)) return name+' PCM';
+        if(id==='nectar' && clip.some(v=>Math.abs(v)>.15)) return name+' too loud';
         if(checkEdges){
           // Check the playable slice, since silence between cues cannot prevent a cut at start() boundaries.
           const audible=v=>Math.abs(v)>.005;
@@ -2857,9 +2858,12 @@ test('Each game loads its own effects and plays them on real board actions',asyn
       const s=await board(),b=await page.locator('#nectar-board').boundingBox();
       const bottles=nectarLayout(b.width,b.height,s.bottles.length);
       const [from,to]=nectarSolution(s)[0];
-      for(const i of [from,to]) await page.touchscreen.tap(b.x+bottles[i].x,b.y+bottles[i].y);
-      await heard('lift');
+      const tapBottle=i=>page.touchscreen.tap(b.x+bottles[i].x,b.y+bottles[i].y);
+      await tapBottle(from);
+      assert.deepEqual(await page.evaluate(()=>window.clips),[],'Picking up a bottle should be silent');
+      await tapBottle(to);
       await heard('place');
+      assert.deepEqual(await page.evaluate(()=>window.clips),[bank.place]);
     }else if(id==='grove'){
       const s=await board(),next=groveModel.route(s)[0];
       await page.keyboard.press(next===1?'ArrowRight':'ArrowDown');

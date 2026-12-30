@@ -68,7 +68,7 @@ function notice(ctx,text,width,height){
   ctx.fillText(text,x,y);
 }
 
-export function view({canvas,get,change,canInteract,sound}){
+export function view({canvas,get,change,canInteract}){
   let s,screen,slots,width,height,drawBottle;
   let selected,target,plan,message,motion,frame,previous,ending;
   const still=document.createElement('canvas');
@@ -237,7 +237,6 @@ export function view({canvas,get,change,canInteract,sound}){
     }
     selected=index;
     motion={kind:'lift',from:index,duration:135,elapsed:0};
-    sound('lift');
     sync();
   };
 
