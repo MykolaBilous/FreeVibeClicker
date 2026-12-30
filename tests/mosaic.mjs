@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {seededRandom} from '../app/src/main/assets/random.js';
 import {campaignBoard,campaignLength,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import {patterns} from '../app/src/main/assets/games/mosaic/patterns.js';
+import {numbers} from '../app/src/main/assets/games/mosaic/art.js';
 import * as mosaic from '../app/src/main/assets/games/mosaic/model.js';
 
 const {create,progress,play,group,destinations,hint,undo,canResume,score,limit}=mosaic;
@@ -29,6 +30,11 @@ for(let level=1;level<=campaignLength;level++){
   const s=campaignBoard(mosaic,level);
   const original=saved(s);
   const [done,total]=progress(s);
+  const digits=numbers(s.target);
+  const colors=[...new Set(s.target)].filter(c=>c!=='.');
+  assert.ok(colors.every(c=>Number.isInteger(digits[c]) && digits[c]>0));
+  assert.equal(new Set(colors.map(c=>digits[c])).size,colors.length);
+  assert.deepEqual(mosaic.placements(s),[0,total-done]);
   assert.equal(mosaic.range.allows(s.size),level<=lastOpenLevel);
   assert.equal(s.pattern,(level-1)%patterns.length);
   assert.ok(done>0 && done<total);
@@ -39,11 +45,14 @@ for(let level=1;level<=campaignLength;level++){
   const step=hint(s);
   assert.deepEqual(s,original,'Getting a hint must not change the board');
   play(s,...step);
+  assert.deepEqual(mosaic.placements(s),[0,total-done],'The tray only parks gems');
   assert.equal(canResume(saved(s)),level<=lastOpenLevel);
   finish(s);
+  assert.deepEqual(mosaic.placements(s),[total-done,total-done]);
   assert.equal(s.moves,s.par);
   assert.equal(score(s),3);
   while(s.moves) assert.equal(undo(s),'undo');
+  assert.deepEqual(mosaic.placements(s),[0,total-done]);
   assert.deepEqual(s,original);
 }
 assert.equal(boards.size,campaignLength);

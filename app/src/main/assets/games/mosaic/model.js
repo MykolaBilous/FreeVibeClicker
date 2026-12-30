@@ -19,6 +19,15 @@ export function progress(s){
   return [done,total];
 }
 
+// The HUD counts only the gems the player needs to place. Moving a group
+// to the tray uncovers sockets but doesn't complete any of them.
+export function placements(s){
+  const [done,total]=progress(s);
+  let placed=0;
+  for(const {to} of s.history) if(to[0]<s.target.length) placed+=to.length;
+  return [placed,placed+total-done];
+}
+
 // Breadth first, so a partial transfer always starts at the tapped gem.
 function flood(s,start,accept,seen=new Set()){
   const indices=[start];

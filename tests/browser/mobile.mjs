@@ -6374,6 +6374,69 @@ test('Jigsaw lets a phone zoom, pan and confirm reopening occupied areas of a 25
   assert.equal(await page.innerText('#goal-count'),'6 / 2500');
 });
 
+test('Mosaic guides the first level from board to tray and back without spending hints',async t=>{
+  const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');
+  const page=await browser.newPage({locale:'uk-UA',viewport:{width:320,height:568},
+    isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:mosaic:v1')));
+  await page.goto(origin+'/index.html');
+  await page.tap('#play-mosaic');
+  await page.tap('#start-mode');
+  const board=page.locator('#mosaic-board');
+  await page.waitForSelector('#mosaic-board[data-guide-index]');
+  assert.equal(await page.innerText('#goal-count'),'0 / 21');
+  const prompt=await page.textContent('#game-announcement');
+  assert.match(prompt,/1/);
+  assert.match(prompt,/[а-яіїєґ]/i);
+  await page.tap('#mosaic-zoom');
+  await page.tap('#mosaic-fit');
+  await page.waitForSelector('#mosaic-fit',{state:'hidden'});
+
+  let state=(await read()).boards[1];
+  const {x,y,width,height}=await board.boundingBox();
+  const {slots}=layout(width,height,state);
+  const tray=state.target.length;
+  const touch=i=>page.touchscreen.tap(x+slots[i].x,y+slots[i].y);
+  async function follow(){
+    const i=Number.parseInt(await board.getAttribute('data-guide-index'),10);
+    assert.ok(slots[i],'The guide must point to a visible slot');
+    await touch(i);
+    return i;
+  }
+  // Choosing a different group and a different tray slot is always allowed.
+  const first=Number(await board.getAttribute('data-guide-index'));
+  const other=state.cells.findIndex((c,i)=>c && c!==state.target[i] && c!==state.cells[first]);
+  await touch(other);
+  await touch(tray+state.trayCols);
+  const parked=(await read()).boards[1];
+  assert.equal(parked.cells[tray+state.trayCols],state.cells[other]);
+  assert.equal(await page.innerText('#goal-count'),'0 / 21');
+  await page.tap('#mosaic-undo');
+  assert.deepEqual((await read()).boards[1],state);
+  assert.equal(Number(await board.getAttribute('data-guide-index')),first);
+
+  let returned=false;
+  for(let step=0;state && step<state.par;step++){
+    assert.equal(state.hints,0);
+    const from=await follow(),to=await follow();
+    const next=(await read()).boards[1];
+    if(!step){
+      assert.ok(from<tray && to>=tray);
+      assert.equal(next.cells[from],null);
+      assert.equal(next.cells[to],state.cells[from]);
+    }
+    if(from>=tray && to<tray) returned=true;
+    if(next) assert.equal(next.moves,step+1);
+    state=next;
+  }
+  assert.ok(returned);
+  await page.waitForSelector('#victory-stars:visible');
+  assert.equal(await page.textContent('#goal-count'),'21 / 21');
+  assert.equal((await read()).stars[1],3);
+});
+
 test('Mosaic resumes a hinted move, wins after rotation and supports pinch and drag',async t=>{
   const {hint,play}=await import('../../app/src/main/assets/games/mosaic/model.js');
   const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');

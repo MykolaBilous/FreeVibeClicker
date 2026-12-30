@@ -1,46 +1,53 @@
-// Tray and picture use the same cell indices as the model, even when the
-// tray turns into a vertical tool rack on short screens.
+// A fixed tray below the picture, or a vertical rack beside it on short screens.
 export function layout(width,height,s){
   const wide=width>height*1.13;
-  const n=s.target.length, count=s.cells.length-n;
-  const across=wide ? height-36 : width, along=wide ? width : height-36;
-  const rows=count/s.trayCols;
-  const cell=Math.min(48,(across-42)/s.trayCols,along/(rows+10.3));
-  const rack=rows*cell, span=cell*s.trayCols;
-  const spare=Math.max(0,along-rack-48);
-  const side=Math.min((across-26)/(wide ? s.rows : s.cols),
-    spare/(wide ? s.cols : s.rows),54);
+  const banner=height<400 ? 50 : 60;
+  const top=wide ? 0 : banner;
+  const n=s.target.length,rows=(s.cells.length-n)/s.trayCols;
+  const across=wide ? height-banner : width, along=wide ? width : height-banner;
+  const cell=Math.min(46,(across-(wide ? 49 : 38))/s.trayCols,along/(rows+11));
+  const span=cell*s.trayCols,rack=rows*cell;
+  const w=(wide ? rack : span)+16,h=(wide ? span : rack)+38;
+  const spare=along-(wide ? w : h)-36;
+  const side=Math.max(1,Math.min((across-24)/(wide ? s.rows : s.cols),
+    spare/(wide ? s.cols : s.rows),54));
   const gap=Math.max(0,spare-side*(wide ? s.cols : s.rows));
-  const center=(along-rack-30-gap*.24)/2;
-  const x=wide ? 4+center : width/2, y=wide ? across/2 : 40+center;
-  const trayPos=along-rack/2-16-gap*.27;
-  const tray={x:wide ? trayPos : x,y:wide ? y : trayPos+36,
-    w:(wide ? rack : span)+22,h:(wide ? span : rack)+22};
+  const center=13+(spare-gap*.3)/2;
+  const x=wide ? center : width/2,y=wide ? across/2 : top+center;
+  const tray={x:wide ? width-w/2-10-gap*.23 : x,y:wide ? y : height-h/2-7-gap*.23,w,h};
   const board={x,y,w:s.cols*side,h:s.rows*side};
-  const clip=wide ? {x:0,y:0,w:tray.x-tray.w/2-4,h:across} :
-    {x:0,y:36,w:width,h:tray.y-tray.h/2-40};
+  const clip=wide ? {x:0,y:0,w:tray.x-w/2-4,h:across} :
+    {x:0,y:top,w:width,h:tray.y-h/2-top-4};
   const slots=s.cells.map((_,i)=>{
     if(i<n) return {x:x+(i%s.cols+.5-s.cols/2)*side,y:y+(Math.floor(i/s.cols)+.5-s.rows/2)*side,w:side};
     const a=((i-n)%s.trayCols+.5)*cell-span/2;
     const b=(Math.floor((i-n)/s.trayCols)+.5)*cell-rack/2;
-    return {x:tray.x+(wide ? b : a),y:tray.y+(wide ? a : b),w:cell};
+    return {x:tray.x+(wide ? b : a),y:tray.y+11+(wide ? a : b),w:cell};
   });
-  return {board,clip,tray,slots,caption:wide ? height-18 : 18};
+  return {board,clip,tray,slots,banner,caption:wide ? height-banner/2 : banner/2};
 }
 
-// Base, shadow, light. Warm whites and cool darks stay distinct on the sky.
-const colors={
-  K:['#334366','#131334','#818bbe'], W:['#fff1cb','#cd8f75','#ffffff'],
-  R:['#fa274a','#a1083d','#ff9c88'], P:['#ff72ae','#ce277e','#ffd5de'],
-  O:['#ff8427','#c13d0f','#ffde73'], Y:['#ffcf24','#d88004','#fff996'],
-  G:['#1fcb7a','#007960','#a5ff79'], T:['#1ee1e8','#087caa','#c3fffc'],
-  B:['#3182ff','#2831af','#7edcff'], V:['#9551ef','#5d1ca4','#f4a1ff'],
-  L:['#c3a2fe','#7750c3','#f8eaff'], C:['#ab6344','#5d2835','#ffb975']
+// The picture uses quiet, satin tiles. Only loose pieces have a round face,
+// strong edge and number. Every socket repeats the same number in outline.
+const palette={
+  R:['#f45963','#df173e','#940a30','#fff'],
+  W:['#fff3d5','#fff0be','#936327','#443022'],
+  G:['#58c791','#00975f','#005137','#fff'],
+  B:['#589cf7','#1269dc','#093875','#fff'],
+  Y:['#ffdc6b','#ffd337','#976300','#462a05'],
+  V:['#975dda','#8035ce','#501683','#fff'],
+  T:['#6be1d6','#22d7d3','#086674','#033f46'],
+  O:['#ff9862','#ff8937','#9d3910','#40200a'],
+  P:['#f59bc3','#f763ad','#98205a','#450c31'],
+  L:['#c2adf5','#c7a3ff','#703cae','#381264'],
+  C:['#b57c59','#965231','#592b1a','#fff'],
+  K:['#344365','#27334c','#132139','#fff']
 };
 
-function fill(ctx,color){
-  ctx.fillStyle=color;
-  ctx.fill();
+// Number only the colors in this picture, in the same order across retries.
+export function numbers(target){
+  const used=new Set(target);
+  return Object.fromEntries(Object.keys(palette).filter(c=>used.has(c)).map((c,i)=>[c,i+1]));
 }
 
 export function rounded(ctx,x,y,w,h,r){
@@ -48,16 +55,18 @@ export function rounded(ctx,x,y,w,h,r){
   else ctx.rect(x,y,w,h);
 }
 
-function box(ctx,x,y,w,h,r,color){
+export function box(ctx,x,y,w,h,r,color){
   ctx.beginPath();
   rounded(ctx,x,y,w,h,r);
-  fill(ctx,color);
+  ctx.fillStyle=color;
+  ctx.fill();
 }
 
-function gradient(ctx,top,bottom,...stops){
-  const g=ctx.createLinearGradient(0,top,0,bottom);
-  stops.forEach((c,i)=>g.addColorStop(i/(stops.length-1),c));
-  return g;
+function circle(ctx,x,y,r,color){
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,2*Math.PI);
+  ctx.fillStyle=color;
+  ctx.fill();
 }
 
 export function glint(ctx,x,y,r,color='#fff'){
@@ -67,120 +76,141 @@ export function glint(ctx,x,y,r,color='#fff'){
   ctx.quadraticCurveTo(x+r*.12,y+r*.12,x,y+r);
   ctx.quadraticCurveTo(x-r*.12,y+r*.12,x-r*.8,y);
   ctx.quadraticCurveTo(x-r*.12,y-r*.12,x,y-r);
-  fill(ctx,color);
+  ctx.fillStyle=color;
+  ctx.fill();
 }
 
-function polygon(ctx,points,color){
-  ctx.beginPath();
-  for(const [x,y] of points) ctx.lineTo(x,y);
-  ctx.closePath();
-  fill(ctx,color);
-}
-
-function facets(ctx,[base,dark,light]){
-  // Alternating trapezoid cuts around a softly lit table.
-  const ring=[[19,0],[55,0],[74,19],[74,55],[55,74],[19,74],[0,55],[0,19]];
-  const inner=ring.map(p=>p.map(a=>37+(a-37)*.64));
-  polygon(ctx,ring,dark);
-  const shades=[light,base,dark,base,light,base,dark,light];
+// The full gemstone finish is reserved for the preview and completed picture.
+function jewel(c,tile,dark){
+  c.fillStyle=dark;
+  c.fillRect(0,0,100,100);
+  const ring=[[25,2],[75,2],[98,25],[98,75],[75,98],[25,98],[2,75],[2,25]];
+  const inner=ring.map(p=>p.map(v=>50+(v-50)*.63));
+  const facets=['#ffffff66','#ffffff26','#16244933','#16244955','#16244933','#ffffff28','#16244922','#ffffff88'];
+  c.beginPath();
+  for(const [x,y] of ring) c.lineTo(x,y);
+  c.fillStyle=tile;
+  c.fill();
   for(let i=0;i<8;i++){
     const j=(i+1)%8;
-    polygon(ctx,[ring[i],ring[j],inner[j],inner[i]],shades[i]);
+    c.beginPath();
+    for(const [x,y] of [ring[i],ring[j],inner[j],inner[i]]) c.lineTo(x,y);
+    c.fillStyle=facets[i];
+    c.fill();
   }
-  polygon(ctx,inner,gradient(ctx,5,85,light,base,base,dark));
-  polygon(ctx,[[0,20],[19,0],[44,0],[7,38]],'#ffffff44');
-  polygon(ctx,[[0,19],[19,0],[25,0],[0,26]],'#ffffffdb');
-  polygon(ctx,[[17,17],[28,13],[34,14],[21,23],[14,25]],'#ffffffac');
-  polygon(ctx,[[55,74],[74,55],[74,62],[62,74]],'#ffffff70');
+  glint(c,22,21,12,'#ffffffbd');
 }
 
-// A small, fixed set of reusable transparent stamps. Neither zoom nor frame
-// animation allocates a new sprite, including when moving between pictures.
+function face(c,color,kind,digit){
+  if(kind==='tray' || kind==='slot'){
+    const ready=kind==='slot';
+    circle(c,50,52,43,ready ? '#85efc8' : '#fff');
+    circle(c,50,49,43,ready ? '#007358' : '#c8d7df');
+    circle(c,50,52,38,ready ? '#effff8' : '#e2ecf0');
+    if(ready){
+      box(c,26,47,48,10,4,'#007358');
+      box(c,45,28,10,48,4,'#007358');
+    }
+    return;
+  }
+  const [tile,base,dark,ink]=palette[color];
+  if(kind==='jewel') return jewel(c,tile,dark);
+  if(kind==='fixed'){
+    c.fillStyle=tile;
+    c.fillRect(0,0,100,100);
+    c.fillStyle='#ffffff2a';
+    c.fillRect(0,0,100,5);
+    c.fillStyle='#0a1f3a16';
+    c.fillRect(0,95,100,5);
+    c.fillRect(95,0,5,95);
+    return;
+  }
+  const socket=kind==='empty' || kind==='match';
+  if(socket){
+    box(c,0,0,100,100,10,kind==='match' ? '#ffe074' : '#e7edf1');
+    box(c,6,6,88,88,16,'#fff');
+    c.beginPath();
+    rounded(c,10,10,80,80,14);
+    c.strokeStyle=dark;
+    c.lineWidth=8;
+    c.setLineDash([15,8]);
+    c.stroke();
+  }else{
+    circle(c,50,52,48,'#13203e');
+    circle(c,50,48,48,kind==='picked' ? '#ffe05f' : '#fff');
+    circle(c,50,48,42,dark);
+    circle(c,50,45,39,base);
+    c.beginPath();
+    c.arc(50,46,34,3.63,4.5);
+    c.lineWidth=5;
+    c.lineCap='round';
+    c.strokeStyle='#ffffff87';
+    c.stroke();
+  }
+  c.fillStyle=socket ? dark : ink;
+  c.font='900 '+(digit>9 ? 46 : 63)+'px Arial, sans-serif';
+  c.textAlign='center';
+  c.textBaseline='alphabetic';
+  c.fillText(digit,50,(socket ? 50 : 46)+(digit>9 ? 16 : 22),66);
+}
+
+// Stamps are shared by the board, movement, tutorial and picture picker.
 const stamps=new Map();
-export function stamp(ctx,color,kind,x,y,w){
-  const key=color+kind;
+export function stamp(ctx,color,kind,x,y,w,digit=''){
+  const key=color+kind+digit;
   let image=stamps.get(key);
   if(!image){
     image=document.createElement('canvas');
     image.width=image.height=100;
-    const c=image.getContext('2d');
-    const palette=colors[color];
-    if(kind==='tray'){
-      box(c,7,8,86,86,27,'#fff');
-      box(c,7,4,86,85,26,gradient(c,5,77,'#8478b8','#c6c5eb','#e2e2fa'));
-      box(c,12,15,76,73,21,'#dfdef6');
-    }else if(kind==='empty'){
-      const [base,dark,light]=palette;
-      c.fillStyle=dark;
-      c.fillRect(0,0,100,100);
-      box(c,2,2,96,96,9,gradient(c,0,87,base,light));
-      box(c,10,9,80,82,23,gradient(c,8,88,dark,base));
-      box(c,14,19,72,67,19,'#ffffff2a');
-      box(c,32,45,36,10,4,dark);
-      box(c,45,32,10,36,4,dark);
-    }else{
-      if(kind==='fixed'){
-        c.fillStyle=palette[1];
-        c.fillRect(0,0,100,100);
-        c.translate(2,2);
-        c.scale(96/74,96/74);
-      }else{
-        box(c,2,6,96,94,29,'#221943a3');
-        box(c,2,0,96,94,29,kind==='picked' ? '#ffdf3e' : '#fff');
-        c.translate(11,8);
-        c.scale(78/74,78/74);
-      }
-      facets(c,palette);
-      if(kind==='fixed'){
-        c.fillStyle=palette[0]+'47';
-        c.fillRect(0,0,74,74);
-      }else glint(c,14,14,10);
-    }
+    face(image.getContext('2d'),color,kind,digit);
     stamps.set(key,image);
   }
   ctx.drawImage(image,x-w/2,y-w/2,w,w);
 }
 
-export function trayFrame(ctx,{x,y,w,h},active){
-  const left=x-w/2,top=y-h/2,r=21;
-  box(ctx,left,top+5,w,h,r,'#695c9f4d');
-  box(ctx,left,top+3,w,h,r,active ? '#00869b' : '#8078bc');
-  box(ctx,left-1,top-2,w+2,h+2,r+1,active ? '#1cdab2' : '#b1abe3');
-  box(ctx,left,top-2,w,h,r,'#fff');
-  box(ctx,left+2,top+1,w-4,h-4,r-2,gradient(ctx,top,top+h,'#fafbff','#e9e7ff','#d2ccf7'));
-  if(active){
-    ctx.lineWidth=3;
-    ctx.strokeStyle='#11c6b2';
-    ctx.stroke();
-  }
-}
-
-export function pointer(ctx,{x,y,w},top){
-  const r=Math.min(17,Math.max(10,w*.58));
-  const below=y-w*.34-2*r<top;
-  ctx.save();
-  ctx.translate(x,y+(below ? 1 : -1)*w*.34);
-  ctx.scale(r/15,below ? -r/15 : r/15);
-  ctx.lineJoin='round';
-  polygon(ctx,[[-7,-25],[7,-25],[7,-15],[15,-15],[0,0],[-15,-15],[-7,-15]],'#ffb524');
-  ctx.strokeStyle='#492357';
-  ctx.lineWidth=4;
+export function trayFrame(ctx,{x,y,w,h},active,title,count){
+  const left=x-w/2,top=y-h/2;
+  box(ctx,left,top+3,w,h,17,active ? '#005d48' : '#afc5d1');
+  box(ctx,left,top,w,h,17,active ? '#c6f9e3' : '#fff');
+  ctx.strokeStyle=active ? '#008060' : '#c6d9e0';
+  ctx.lineWidth=active ? 2.5 : 1.5;
   ctx.stroke();
-  polygon(ctx,[[-4,-22],[4,-22],[4,-12],[9,-12],[0,-5],[-9,-12],[-4,-12]],'#fff478');
-  ctx.restore();
-}
-
-export function sparkles(ctx,width,height){
-  for(let i=0;i<44;i++){
-    const x=((i*89+2)%101)*width/101,y=((i*37+3)%97)*height/97;
-    if(i%3===0) glint(ctx,x,y,4+i%8,'#ffffffc4');
-    else{
-      ctx.beginPath();
-      ctx.arc(x,y,i%4+1,0,Math.PI*2);
-      fill(ctx,'#ffffff80');
-    }
+  ctx.fillStyle=active ? '#005841' : '#334660';
+  ctx.textBaseline='middle';
+  ctx.font='800 14px system-ui';
+  ctx.textAlign=w<155 ? 'center' : 'left';
+  ctx.fillText(title,w<155 ? x : left+14,top+15,w-10);
+  if(w>=155){
+    ctx.textAlign='right';
+    ctx.font='650 12px system-ui';
+    ctx.fillText(count,left+w-14,top+15,w-85);
   }
 }
+
+// Draw toward the target from whichever side has room. Return a hit box
+// so tapping the tutorial arrow also works on a small phone.
+export function pointer(ctx,p,bounds,fromLeft=false){
+  const r=Math.min(16,Math.max(11,p.w*.54),fromLeft ? (p.x-p.w*.4-2)*.55 : Infinity);
+  const sign=p.y-p.w*.4-2*r<bounds.y ? -1 : 1;
+  const x=fromLeft ? p.x-p.w*.4 : clamp(p.x,bounds.x+r,bounds.x+bounds.w-r);
+  const y=fromLeft ? p.y : p.y-sign*p.w*.4;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(fromLeft ? -Math.PI/2 : sign===1 ? 0 : Math.PI);
+  ctx.scale(r/15,r/15);
+  ctx.lineJoin='round';
+  ctx.beginPath();
+  for(const [a,b] of [[-7,-25],[7,-25],[7,-15],[15,-15],[0,0],[-15,-15],[-7,-15]])ctx.lineTo(a,b);
+  ctx.closePath();
+  ctx.lineWidth=4;
+  ctx.strokeStyle='#1d293f';
+  ctx.stroke();
+  ctx.fillStyle='#ffcf34';
+  ctx.fill();
+  ctx.restore();
+  return fromLeft ? {x:x-r,y,r} : {x,y:y-sign*r,r};
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 export function thumbnail(canvas,{rows}){
   const ctx=canvas.getContext('2d');
