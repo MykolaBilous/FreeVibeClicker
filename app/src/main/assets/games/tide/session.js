@@ -118,6 +118,14 @@ function view({canvas,get,change,update,canInteract,sound}){
     hud();draw();
     if(active)schedule();
   }
+  // Before the first order there is no animation loop to repaint a restored
+  // surface. Keep the current level and its clock across a graphics reset.
+  canvas.oncontextlost=stop;
+  canvas.oncontextrestored=()=>{
+    if(!s)return;
+    board.start(s);
+    sync();
+  };
   function setFraction(n){
     fraction=n;
     get('tide-percent').textContent=n*100+'%';
@@ -149,9 +157,12 @@ function view({canvas,get,change,update,canInteract,sound}){
     if(gesture?.id!==e.pointerId || !canInteract())return;
     const pos=point(e);
     if(!gesture.moved && Math.hypot(pos.x-gesture.origin.x,pos.y-gesture.origin.y)<6)return;
+    const moved=gesture.moved;
     gesture.moved=true;
     if(!selected.length)return;
-    target=board.hit(pos.x,pos.y);
+    const next=board.hit(pos.x,pos.y);
+    if(moved && target===next)return;
+    target=next;
     if(s.islands[target]?.owner===1 && !selected.includes(target))selected.push(target);
     hud();
     if(frame==null)draw();
@@ -189,7 +200,10 @@ function view({canvas,get,change,update,canInteract,sound}){
       setFraction(1);
       board.start(s);
     },
-    resize(){resetInput();board.resize();hud();draw();},
+    resize(){
+      if(!board.resize())return;
+      resetInput();hud();draw();
+    },
     hint(){
       resetInput();
       tip=model.suggestion(s);

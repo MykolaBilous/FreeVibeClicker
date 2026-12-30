@@ -23,11 +23,14 @@ function paint(c,top,bottom,y1,y2){
   g.addColorStop(0,top);g.addColorStop(1,bottom);
   return g;
 }
-export function sheet(w,h,ratio){
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
-  const c=canvas.getContext('2d');
-  c.scale(ratio,ratio);c.lineJoin=c.lineCap='round';
+export function sheet(w,h,ratio,canvas=document.createElement('canvas')){
+  const width=Math.max(1,Math.round(w*ratio)), height=Math.max(1,Math.round(h*ratio));
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
+  // All sheets are static sources for drawImage. Rasterize their many small
+  // paths in software instead of queuing a GPU render pass per sprite.
+  const c=canvas.getContext('2d',{willReadFrequently:true});
+  c.setTransform(width/w,0,0,height/h,0,0);c.lineJoin=c.lineCap='round';
   return c;
 }
 
@@ -54,29 +57,34 @@ function compass(c,x,y,r){
 
 export function sea(c,w,h,seed,ports,k){
   const rand=seededRandom(seed);
+  // Bound decorative work on large monitors independently of CSS resolution.
+  const area=Math.min(w*h,480000);
+  const scale=Math.sqrt(w*h/area);
   c.fillStyle=paint(c,'#125680','#0d6087',0,h);
   c.fillRect(0,0,w,h);
   const glow=c.createRadialGradient(w*.48,h*.47,0,w*.5,h*.5,Math.max(w,h)*.68);
   glow.addColorStop(0,'#24c4be');glow.addColorStop(.63,'#0996ad');glow.addColorStop(1,'#05678e00');
   c.fillStyle=glow;c.fillRect(0,0,w,h);
-  for(let i=0;i<w*h/3600;i++){
+  for(let i=0;i<area/3600;i++){
     const x=rand(w),y=rand(h);
-    oval(c,x,y,14+rand(90),4+rand(19),i%2?'#105d830c':'#98ffff09');
+    oval(c,x,y,(14+rand(90))*scale,(4+rand(19))*scale,i%2?'#105d830c':'#98ffff09');
   }
   // Broken ripples and pinpricks of sunlight.
-  for(let i=0;i<w*h/440;i++){
-    const x=rand(w),y=rand(h);
+  c.save();c.scale(scale,scale);
+  for(let i=0;i<area/440;i++){
+    const x=rand(w)/scale,y=rand(h)/scale;
     c.fillStyle=i%7?'#bbffff33':'#e6ffff94';
     c.fillRect(x,y,rand(10)+1,rand(2)+.5);
     if(i%4===0)c.fillRect(x+5,y-3,rand(15)+2,1);
     if(i%20===0)path(c,'M'+x+' '+y+'l1 -4 1 4 3 1 -3 1 -1 4 -1 -4 -3 -1Z','#dcffffb0');
   }
+  c.restore();
   const clear=(x,y,r)=>ports.every(p=>Math.hypot(p.x-x,p.y-y)>r+55*k);
   const rose=Math.min(52,w*.1,h*.1);
   for(const [x,y] of [[w*.85,h*.76],[w*.16,h*.28],[w*.84,h*.26],[w*.22,h*.69]]){
     if(clear(x,y,rose)){compass(c,x,y,rose);break;}
   }
-  for(let i=0;i<w*h/14500;i++){
+  for(let i=0;i<area/14500;i++){
     const x=rand(w),y=rand(h);
     if(!clear(x,y,20))continue;
     c.save();c.translate(x,y);c.scale(k,k);

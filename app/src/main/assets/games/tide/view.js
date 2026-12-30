@@ -4,6 +4,9 @@ import {forEachShip,battleDuration,neighbors} from './model.js';
 
 const tau=2*Math.PI;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
+// Size the backing stores in physical pixels. Hit testing, the HUD and the
+// map always use CSS pixels, including on a zoomed or high-DPI display.
+const density=(w,h,budget)=>Math.min(devicePixelRatio,2,2560/Math.max(w,h),Math.sqrt(budget/(w*h)));
 
 // Turn the chart, keeping the forts and numbers upright. A slightly wider
 // projection uses the available space on short screens without scaling text.
@@ -59,9 +62,15 @@ function channel(c,a,b,k,active=false){
   const spacing=clamp(8.5*k,5.5,11);
   c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
   c.lineWidth=spacing*.79;c.strokeStyle=active?'#034876d9':'#05385c63';c.stroke();
-  c.setLineDash([.1,spacing]);c.lineDashOffset=-Math.hypot(a.x-b.x,a.y-b.y)/2;
-  c.lineWidth=spacing*(active ? .49 : .36);c.strokeStyle=active?'#fff':'#ceffffcf';c.stroke();
-  c.setLineDash([]);c.lineDashOffset=0;
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const count=Math.min(64,Math.floor(Math.hypot(dx,dy)/spacing/2));
+  const r=spacing*(active ? .245 : .18);
+  c.beginPath();
+  for(let i=-count;i<=count;i++){
+    const t=.5+i/(2*count+1), x=a.x+t*dx, y=a.y+t*dy;
+    c.moveTo(x+r,y);c.arc(x,y,r,0,tau);
+  }
+  c.fillStyle=active?'#fff':'#ceffffcf';c.fill();
 }
 
 function arrow(c,a,b,k,color){
@@ -104,14 +113,19 @@ export function renderer(canvas){
     return saved.image;
   }
   function resize(){
-    w=canvas.clientWidth;h=canvas.clientHeight;
-    if(!w || !h){ chart=null;return; }
-    ratio=Math.min(devicePixelRatio,2);
-    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    if(!width || !height){chart=null;return false;}
+    const d=density(width,height,1920*1080);
+    // ResizeObserver also reports the first visible size after start().
+    if(chart && width===w && height===h && d===ratio)return false;
+    w=width;h=height;ratio=d;
+    const pixelsX=Math.max(1,Math.round(w*d)),pixelsY=Math.max(1,Math.round(h*d));
+    if(canvas.width!==pixelsX)canvas.width=pixelsX;
+    if(canvas.height!==pixelsY)canvas.height=pixelsY;
     c.setTransform(ratio,0,0,ratio,0,0);
     c.lineCap=c.lineJoin='round';
     chart=layout(w,h,s.islands);
-    const buffer=sheet(w,h,ratio);
+    const buffer=sheet(w,h,density(w,h,960*720),water);
     sea(buffer,w,h,s.seed,chart.ports,chart.k);
     chart.ports.forEach((port,i)=>{
       for(const j of neighbors(s,i)){
@@ -119,6 +133,7 @@ export function renderer(canvas){
       }
     });
     water=buffer.canvas;
+    return true;
   }
   function hit(x,y){
     let best=-1, min=Infinity;
@@ -195,5 +210,9 @@ export function renderer(canvas){
       badge(c,ports[i],island.owner,island.units,k);
     }
   }
-  return {draw,hit,resize,start(state){s=state;tiles=[];resize();}};
+  function start(state){
+    s=state;tiles=[];chart=null;
+    resize();
+  }
+  return {draw,hit,resize,start};
 }

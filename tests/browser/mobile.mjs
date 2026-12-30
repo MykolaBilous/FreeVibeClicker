@@ -5529,6 +5529,57 @@ test('Prism Flight turns on release, pauses on rotation and retries after a cras
   }
 });
 
+test('Tidebound starts once on a high-DPI desktop and accepts the first order',async t=>{
+  const viewport={width:2560,height:1440};
+  const page=await browser.newPage({locale:'uk-UA',viewport,deviceScaleFactor:2});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/index.html');
+  const key='free-vibe-clickers:game:tide:v1';
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({completed:83,boards:{}})),key);
+  await page.click('#play-tide');
+  await page.waitForSelector('#start-mode');
+  // Count the full-board blits before any order. An initial ResizeObserver
+  // delivery must not allocate and rasterize a second copy of the sea.
+  const result=await page.evaluate(async()=>{
+    const board=document.querySelector('#tide-board');
+    const c=board.getContext('2d'),original=c.drawImage,backgrounds=[];
+    c.drawImage=function(image,...args){
+      if(args.length===4 && args[0]===0 && args[1]===0){
+        backgrounds.push(image.width*image.height);
+      }
+      return original.call(this,image,...args);
+    };
+    document.querySelector('#start-mode').click();
+    for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+    delete c.drawImage;
+    return {pixels:board.width*board.height,backgrounds};
+  });
+  assert.ok(result.pixels>0 && result.pixels<=2100000);
+  assert.equal(result.backgrounds.length,1);
+  assert.ok(result.backgrounds[0]>0 && result.backgrounds[0]<=700000);
+  // A fresh level has no animation frames to restore a cleared surface.
+  assert.ok(await page.locator('#tide-board').evaluate(board=>{
+    const c=board.getContext('2d');
+    board.dispatchEvent(new Event('contextlost'));
+    c.clearRect(0,0,board.width,board.height);
+    board.dispatchEvent(new Event('contextrestored'));
+    return c.getImageData(5,5,1,1).data[2]>0;
+  }));
+  await page.click('#pause');
+  await page.waitForSelector('#tools[open]');
+  await page.click('#back');
+  await page.waitForSelector('#tide-send:enabled');
+  const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).boards[84],key);
+  const start=await read(), {from,to}=tideModel.suggestion(start);
+  const ports=tideLayout(viewport.width,viewport.height,start.islands).ports;
+  for(const i of [from,to])await page.mouse.click(ports[i].x,ports[i].y);
+  assert.equal((await read()).moves,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('Tidebound captures by drag and reinforces by tap after a paused rotation',async t=>{
   const portrait={width:320,height:568},landscape={width:568,height:320};
   for(const locale of ['uk-UA','en-US']){
