@@ -6,8 +6,10 @@ import * as model from './model.js';
 import {renderer} from './view.js';
 import {heraldry} from './art.js';
 
-const drag=label('Проведи від синього порту до цілі','Drag from your blue port to a target');
-const aim=label('Обери ціль · Флот {n}','Choose a target · Fleet {n}');
+const drag=label('Проведи від синього порту до сусіднього','Drag from a blue port to a neighbor');
+const aim=label('Обери сусіда · Флот {n}','Pick a neighbor · Fleet {n}');
+const ready=label('Кораблів до цілі · {n}','Ships to send · {n}');
+const blocked=label('Немає прямого шляху','No direct route');
 const wait=label('Зачекай на поповнення','Wait for more ships');
 const underway=label('Флот у дорозі','Fleet underway');
 const battling=label('Зустрічний бій на морі','Fleets are fighting at sea');
@@ -22,13 +24,16 @@ function view({canvas,get,change,update,canInteract,sound}){
   const send=get('tide-send'), info=get('tide-info'), strength=get('tide-strength');
   const counts=[...strength.children];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let s, selected=[], target=-1, pointer, gesture, tip, owners, ripples=[], outcomes=[];
+  let s, selected=[], target=-1, gesture, tip, owners, ripples=[], outcomes=[];
   let fraction=1, frame, timer, previous, savedAt;
 
   function status(){
     if(selected.length){
-      const n=selected.reduce((sum,i)=>sum+(i===target ? 0 : Math.floor(s.islands[i].units*fraction)),0);
-      return n ? t(aim,{n}) : t(wait);
+      const aiming=target>=0 && (selected.length>1 || target!==selected[0]);
+      const sources=aiming ? selected.filter(i=>model.neighbors(s,i).includes(target)) : selected;
+      if(!sources.length)return t(blocked);
+      const n=sources.reduce((sum,i)=>sum+Math.floor(s.islands[i].units*fraction),0);
+      return n ? t(aiming ? ready : aim,{n}) : t(wait);
     }
     if(!s.moves)return t(drag);
     if(tip)return t(suggested);
@@ -51,10 +56,10 @@ function view({canvas,get,change,update,canInteract,sound}){
     });
   }
   function draw(){
-    board.draw(selected,target,pointer,tip,ripples,outcomes,reduced.matches);
+    board.draw(selected,target,tip,ripples,outcomes,reduced.matches);
   }
   function resetInput(){
-    gesture=pointer=null;
+    gesture=null;
     selected=[];
     target=-1;
   }
@@ -137,7 +142,7 @@ function view({canvas,get,change,update,canInteract,sound}){
     gesture.armed=selected.length>0;
     tip=null;
     if(!gesture.armed && s.islands[i]?.owner===1)selected=[i];
-    if(gesture.armed && !selected.includes(i))target=i;
+    target=gesture.armed && !selected.includes(i) ? i : -1;
     hud();draw();
   };
   canvas.onpointermove=e=>{
@@ -146,7 +151,6 @@ function view({canvas,get,change,update,canInteract,sound}){
     if(!gesture.moved && Math.hypot(pos.x-gesture.origin.x,pos.y-gesture.origin.y)<6)return;
     gesture.moved=true;
     if(!selected.length)return;
-    pointer=pos;
     target=board.hit(pos.x,pos.y);
     if(s.islands[target]?.owner===1 && !selected.includes(target))selected.push(target);
     hud();
@@ -165,6 +169,10 @@ function view({canvas,get,change,update,canInteract,sound}){
       clearTimeout(timer);timer=null;
       if(frame==null)previous=performance.now();
       return change('place');
+    }else if(to>=0 && sources.length && !sources.some(i=>model.neighbors(s,i).includes(to))){
+      // Leave the legal destinations lit so the player can correct a missed order.
+      selected=sources.filter(i=>i!==to);
+      if(selected.length)target=to;
     }
     hud();draw();
   };

@@ -62,12 +62,12 @@ const victory=icon(`
   <path d="M14 13L17 16L23 10"/>`);
 
 export const controls=[
-  {label:label('Флот','Fleet'),example:[route,label('Проведи від синього порту до цілі й відпусти палець.',
-    'Drag from a blue port to your target and release.')],rows:[
-    [tap,label('Два дотики','Two taps'),label('Можна торкнутися свого порту, а потім цілі. Обери свій острів, щоб надіслати підкріплення.',
-      'You can also tap your port, then your target. Send ships to another blue island to reinforce it.')],
-    [group,label('Спільна атака','Joint attack'),label('Проведи через кілька своїх портів і відпусти палець на цілі.',
-      'Drag through several blue ports, then release on your target.')],
+  {label:label('Флот','Fleet'),example:[route,label('Проведи від синього порту до сусіднього вздовж пунктиру.',
+    'Follow a dotted route from a blue port to its neighbor.')],rows:[
+    [tap,label('Два дотики','Two taps'),label('Торкнися свого порту, потім сусіда в білому кільці. Синій сусід отримає підкріплення.',
+      'Tap your port, then a neighbor with a white ring. A blue neighbor receives reinforcements.')],
+    [group,label('Спільна атака','Joint attack'),label('Проведи через кілька синіх портів до цілі. Кораблі вийдуть лише з портів, що мають прямий шлях до неї.',
+      'Drag through several blue ports to a target. Only ports linked directly to the target send ships.')],
     [half,label('Розмір флоту','Fleet size'),label('Кнопкою під картою обери, чи відправити з кожного порту всі кораблі, чи лише половину.',
       'Use the button below the map to send all the ships from each port or just half.')]
   ]},
@@ -81,6 +81,8 @@ export const controls=[
       'To intercept an attack, send ships back towards the port it came from.')]
   ]},
   {label:label('Острови','Islands'),rows:[
+    [group,label('Морські шляхи','Sea routes'),label('Усі флоти ходять лише між сусідами. Щоб дістатися далі, захопи проміжний порт і відправ флот звідти.',
+      'All fleets sail only between neighbors. To go farther, capture a port along the way and sail from there.')],
     [sail,label('Захоплення','Capture'),label('Кожен корабель знищує одного захисника. Коли їх не лишиться, наступний корабель захопить порт.',
       'Each ship takes out one defender. Once all defenders are gone, the next ship takes the port.')],
     [flag,label('Поповнення','Shipbuilding'),label('Зайняті порти будують до 50 кораблів. З підкріпленням їх може бути більше. Нейтральні порти не будують кораблів.',

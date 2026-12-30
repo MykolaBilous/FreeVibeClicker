@@ -10,6 +10,37 @@ const layouts=[
   [3,2,3,3],[3,3,3,3],[3,2,3,2,3],[3,3,3,2,3],[3,3,3,3,3]
 ];
 
+// Trim diagonals from the Gabriel graph, including near-right angles on
+// slightly irregular rows. A lane can only be blocked by two strictly
+// shorter legs, so every island stays reachable even on a sparse chart.
+const squared=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
+function adjacent(ports,a,b){
+  const direct=squared(a,b);
+  return !ports.some(p=>{
+    if(p===a || p===b)return false;
+    const first=squared(a,p), second=squared(p,b);
+    return direct>=Math.max(first,second)+.8*Math.min(first,second);
+  });
+}
+
+const charts=new WeakMap();
+export function neighbors(s,from){
+  const ports=s.islands;
+  let links=charts.get(ports);
+  if(!links){
+    links=ports.map(()=>[]);
+    for(let i=0;i<ports.length;i++){
+      for(let j=i+1;j<ports.length;j++){
+        if(!adjacent(ports,ports[i],ports[j]))continue;
+        links[i].push(j);
+        links[j].push(i);
+      }
+    }
+    charts.set(ports,links);
+  }
+  return links[from];
+}
+
 // Leave a guaranteed gap along each axis, sharing the remaining room
 // between jitter cells. A dense archipelago never needs a placement retry.
 function layout(size,random){
@@ -32,6 +63,16 @@ function layout(size,random){
   return {islands,starts:[bottom[1-side],top[side],top[1-side],bottom[side]]};
 }
 
+const openingOrders=(level,enemies)=>Array.from({length:enemies},(_,i)=>Math.max(5,8-level/28)+i);
+
+// Give unopened boards from earlier releases the same head start. Preserve
+// pending orders and voyages in battles that were already underway.
+export function migrate(campaign){
+  for(const s of [...Object.values(campaign.boards??{}),campaign.free,campaign.recordRun?.board]){
+    if(s?.moves===0 && [1,2,3].includes(s.enemies))s.orders=openingOrders(s.level,s.enemies);
+  }
+}
+
 export function create(size=15,seed,level=1+7*(size-5)){
   const random=seededRandom(seed);
   const {islands,starts}=layout(size,random);
@@ -48,7 +89,7 @@ export function create(size=15,seed,level=1+7*(size-5)){
     beacon.units=10+random(5);
   }
   return {generator,size,seed,level,enemies,islands,moves:0,fleets:[],time:0,
-    orders:Array.from({length:enemies},(_,i)=>Math.max(2,5.5-level*.08)+i*.35)};
+    orders:openingOrders(level,enemies)};
 }
 
 export function recordBoard(run){
@@ -64,7 +105,8 @@ export function progress(s){
 }
 const won=s=>!s.islands.some(p=>p.owner>1) && !s.fleets.some(f=>f.owner>1);
 export const cost=s=>s.moves;
-export const limit=s=>s.size+s.enemies*3;
+// Advancing through a chain of friendly ports now takes several orders.
+export const limit=s=>s.size*2+s.enemies*3;
 export const score=s=>!won(s) ? 0 : s.moves<=limit(s) ? 3 : s.moves<=limit(s)*2 ? 2 : 1;
 
 // Each convoy has up to 27 staggered ships. Large armies share hulls,
@@ -73,6 +115,7 @@ const speed=138, interval=.052, dock=21, lanes=[0,-10,10];
 export const battleDuration=.6;
 const crossing=(a,b)=>(distance(a,b)-2*dock)/speed;
 function sail(s,from,to,fraction){
+  if(!neighbors(s,from).includes(to))return;
   const a=s.islands[from], b=s.islands[to];
   const units=Math.floor(a.units*fraction);
   if(!units)return;
@@ -198,8 +241,8 @@ function plan(s,owner){
   let best=null, score=-Infinity;
   for(const [from,a] of s.islands.entries()){
     if(a.owner!==owner || !a.units) continue;
-    for(const [to,b] of s.islands.entries()){
-      if(from===to) continue;
+    for(const to of neighbors(s,from)){
+      const b=s.islands[to];
       const rescue=b.owner===owner;
       let guards=b.units;
       for(const f of s.fleets){
@@ -210,7 +253,10 @@ function plan(s,owner){
       if(rescue ? guards>=0 : guards<0) continue;
       const travel=crossing(a,b);
       const need=rescue ? -guards : guards+1+(b.owner ? Math.ceil(travel*(b.beacon ? 4 : 2)) : 0);
-      const value=Math.min(6,a.units-need)-travel*3+(b.beacon ? 5 : 0)+(b.owner ? 4 : 0)-need*.3;
+      // Hints favor a strong launch port. Bots stop optimizing surplus
+      // strength once they expect to secure the target.
+      const margin=owner===1 ? a.units-need : Math.min(6,a.units-need);
+      const value=margin-travel*3+(b.beacon ? 5 : 0)+(b.owner ? 4 : 0)-need*.3;
       if(value>score){
         score=value;
         best={from,to,need};
@@ -220,9 +266,25 @@ function plan(s,owner){
   return best;
 }
 
+function supportPort(s,from){
+  const home=s.islands[from];
+  let best;
+  for(const i of neighbors(s,from)){
+    const p=s.islands[i];
+    if(p.owner===home.owner && p.units>=12 && (best===undefined || p.units>s.islands[best].units))best=i;
+  }
+  return best;
+}
+
 export function suggestion(s){
   const attack=plan(s,1);
-  return attack && {from:attack.from,to:attack.to};
+  if(!attack)return null;
+  const {from,to,need}=attack;
+  if(s.islands[from].units<need){
+    const support=supportPort(s,from);
+    if(support!==undefined)return {from:support,to:from};
+  }
+  return {from,to};
 }
 
 function command(s,owner){
@@ -233,8 +295,8 @@ function command(s,owner){
   if(units>=need+1) sail(s,from,to,Math.floor(units/2)>=need+1 ? .5 : 1);
   else if(units>=45){
     // Break a stalemate at the production cap by pooling two garrisons.
-    const support=s.islands.findIndex((p,i)=>i!==from && p.owner===owner && p.units>=12);
-    if(support>=0) sail(s,support,from,.5);
+    const support=supportPort(s,from);
+    if(support!==undefined) sail(s,support,from,.5);
     else sail(s,from,to,1);
   }
 }
@@ -251,7 +313,7 @@ function step(s,dt,outcomes){
     s.orders[i]-=dt;
     if(s.orders[i]>0) continue;
     command(s,i+2);
-    s.orders[i]+=Math.max(1.75,3.7-.027*s.level);
+    s.orders[i]+=Math.max(4,5.7-.02*s.level);
   }
 }
 

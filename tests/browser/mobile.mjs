@@ -5573,8 +5573,16 @@ test('Tidebound captures by drag and reinforces by tap after a paused rotation',
     assert.equal(start.moves,0);
     const points=await ports(start.islands);
     const from=start.islands.findIndex(i=>i.owner===1);
+    const distant=start.islands.findIndex(i=>i.owner===2);
+    assert.ok(!tideModel.neighbors(start,from).includes(distant));
+    for(const i of [from,distant])await page.touchscreen.tap(points[i].x,points[i].y);
+    await page.clock.runFor(600);
+    assert.equal(await page.innerText('#tide-info'),uk?'Немає прямого шляху':'No direct route');
+    assert.deepEqual(await read(),start);
+    // A blocked order keeps the source selected. Tap it to cancel.
+    await page.touchscreen.tap(points[from].x,points[from].y);
     const distance=i=>Math.hypot(points[i].x-points[from].x,points[i].y-points[from].y);
-    const [to]=start.islands.map((_,i)=>i).filter(i=>!start.islands[i].owner).sort((a,b)=>distance(a)-distance(b));
+    const [to]=tideModel.neighbors(start,from).filter(i=>!start.islands[i].owner).sort((a,b)=>distance(a)-distance(b));
     const input=await page.context().newCDPSession(page);
     // Instantaneous CDP swipes can trigger Chrome's fling suppression of
     // the next tap. Give the drag and release distinct input timestamps.
@@ -5636,20 +5644,23 @@ test('Tidebound pauses a head-on battle, then lands only the surviving fleet',as
   await page.goto(origin+'/index.html');
   const key='free-vibe-clickers:game:tide:v1';
   const s=campaignLevel(tideModel,1);
-  // Leave just one attractive target for the actual AI, the vacated blue port.
-  for(const p of s.islands)p.units=p.owner===1?26:p.owner===2?12:50;
+  // Stage the duel on a real lane, leaving just the vacated blue port
+  // as an attractive target for the actual AI.
+  const from=s.islands.findIndex(p=>p.owner===1), [to]=tideModel.neighbors(s,from);
+  for(const p of s.islands)if(p.owner!==1)Object.assign(p,{owner:0,units:50});
+  Object.assign(s.islands[to],{owner:2,units:8});
+  s.moves=1;
   s.orders[0]=.1;
-  const from=s.islands.findIndex(p=>p.owner===1),to=s.islands.findIndex(p=>p.owner===2);
   await page.evaluate(({key,s})=>localStorage.setItem(key,JSON.stringify({completed:0,boards:{1:s}})),{key,s});
   const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   await page.tap('#play-tide');
   await page.tap('#start-mode');
   const ports=tideLayout(viewport.width,viewport.height,s.islands).ports;
   for(const i of [from,to])await page.touchscreen.tap(ports[i].x,ports[i].y);
-  await page.clock.runFor(1650);
+  await page.clock.runFor(1050);
   await page.click('#pause');
   const locked=(await read()).boards[1];
-  assert.deepEqual(locked.fleets.map(f=>f.units),[26,12]);
+  assert.deepEqual(locked.fleets.map(f=>f.units),[22,8]);
   assert.ok(locked.fleets.every(f=>f.battleUntil>locked.time));
   await page.clock.runFor(1200);
   assert.deepEqual((await read()).boards[1],locked);

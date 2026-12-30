@@ -1,6 +1,6 @@
 import {heraldry,sea,sheet,islandSprite,shipSprite,harborMotion} from './art.js';
 import {battleArt} from './battle.js';
-import {forEachShip,battleDuration} from './model.js';
+import {forEachShip,battleDuration,neighbors} from './model.js';
 
 const tau=2*Math.PI;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
@@ -24,7 +24,8 @@ export function layout(w,h,islands){
     k=Math.min(k,(p.x-left)/65,(w-p.x)/65,(p.y-top)/61,(h-bottom-p.y)/50);
     for(let j=0;j<i;j++){
       const q=ports[j];
-      k=Math.min(k,Math.hypot((p.x-q.x)/107,(p.y-q.y)/101));
+      // Leave a strip of open water for the route even on a dense chart.
+      k=Math.min(k,Math.hypot((p.x-q.x)/126,(p.y-q.y)/120));
     }
   });
   k=Math.max(.48,k);
@@ -53,20 +54,37 @@ function ring(c,p,k,color,dotted=false){
   c.setLineDash([]);
 }
 
-function route(c,a,b,k,color,arrow){
+// Centre the pattern so even the shortest channels have a visible dot.
+function channel(c,a,b,k,active=false){
+  const spacing=clamp(8.5*k,5.5,11);
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
+  c.lineWidth=spacing*.79;c.strokeStyle=active?'#034876d9':'#05385c63';c.stroke();
+  c.setLineDash([.1,spacing]);c.lineDashOffset=-Math.hypot(a.x-b.x,a.y-b.y)/2;
+  c.lineWidth=spacing*(active ? .49 : .36);c.strokeStyle=active?'#fff':'#ceffffcf';c.stroke();
+  c.setLineDash([]);c.lineDashOffset=0;
+}
+
+function arrow(c,a,b,k,color){
   const length=Math.hypot(a.x-b.x,a.y-b.y);
-  const start=35*k, end=length-(arrow?Math.min(55*k,length*.48):0);
-  if(end<start+6) return;
+  const end=length-Math.min(64*k,length*.5);
   c.save();c.translate(a.x,a.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x));
-  c.beginPath();c.moveTo(start,0);c.lineTo(end,0);
-  c.lineWidth=7*k;c.strokeStyle='#004168ba';c.stroke();
-  c.setLineDash([2*k,7*k]);c.strokeStyle=color;c.lineWidth=3.5*k;c.stroke();
-  if(arrow){
-    c.setLineDash([]);c.translate(end,0);c.scale(k,k);
-    c.beginPath();c.moveTo(9,0);c.lineTo(-7,-8);c.lineTo(-4,0);c.lineTo(-7,8);c.closePath();
-    c.strokeStyle='#083654';c.lineWidth=2.5;c.stroke();c.fillStyle=color;c.fill();
-  }
+  c.beginPath();c.moveTo(Math.min(47*k,end-8*k),0);c.lineTo(end,0);
+  c.lineWidth=7*k;c.strokeStyle='#004168';c.stroke();
+  c.lineWidth=3.5*k;c.strokeStyle=color;c.stroke();
+  c.translate(end,0);c.scale(k,k);
+  c.beginPath();c.moveTo(9,0);c.lineTo(-7,-8);c.lineTo(-4,0);c.lineTo(-7,8);c.closePath();
+  c.strokeStyle='#083654';c.lineWidth=2.5;c.stroke();c.fillStyle=color;c.fill();
   c.restore();
+}
+
+function blocked(c,p,k){
+  ring(c,p,k,'#ff8a74');
+  const x=p.x+35*k,y=p.y-38*k,r=Math.max(8,11*k);
+  c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle='#b6283c';c.fill();
+  c.strokeStyle='#fff';c.lineWidth=2;c.stroke();
+  const d=r*.38;
+  c.beginPath();c.moveTo(x-d,y-d);c.lineTo(x+d,y+d);c.moveTo(x-d,y+d);c.lineTo(x+d,y-d);
+  c.lineWidth=r*.26;c.stroke();
 }
 
 export function renderer(canvas){
@@ -95,6 +113,11 @@ export function renderer(canvas){
     chart=layout(w,h,s.islands);
     const buffer=sheet(w,h,ratio);
     sea(buffer,w,h,s.seed,chart.ports,chart.k);
+    chart.ports.forEach((port,i)=>{
+      for(const j of neighbors(s,i)){
+        if(i<j)channel(buffer,port,chart.ports[j],chart.k);
+      }
+    });
     water=buffer.canvas;
   }
   function hit(x,y){
@@ -107,10 +130,18 @@ export function renderer(canvas){
     });
     return best;
   }
-  function draw(selected,target,pointer,tip,ripples,outcomes,reduced){
+  function draw(selected,target,tip,ripples,outcomes,reduced){
     if(!chart)return;
     const {wide,ports,k,horizontal,vertical}=chart;
     c.drawImage(water,0,0,w,h);
+    const aimed=target>=0 && selected.some(i=>neighbors(s,i).includes(target));
+    if(!aimed){
+      for(const i of selected){
+        for(const j of neighbors(s,i)){
+          if(!selected.includes(j))channel(c,ports[i],ports[j],k,true);
+        }
+      }
+    }
     for(let i=0;i<ports.length;i++){
       const {x,y}=ports[i];
       c.drawImage(tile(i),x-68*k,y-68*k,136*k,136*k);
@@ -124,14 +155,21 @@ export function renderer(canvas){
     }
     if(tip && !selected.length){
       ring(c,ports[tip.from],k,'#fff79a',true);
-      route(c,ports[tip.from],ports[tip.to],k,'#fff79a',true);
+      arrow(c,ports[tip.from],ports[tip.to],k,'#fff79a');
     }
-    const end=target>=0?ports[target]:pointer;
-    for(const i of selected){
-      ring(c,ports[i],k,'#ffef78');
-      if(end && target!==i)route(c,ports[i],end,k,'#fffce7',target>=0);
+    if(selected.length){
+      for(let i=0;i<ports.length;i++){
+        if(i===target && (selected.length>1 || i!==selected[0])){
+          if(aimed)ring(c,ports[i],k,'#fff');
+          else blocked(c,ports[i],k);
+        }else if(selected.includes(i)){
+          ring(c,ports[i],k,'#ffef78');
+          if(aimed && neighbors(s,i).includes(target))arrow(c,ports[i],ports[target],k,'#fffce7');
+        }else if(!aimed && neighbors(s,i).some(j=>selected.includes(j))){
+          ring(c,ports[i],k,'#efffff',true);
+        }
+      }
     }
-    if(target>=0 && !selected.includes(target))ring(c,ports[target],k,'#fff');
     const size=clamp(k*.79,.55,1.2);
     for(const fleet of s.fleets){
       const a=ports[fleet.from],b=ports[fleet.to];

@@ -1,9 +1,34 @@
 import assert from 'node:assert/strict';
-import {campaignBoard} from '../app/src/main/assets/shared/campaign.js';
+import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as tide from '../app/src/main/assets/games/tide/model.js';
 
 const campaign=n=>campaignBoard(tide,n);
 const copy=s=>JSON.parse(JSON.stringify(s));
+const side=(a,b,c)=>Math.sign((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x));
+function checkRoutes(s){
+  const restored=copy(s);
+  const visited=new Set([0]), routes=[];
+  for(const i of visited){
+    const ports=tide.neighbors(s,i);
+    assert.deepEqual(tide.neighbors(restored,i),ports);
+    assert.equal(new Set(ports).size,ports.length);
+    for(const j of ports){
+      assert.ok(Number.isInteger(j) && s.islands[j] && j!==i);
+      assert.ok(tide.neighbors(s,j).includes(i));
+      visited.add(j);
+      if(i>j)continue;
+      const a=s.islands[i], b=s.islands[j];
+      for(const [c,d] of routes){
+        assert.ok(side(a,b,c)*side(a,b,d)>=0 || side(c,d,a)*side(c,d,b)>=0,'Crossed sea lanes');
+      }
+      routes.push([a,b]);
+    }
+  }
+  assert.equal(visited.size,s.size,'Unreachable island');
+  const hint=tide.suggestion(s);
+  assert.ok(hint && tide.neighbors(s,hint.from).includes(hint.to));
+}
+
 function checkMap(s){
   assert.ok(tide.canResume(s));
   assert.equal(s.islands.length,s.size);
@@ -20,6 +45,7 @@ function checkMap(s){
       assert.ok(Math.hypot(b.x-a.x,b.y-a.y)>=(s.size<=6 ? 140 : 89));
     }
   }
+  checkRoutes(s);
 }
 
 for(let level=1;level<=100;level++){
@@ -33,12 +59,27 @@ for(const size of tide.range.open){
   checkMap(tide.recordBoard({size,seed:71,streak:7}));
 }
 
+// A square has two equally long diagonals. Neither can cut across it,
+// and the fifth port cannot skip over the port directly in its path.
+const square=campaign(1);
+for(const [i,p] of square.islands.entries()){
+  p.x=80+200*(i%2);
+  p.y=80+200*Math.floor(i/2);
+}
+checkRoutes(square);
+assert.ok(!tide.neighbors(square,0).includes(3));
+assert.ok(!tide.neighbors(square,1).includes(2));
+assert.ok(!tide.neighbors(square,0).includes(4));
+
 // No wall clock pressure before the first order. Invalid gestures are free.
 const s=campaign(1);
 const {from,to}=tide.suggestion(s);
 const home=s.islands[from], target=s.islands[to];
+const distant=s.islands.findIndex(p=>p.owner===2);
 assert.equal(home.owner,1);
 assert.equal(target.owner,0);
+assert.ok(!tide.neighbors(s,from).includes(distant));
+assert.equal(tide.dispatch(s,[from],distant),false);
 assert.equal(tide.dispatch(s,[from],from),false);
 assert.equal(tide.dispatch(s,[to],from),false);
 assert.equal(tide.dispatch(s,[from],to,.25),false);
@@ -65,11 +106,25 @@ assert.equal(target.owner,1);
 assert.equal(s.fleets.length,0);
 assert.equal(target.units,7);
 
-// A joint command is one move. Hitting an allied target never drains it.
-assert.ok(tide.dispatch(s,[from,to],1));
-assert.equal(s.moves,2);
-assert.equal(s.fleets.length,2);
-assert.equal(home.units+target.units,0);
+// Only neighbors participate in a joint order. A distant source cannot
+// attack, claim or reinforce, even when dragged through a chain of allies.
+for(const owner of [0,1,2]){
+  const board=campaign(84);
+  const goal=board.islands.findIndex((p,i)=>!p.owner && tide.neighbors(board,i).length>=2);
+  const [a,b]=tide.neighbors(board,goal);
+  const far=board.islands.findIndex((p,i)=>!p.owner && i!==goal && !tide.neighbors(board,goal).includes(i));
+  for(const i of [a,b,far])Object.assign(board.islands[i],{owner:1,units:20});
+  board.islands[goal].owner=owner;
+  const before=copy(board);
+  assert.equal(tide.dispatch(board,[far],goal),false);
+  assert.deepEqual(board,before);
+  assert.ok(tide.dispatch(board,[far,a,b,a,goal],goal));
+  assert.equal(board.moves,1);
+  assert.deepEqual(board.fleets.map(f=>[f.from,f.to,f.units]),[[a,goal,20],[b,goal,20]]);
+  assert.equal(board.islands[a].units+board.islands[b].units,0);
+  for(const i of [far,goal])assert.deepEqual(board.islands[i],before.islands[i]);
+}
+
 const beacon=campaign(3);
 beacon.moves=1;
 const tower=beacon.islands.find(p=>p.beacon);
@@ -125,11 +180,31 @@ for(let level=1;level<=3;level++){
   }
 }
 
+// A paced player using ordinary, single-port orders must be able to clear
+// each available stage. No instant follow-up commands or hidden resources.
+function followHints(level,seconds){
+  const board=campaign(level);
+  for(let elapsed=0;elapsed<180;elapsed+=seconds){
+    const order=tide.suggestion(board);
+    if(order && board.islands[order.from].units>=5){
+      tide.dispatch(board,[order.from],order.to);
+    }
+    if(!tide.advance(board,seconds))break;
+    for(const f of board.fleets)assert.ok(tide.neighbors(board,f.from).includes(f.to));
+  }
+  return tide.score(board)>0;
+}
+for(let level=1;level<=lastOpenLevel;level++){
+  assert.ok([3,2.5,2].some(dt=>followHints(level,dt)),'No paced win on level '+level);
+}
+
 // Mirror a dispatch to order a counterattack at a precise point in the voyage.
 function duel(blue,red,delay=0,split=false){
   const board=tide.create(5,2026,1), ports=board.islands;
   board.orders[0]=100;
-  const a=ports.findIndex(p=>p.owner===1), b=ports.findIndex(p=>p.owner===2);
+  const a=ports.findIndex(p=>p.owner===1), [b]=tide.neighbors(board,a);
+  ports.find(p=>p.owner===2).owner=0;
+  ports[b].owner=2;
   ports[a].units=blue;
   ports[b].units=red;
   assert.ok(tide.dispatch(board,[a],b,split ? .5 : 1));
@@ -206,20 +281,41 @@ tide.advance(queue.board,3,results);
 assert.deepEqual(results.map(r=>r.survivors),[0,0]);
 assert.equal(queue.board.fleets.length,0);
 
-// Friendly reinforcements and unrelated routes crossing on the chart pass freely.
-for(const friendly of [true,false]){
-  const board=tide.create(5,2026,1);
-  board.orders[0]=100;
-  const [a,b,c,d]=board.islands;
-  for(const [port,x,y,owner] of [[a,80,100,1],[b,280,400,1],[c,280,100,1],[d,80,400,2]]){
-    Object.assign(port,{x,y,owner,units:20});
-  }
-  assert.ok(tide.dispatch(board,[0],1));
-  assert.ok(tide.dispatch(board,[friendly ? 1 : 2],friendly ? 0 : 3));
-  if(!friendly)board.fleets[1].owner=2;
-  tide.advance(board,board.fleets[0].travel/2+.1);
-  assert.deepEqual(board.fleets.map(f=>[f.units,f.battleUntil]),[[20,undefined],[20,undefined]]);
+// Friendly reinforcements on the same route pass freely.
+const allies=campaign(1);
+for(const i of [from,to])Object.assign(allies.islands[i],{owner:1,units:20});
+assert.ok(tide.dispatch(allies,[from],to));
+assert.ok(tide.dispatch(allies,[to],from));
+tide.advance(allies,allies.fleets[0].travel/2+.1);
+assert.deepEqual(allies.fleets.map(f=>[f.units,f.battleUntil]),[[20,undefined],[20,undefined]]);
+
+// Existing saves can contain long voyages crossing on the map. Both
+// should finish without a battle or authorizing new long-range orders.
+const legacy=campaign(1);
+legacy.moves=2;
+legacy.orders[0]=100;
+for(const [a,b,owner] of [[4,0,1],[1,3,2]]){
+  Object.assign(legacy.islands[a],{owner,units:0});
+  legacy.fleets.push({from:a,to:b,owner,units:20,total:20,ships:20,travel:3,age:0,landed:0});
 }
+assert.ok(tide.canResume(legacy));
+tide.advance(legacy,1.6);
+assert.deepEqual(legacy.fleets.map(f=>[f.units,f.battleUntil]),[[20,undefined],[20,undefined]]);
+assert.equal(tide.dispatch(legacy,[from],distant),false);
+tide.advance(legacy,3);
+assert.equal(legacy.fleets.length,0);
+assert.equal(legacy.islands[3].owner,2);
+
+const unopened=campaign(84), running=copy(resume);
+unopened.orders=[2,2.35,2.7];
+tide.migrate({boards:{84:unopened},free:running});
+assert.deepEqual(unopened.orders,[5,6,7]);
+assert.deepEqual(running,resume);
+unopened.moves=1;
+tide.advance(unopened,4.9);
+assert.equal(unopened.fleets.length,0);
+tide.advance(unopened,.2);
+assert.ok(unopened.orders[0]>=3.9 && unopened.orders[1]<1);
 
 // Admirals use the same starting ceiling and half/full orders as the player.
 for(const p of campaign(84).islands)if(p.owner>1)assert.ok(p.units<=22);
@@ -231,3 +327,17 @@ admiral.orders[0]=0;
 tide.advance(admiral,.02);
 assert.ok([20,41].includes(admiral.fleets[0].units));
 assert.equal(rival.units+admiral.fleets[0].units,41);
+assert.ok(tide.neighbors(admiral,admiral.fleets[0].from).includes(admiral.fleets[0].to));
+
+// An unguarded distant port is off limits even when every legal target
+// is fortified. A distant friendly port cannot send support either.
+for(const owner of [1,2]){
+  const board=campaign(1);
+  board.moves=1;
+  board.orders[0]=0;
+  for(const p of board.islands)Object.assign(p,{owner:1,units:60});
+  Object.assign(board.islands[distant],{owner:2,units:50});
+  Object.assign(board.islands[from],{owner,units:owner===1 ? 0 : 20});
+  tide.advance(board,.02);
+  for(const f of board.fleets)assert.ok(tide.neighbors(board,f.from).includes(f.to));
+}
