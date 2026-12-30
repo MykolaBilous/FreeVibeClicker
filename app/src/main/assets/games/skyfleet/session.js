@@ -5,13 +5,14 @@ import {controls,weaponNames} from './guide.js';
 import {painter} from './view.js';
 import * as model from './model.js';
 
-const ready=label('Візьми +12 і веди в центр','Get +12, then drag to center');
+const ready=label('Збери 28 зліва й веди в центр','Get 28 on the left, then center');
 const resume=label('Торкнися мосту, щоб продовжити','Tap the bridge to resume');
 const steer=label('Стримуй орду в центрі','Hold the center');
 const returnToCenter=label('Повернись у центр!','Return to the center!');
 const wave=label('Хвиля {n}','Wave {n}');
 const incoming=label('Ближній бій!','Melee!');
 const boss=label('Полководець','Warlord');
+const rally=label('Збери легіон','Gather your legion');
 const sides=label('Розбий бочку','Break a barrel');
 const aimWeapon=label('Обери зброю','Pick a weapon');
 const casting=label('Зірви виклик!','Stop the ritual!');
@@ -51,7 +52,7 @@ function view({canvas,get,canInteract,change,update,sound}){
     !s.archers ? 'loss' : s.passed===s.size ? 'win' : model.fighting(s) ? 'boss' : 'battle';
   function instruction(){
     if(guide!=null) return resume;
-    if(!s.moves) return ready;
+    if(!s.moves) return s.gifts.some(model.standards) ? ready : sides;
     if(!s.archers || s.passed===s.size) return '';
     if(model.fighting(s) && s.boss.attack>0) return warning;
     const side=model.lane(s.x);
@@ -60,7 +61,7 @@ function view({canvas,get,canInteract,change,update,sound}){
   }
   function banner(){
     if(guide!=null || !s.archers || s.passed===s.size) return '';
-    if(!s.moves) return t(sides);
+    if(!s.moves) return t(s.gifts.some(model.standards) ? rally : sides);
     if(model.fighting(s) && s.units.length && s.waveAge<100) return t(guards);
     if(s.tick<until) return t(spoils[notice.kind],{n:notice.rank ?? notice.value});
     if(s.melee) return t(incoming);
@@ -162,12 +163,12 @@ function view({canvas,get,canInteract,change,update,sound}){
   canvas.onpointerdown=e=>{
     if(!s || !canInteract() || drag || e.button!==0) return;
     const rect=canvas.getBoundingClientRect();
-    drag={id:e.pointerId,left:rect.left};
+    drag={id:e.pointerId,left:rect.left,top:rect.top};
     canvas.setPointerCapture(e.pointerId);
-    select(scene.aim(e.clientX-drag.left));
+    select(scene.aim(e.clientX-drag.left,e.clientY-drag.top));
   };
   canvas.onpointermove=e=>{
-    if(drag?.id===e.pointerId && canInteract()) select(scene.aim(e.clientX-drag.left));
+    if(drag?.id===e.pointerId && canInteract()) select(scene.aim(e.clientX-drag.left,e.clientY-drag.top));
   };
   canvas.onpointercancel=canvas.onpointerup=canvas.onlostpointercapture=e=>{
     if(drag?.id===e.pointerId) drag=null;

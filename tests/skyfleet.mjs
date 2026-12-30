@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {campaignBoard,lastOpenLevel} from '../app/src/main/assets/shared/campaign.js';
 import * as game from '../app/src/main/assets/games/skyfleet/model.js';
+import {camera} from '../app/src/main/assets/games/skyfleet/bridge.js';
 import {survey} from './support/legion-balance.mjs';
 
 const snapshot=s=>JSON.parse(JSON.stringify(s));
@@ -12,6 +13,7 @@ function advance(s,ticks){
 }
 function isolated(x,d=.52,hp=1,kind=0){
   const s=game.create(8,31);
+  s.archers=16;
   s.gifts=[];
   s.units=[{id:1,x,d,hp,max:hp,kind,wind:0}];
   return s;
@@ -21,43 +23,96 @@ function aim(s,x,ticks){
   return advance(s,ticks);
 }
 const first=campaignBoard(game,1);
+// A tap on a projected target must select its lane, including on the far
+// side of the narrowing bridge and below the front row on short phones.
+for(const [w,h] of [[320,568],[360,740],[568,320],[915,412],[768,1024]]){
+  const view=camera(w,h,game.clamp(Math.min(w/360,h/452),.84,1.8));
+  assert.ok(view.scale(1)<.55 && view.Y(1)<view.Y(.5) && view.Y(.5)<view.near);
+  for(const x of [.105,.27,.5,.68,.895]){
+    for(const d of [0,.14,.62,1]){
+      const aim=view.aim(view.X(x,d),view.Y(d));
+      assert.ok(Math.abs(x-aim)<1e-8);
+      assert.equal(game.lane(aim),game.lane(x));
+    }
+    assert.equal(game.lane(view.aim(view.X(x),h)),game.lane(x));
+  }
+}
 const ready=snapshot(first);
 advance(first,180);
 assert.deepEqual(first,ready);
 assert.equal(game.hint(first),first.gifts[0].x);
-assert.equal(first.archers,16);
+assert.equal(first.archers,1);
 assert.ok(first.units.every(u=>game.lane(u.x)===0));
 assert.equal(first.units.length,game.waveStats(first).count);
 assert.deepEqual(first.gifts.map(g=>game.lane(g.x)),[-1,1]);
-assert.equal(first.gifts[0].value,12);
-const opening=aim(first,.025,118);
+assert.ok(game.standards(first.gifts[0]) && !game.barrel(first.gifts[0]));
+assert.deepEqual(first.gifts[0].groups,[1,2,3,4,5,6,6]);
+const opening=aim(first,.105,95);
 assert.equal(first.archers,28);
-assert.equal(first.kills,0,'The initial move to a barrel should not fire a free centre volley');
-assert.equal(opening.filter(e=>e.kind==='join').length,1);
+assert.equal(first.kills,0);
+assert.deepEqual(opening.filter(e=>e.kind==='join').map(e=>e.value),ready.gifts[0].groups);
+assert.ok(!opening.some(e=>e.kind==='volley') && !first.arrows.length);
+assert.equal(first.points,100+27*20);
 assert.ok(first.units[0].d<ready.units[0].d);
 assert.ok(game.canResume(first));
-for(const bad of [{archers:49},{units:[{}]},{boss:{}},{weapon:{speed:8}},{arrows:[{x:-1}]},
-  {armament:'unknown'},{gifts:[{...ready.gifts[0],ttl:0}]}]){
+for(const bad of [{archers:game.maxArchers+1},{units:[{}]},{boss:{}},{weapon:{speed:8}},{arrows:[{x:-1}]},
+  {armament:'unknown'},{volley:3},{trail:-.1}]){
   assert.ok(!game.canResume({...first,...bad}));
 }
+for(const bad of [{ttl:0},{groups:[]},{groups:[0]},{groups:[7]},{hold:game.standardTicks}]){
+  assert.ok(!game.canResume({...ready,gifts:[{...ready.gifts[0],...bad}]}));
+}
+
+// Pause recruiting part-way through a standard, resume from a save and
+// finish the remaining groups. No previous groups or rewards are repeated.
+const partial=snapshot(ready);
+aim(partial,.105,35);
+aim(partial,.5,25);
+const waiting=snapshot(partial.gifts[0]);
+assert.ok(partial.archers>1 && partial.archers<28 && waiting.hold>0);
+advance(partial,30);
+assert.equal(partial.gifts[0].hold,waiting.hold);
+assert.deepEqual(partial.gifts[0].groups,waiting.groups);
+const restart=snapshot(partial);
+assert.ok(game.canResume(restart));
+const remaining=aim(restart,.105,90);
+assert.deepEqual(remaining.filter(e=>e.kind==='join').map(e=>e.value),waiting.groups);
+assert.deepEqual(remaining,aim(partial,.105,90));
+assert.deepEqual(partial,restart);
+assert.equal(partial.archers,28);
+const expiring=snapshot(ready);
+expiring.gifts[0].ttl=game.standardTicks-1;
+expiring.x=.105;
+aim(expiring,.105,60);
+assert.ok(expiring.gifts[0].taken && expiring.archers===1);
+
+// In-flight version 5 recruit barrels keep their original hit count.
+const legacy=snapshot(ready);
+legacy.archers=16;
+legacy.gifts[0]={...legacy.gifts[1],kind:'recruit',x:.105,hp:19,max:30,value:12};
+assert.ok(game.canResume(legacy) && game.barrel(legacy.gifts[0]));
+assert.equal(aim(legacy,.105,90).filter(e=>e.kind==='join').length,1);
+assert.equal(legacy.archers,28);
 
 // A volley fired down an outside lane cannot clear the centre on its way
-// across. Likewise aiming through the centre cannot break either barrel.
+// across. Likewise aiming through the centre cannot collect either reward.
 for(const x of [.025,.18,.82,.975]){
   const s=snapshot(ready);
   s.x=x;
   const crate=s.gifts.find(g=>game.weaponAim(g,x));
   const hp=s.units.map(u=>u.hp);
   aim(s,x,27);
-  assert.ok(crate.hp>0 && crate.hp<crate.max);
+  if(game.standards(crate)) assert.equal(s.archers,4);
+  else assert.ok(crate.hp>0 && crate.hp<crate.max);
   advance(s,72);
   assert.ok(crate.taken);
   assert.deepEqual(s.units.map(u=>u.hp),hp);
-  assert.ok(s.gifts.some(g=>!g.taken && g.hp===g.max));
+  assert.ok(s.gifts.some(g=>!g.taken && (game.standards(g) ? !g.hold && g.groups.length===7 : g.hp===g.max)));
 }
 const center=snapshot(ready);
 aim(center,.5,180);
-assert.ok(center.kills>0 && center.gifts.every(g=>g.hp===g.max));
+assert.ok(center.kills>0 && center.archers===1 && center.gifts[1].hp===center.gifts[1].max);
+assert.deepEqual(center.gifts[0].groups,ready.gifts[0].groups);
 const both=snapshot(ready);
 aim(both,.105,87);
 assert.ok(aim(both,.895,90).some(e=>e.kind==='fire'));
@@ -71,6 +126,7 @@ assert.deepEqual(both,saved);
 // The wave timer adds rows without wiping living enemies, pending shots or
 // melee cooldowns. No intermission after a fast clear either.
 const overlap=snapshot(ready);
+overlap.archers=16;
 overlap.units=[{id:1,x:.5,d:.8,hp:2000,max:2000,kind:1,wind:0}];
 aim(overlap,.5,overlap.duration-1);
 const survivor=overlap.units[0];
@@ -180,15 +236,46 @@ assert.equal(game.cost(breach),1);
 const horn=isolated(.5,.065,1000,2);
 horn.units[0].cast=90;
 horn.units[0].wind=60;
-horn.gifts=[{...ready.gifts[0],kind:'horn',hp:1}];
+horn.gifts=[{...ready.gifts[1],kind:'horn',x:.105,hp:1}];
 horn.x=.105;
 assert.ok(aim(horn,.105,20).some(e=>e.kind==='horn'));
 assert.equal(horn.units[0].wind,0);
 assert.ok(horn.units[0].d>.23 && horn.units[0].cast>90);
 const rally=snapshot(ready);
 rally.archers=game.maxArchers;
-assert.ok(aim(rally,.105,65).some(e=>e.kind==='double'));
+assert.equal(aim(rally,.105,100).filter(e=>e.kind==='double').length,1);
 assert.ok(rally.double>0 && rally.double<=180);
+
+// Both halves of a full legion contribute to the fighting. Recover the
+// launch positions from two volleys, including arrows already one tick out.
+const legion=isolated(.5,.81,1000);
+legion.archers=game.maxArchers;
+assert.equal(legion.archers,96);
+const layout=game.ranks(legion);
+const origins=new Set();
+for(let volley=0;volley<2;volley++){
+  legion.cooldown=1;
+  legion.arrows=[];
+  aim(legion,.5,1);
+  assert.equal(legion.arrows.length,48);
+  assert.ok(game.canResume(snapshot(legion)));
+  for(const a of legion.arrows){
+    const match=layout.slots.find(p=>{
+      const x=game.archerX(layout,p),d=-p.row*game.rowDepth;
+      return (a.x===x && a.d===d) || (a.x===x+a.dx && a.d===d+a.dd);
+    });
+    assert.ok(match,'Every shot starts at an occupied slot');
+    origins.add(match.id);
+  }
+}
+assert.equal(origins.size,legion.archers);
+for(const x of [.025,.975]){
+  for(let n=1;n<=game.maxArchers;n++){
+    const formation=game.ranks({archers:n,x,trail:1-x});
+    assert.equal(formation.slots.length,n);
+    for(const p of formation.slots) assert.ok(game.archerX(formation,p)>0 && game.archerX(formation,p)<1);
+  }
+}
 
 const caster=isolated(.5,.56,1,2);
 caster.units[0].cast=0;
@@ -301,6 +388,18 @@ for(let level=1;level<=lastOpenLevel;level++){
   const board=campaignBoard(game,level);
   routes.add(JSON.stringify(board.units));
   assert.ok(game.canResume(board));
+  // Twelve visible ranks of six, with four seconds to react even if
+  // the player starts by aiming down the middle and doesn't move.
+  const visible=board.units.filter(u=>u.d<=1.03);
+  assert.equal(visible.length,72);
+  assert.ok(visible.at(-1).d>=.48 && visible.at(-1).d<.52);
+  for(let i=6;i<visible.length;i++){
+    const gap=visible[i-6].d-visible[i].d;
+    assert.ok(gap>.025 && gap<.066);
+  }
+  const delayed=campaignBoard(game,level);
+  aim(delayed,.5,240);
+  assert.equal(delayed.archers,1);
   let stats=game.waveStats(board);
   for(let passed=1;passed<board.size-1;passed++){
     const next=game.waveStats({...board,passed});

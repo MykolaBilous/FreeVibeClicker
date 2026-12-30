@@ -1,8 +1,9 @@
 import {fit} from '../../shared/canvas-session.js';
 import {language} from '../../shared/locale.js';
 import {createArt} from './art.js';
-import {aimRadius,bossDepth,castTime,clamp,fighting,interval,lane,
-  perks,ranks as formationLayout,warningProgress} from './model.js';
+import {camera,paintBridge} from './bridge.js';
+import {aimRadius,archerX,bossDepth,castTime,clamp,fighting,interval,lane,
+  maxArchers,perks,ranks,rowDepth,standards,standardTicks,warningProgress} from './model.js';
 
 const ivory='#fff3cf',gold='#ffdc83',ink='#141c2df7',bronze='#733c13';
 const accents=['#ffcf52','#72ecff','#ff8563'];
@@ -13,35 +14,14 @@ const prize=e=>e.rank || rewards.includes(e.kind);
 const square=n=>n*n;
 export function painter(canvas,reduced,refresh){
   const art=createArt(()=>{backdrop();refresh();});
-  let c,w,h,left,span,near,range,unit,soldier,clock,aimBlue,aimFire,aimEdge,landscape,fieldHeight,fieldOffset;
-  let rail,sideWidth;
+  let c,w,h,span,near,range,unit,soldier,clock,aimBlue,aimFire,aimEdge,landscape;
+  let projection,X,Y,scale,fires;
   const field=document.createElement('canvas');
   const prices=new WeakMap();
-  const X=x=>left+span*x;
-  const Y=d=>near-range*d;
-  const aim=x=>(x-left)/span;
   function backdrop(){
     if(!w || !h || !art.ready) return;
     field.width=canvas.width;field.height=canvas.height;
-    const g=field.getContext('2d');
-    g.scale(field.width/w,field.height/h);
-    g.drawImage(art.bridge,0,fieldOffset,w,fieldHeight);
-    const shade=g.createLinearGradient(0,0,0,h);
-    shade.addColorStop(0,'#01234780');shade.addColorStop(.2,'#21101b00');
-    shade.addColorStop(.72,'#170a0500');shade.addColorStop(1,'#01234784');
-    g.fillStyle=shade;g.fillRect(0,0,w,h);
-    for(const sign of [-1,1]){
-      const x=X(.5+sign*.275);
-      const dim=g.createLinearGradient(x,0,x+sign*sideWidth,0);
-      dim.addColorStop(0,'#3d140657');dim.addColorStop(.17,'#723d1a23');
-      dim.addColorStop(1,'#753c0c33');
-      g.fillStyle=dim;g.fillRect(x,0,sign*sideWidth,near);
-      const r=rail/2,step=rail*3.75;
-      for(let y=near;y>0;y-=step) g.drawImage(art.border,x-r,y-step,rail,step+.35);
-      g.fillStyle=bronze;g.strokeStyle=gold;g.lineWidth=1.25*unit;
-      g.beginPath();g.moveTo(x,near+rail);g.lineTo(x-rail,near);
-      g.lineTo(x,near-rail);g.lineTo(x+rail,near);g.closePath();g.fill();g.stroke();
-    }
+    fires=paintBridge(field,art,projection);
   }
   function resize(){
     w=canvas.clientWidth;h=canvas.clientHeight;
@@ -50,22 +30,16 @@ export function painter(canvas,reduced,refresh){
     c.textAlign='center';c.textBaseline='middle';
     c.lineJoin=c.lineCap='round';
     landscape=w>h;
-    span=w*.696;
-    left=(w-span)/2;
-    near=h*(landscape ? .68 : .704);
     unit=clamp(Math.min(w/360,h/452),.84,1.8);
-    range=near-Math.min(64*unit,h*.13);
-    soldier=Math.min(span*.166,h*(landscape ? .122 : .086));
-    sideWidth=span*.225;
-    rail=clamp(sideWidth*.12,5.5*unit,9*unit);
+    projection=camera(w,h,unit);
+    ({X,Y,scale,span,near,range}=projection);
+    soldier=Math.min(span*.073,h*(landscape ? .071 : .052));
     aimBlue=c.createLinearGradient(0,Y(1),0,near);
     aimBlue.addColorStop(0,'#0878de00');aimBlue.addColorStop(1,'#0075e03e');
     aimFire=c.createLinearGradient(0,Y(1),0,near);
     aimFire.addColorStop(0,'#ff540000');aimFire.addColorStop(1,'#ff540057');
     aimEdge=c.createLinearGradient(0,Y(1),0,near);
     aimEdge.addColorStop(0,'#ffffff00');aimEdge.addColorStop(1,'#fff9d9c9');
-    fieldHeight=landscape ? w*1599/900 : h;
-    fieldOffset=landscape ? (h-fieldHeight)/2 : 0;
     backdrop();
   }
   function image(img,x,y,width,height=width){
@@ -81,50 +55,46 @@ export function painter(canvas,reduced,refresh){
   }
   function ground(s){
     c.drawImage(field,0,0,w,h);
-    const size=Math.min(w*.08,unit*52);
-    for(const v of [259,707,1163]){
-      const y=fieldOffset+fieldHeight*v/1599;
-      if(y<-size || y>h+size) continue;
-      for(const side of [127,770]){
-        const x=w*side/900,flame=.95+.15*Math.sin(clock*.28+side+v);
-        image(art.embers,x,y,size*1.55*flame);
-        image(art.fire,x,y-size*.15,size*.5,size*.91*flame);
-      }
+    for(const {x,y,width} of fires){
+      const size=width*.077,flame=.95+.15*Math.sin(clock*.28+x+y);
+      image(art.embers,x,y,size*1.55*flame);
+      image(art.fire,x,y-size*.15,size*.5,size*.91*flame);
     }
     if(!s.archers) return;
     const side=lane(s.x),far=Y(1),y=near-soldier*.47;
     if(side){
-      const x=X(.5+.275*side);
-      const width=sideWidth*side;
-      c.fillStyle='#0575b345';c.fillRect(x,0,width,near);
-      c.fillStyle=aimBlue;c.fillRect(x,0,width,near);
-      c.fillStyle='#fff1a1';c.fillRect(x-1.2*unit,0,unit*2.4,near);
-      c.fillStyle='#71e9ff';c.fillRect(x+side*rail*.55,0,side*unit*2,near);
-      // Brass arrowheads travel up the selected supply track.
-      const middle=x+width/2;
+      const inner=.5+.275*side,outer=.5+.5*side;
+      c.beginPath();
+      c.moveTo(X(inner),near);
+      c.lineTo(X(inner,1),far);
+      c.lineTo(X(outer,1),far);
+      c.lineTo(X(outer),near);
+      c.fillStyle='#0575b33d';c.fill();
+      c.fillStyle=aimBlue;c.fill();
+      c.strokeStyle=aimEdge;c.lineWidth=unit*2;c.stroke();
       for(let j=0;j<5;j++){
-        const pos=(clock/120+j/5)%1;
-        const cy=y-range*pos;
-        c.globalAlpha=.6*Math.sin(Math.PI*pos);
-        c.strokeStyle='#204874';c.lineWidth=unit*5;
-        c.beginPath();c.moveTo(middle-unit*7,cy+unit*4);c.lineTo(middle,cy-unit*2);
-        c.lineTo(middle+unit*7,cy+unit*4);c.stroke();
-        c.lineWidth=unit*2.5;c.strokeStyle='#fff3a5';c.stroke();
+        const d=(clock/120+j/5)%1;
+        const middle=X(.5+.3875*side,d),cy=Y(d),r=unit*scale(d);
+        c.globalAlpha=.7*Math.sin(Math.PI*d);
+        c.strokeStyle='#204874';c.lineWidth=r*5;
+        c.beginPath();c.moveTo(middle-r*7,cy+r*4);c.lineTo(middle,cy-r*2);
+        c.lineTo(middle+r*7,cy+r*4);c.stroke();
+        c.lineWidth=r*2.5;c.strokeStyle='#fff3a5';c.stroke();
       }
       c.globalAlpha=1;
     }else{
       c.beginPath();
       c.moveTo(X(Math.max(.225,s.x-aimRadius(0))),y);
-      c.lineTo(X(Math.max(.225,s.x-aimRadius(1))),far);
-      c.lineTo(X(Math.min(.775,s.x+aimRadius(1))),far);
+      c.lineTo(X(Math.max(.225,s.x-aimRadius(1)),1),far);
+      c.lineTo(X(Math.min(.775,s.x+aimRadius(1)),1),far);
       c.lineTo(X(Math.min(.775,s.x+aimRadius(0))),y);
       c.fillStyle=s.fire ? aimFire : aimBlue;c.fill();
       c.strokeStyle=aimEdge;c.lineWidth=1.4*unit;c.stroke();
     }
     const x=X(s.x);
-    c.fillStyle='#ffe476';c.strokeStyle='#723807';c.lineWidth=1.5;
-    c.beginPath();c.moveTo(x,y-soldier*.65);
-    c.lineTo(x+unit*7,y-soldier*.65+unit*8);c.lineTo(x-unit*7,y-soldier*.65+unit*8);
+    c.fillStyle='#ffe476';c.strokeStyle=bronze;c.lineWidth=1.5;
+    c.beginPath();c.moveTo(x,y-soldier*.97);
+    c.lineTo(x+unit*7,y-soldier*.97+unit*8);c.lineTo(x-unit*7,y-soldier*.97+unit*8);
     c.closePath();c.fill();c.stroke();
   }
   function enemy(kind,x,y,size,phase){
@@ -146,11 +116,11 @@ export function painter(canvas,reduced,refresh){
   function crowd(units){
     for(const u of units){
       if(u.d>1.03) continue;
-      const size=Math.min(soldier,span*.125)*(1-u.d*.18);
-      const x=X(u.x),y=Y(u.d);
+      const size=soldier*1.28*scale(u.d);
+      const x=X(u.x,u.d),y=Y(u.d);
       if(u.cast>0){
         const progress=1-u.cast/castTime;
-          image(art.violet,x,y-size*.5,size*(1.3+progress));
+        image(art.violet,x,y-size*.5,size*(1.3+progress));
       }
       if(u.wind){
         image(art.embers,x,y,size*1.1,size*.44);
@@ -195,15 +165,34 @@ export function painter(canvas,reduced,refresh){
     icon(kind,x,y,r*.96);
     c.lineWidth=unit*1.5;c.strokeStyle=accent;c.stroke();
   }
+  function recruits(g,s){
+    const side=lane(g.x),active=side===lane(s.x);
+    const step=range*.12;
+    for(let i=g.groups.length-1;i>=0;i--){
+      const y=near-step*(i+1.55-g.hold/standardTicks);
+      const perspective=projection.scaleAt(y);
+      const x=w/2+(g.x-.5)*span*perspective;
+      const width=Math.min(span*.27*perspective,unit*85,step*2.42);
+      const height=Math.min(width*1.04,step*1.46);
+      if(!i){
+        image(art.shadow,x,y+height*.38,width*.93,height*.27);
+        if(active || !s.moves) image(art.azure,x,y,width*1.6);
+      }
+      image(art.siege[4],x,y,width,height);
+      const label=!i && s.archers===maxArchers ? '×2' : '+'+g.groups[i];
+      text(label,x,y+height*.04,Math.min(22*unit,Math.max(12,height*.38)),
+        !i ? '#fff18b' : '#fff',true,width*.51);
+    }
+  }
   function gift(g,s,names){
     if(g.taken || g.d>1.04) return;
+    if(standards(g)) return recruits(g,s);
     const side=lane(g.x),aimed=side===lane(s.x);
     // Plates may extend over the parapet, never into the central fight.
-    const size=Math.min(sideWidth*1.08,74*unit,h*.176);
-    const x=X(g.x),width=Math.min(88*unit,sideWidth+20*unit);
-    const labelX=X(.5+.275*side)+side*(rail*.62+width*.5);
-    const highest=landscape ? 59 : side<0 ? 81 : 63;
-    const y=clamp(Y(g.d)-soldier*.42,highest+size*.58,near-soldier*.75);
+    const size=Math.min(span*.245*scale(g.d),74*unit,h*.154);
+    const x=X(g.x,g.d),width=Math.min(84*unit,w*.24);
+    const labelX=clamp(X(.5+.275*side,g.d)+side*(3*unit+width*.5),width/2+2,w-width/2-2);
+    const y=Math.max((landscape ? 50 : 72)+size*.7,Y(g.d)-soldier*.42*scale(g.d));
     const kind=g.kind,index=perks.indexOf(kind);
     const color=index<0 ? gold : accents[index];
     const time=g.ttl/g.life,urgent=time<.22;
@@ -251,8 +240,8 @@ export function painter(canvas,reduced,refresh){
     const walk=clamp((1.03-d)/(1.03-.098),0,1);
     const stride=walk*14;
     const sway=reduced.matches ? 0 : Math.sin(stride*Math.PI);
-    const size=Math.min(span*.493,h*.316)*(.54+.46*walk);
-    const x=X(b.x),y=Y(d);
+    const size=Math.min(span*.435,h*.32)*scale(d);
+    const x=X(b.x,d),y=Y(d);
     const strike=effects.find(e=>e.kind==='strike');
     const recoil=strike ? Math.max(0,1-strike.age/18) : 0;
     const wind=clamp(warningProgress(s),0,1);
@@ -337,62 +326,74 @@ export function painter(canvas,reduced,refresh){
   function formation(s,effects){
     const count=s.archers;
     if(!count) return;
-    const {cols,gap,center:anchor,half}=formationLayout(s);
-    const ranks=Math.ceil(count/cols),size=soldier*(1.07-.11*count/48);
-    const spacing=span*gap;
-    const rowHeight=Math.min(size*.49,(h-61*unit-near)/Math.max(1,ranks-1));
-    const margin=half*span;
-    const center=X(anchor);
-    const gain=effects.find(e=>e.kind==='join');
-    const phase=s.cooldown/interval(s);
-    const y=near;
-    if(s.shield) image(art.azure,center,y+rowHeight*(ranks-1)/2,(margin+size*.8)*2.5,size*(ranks*.65+1));
+    const r=ranks(s),front=X(r.center);
+    const rear=-(r.rows-1)*rowDepth;
+    const size=soldier*(1+Math.max(0,6-count)*.063);
+    const depth=Y(rear)-near,margin=span*r.half;
+    if(s.shield) image(art.azure,front,near+(depth-size)/2,(margin+size*.8)*2.5,(depth+size)*1.8);
     const launcher=art.artillery[s.armament];
+    const phase=s.cooldown/interval(s);
     if(launcher){
       const crew=s.armament==='power' ? 3 : s.armament==='pierce' ? 2 : 1;
-      const width=Math.min(size*.91,spacing*crew*.9);
+      const width=Math.min(size,span*r.gap*crew*.91);
       const kick=reduced.matches ? 0 : Math.max(0,phase-.74)*width*.55;
-      for(let i=0;i<cols;i+=crew){
-        const px=center+(i+(Math.min(crew,cols-i)-cols)*.5)*spacing;
-        image(launcher,px,y-size*.85+kick,width,width*(s.armament==='pierce' ? 1.32 : 1));
+      const engines=Math.max(1,Math.round((margin*2+span*r.gap)/(crew*span*r.gap)));
+      for(let i=0;i<engines;i++){
+        const px=front+(i-(engines-1)/2)*span*r.gap*crew;
+        image(launcher,px,near-size*.95+kick,width,width*(s.armament==='pierce' ? 1.32 : 1));
       }
     }
-    for(let i=0;i<count;i++){
-      const row=Math.floor(i/cols);
-      const slot=i%cols;
-      const n=Math.min(cols,count-row*cols);
-      const dx=(slot-(n-1)/2)*spacing;
-      const join=gain && i>=count-gain.value ? (1-gain.age/gain.life)**2 : 0;
-      const cadence=clock*.17+row*.8+i*1.78;
-      const px=center+dx*(1-join)+Math.sin(cadence)*unit*.68;
-      const py=y+row*rowHeight-size*.46+Math.abs(dx)*.067+Math.sin(cadence)*unit*1.25;
-      if(py<-size) continue;
-      const pose=!s.moves ? (i%4===0 ? 2 : 3) : phase>.76 ? 3 : phase>.58 ? 0 : phase>.32 ? 1 : 2;
-      image(art.actors[pose],px,py,size*(1-join*.47));
-      if(s.fire) image(art.embers,px-size*.25,py-size*.2,size*.26);
+    const gain=!reduced.matches && effects.find(e=>e.kind==='join' && e.age<10);
+    for(const p of r.order){
+      const d=-p.row*rowDepth;
+      const join=gain && p.id>=count-gain.value ? (1-gain.age/10)**2 : 0;
+      const cadence=clock*.18+p.id*1.78;
+      const step=reduced.matches ? 0 : Math.sin(cadence);
+      const height=size*scale(d);
+      const px=X(archerX(r,p),d)+step*height*.021;
+      const py=Y(d)-height*(.46+.045*Math.abs(step)+.7*join);
+      const release=phase+(p.id%4)*.034;
+      const pose=!s.moves ? 2 : release>.83 ? 3 : release>.62 ? 0 : release>.34 ? 1 : 2;
+      if(join) image(art.azure,px,py,height*1.6);
+      image(art.actors[pose],px,py,height*(1-join*.38));
+      if(s.fire) image(art.embers,px-height*.25,py-height*.2,height*.31);
     }
+    // Keep the strength counter with the squad, including while the gear
+    // bar is replaced by an instruction on short screens.
+    const beside=Y(rear)>h-82*unit;
+    const side=r.center<=.5 ? 1 : -1;
+    const middle=-(r.rows-1)*rowDepth/2;
+    const x=beside ? X(r.center+(r.rows-1)*r.drift/2+side*r.half,middle)+side*(size*.55+26*unit)
+      : X(r.center+(r.rows-1)*r.drift,rear);
+    const y=beside ? Y(middle)-size*.36 : Y(rear)+14*unit;
+    badge(x,y,49*unit,22*unit,'#074380f5');
+    icon('join',x-12*unit,y,20*unit);
+    text(count,x+8*unit,y,16*unit,'#fff',false,24*unit);
   }
   function arrows(s){
-    const length=Math.min(range*.155,70*unit);
+    const length=Math.min(range*.18,56*unit);
     for(const a of s.arrows){
       if(a.delay>0) continue;
-      const x=X(a.x),y=Y(a.d)-soldier*.48;
-      if(y+length<0) continue;
+      const perspective=scale(a.d);
+      const x=X(a.x,a.d),y=Y(a.d)-soldier*.48*perspective;
+      if(y+length<0 || x<-length || x>w+length) continue;
       const heavy=a.armament==='power',repeater=a.armament==='speed',spear=a.armament==='pierce';
       const sprite=heavy ? art.heavy : repeater ? art.bolt : spear ? art.lance : a.fire ? art.torch : art.arrow;
-      const scale=a.side ? .78 : heavy ? .86 : repeater ? .67 : spear ? 1.18 : 1;
-      c.save();c.translate(x,y);c.rotate(Math.atan2(a.dx*span,a.dd*range));
-      image(sprite,0,length*.47*scale,length*(a.side ? .20 : heavy ? .37 : spear ? .24 : .18),length*scale);
+      const distance=length*(.35+.65*perspective);
+      const trail=a.side ? .78 : heavy ? .86 : repeater ? .67 : spear ? 1.18 : 1;
+      const dx=X(a.x+a.dx,a.d+a.dd)-x,dy=Y(a.d)-Y(a.d+a.dd);
+      c.save();c.translate(x,y);c.rotate(Math.atan2(dx,dy));
+      image(sprite,0,distance*.47*trail,distance*(a.side ? .20 : heavy ? .37 : spear ? .24 : .18),distance*trail);
       c.restore();
-      if(a.fire || heavy) image(art.embers,x,y,length*(heavy && !a.side ? .33 : .2));
+      if(a.fire || heavy) image(art.embers,x,y,distance*(heavy && !a.side ? .33 : .2));
     }
   }
   function debris(effects,ending){
     for(const e of effects){
       const age=e.age+ending*50,t=age/e.life;
       if(t>=1) continue;
-      const x=X(e.x),y=Y(e.d ?? 0);
-      if(e.d!=null && prize(e) &&
+      const x=X(e.x,e.d),y=Y(e.d ?? 0),size=soldier*scale(e.d??0);
+      if(!e.standard && e.d!=null && prize(e) &&
         !reduced.matches && age<28){
         const p=age/28;
         c.globalAlpha=1-p*p;
@@ -410,11 +411,11 @@ export function painter(canvas,reduced,refresh){
       if(e.kind==='fall'){
         c.globalAlpha=1-t;
         c.save();
-        c.translate(x,y+soldier*(t-.3));
+        c.translate(x,y+size*(t-.3));
         c.rotate(t*(x<w/2 ? -1.4 : 1.4));
-        image(e.unit ? art.siege[e.unit-1] : art.actors[7],0,0,soldier*(.87-.4*t));
+        image(e.unit ? art.siege[e.unit-1] : art.actors[7],0,0,size*(1.15-.55*t));
         c.restore();
-        image(e.fire ? art.embers : art.flare,x,y-soldier*.45,soldier*(e.fire ? .94 : .42));
+        image(e.fire ? art.embers : art.flare,x,y-size*.45,size*(e.fire ? .94 : .56));
         if(e.fire && t<.66){
           const dx=Math.sin(e.x*80)*soldier*t;
           image(art.flare,x+dx,y-soldier*(.5+t),soldier*(.52-.5*t));
@@ -447,7 +448,7 @@ export function painter(canvas,reduced,refresh){
         const u=t-j*.1;
         if(u<=0) continue;
         c.globalAlpha=(1-t)*.8;
-        c.beginPath();c.moveTo(X(.25),Y(u));c.quadraticCurveTo(X(.5),Y(u+.22),X(.75),Y(u));c.stroke();
+        c.beginPath();c.moveTo(X(.25,u),Y(u));c.quadraticCurveTo(X(.5),Y(u+.22),X(.75,u),Y(u));c.stroke();
       }
     }
   }
@@ -455,13 +456,17 @@ export function painter(canvas,reduced,refresh){
     for(const e of effects){
       const t=(e.age+ending*50)/e.life;
       if(t>=1 || e.kind==='fall' || e.kind==='arrival') continue;
-      const x=X(e.x),y=Y(e.d ?? 0)-soldier*.5;
+      const x=X(e.x,e.d),y=Y(e.d ?? 0)-soldier*.5*scale(e.d??0);
       c.globalAlpha=1-t;
       if(e.kind==='spark') image(art.flare,x,y,soldier*.65);
       else if(e.kind==='summon'){
         for(let i=-1;i<=1;i++) image(art.violet,x+i*soldier*.48,y+soldier*(.4-t),soldier*.8,soldier*(1+t));
       }else if(e.kind==='miss'){
         image(art.dust,x,y,soldier*1.3,soldier*.62);
+      }else if(e.standard && e.value){
+        const p=Math.min(t*2,1);
+        c.globalAlpha=1-p*p;
+        text('+'+e.value,x-Math.sign(e.x-.5)*soldier*1.1,y+soldier*(2.3-2*p),22*unit,'#adffcc');
       }else if(prize(e)) award(e,x,y,t);
       else if(e.kind==='slash' || e.kind==='strike'){
         const hit=e.kind==='strike',size=soldier*(hit ? 2.8 : 1),cy=y+(hit ? soldier*1.25 : 0);
@@ -504,7 +509,7 @@ export function painter(canvas,reduced,refresh){
   const slot=kind=>center()+step()*(gearKinds.indexOf(kind)*1.2-2.08);
   function hud(s,guide,message,bonus){
     if(guide!=null){
-      const x=X(guide),y=near-74*unit;
+      const y=near-54*unit,x=w/2+(guide-.5)*span*projection.scaleAt(y);
       c.save();c.translate(x,y);c.scale(unit,unit);
       c.strokeStyle=ink;c.lineWidth=3;c.fillStyle=gold;
       const path=new Path2D('M0 -20L17 0L6 -4V19H-6V-4L-17 0Z');
@@ -525,23 +530,23 @@ export function painter(canvas,reduced,refresh){
       }else text(bonus,cx,cy,size,ivory,true,width-12);
     }
     if(message){
-      const cy=y-(s.moves && !landscape ? 40*unit : 0);
+      const cy=y;
       const alert=guide==null && (s.melee || (fighting(s) && s.boss.attack>0));
       const width=Math.min(w-124,274*unit);
       badge(center(),cy,width,31*unit,alert ? '#971f13f5' : ink);
       text(message,center(),cy,Math.min(w*.043,16*unit),ivory,true,width-12*unit);
       if(landscape && s.moves && w>=480) medal(s.armament,center()-width*.5-23*unit,cy,33*unit);
     }
-    if(s.moves && !(landscape && message)){
+    if(s.moves && !message){
       const scale=step();
       badge(center(),y,scale*5,41*unit,ink);
       for(const kind of gearKinds){
         const x=slot(kind),selected=s.armament===kind;
-        const count=kind==='bow' ? s.archers : s.weapon[kind];
+        const bow=kind==='bow',count=s.weapon[kind];
         if(selected) image(art.embers,x,y,scale*.98);
-        c.globalAlpha=count ? 1 : .59;
-        medal(kind,x,y,(selected ? 32 : 27)*unit,selected ? '#ffe17c' : '#765530');
-        text(count,x+scale*(kind==='bow' ? .59 : .53),y,16*unit,selected ? gold : ivory);
+        c.globalAlpha=selected || count ? 1 : .59;
+        medal(kind,x+(bow ? scale*.21 : 0),y,(selected ? 32 : 27)*unit,selected ? '#ffe17c' : '#765530');
+        if(!bow) text(count,x+scale*.53,y,16*unit,selected ? gold : ivory);
       }
       c.globalAlpha=1;
     }
@@ -567,5 +572,5 @@ export function painter(canvas,reduced,refresh){
     if(fighting(s)) health(s,bonus);
     hud(s,guide,message,bonus);
   }
-  return {resize,draw,aim};
+  return {resize,draw,aim:(x,y)=>projection.aim(x,y)};
 }

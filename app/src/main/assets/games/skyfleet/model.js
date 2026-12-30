@@ -3,7 +3,8 @@ import {seededRandom} from '../../random.js';
 
 export const baseSeed=0xb10e5c7, generator=5;
 export const range=sizeRange([8,10,12,14,16,18,20,22,24],20);
-export const maxArchers=48, maxRank=4, castTime=105;
+export const maxArchers=96, maxRank=4, castTime=105, standardTicks=11;
+export const shooters=s=>Math.min(s.archers,48);
 export const perks=['power','speed','pierce'];
 const supplies=['recruit','fire','shield','double','horn'];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -14,7 +15,9 @@ export const lost=s=>!s.archers;
 export const score=s=>s.passed===s.size ? cost(s) : 0;
 export const fighting=s=>s.passed===s.size-1;
 export const weaponBarrel=g=>perks.includes(g.kind);
-export const barrel=g=>weaponBarrel(g) || supplies.includes(g.kind);
+// Earlier saves have a single destructible recruit barrel instead of a column.
+export const standards=g=>g.kind==='recruit' && Array.isArray(g.groups);
+export const barrel=g=>!standards(g) && (weaponBarrel(g) || supplies.includes(g.kind));
 export const lane=x=>x<.225 ? -1 : x>.775 ? 1 : 0;
 export const weaponAim=(g,x)=>lane(x)===lane(g.x);
 export const volleyTicks=rank=>28-rank*3;
@@ -30,21 +33,41 @@ const sight=1.03;
 const rangeEnd=.87;
 const difficulty=s=>Math.min(1,(s.level-1)/83);
 
-// The same formation positions drive drawing, arrow origins and melee range.
-// Even at the parapets the outermost archer stays inside the bridge.
-export function ranks(s){
-  const cols=Math.min(9,Math.ceil(Math.sqrt(s.archers*1.8)));
-  const gap=.069;
-  const half=Math.max(0,(cols-1)*gap/2);
-  const center=clamp(s.x,half+.027,1-half-.027);
-  return {cols,gap,center,half};
+// Fill a hexagonal grid from the inside out. A recruit takes a free place
+// on the rim, so the rest of the legion doesn't reshuffle at each pickup.
+const places=[];
+for(let row=-6;row<=6;row++){
+  for(let col=-6;col<=6;col++){
+    const x=col+Math.abs(row%2)*.5;
+    places.push({x,row,radius:x*x+row*row*.92});
+  }
 }
+places.sort((a,b)=>a.radius-b.radius || a.row-b.row || a.x-b.x);
+const layouts=[];
+export const rowDepth=.009;
+export function ranks(s){
+  const count=s.archers;
+  let layout=layouts[count];
+  if(!layout){
+    const slots=places.slice(0,count).map(({x,row},id)=>({x,row,id}));
+    const order=slots.slice().sort((a,b)=>a.row-b.row || a.x-b.x);
+    const first=order[0].row;
+    for(const p of order) p.row-=first;
+    const gap=.043,half=gap*Math.max(...slots.map(p=>Math.abs(p.x)));
+    layout=layouts[count]={slots,order,gap,half,rows:order.at(-1).row+1};
+  }
+  const edge=layout.half+.037;
+  const center=clamp(s.x,edge,1-edge);
+  const rear=clamp(s.trail??s.x,edge,1-edge);
+  return {...layout,center,drift:(rear-center)/Math.max(1,layout.rows-1)};
+}
+export const archerX=(r,p)=>r.center+p.x*r.gap+p.row*r.drift;
 
 export function waveStats(s){
   const t=difficulty(s),i=s.passed;
   return {
-    count:38+Math.floor(12*t+i*(2.55+.75*t)),
-    speed:.00237+.00031*t+.000023*i,
+    count:96+Math.floor(8*t+i*(2.55+.75*t)),
+    speed:i ? .00237+.00031*t+.000023*i : .00165+.0001*t,
     duration:Math.round(320-32*t-2.5*i),
     shields:3+Math.floor(3*t+1.06*i),
     mages:1+Math.floor(t*2+i*.56)
@@ -71,18 +94,22 @@ function stock(s,random){
     left=pick(i===1 ? 'power' : i===3 ? 'pierce' : null);
     right=pair.length ? pick(i===1 ? 'speed' : null) : 'shield';
   }else{
-    left=i!==s.size-2 && i%4===0 && s.archers>=40 ? 'horn' : 'recruit';
+    left=i!==s.size-2 && i%4===0 && s.archers>=68 ? 'horn' : 'recruit';
     right=i===s.size-2 ? 'shield' : ['double','shield','fire','horn'][(i/2-1)&3];
     if(right===left) right='double';
     if(random(2)) [left,right]=[right,left];
   }
-  // Costs in actual arrow hits, independent of weapon damage. A damaged
-  // squad can still earn reinforcements in a couple of volleys.
   s.gifts=[left,right].map((kind,k)=>{
+    const gift={kind,x:k ? .895 : .105,life:s.duration,ttl:s.duration,taken:false};
+    if(kind==='recruit'){
+      const extra=i ? random(7) : 0;
+      const groups=i ? [1,2,3,3+Math.floor(extra/2),3+Math.ceil(extra/2)] : [1,2,3,4,5,6,6];
+      return {...gift,d:.14,groups,hold:0};
+    }
+    // Barrels count actual hits, irrespective of weapon damage or reserves.
     const volleys=perks.includes(kind) ? 2.18+.85*difficulty(s)+.049*i : 1.83+.58*difficulty(s);
-    const hp=Math.ceil(s.archers*volleys);
-    return {kind,x:k ? .895 : .105,d:.62,hp,max:hp,life:s.duration,ttl:s.duration,
-      value:kind==='recruit' ? (i ? 8+random(4) : 12) : 0,taken:false};
+    const hp=Math.ceil(shooters(s)*volleys);
+    return {...gift,d:.62,hp,max:hp,value:0};
   });
 }
 
@@ -99,19 +126,21 @@ function deploy(s){
   stock(s,random);
   // Feed rows in from the horizon. The next cohort starts on the clock
   // even if some of the previous ranks are already fighting in melee.
-  const cols=6+random(2),rows=Math.ceil(count/cols);
-  const front=i ? .97 : .62;
-  const startRows=i ? 1 : 4;
-  const spacing=(.96+duration*speed-front-.07*(startRows-1))/(rows-startRows+1);
+  const cols=i ? 6+random(2) : 6,rows=Math.ceil(count/cols);
+  // Twelve ranks are already on the bridge at the start. Their slower
+  // approach gives the lone archer time to move to the standards.
+  const front=i ? .97 : .5;
+  const startRows=i ? 1 : 12,gap=.046;
+  const spacing=(.96+duration*speed-front-gap*(startRows-1))/(rows-startRows+1);
   const mark=shields+mages,t=difficulty(s);
-  const health=1+Math.floor(i*(1.36+.47*t)+t*1.25);
-  const armor=5+Math.floor(i*(3.4+.7*t)+t*3);
+  const health=1+Math.floor(i*(1.25+.56*t));
+  const armor=4+Math.floor(i*(2.8+.7*t)+t*2);
   for(let j=0;j<count;j++){
     const row=Math.floor(j/cols),slot=j%cols;
     const n=Math.min(cols,count-row*cols);
     const offset=(slot-(n-1)/2+random(19)/100-.09)/cols;
-    const x=.5+offset*.39;
-    const d=front+Math.min(row,startRows-1)*.07+Math.max(0,row-startRows+1)*spacing+random(19)/1000;
+    const x=.5+offset*(i ? .39 : .31);
+    const d=front+Math.min(row,startRows-1)*gap+Math.max(0,row-startRows+1)*spacing+random(19)/1000;
     const k=Math.floor(j*mark/count);
     const special=j===Math.ceil(k*count/mark);
     const kind=special ? (k<shields ? 1 : 2) : 0;
@@ -124,7 +153,7 @@ function deploy(s){
 export function create(size,seed,level=1+6*(size-8)){
   const hp=1560+29*level+109*(size-8);
   const s={size,seed,level,generator,tick:0,passed:0,serial:0,x:.5,target:.5,moves:0,
-    archers:16,hits:0,points:0,kills:0,shield:false,fire:0,double:0,melee:0,
+    archers:1,hits:0,points:0,kills:0,shield:false,fire:0,double:0,melee:0,
     units:[],arrows:[],cooldown:1,weapon:{power:0,speed:0,pierce:0},armament:'bow',
     boss:{hp,max:hp,age:0,x:.5,d:sight,attack:0,windup:36,turn:0,stage:1}};
   deploy(s);
@@ -195,7 +224,7 @@ export function hint(s){
   if(fighting(s)) return s.boss.x;
   let best;
   for(const g of s.gifts){
-    if(g.taken || g.ttl<30) continue;
+    if(g.taken || g.ttl<(standards(g) ? standardTicks-g.hold : 30)) continue;
     if(weaponBarrel(g)){
       if(!best || !weaponBarrel(best) || s.weapon[g.kind]<s.weapon[best.kind]) best=g;
     }else if(!best && (g.kind==='recruit' && s.archers<maxArchers || g.kind==='fire' || g.kind==='double' || (g.kind==='shield' && !s.shield))) best=g;
@@ -237,16 +266,26 @@ function pickup(s,g,effects){
     }
     s.units.sort(farFirst);
     s.melee=0;
+  }else if(standards(g)){
+    s.archers=Math.min(maxArchers,old+g.groups.shift());
+    g.taken=!g.groups.length;
   }else s.archers=Math.min(maxArchers,old+g.value);
-  s.points+=100+20*(s.archers-old);
-  effects.push({kind:rally ? 'double' : g.kind==='recruit' ? 'join' : g.kind,x:g.x,d:g.d,value:s.archers-old});
+  s.points+=(g.taken ? 100 : 0)+20*(s.archers-old);
+  effects.push({kind:rally ? 'double' : g.kind==='recruit' ? 'join' : g.kind,
+    x:g.x,d:g.d,value:s.archers-old,standard:standards(g)});
 }
 function collect(s,effects){
   for(const g of s.gifts){
     if(g.taken) continue;
     g.ttl--;
-    g.d=.14+.48*g.ttl/g.life;
-    if(!g.ttl){
+    if(standards(g)){
+      // The line only advances while occupied. Keep partial progress on exit.
+      if(weaponAim(g,s.x) && ++g.hold===standardTicks){
+        g.hold=0;
+        pickup(s,g,effects);
+      }
+    }else g.d=.14+.48*g.ttl/g.life;
+    if(!g.ttl && !g.taken){
       g.taken=true;
       effects.push({kind:'miss',x:g.x,d:g.d});
     }
@@ -296,12 +335,16 @@ function march(s,effects){
 }
 
 function shoot(s){
-  const {center,cols,gap}=ranks(s);
   const side=lane(s.x);
   // Commit to one lane at release. Side volleys cross the centre on the
   // way out of a wide formation, but can only hit their own supply barrel.
   const crate=side && s.gifts.find(g=>!g.taken && lane(g.x)===side);
-  const targets=[],weapon=s.armament;
+  if(side && (!crate || standards(crate))){
+    // The next shot is ready as soon as the squad leaves the standards.
+    s.cooldown=1;
+    return;
+  }
+  const formation=ranks(s),targets=[],weapon=s.armament;
   const power=(1+s.weapon.power)*(s.fire ? 3 : 1);
   if(!side){
     for(let i=s.units.length-1;i>=0;i--){
@@ -315,31 +358,34 @@ function shoot(s){
       targets.push({x:s.boss.x,d:s.boss.d,hp:s.boss.hp});
     }
   }
-  // A heavy bolt is loaded by a team. Repeaters stagger the two halves of
-  // the formation. Every archer still contributes one hit to a supply crate.
+  // Large squads alternate bowmen, drawing from the whole formation.
+  // A heavy bolt is loaded by a team. Each active bow hits a crate once.
   const crew=side ? 1 : weapon==='power' ? 3 : weapon==='pierce' ? 2 : 1;
-  for(let i=0;i<s.archers;i+=crew){
-    const n=Math.min(cols,s.archers-Math.floor(i/cols)*cols);
-    const x=center+(i%cols-(n-1)/2)*gap;
+  const team=shooters(s);
+  for(let i=0;i<team;i+=crew){
+    const slot=formation.slots[Math.floor((i+(s.volley ? .5 : 0))*s.archers/team)];
+    const x=archerX(formation,slot),origin=slot.row ? -slot.row*rowDepth : 0;
     // Every third bolt in the repeater's burst has a reinforced tip.
     const bonus=weapon==='speed' && i%3===0 ? (s.fire ? 3 : 1) : 0;
-    const damage=power*Math.min(crew,s.archers-i)+bonus;
+    const damage=power*Math.min(crew,team-i)+bonus;
     let best=crate,weight=Infinity;
     for(const target of targets){
       if(target.hp<=0) continue;
       const value=target.d+Math.abs(target.x-x)*.38-(target.casting ? .11 : 0);
       if(value<weight){best=target;weight=value;}
     }
-    const dx=(best?.x ?? clamp(s.x+((i+.5)/s.archers-.5)*.18,.01,.99))-x;
-    const d=best?.d ?? .82;
+    const dx=(best?.x ?? clamp(s.x+((i+.5)/team-.5)*.18,.01,.99))-x;
+    const d=(best?.d ?? .82)-origin;
     const speed=(side ? .044 : weapon==='power' ? .032 : weapon==='pierce' ? .052 : .041)/Math.hypot(dx,d);
     if(best && !side) best.hp-=best.shield && s.fire ? damage/3 : damage;
     const delay=weapon==='speed' && !side ? (i%2)*Math.min(6,Math.floor(interval(s)/2)) : (i*17)%4;
-    s.arrows.push({x,d:0,dx:dx*speed,dd:d*speed,delay,fire:!!s.fire,
+    s.arrows.push({x,d:origin,dx:dx*speed,dd:d*speed,delay,fire:!!s.fire,
       power:damage,pierce:s.weapon.pierce+(weapon==='pierce' ? 2 : 0),seen:[],ttl:48,
       armament:weapon,side,wave:s.passed});
   }
+  s.volley=!s.volley;
   s.cooldown=interval(s);
+  return true;
 }
 
 // Sweep the actual tip segment, including lateral motion. A fast diagonal
@@ -364,7 +410,7 @@ function strike(s,a,effects){
   if(a.side){
     if(s.passed!==a.wave) return false;
     for(const g of s.gifts){
-      if(g.taken || lane(g.x)!==a.side || !touches(a,g.x,g.d,.067)) continue;
+      if(g.taken || standards(g) || lane(g.x)!==a.side || !touches(a,g.x,g.d,.067)) continue;
       if(!--g.hp) pickup(s,g,effects);
       else if(g.hp%6===0) effects.push({kind:'spark',x:g.x,d:g.d});
       return true;
@@ -436,6 +482,7 @@ function attack(s,effects){
 export function step(s,effects){
   if(!s.moves || lost(s) || s.passed===s.size) return;
   s.tick++;s.waveAge++;
+  s.trail=(s.trail??s.x)*.82+s.x*.18;
   s.x+=clamp(s.target-s.x,-.026,.026);
   if(s.fire) s.fire--;
   if(s.double) s.double--;
@@ -445,10 +492,7 @@ export function step(s,effects){
   march(s,effects);
   if(!s.archers) return;
   if(s.cooldown) s.cooldown--;
-  if(!s.cooldown){
-    shoot(s);
-    effects.push({kind:'volley'});
-  }
+  if(!s.cooldown && shoot(s)) effects.push({kind:'volley'});
   let count=0;
   for(const a of s.arrows){
     if(a.delay>0){a.delay--;s.arrows[count++]=a;continue;}
@@ -471,22 +515,25 @@ export function canResume(s){
   const position=x=>Number.isFinite(x) && x>=0 && x<=1;
   const list=(arr,max,valid)=>Array.isArray(arr) && arr.length<=max && arr.every(valid);
   const armed=id=>id==='bow' || perks.includes(id);
-  const gift=g=>g && barrel(g) && position(g.x) && lane(g.x)!==0 && position(g.d) &&
-    int(g.value,0,18) && int(g.max,1) && int(g.hp,g.taken ? 0 : 1,g.max) &&
+  const gift=g=>g && position(g.x) && lane(g.x)!==0 && position(g.d) && typeof g.taken==='boolean' &&
     int(g.life,1,s.duration) && int(g.ttl,g.taken ? 0 : 1,g.life) &&
-    (g.taken || !weaponBarrel(g) || s.weapon[g.kind]<maxRank);
+    (standards(g) ? int(g.hold,0,standardTicks-1) && (g.taken || g.groups.length>0) &&
+      list(g.groups,7,n=>int(n,1,6)) :
+      barrel(g) && int(g.value,0,18) && int(g.max,1) && int(g.hp,g.taken ? 0 : 1,g.max) &&
+      (g.taken || !weaponBarrel(g) || s.weapon[g.kind]<maxRank));
   const b=s.boss;
   return int(s.seed,0,0xffffffff) && int(s.level,1,100) && int(s.waveAge) && int(s.serial) &&
     int(s.passed,0,s.size-1) && int(s.archers,1,maxArchers) && int(s.tick) && int(s.melee) &&
     int(s.duration,1,320) && int(s.points) && int(s.kills) && int(s.moves) && int(s.hits) &&
     position(s.x) && position(s.target) && typeof s.shield==='boolean' &&
+    (s.trail===undefined || position(s.trail)) && (s.volley===undefined || typeof s.volley==='boolean') &&
     int(s.fire,0,480) && int(s.double,0,480) && int(s.cooldown,0,33) &&
     armed(s.armament) && perks.every(key=>int(s.weapon?.[key],0,maxRank)) &&
     s.speed>0 && s.speed<.01 && list(s.gifts,2,gift) &&
     list(s.units,450,u=>u && position(u.x) && u.d>0 && u.d<3 && int(u.id,1,s.serial) &&
       int(u.kind,0,2) && int(u.max,1) && int(u.hp,1,u.max) && int(u.wind,0,110) &&
       (u.cast===undefined || (u.kind===2 && int(u.cast,-1,castTime)))) &&
-    list(s.arrows,480,a=>a && a.x>-.025 && a.x<1.025 && a.d>=0 && a.d<sight &&
+    list(s.arrows,480,a=>a && a.x>-.025 && a.x<1.025 && a.d>=-.12 && a.d<sight &&
       Number.isFinite(a.dx) && a.dd>0 && Number.isFinite(a.dd) && int(a.delay,0,6) && int(a.ttl,1,48) &&
       int(a.power,1,45) && int(a.pierce,0,maxRank+2) && list(a.seen,maxRank+2,id=>int(id,1)) &&
       armed(a.armament) && int(a.side,-1,1) && int(a.wave,0,s.passed)) &&

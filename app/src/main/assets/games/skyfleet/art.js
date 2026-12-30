@@ -124,14 +124,16 @@ function artillery(kind){
 
 function arrow(flame,trailColor,head){
   return tile(24,150,c=>{
-    const color=trailColor ?? (flame ? '#ff8528' : '#d0e5ff');
+    const color=trailColor ?? (flame ? '#ff8528' : '#ffbe21');
     const trail=c.createLinearGradient(0,-66,0,75);
     trail.addColorStop(0,'#fff7d6');trail.addColorStop(.22,color+'a8');trail.addColorStop(1,color+'00');
     c.fillStyle=trail;
-    c.beginPath();c.moveTo(-5,-60);c.lineTo(0,75);c.lineTo(5,-60);c.fill();
+    c.beginPath();c.moveTo(-6,-60);c.lineTo(0,75);c.lineTo(6,-60);c.fill();
+    c.fillStyle='#fff8cb';
+    c.beginPath();c.moveTo(-2,-62);c.lineTo(0,56);c.lineTo(2,-62);c.fill();
     c.fillStyle=head ?? (flame ? '#ffb236' : '#39261a');
     c.fillRect(-1,-66,2,37);
-    c.beginPath();c.moveTo(0,-74);c.lineTo(-4,-62);c.lineTo(4,-62);c.fill();
+    c.beginPath();c.moveTo(0,-74);c.lineTo(-6,-61);c.lineTo(6,-61);c.fill();
     c.fillStyle='#fffbd6';c.fillRect(-.7,-62,1.4,27);
     if(flame){
       c.translate(0,-62);

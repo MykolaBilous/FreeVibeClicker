@@ -7,7 +7,7 @@ import {seededRandom} from '../../app/src/main/assets/random.js';
 const order=['power','pierce','speed'];
 function priority(s,g){
   if(game.weaponBarrel(g)) return order.indexOf(g.kind)+3*s.weapon[g.kind];
-  if(g.kind==='recruit' && s.archers<44) return 0;
+  if(g.kind==='recruit' && s.archers<76) return 0;
   if(g.kind==='shield' && !s.shield) return 1;
   return 2+['double','fire','horn','recruit','shield'].indexOf(g.kind);
 }
@@ -38,7 +38,7 @@ function control(style){
 export function play(level,style,{reaction=33,error=14,width=360}={}){
   const s=campaignBoard(game,level),decide=control(style);
   const noise=seededRandom(s.seed);
-  const span=width*.696,margin=(width-span)/2;
+  const span=width*.76,margin=(width-span)/2;
   const events=[];
   let goal,from,to,look=0,start=0,travel=1,finger=width/2;
   let picked=0,contact=false,empty=0;

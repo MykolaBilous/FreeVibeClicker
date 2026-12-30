@@ -3,23 +3,26 @@ import {guideDiagram} from '../../shared/control-guide.js';
 import {stamp} from '../../shared/scene.js';
 import {actors,siege,gear,hornPath} from './art.js';
 import {label} from './catalog.js';
+import {maxArchers,shooters} from './model.js';
 
+const volley=shooters({archers:maxArchers});
 const art=(i,x,y,size,sheet=siege)=>stamp(sheet.icon(i),x,y,size);
 const icon=(i,sheet=siege)=>`<svg aria-hidden="true" viewBox="0 0 100 100" width="38" height="38">${sheet.icon(i)}</svg>`;
 const slide=menuIcon('M2 12h20M7 7l-5 5 5 5M17 7l5 5-5 5');
 const double=menuIcon('M7 21V3m-4 6 4-6 4 6m6 12V3m-4 6 4-6 4 6');
 const horn=`<svg aria-hidden="true" viewBox="0 0 24 24" width="35" height="35"><path d="${hornPath}" fill="#f1ae36" stroke="#79421c" stroke-width="1.25"/></svg>`;
-const bridge='<rect x="1" y="1" width="158" height="74" rx="9" fill="#eed6ac" stroke="#ac8455" stroke-width="2"/>'+
-  '<path d="M40 2H120V74H40Z" fill="#fdefcf"/><path d="M40 2V74M120 2V74" stroke="#a67d4d" stroke-width="2" stroke-dasharray="5 4"/>';
-const line=[4,5,6].map((pose,i)=>art(pose,60+i*20,16,32,actors)).join('');
-const archers=[1,2,1].map((pose,i)=>art(pose,65+i*15,57,35,actors)).join('');
-const example=guideDiagram(bridge+art(3,20,28,42)+art(3,140,28,42)+line+
-  '<path d="M66 45L54 26H106L94 45" fill="#0088bb32"/>'+
-  '<path d="M66 31L71 42M94 31L89 42M80 29V42" stroke="#126391" stroke-width="2.4"/>'+archers+
-  '<path d="M49 58H12M20 50L12 58L20 66M111 58H148M140 50L148 58L140 66" stroke="#074b72" fill="none" stroke-width="4"/>');
-const barrels=guideDiagram(bridge+line+art(3,22,42,49)+art(3,138,42,49)+
-  art(0,22,15,24,gear)+art(1,138,15,24,gear)+art(1,80,56,35,actors)+
-  '<path d="M59 57L41 49M44 58L41 49L50 46M101 57L119 49M116 58L119 49L110 46" stroke="#074b72" fill="none" stroke-width="3"/>');
+const bridge='<rect width="160" height="76" rx="9" fill="#60c5dc"/>'+
+  '<path d="M24 1H136L158 75H2Z" fill="#eed6ac" stroke="#ac8455" stroke-width="2"/>'+
+  '<path d="M51 2H109L121 74H39Z" fill="#fdefcf"/><path d="M51 2L39 74M109 2L121 74" stroke="#a67d4d" stroke-width="2"/>';
+const line=[4,5,6].map((pose,i)=>art(pose,63+i*17,14,26,actors)).join('');
+const archers=[[72,49],[88,49],[64,62],[80,62],[96,62]].map(([x,y],i)=>art(i%2+1,x,y,24,actors)).join('');
+const example=guideDiagram(bridge+art(4,34,15,28)+art(4,27,35,35)+art(3,130,34,38)+line+
+  '<path d="M69 26L73 40M91 26L87 40M80 24V40" stroke="#126391" stroke-width="2.4"/>'+archers+
+  '<circle cx="21" cy="60" r="9" fill="#fff" stroke="#074b72" stroke-width="3"/>'+
+  '<path d="M21 60H50M43 53L50 60L43 67" stroke="#074b72" fill="none" stroke-width="4" stroke-linecap="round"/>');
+const barrels=guideDiagram(bridge+line+art(3,27,42,45)+art(3,133,42,45)+
+  art(0,35,15,24,gear)+art(1,125,15,24,gear)+art(1,80,56,35,actors)+
+  '<path d="M60 57L44 49M47 58L44 49L53 46M100 57L116 49M113 58L116 49L107 46" stroke="#074b72" fill="none" stroke-width="3"/>');
 
 export const weaponNames={
   power:label('Скорпіон','Scorpion'),speed:label('Самостріл','Repeater'),pierce:label('Баліста','Ballista'),
@@ -28,14 +31,14 @@ export const weaponNames={
 };
 export const controls=[
   {label:label('Рух','Move'),example:[example,
-    label('У центрі стріляй по орді. Веди вбік до бочки й назад у центр.',
-      'Shoot down the middle. Slide to a barrel, then back to the center.')],rows:[
-    [actionIcons.tap,label('Початок','Start'),label('Торкнися мосту. Загін стріляє сам. Нова хвиля підходить, поки ти б’єшся з попередньою.',
-      'Tap the bridge. Your archers fire automatically. The next wave can arrive while you fight the last one.')],
-    [slide,label('Приціл','Aim'),label('Веди пальцем ліворуч або праворуч. На краю загін стріляє тільки по бочках. На клавіатурі тримай ← або →, A або D.',
-      'Drag left or right. On either side, your archers fire only at barrels. On a keyboard, hold ← or →, A or D.')],
-    [icon(3),label('Коли повертатися','When to return'),label('Число на бочці падає з кожним влучанням. Щойно бочка розбита, веди загін назад. Якщо вороги вже близько, пропусти здобич.',
-      'Each hit lowers the barrel count. Move back as soon as it breaks. Skip the loot if enemies are close.')],
+    label('Збери загін ліворуч. Веди в центр і стримуй орду.',
+      'Recruit on the left. Drag to the center to stop the horde.')],rows:[
+    [actionIcons.tap,label('Початок','Start'),label('Торкнися лівої смуги й залиш приціл під синіми штандартами. Починаєш з одного лучника, а після семи штандартів матимеш 28.',
+      'Tap the left lane and stay under the blue banners. You start with one archer. All seven banners bring your squad to 28.')],
+    [slide,label('Приціл','Aim'),label('Веди пальцем ліворуч або праворуч. У центрі загін сам стріляє по орді. На клавіатурі тримай ← або →, A або D.',
+      'Drag left or right. In the center, your archers fire at the horde automatically. On a keyboard, hold ← or →, A or D.')],
+    [icon(4),label('Штандарти','Banners'),label('Під час набору загін не стріляє. Повертайся в центр, щойно збереш усіх або коли вороги підійдуть близько. Решту можна забрати до кінця хвилі.',
+      'Archers stop firing while recruiting. Return to the center after the last banner or sooner if enemies get close. You can collect the rest before the wave ends.')],
     [actionIcons.hint,label('Підказка','Hint'),label('Лампочка зупиняє бій. Золоте вістря показує, куди навести приціл. Торкнися мосту, щоб продовжити.',
       'The bulb pauses combat. A gold arrow shows where to aim. Tap the bridge to resume.')]
   ]},
@@ -51,11 +54,11 @@ export const controls=[
     [icon(3,gear),label('Зміна зброї','Switching weapons'),label('Починаєш із лука. Діє остання взята зброя. Силу, темп і пробиття можна підняти до IV рангу. Вони зберігаються до кінця битви.',
       'Start with a bow. The last weapon you picked up is active. Keep your power, speed and piercing ranks until the battle ends. Each goes up to IV.')]
   ]},
-  {label:label('Бочки','Loot'),rows:[
-    [icon(3),label('Дві нагороди','Two rewards'),label('Звичайні бочки можна розбити обидві. На старті ліворуч чекають 12 лучників, праворуч — вогонь.',
-      'You can break both supply barrels. The first pair offers 12 archers on the left and fire on the right.')],
-    [icon(1,actors),weaponNames.recruit,label('Поповни загін до 48 бійців. Якщо стрій уже повний, отримаєш подвійний залп на 3 секунди.',
-      'Recruit up to 48 archers. At full strength, gain double volleys for 3 seconds instead.')],
+  {label:label('Здобич','Loot'),rows:[
+    [icon(3),label('Бочки','Barrels'),label('На смузі з бочкою загін стріляє тільки в неї. Число показує, скільки влучань залишилось. За хвилю можна розбити дві бочки з припасами.',
+      'In a barrel lane, your archers target only the barrel. Its number counts down the hits left. If neither barrel holds a weapon, you can break both.')],
+    [icon(1,actors),weaponNames.recruit,label(`Число з плюсом показує, скільки бійців приєднається. Коли в строю ${maxArchers} лучників, наступний штандарт подвоїть темп стрільби на 3 секунди.`,
+      `The number after + shows how many archers will join. With ${maxArchers} archers, the next banner doubles your firing rate for 3 seconds.`)],
     [icon(7),weaponNames.fire,label('На 6 секунд потроює шкоду. Щитоносці й полководець захищені від вогню.',
       'Triple your damage for 6 seconds. Shield bearers and the warlord resist the fire bonus.')],
     [double,weaponNames.double,label('На 6 секунд стрільба стає вдвічі частішою. Поєднуй із вогнем.',
@@ -66,6 +69,8 @@ export const controls=[
       'Push the horde back and interrupt attacks and rituals. Return to the center while enemies recover.')]
   ]},
   {label:label('Бій','Fight'),rows:[
+    [icon(2,actors),label('Стрій','Formation'),label(`За один залп стріляють до ${volley} бійців. У більшому загоні лучники стріляють по черзі. Нові хвилі підходять без пауз.`,
+      `Up to ${volley} archers fire per volley. In larger squads, archers take turns. New waves arrive without a break.`)],
     [icon(5,actors),label('Ближній бій','Melee'),label('Ворог, що дістався до строю, б’є знову й знову. Повертайся в центр, щойно почнеться замах.',
       'Enemies that reach your ranks keep striking. Return to the center as soon as they wind up.')],
     [icon(0),label('Щитоносці','Shield bearers'),label('Щит затримує стріли й болти. Баліста пробиває його та вражає бійців позаду.',

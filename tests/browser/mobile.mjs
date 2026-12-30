@@ -3664,6 +3664,7 @@ test('Campaign actions persist across exit and a completed Nectar garden awards 
   await open('skyfleet');
   const sky=page.locator('#skyfleet-board');
   assert.equal(await sky.getAttribute('data-phase'),'ready');
+  assert.equal(await sky.getAttribute('data-archers'),'1');
   const skyBox=await sky.boundingBox();
   await page.touchscreen.tap(skyBox.x+skyBox.width*.276,skyBox.y+skyBox.height*.65);
   await page.waitForSelector('#skyfleet-board[data-phase="battle"]');
@@ -3725,7 +3726,7 @@ for(const locale of ['uk-UA','en-US']){
     // Save while the last ranks are still marching, shortly before wave 2.
     while(s.tick<s.duration-100 && s.archers){
       if(!s.tick) legionModel.steer(s,.105);
-      if(s.archers>16) legionModel.steer(s,.5);
+      if(s.archers===28) legionModel.steer(s,.5);
       legionModel.step(s,[]);
     }
     assert.ok(s.units.length && !s.passed && s.archers===28 && legionModel.canResume(s));
@@ -3833,6 +3834,10 @@ test('Last Legion completes a fresh campaign battle on one uninterrupted touch',
   const left=81,center=180,right=279;
   let finger=left,elapsed=0;
   await touch('touchStart',left);
+  await page.clock.runFor(830);
+  const partial=Number(await field.getAttribute('data-archers'));
+  assert.ok(partial>1 && partial<28);
+  elapsed=830;
   for(const [ms,target] of [[1700,center],[5600,left],[7850,center],[11200,left],[13150,center],
     [16300,left],[18500,center],[21500,left],[23400,center],[26700,left],[29100,center],
     [31900,right],[34000,center]]){
