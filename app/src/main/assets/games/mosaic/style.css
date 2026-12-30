@@ -1,0 +1,79 @@
+.board:has(#mosaic-board) {
+  background:
+    radial-gradient(ellipse 55% 16% at 88% 104%,#f8efff 99%,transparent),
+    radial-gradient(ellipse 52% 13% at 16% 104%,#f5ebff 99%,transparent),
+    radial-gradient(ellipse 45% 12% at 110% 94%,#e3dcff 99%,transparent),
+    radial-gradient(ellipse 44% 10% at -5% 95%,#e6e1ff 99%,transparent),
+    linear-gradient(160deg,#afa4f9,#b3eaff 37%,#dbf6ff 56%,#ffcbea 92%);
+}
+#game .board #mosaic-area {
+  inset:calc(122px + env(safe-area-inset-top)) env(safe-area-inset-right)
+    calc(68px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+#mosaic-area ~ .game-topbar :is(.level-readout,.level-tasks,.icon-button),
+#mosaic-area ~ .game-footer button {
+  background:linear-gradient(#fff,#f4f3ff);
+  color:#42316a; border:2px solid white;
+  box-shadow:0 3px 0 #8d83c3,0 5px 8px #40358d21;
+}
+#mosaic-area ~ .game-topbar .level-readout {
+  min-width:103px; text-align:center; font-weight:650; padding:4px 7px;
+}
+#mosaic-area ~ .game-topbar .level-tasks-toggle {
+  border:0; background:#ece8ff; color:#483372; min-height:30px; padding:5px 8px;
+}
+#mosaic-area ~ .game-topbar .level-tasks ul { gap:4px; padding:5px 7px; }
+#mosaic-area ~ .game-topbar .task-mark { color:#7743ba; background:#e9dcfd; }
+#mosaic-area ~ .game-topbar #rating-task .task-mark { color:#974c0e; background:#ffe2a2; }
+#mosaic-area ~ .game-topbar .task-count { color:#533681; }
+#mosaic-area ~ .game-topbar progress::-webkit-progress-value { background:#7252e7; }
+#mosaic-area ~ .game-topbar #hint {
+  background:linear-gradient(#ffe973,#ffbc36); color:#783d13; box-shadow:0 3px 0 #ce7b30;
+}
+#mosaic-area ~ .game-footer .game-footer-actions button { padding:5px; }
+#mosaic-area ~ .game-footer .menu-icon { width:22px; height:22px; }
+#mosaic-area ~ .game-footer button[aria-pressed=true] { background:#6946c4; color:white; }
+#mosaic-area ~ .game-footer button:disabled { opacity:.65; }
+#mosaic-picker { border:none; min-width:0; margin:6px 0; padding:0; }
+#mosaic-picker legend { font-size:.88rem; font-weight:700; }
+#mosaic-picker div {
+  display:flex; gap:6px; padding:6px 1px; overflow:auto; scroll-snap-type:x proximity;
+}
+#mosaic-picker label { position:relative; flex:none; cursor:pointer; scroll-snap-align:start; }
+#mosaic-picker input { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+#mosaic-picker span {
+  width:84px; height:92px; display:grid; justify-items:center; align-content:center; text-align:center;
+  background:#e7efff; color:#3b3765; border:2px solid transparent; border-radius:14px;
+  font:650 .71rem/1.12 system-ui;
+}
+#mosaic-picker :checked + span { background:#fcf3ff; border-color:#7940c8; box-shadow:0 2px 0 #a57be7; }
+#mosaic-picker :focus-visible + span { outline:2px solid currentColor; outline-offset:-5px; }
+#mosaic-picker :is(canvas,svg) { width:58px; height:58px; margin-bottom:3px; }
+@media (max-width:370px) {
+  #mosaic-area ~ .game-topbar .task-title { font-size:.67rem; }
+  #mosaic-area ~ .game-footer button { font-size:.78rem; padding-inline:6px; }
+  #mosaic-area ~ .game-footer .game-footer-actions { gap:5px; }
+}
+@media (orientation:landscape) {
+  #game .board #mosaic-area {
+    inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      calc(142px + env(safe-area-inset-left));
+  }
+  #game #mosaic-area ~ .game-topbar { grid-template-columns:1fr; width:125px; }
+  #mosaic-area ~ .game-topbar .hud { justify-items:stretch; }
+  #mosaic-area ~ .game-topbar .hud-actions button { flex:1; }
+  #mosaic-area ~ .game-topbar .task-title { font-size:.68rem; }
+  #mosaic-area ~ .game-footer { width:125px; grid-template-areas:'actions' 'help'; grid-template-columns:1fr; }
+  #mosaic-area ~ .game-footer .game-footer-actions { justify-content:stretch; gap:5px; }
+  #mosaic-area ~ .game-footer .game-footer-actions button { flex:1; min-width:0; }
+  #mosaic-area ~ .game-footer .game-footer-help {
+    width:100%; padding-inline:4px; font-size:.8rem;
+  }
+}
+@media (orientation:landscape) and (max-height:410px) {
+  #mosaic-area ~ .game-topbar .level-tasks-toggle { min-height:26px; font-size:.66rem; }
+  #mosaic-area ~ .game-topbar :is(.task-title,progress) { display:none; }
+  #mosaic-area ~ .game-topbar .level-task { justify-content:space-between; }
+  #mosaic-area ~ .game-topbar .level-readout { padding:2px; font-size:.72rem; }
+  #mosaic-area ~ .game-footer button { min-height:41px; }
+}

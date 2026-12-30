@@ -150,6 +150,7 @@ public final class MainActivity extends Activity {
                     case "/games/ember/rays.webp":
                     case "/games/ember/weapons.webp":
                     case "/games/ember/trails.webp":
+                    case "/games/mosaic/cover.webp":
                     case "/games/nectar/cover.webp":
                     case "/games/nectar/garden.webp":
                     case "/games/jigsaw/cover.webp":
@@ -227,6 +228,7 @@ public final class MainActivity extends Activity {
                     case "/tycoon/studio.css":
                     case "/winter/pass.css":
                     case "/games/ember/style.css":
+                    case "/games/mosaic/style.css":
                     case "/games/nectar/style.css":
                     case "/games/prism/style.css":
                     case "/games/jigsaw/style.css":
@@ -278,6 +280,12 @@ public final class MainActivity extends Activity {
                     case "/games/ember/relic-loot.js":
                     case "/games/ember/session.js":
                     case "/games/ember/sprites.js":
+                    case "/games/mosaic/art.js":
+                    case "/games/mosaic/catalog.js":
+                    case "/games/mosaic/model.js":
+                    case "/games/mosaic/patterns.js":
+                    case "/games/mosaic/session.js":
+                    case "/games/mosaic/view.js":
                     case "/games/nectar/art.js":
                     case "/games/nectar/catalog.js":
                     case "/games/nectar/liquid.js":

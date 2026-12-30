@@ -187,9 +187,9 @@ test('Studio, responsive catalog, bilingual search, filters and favorites across
   await tap('#leave');
   assert.deepEqual(await results(), []);
   await tap('#show-all');
-  assert.equal((await results()).length, 16);
+  assert.equal((await results()).length, 17);
   for (const [query,id] of [['роуглайк','ember'],['archers','skyfleet'],['переливання','nectar'],
-    ['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
+    ['самоцвіт','mosaic'],['pixel art','mosaic'],['пазли','jigsaw'],['jigsaw','jigsaw'],['хвиля','prism'],['wave','prism']]) {
     await page.fill('#search',query);
     assert.deepEqual(await results(),[id]);
   }
@@ -2263,7 +2263,7 @@ test('Sudoku appears third in catalog, renders purely on Canvas, adapts keypad o
 
   await page.goto(origin + '/index.html');
   const gameIds = await page.locator('#catalog .game-card').evaluateAll(cards => cards.map(c => c.dataset.game));
-  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'jigsaw', 'color-bastion', 'ember', 'skyfleet', 'nectar',
+  assert.deepEqual(gameIds, ['arrow-cube', 'sweet-shop', 'sudoku', 'jigsaw', 'mosaic', 'color-bastion', 'ember', 'skyfleet', 'nectar',
     'reef', 'grove', 'orbit', 'starpaws', 'prism',
     'klondike','spider','freecell']);
   assert.equal(await page.innerText('[data-game=sudoku] h2'), 'Судоку');
@@ -5431,7 +5431,7 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/index.html');
   const cards=page.locator('#catalog .primary');
-  assert.equal(await cards.count(),16);
+  assert.equal(await cards.count(),17);
   for(const button of await cards.all()){
     await button.click();
     await page.waitForSelector('#launch[open]');
@@ -6165,4 +6165,100 @@ test('Jigsaw lets a phone zoom, pan and confirm reopening occupied areas of a 25
   await solveArea(cleared);
   assert.deepEqual(await free(),done);
   assert.equal(await page.innerText('#goal-count'),'6 / 2500');
+});
+
+test('Mosaic drags to the tray, undoes, resumes a hinted move and wins after rotation',async t=>{
+  const {hint,play}=await import('../../app/src/main/assets/games/mosaic/model.js');
+  const {layout}=await import('../../app/src/main/assets/games/mosaic/art.js');
+  const page=await browser.newPage({locale:'en-US',viewport:{width:360,height:640},
+    isMobile:true,hasTouch:true,deviceScaleFactor:2,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(6000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const board=page.locator('#mosaic-board');
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('free-vibe-clickers:game:mosaic:v1')));
+  async function launch(){
+    await page.tap('#play-mosaic');
+    await page.tap('#start-mode');
+    await board.waitFor();
+    return (await read()).boards[1];
+  }
+  async function positions(s){
+    const {x,y,width,height}=await board.boundingBox();
+    const {slots}=layout(width,height,s);
+    return i=>({x:x+slots[i].x,y:y+slots[i].y});
+  }
+  await page.goto(origin+'/index.html');
+  const initial=await launch(),point=await positions(initial);
+  const [from,tray]=hint(initial);
+  assert.ok(from<initial.target.length && tray>=initial.target.length);
+  const expected=structuredClone(initial);
+  play(expected,from,tray);
+  assert.ok(expected.cells[tray]);
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+  await touch('touchStart',point(from));
+  await touch('touchMove',point(tray));
+  await touch('touchEnd');
+  await page.waitForSelector('#mosaic-undo:enabled');
+  assert.deepEqual((await read()).boards[1].cells,expected.cells);
+  await page.click('#mosaic-undo');
+  await page.waitForSelector('#mosaic-undo:disabled');
+  assert.deepEqual((await read()).boards[1].cells,initial.cells);
+
+  await page.tap('#hint');
+  await page.waitForSelector('#mosaic-board[data-target]');
+  assert.equal(await board.getAttribute('data-target'),String(tray));
+  const tap=({x,y})=>page.touchscreen.tap(x,y);
+  await tap(point(tray));
+  const saved=(await read()).boards[1];
+  assert.deepEqual(saved.cells,expected.cells);
+  assert.equal(saved.moves,1);
+  assert.equal(saved.hints,1);
+  await page.reload();
+  let state=await launch();
+  assert.deepEqual(state,saved);
+  await page.setViewportSize({width:640,height:360});
+  await board.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const rotated=await positions(state);
+  for(let step=1;step<saved.par;step++){
+    const [a,b]=hint(state);
+    await tap(rotated(a));
+    await tap(rotated(b));
+    state=(await read()).boards[1];
+    if(step+1<saved.par) assert.equal(state.moves,step+1);
+  }
+  await page.waitForSelector('#victory-stars:visible');
+  const won=await read();
+  assert.equal(won.completed,1);
+  assert.equal(won.stars[1],3);
+  assert.equal(won.boards[1],undefined);
+  await page.tap('#resume');
+  await page.waitForFunction(()=>document.querySelector('#level-count').textContent==='2 / 100');
+  await page.tap('#pause');
+  await page.tap('#leave');
+  await page.tap('#play-mosaic');
+  await page.tap('#free-tab');
+  assert.doesNotMatch(await page.innerText('#mosaic-picker'),/[а-яіїєґ]/i);
+  await page.locator('#mosaic-picker label').last().tap();
+  await page.fill('#seed-input','61');
+  await page.tap('#start-mode');
+  await board.waitFor();
+  const {free}=await read();
+  assert.equal(free.pattern,24);
+  assert.equal(free.seed,61);
+  await page.tap('#mosaic-preview');
+  await page.waitForSelector('#mosaic-preview[aria-pressed=true]');
+  assert.match(await page.textContent('#game-announcement'),/Steam train/);
+  await page.touchscreen.tap(320,155);
+  await page.waitForSelector('#mosaic-preview[aria-pressed=false]');
+  await touch('touchStart',{id:1,x:290,y:155},{id:2,x:350,y:155});
+  await touch('touchMove',{id:1,x:230,y:155},{id:2,x:410,y:155});
+  await touch('touchEnd');
+  await cdp.detach();
+  await page.click('#mosaic-fit');
+  await page.waitForSelector('#mosaic-fit',{state:'hidden'});
+  assert.deepEqual((await read()).free,free);
+  assert.deepEqual(errors,[]);
 });

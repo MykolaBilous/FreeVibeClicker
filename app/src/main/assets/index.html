@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style.css?v=8">
 <link rel="stylesheet" href="games/ember/style.css?v=11">
 <link rel="stylesheet" href="games/skyfleet/style.css?v=4">
+<link rel="stylesheet" href="games/mosaic/style.css?v=1">
 <link rel="stylesheet" href="games/nectar/style.css?v=1">
 <link rel="stylesheet" href="games/prism/style.css?v=1">
 <link rel="stylesheet" href="games/jigsaw/style.css?v=6">
@@ -23,7 +24,7 @@
 // Android already serves the entire graph under /apk-<version>/.
 if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.supports?.('importmap')) {
   const local = ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const revision = local ? Date.now() : 45; // Bump with the stylesheet for static releases.
+  const revision = local ? Date.now() : 46; // Bump with the stylesheet for static releases.
   const imports = {};
   function modules(folder, names) {
     for (const name of names.split(' ')) {
@@ -43,6 +44,7 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
   modules('games/ember/', 'art catalog effects fusion heroes horde landscape markup model outcrops powers ranged relic-loot relics roster session sprites terrain');
   modules('games/grove/', 'art catalog model session');
   modules('games/jigsaw/', 'animals art camera catalog glass illustration locales model ocean painting places renderer scenery session storybook vector view');
+  modules('games/mosaic/', 'art catalog model patterns session view');
   modules('games/nectar/', 'art catalog liquid model session view');
   modules('games/orbit/', 'art catalog formations guide model session');
   modules('games/prism/', 'catalog guide model renderer session sky');
