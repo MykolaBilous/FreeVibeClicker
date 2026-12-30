@@ -5761,6 +5761,33 @@ test('Desktop Play opens every game when an older victory module is cached',asyn
   assert.deepEqual(errors,[]);
 });
 
+test('A dropped catalog module retries once and never leaves an empty game screen',async t=>{
+  const page=await browser.newPage({locale:'uk-UA'});
+  t.after(()=>page.close());
+  page.setDefaultTimeout(7000);
+  const key='free-vibe-clickers:game:tide:v1';
+  const progress={completed:5,boards:{}};
+  await page.addInitScript(({key,progress})=>{
+    if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(progress));
+  },{key,progress});
+  let attempts=0;
+  await page.route(url=>url.pathname==='/games/tide/catalog.js',route=>{
+    attempts++;
+    return [1,3,4].includes(attempts) ? route.abort('connectionrefused') : route.continue();
+  });
+  await page.goto(origin+'/index.html');
+  await page.waitForSelector('#play-tide');
+  assert.equal(attempts,2);
+  await page.reload();
+  await page.waitForSelector('#launch-error[open]');
+  assert.equal(attempts,4);
+  await page.click('#reload-game');
+  await page.click('#play-tide');
+  await page.click('#start-mode');
+  assert.equal(await page.innerText('#level-count'),'6 / 100');
+  assert.equal(attempts,5);
+});
+
 test('A failed game download offers a working reload and keeps progress',async t=>{
   const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:568},isMobile:true,hasTouch:true});
   t.after(()=>page.close());

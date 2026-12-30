@@ -66,6 +66,38 @@ if (location.hostname !== 'appassets.androidplatform.net' && HTMLScriptElement.s
 }
 </script>
 <script type="module">import './app.js';</script>
+<script>
+// If the server drops a module request, app.js never runs and the boot
+// screen stays blank. Retry once, before any game or save has been opened.
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.documentElement;
+  const failed = root.classList.contains('booting');
+  const key = 'free-vibe-clickers:boot-retry';
+  try {
+    if (sessionStorage.getItem(key)) sessionStorage.removeItem(key);
+    else if (failed) {
+      sessionStorage.setItem(key, '1');
+      setTimeout(() => location.reload(), 350);
+      return;
+    }
+  } catch { /* Storage may be unavailable. Offer a manual retry. */ }
+  if (!failed) return;
+  const dialog = document.getElementById('launch-error');
+  const reload = document.getElementById('reload-game');
+  document.getElementById('menu').hidden = true;
+  dialog.querySelector('[data-close]').hidden = true;
+  dialog.oncancel = event => event.preventDefault();
+  if (!navigator.language.startsWith('uk')) {
+    root.lang = 'en';
+    dialog.querySelector('h2').textContent = 'Could not load the games';
+    dialog.querySelector('p').textContent = 'Reload the page to try again.';
+    reload.textContent = 'Reload page';
+  }
+  reload.onclick = () => location.reload();
+  root.classList.remove('booting');
+  dialog.showModal();
+});
+</script>
 </head>
 <body>
 <main>
